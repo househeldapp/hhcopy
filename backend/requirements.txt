@@ -1,0 +1,42 @@
+# Django Core
+Django==5.0.6
+django-environ==0.11.2
+psycopg2-binary==2.9.9
+
+# Django REST Framework
+djangorestframework==3.15.1
+djangorestframework-simplejwt==5.3.1
+django-cors-headers==4.3.1
+drf-spectacular==0.27.2
+
+# Celery (for scheduled tasks)
+celery==5.4.0
+redis==5.0.4
+django-celery-beat==2.6.0
+
+# File Storage
+cloudinary==1.40.0
+django-cloudinary-storage==0.3.0
+
+# Stripe Payments
+stripe==9.6.0
+
+# Firebase (Push Notifications)
+firebase-admin==6.5.0
+
+# Error Tracking
+sentry-sdk[django]==2.3.1
+
+# Code Quality
+ruff==0.4.4
+black==24.4.2
+
+# Testing
+pytest==8.2.1
+pytest-django==4.8.0
+pytest-cov==5.0.0
+factory-boy==3.3.0
+
+# Utilities
+python-dateutil==2.9.0
+pytz==2024.1

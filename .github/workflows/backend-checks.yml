@@ -1,0 +1,90 @@
+name: Backend CI Checks
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-checks.yml'
+  push:
+    branches: [main, develop]
+    paths:
+      - 'backend/**'
+
+jobs:
+  lint-and-format:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./backend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install ruff black
+
+      - name: Run Ruff (linter)
+        run: ruff check .
+
+      - name: Run Black (formatter check)
+        run: black --check .
+
+  test:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./backend
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: househeld_test
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: househeld_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install pytest pytest-django pytest-cov
+
+      - name: Run migrations
+        env:
+          DATABASE_URL: postgresql://househeld_test:test_password@localhost:5432/househeld_test
+          DJANGO_SETTINGS_MODULE: househeld.settings.test
+        run: python manage.py migrate
+
+      - name: Run tests with coverage
+        env:
+          DATABASE_URL: postgresql://househeld_test:test_password@localhost:5432/househeld_test
+          DJANGO_SETTINGS_MODULE: househeld.settings.test
+        run: pytest --cov=apps --cov-report=xml --cov-report=term --cov-fail-under=90
