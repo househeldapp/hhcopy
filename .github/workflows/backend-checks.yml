@@ -44,6 +44,9 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Run MyPy type checking
+        env:
+          SECRET_KEY: dummy-key-for-type-checking
+          DJANGO_SETTINGS_MODULE: config.settings.test
         run: uv run mypy .
 
       - name: Scan for secrets with Gitleaks

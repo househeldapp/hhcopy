@@ -9,13 +9,8 @@ PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.MD5PasswordHasher",
 ]
 
-# Use in-memory database for tests
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": env("DATABASE_URL", default="postgresql://househeld_test:test_password@localhost/househeld_test"),
-    }
-}
+# Use DATABASE_URL from environment (parsed by base.py via env.db())
+# CI sets: postgresql://househeld_test:test_password@localhost:5432/househeld_test
 
 # Disable Celery for tests
 CELERY_TASK_ALWAYS_EAGER = True
