@@ -18,7 +18,10 @@ module.exports = {
     },
   },
   env: {
-    'react-native/react-native': true,
+    node: true,
+  },
+  globals: {
+    __DEV__: 'readonly',
   },
   rules: {
     'react/react-in-jsx-scope': 'off', // Not needed in React Native
