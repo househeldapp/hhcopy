@@ -1,0 +1,75 @@
+# Gitleaks Configuration for HouseHeld
+# Prevents secrets from being committed
+
+title = "HouseHeld Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+# Django-specific patterns
+[[rules]]
+id = "django-secret-key"
+description = "Django Secret Key"
+regex = '''SECRET_KEY\s*=\s*['"][^'"]{20,}['"]'''
+keywords = ["SECRET_KEY"]
+
+[[rules]]
+id = "django-debug-true"
+description = "Django DEBUG=True in production files"
+regex = '''DEBUG\s*=\s*True'''
+path = '''settings/prod\.py'''
+
+# Database URLs
+[[rules]]
+id = "database-url"
+description = "Database connection string"
+regex = '''postgres://[a-zA-Z0-9_]+:[a-zA-Z0-9_@.]+'''
+
+# AWS Keys
+[[rules]]
+id = "aws-access-key"
+description = "AWS Access Key ID"
+regex = '''AKIA[0-9A-Z]{16}'''
+
+# Stripe Keys
+[[rules]]
+id = "stripe-secret-key"
+description = "Stripe Secret Key"
+regex = '''sk_(test|live)_[0-9a-zA-Z]{24,}'''
+
+[[rules]]
+id = "stripe-webhook-secret"
+description = "Stripe Webhook Secret"
+regex = '''whsec_[0-9a-zA-Z]{32,}'''
+
+# Firebase Service Account
+[[rules]]
+id = "firebase-service-account"
+description = "Firebase Service Account Private Key"
+regex = '''"private_key":\s*"-----BEGIN PRIVATE KEY-----'''
+
+# Sentry DSN
+[[rules]]
+id = "sentry-dsn"
+description = "Sentry DSN"
+regex = '''https://[a-f0-9]{32}@[a-z0-9]+\.ingest\.sentry\.io/[0-9]+'''
+
+# Cloudinary URL
+[[rules]]
+id = "cloudinary-url"
+description = "Cloudinary URL with credentials"
+regex = '''cloudinary://[0-9]+:[a-zA-Z0-9_-]+@[a-zA-Z0-9_-]+'''
+
+# Allowlist (paths to ignore)
+[allowlist]
+paths = [
+  '''.env.example''',
+  '''.env.template''',
+  '''docs/''',
+]
+
+# Regexes to ignore
+regexes = [
+  '''SECRET_KEY\s*=\s*env\(['"]SECRET_KEY['"]\)''',  # Allow env variable reads
+  '''SECRET_KEY\s*=\s*os\.environ''',                # Allow os.environ reads
+]

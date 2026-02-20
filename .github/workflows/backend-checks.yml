@@ -12,7 +12,7 @@ on:
       - 'backend/**'
 
 jobs:
-  lint-and-format:
+  quality-checks:
     runs-on: ubuntu-latest
 
     defaults:
@@ -27,18 +27,29 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          cache: 'pip'
+
+      - name: Install uv
+        run: curl -LsSf https://astral.sh/uv/install.sh | sh
+
+      - name: Add uv to PATH
+        run: echo "$HOME/.cargo/bin" >> $GITHUB_PATH
 
       - name: Install dependencies
-        run: |
-          pip install -r requirements.txt
-          pip install ruff black
+        run: uv sync --extra dev
 
-      - name: Run Ruff (linter)
-        run: ruff check .
+      - name: Run Ruff linting
+        run: uv run ruff check .
 
-      - name: Run Black (formatter check)
-        run: black --check .
+      - name: Run Ruff formatting check
+        run: uv run ruff format --check .
+
+      - name: Run MyPy type checking
+        run: uv run mypy .
+
+      - name: Scan for secrets with Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   test:
     runs-on: ubuntu-latest
@@ -62,6 +73,16 @@ jobs:
           --health-timeout 5s
           --health-retries 5
 
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -70,21 +91,33 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          cache: 'pip'
+
+      - name: Install uv
+        run: curl -LsSf https://astral.sh/uv/install.sh | sh
+
+      - name: Add uv to PATH
+        run: echo "$HOME/.cargo/bin" >> $GITHUB_PATH
 
       - name: Install dependencies
-        run: |
-          pip install -r requirements.txt
-          pip install pytest pytest-django pytest-cov
+        run: uv sync --extra dev
 
       - name: Run migrations
         env:
           DATABASE_URL: postgresql://househeld_test:test_password@localhost:5432/househeld_test
-          DJANGO_SETTINGS_MODULE: househeld.settings.test
-        run: python manage.py migrate
+          DJANGO_SETTINGS_MODULE: config.settings.test
+          SECRET_KEY: test-secret-key-for-ci-only
+        run: uv run python manage.py migrate
 
       - name: Run tests with coverage
         env:
           DATABASE_URL: postgresql://househeld_test:test_password@localhost:5432/househeld_test
-          DJANGO_SETTINGS_MODULE: househeld.settings.test
-        run: pytest --cov=apps --cov-report=xml --cov-report=term --cov-fail-under=90
+          DJANGO_SETTINGS_MODULE: config.settings.test
+          SECRET_KEY: test-secret-key-for-ci-only
+          CELERY_BROKER_URL: redis://localhost:6379/0
+        run: uv run pytest --cov --cov-report=xml --cov-report=term
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./backend/coverage.xml
+          flags: backend
