@@ -27,8 +27,8 @@ dependencies = [
     # Stripe
     "stripe>=9.6.0",
 
-    # Firebase
-    "firebase-admin>=6.5.0",
+    # Push Notifications (Expo Push API)
+    "httpx>=0.27.0",
 
     # Error Tracking
     "sentry-sdk[django]>=2.3.1",

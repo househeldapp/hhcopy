@@ -45,7 +45,7 @@ house-held/
 - React Native (Expo) with TypeScript
 - Expo Router (file-based routing)
 - JWT Authentication
-- Firebase Cloud Messaging (push notifications)
+- Expo Push Notifications
 - Cloudinary (photo uploads)
 
 **Backend:**

@@ -175,9 +175,9 @@ STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", default="")
 STRIPE_PRICE_ID_MONTHLY = env("STRIPE_PRICE_ID_MONTHLY", default="")
 STRIPE_PRICE_ID_ANNUAL = env("STRIPE_PRICE_ID_ANNUAL", default="")
 
-# Firebase Settings
-FIREBASE_SERVICE_ACCOUNT_KEY = env.json("FIREBASE_SERVICE_ACCOUNT_KEY", default={})
-FIREBASE_PROJECT_ID = env("FIREBASE_PROJECT_ID", default="")
+# Expo Push Notifications
+# Notifications sent via Expo Push API (https://expo.dev/push)
+# No credentials needed — uses Expo push tokens from the mobile app
 
 # Payment Website URL
 PAYMENT_WEBSITE_URL = env("PAYMENT_WEBSITE_URL", default="http://localhost:8001")

@@ -42,12 +42,6 @@ id = "stripe-webhook-secret"
 description = "Stripe Webhook Secret"
 regex = '''whsec_[0-9a-zA-Z]{32,}'''
 
-# Firebase Service Account
-[[rules]]
-id = "firebase-service-account"
-description = "Firebase Service Account Private Key"
-regex = '''"private_key":\s*"-----BEGIN PRIVATE KEY-----'''
-
 # Sentry DSN
 [[rules]]
 id = "sentry-dsn"
