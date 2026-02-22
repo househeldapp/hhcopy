@@ -72,3 +72,4 @@ venv.bak/
 *.p12
 *.mobileprovision
 CLAUDE_CODE_SETUP.md
+docs/PR_TEMPLATE.md
