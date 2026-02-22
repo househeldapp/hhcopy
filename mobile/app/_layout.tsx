@@ -5,7 +5,7 @@ export default function RootLayout() {
   useEffect(() => {
     // Initialize app-level services here
     // - Sentry
-    // - Firebase
+    // - Expo Push Notifications
     // - Check authentication status
   }, []);
 

@@ -2,19 +2,50 @@
 
 A gamified family chore management platform with XP, badges, rewards, and allowance tracking.
 
-## 📱 Project Structure
+## Project Structure
 
-- `mobile/` - React Native (Expo) mobile app for iOS + Android
-- `backend/` - Django 5.x + DRF API + Payment Website
-- `docs/` - Project documentation
+```
+house-held/
+├── backend/                # Django 5.x + DRF API
+│   ├── config/            # Django project settings
+│   │   ├── settings/
+│   │   │   ├── base.py    # Shared settings
+│   │   │   ├── dev.py     # Development
+│   │   │   ├── prod.py    # Production
+│   │   │   └── test.py    # Testing
+│   │   ├── urls.py
+│   │   ├── celery.py
+│   │   ├── wsgi.py
+│   │   └── asgi.py
+│   ├── apps/              # Django applications
+│   │   ├── users/         # Authentication, profiles
+│   │   ├── chores/        # Chore management
+│   │   ├── gamification/  # XP, badges, levels
+│   │   ├── rewards/       # Reward shop
+│   │   ├── notifications/ # Push notifications
+│   │   └── subscriptions/ # Stripe payments
+│   ├── pyproject.toml     # Dependencies + tool config
+│   ├── Makefile           # Standard commands
+│   └── manage.py
+├── mobile/                 # React Native (Expo) app
+│   └── src/
+│       ├── app/           # Expo Router screens
+│       ├── components/
+│       ├── constants/     # Design tokens
+│       ├── services/      # API client
+│       └── config/
+├── docs/                   # Project documentation
+├── .github/workflows/     # CI/CD pipelines
+└── .pre-commit-config.yaml
+```
 
-## 🛠 Tech Stack
+## Tech Stack
 
 **Mobile:**
 - React Native (Expo) with TypeScript
 - Expo Router (file-based routing)
 - JWT Authentication
-- Firebase Cloud Messaging (push notifications)
+- Expo Push Notifications
 - Cloudinary (photo uploads)
 
 **Backend:**
@@ -23,31 +54,33 @@ A gamified family chore management platform with XP, badges, rewards, and allowa
 - Celery + Redis (scheduled tasks)
 - Stripe (payments via separate website)
 - Sentry (error tracking)
+- uv (package management)
+- Ruff (linting + formatting)
+- MyPy (type checking)
+- pytest (testing)
 
 **Infrastructure:**
 - DigitalOcean App Platform (hosting)
 - DigitalOcean Managed PostgreSQL
 - GitHub Actions (CI/CD)
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 - Node.js 20+
 - Python 3.12+
 - PostgreSQL 16+
 - Redis 7+
+- uv (`curl -LsSf https://astral.sh/uv/install.sh | sh`)
 
 ### Backend Setup
 ```bash
 cd backend
-python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env
-# Edit .env with your configuration
-python manage.py migrate
-python manage.py createsuperuser
-python manage.py runserver
+make install              # Install dependencies via uv
+cp .env.example .env      # Configure environment
+make migrate              # Run database migrations
+make createsuperuser      # Create admin user
+make dev                  # Start development server
 ```
 
 ### Mobile Setup
@@ -55,11 +88,10 @@ python manage.py runserver
 cd mobile
 npm install
 cp .env.example .env
-# Edit .env with your configuration
 npm start
 ```
 
-## 📦 Development Workflow
+## Development Workflow
 
 1. **Create feature branch** from `develop`
    ```bash
@@ -69,70 +101,46 @@ npm start
    ```
 
 2. **Make changes** and commit
-   ```bash
-   git add .
-   git commit -m "feat: your feature description"
-   ```
 
 3. **Run checks locally**
    ```bash
-   # Mobile
-   cd mobile
+   # Backend (from backend/)
+   make check-all          # Runs lint + format-check + type-check
+
+   # Mobile (from mobile/)
    npm run lint
    npm run type-check
    npm test
-
-   # Backend
-   cd backend
-   ruff check .
-   black --check .
-   pytest
    ```
 
 4. **Push and create PR** to `develop`
 
-5. **Wait for CI checks** to pass
+## Backend Commands
 
-6. **Get code review** approval
+Run `make help` from the `backend/` directory for the full list:
 
-7. **Merge to develop**
-
-## 🧪 Testing
-
-### Mobile
 ```bash
-cd mobile
-npm test                  # Run all tests
-npm test -- --watch       # Watch mode
-npm test -- --coverage    # With coverage
+make dev              # Start development server
+make test             # Run tests
+make test-cov         # Run tests with coverage
+make test-fast        # Run tests in parallel
+make check-all        # Run all quality checks
+make lint             # Ruff linting
+make format           # Ruff formatting
+make type-check       # MyPy type checking
+make secrets-scan     # Gitleaks secret scanning
 ```
 
-### Backend
-```bash
-cd backend
-pytest                              # Run all tests
-pytest --cov                        # With coverage
-pytest apps/chores/tests/           # Specific app
-```
-
-## 🔧 Code Quality
+## Code Quality
 
 **Automated checks run on every PR:**
-- ✅ Linting (ESLint for frontend, Ruff for backend)
-- ✅ Formatting (Prettier for frontend, Black for backend)
-- ✅ Type checking (TypeScript)
-- ✅ Test suites (Jest for frontend, pytest for backend)
+- Linting (ESLint for mobile, Ruff for backend)
+- Formatting (Prettier for mobile, Ruff for backend)
+- Type checking (TypeScript for mobile, MyPy for backend)
+- Test suites (Jest for mobile, pytest for backend)
+- Secret scanning (Gitleaks)
+- Pre-commit hooks (ruff, trailing whitespace, yaml/json validation)
 
-## 📚 Documentation
+## License
 
-- [Technical Architecture](./docs/ARCHITECTURE.md)
-- [API Documentation](./docs/API.md)
-- [Deployment Guide](./docs/DEPLOYMENT.md)
-
-## 📄 License
-
-Proprietary - © 2026 HouseHeld / Benmore Studio
-
----
-
-**Current Phase:** Phase 0 - Project Setup & Design Kit (Weeks 1-2)
+Proprietary - (c) 2026 HouseHeld / Benmore Studio

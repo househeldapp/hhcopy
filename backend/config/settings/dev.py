@@ -6,11 +6,11 @@ DEBUG = True
 
 # Additional apps for development
 INSTALLED_APPS += [
-    'django_extensions',
+    "django_extensions",
 ]
 
 # Email backend for development
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 # Less strict CORS for development
 CORS_ALLOW_ALL_ORIGINS = True
