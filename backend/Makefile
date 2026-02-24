@@ -36,24 +36,28 @@ test-fast: ## Run tests in parallel (fast mode)
 	@echo "$(GREEN)Running tests in parallel...$(NC)"
 	uv run pytest -n auto
 
-check-all: ## Run all quality checks (lint + format + type + test)
+check-all: ## Run all quality checks (lint + format + type + test + secrets)
 	@echo "$(GREEN)Running all quality checks...$(NC)"
 	@echo ""
-	@echo "$(YELLOW)1/4 Linting...$(NC)"
+	@echo "$(YELLOW)1/5 Linting...$(NC)"
 	@uv run ruff check .
 	@echo "$(GREEN)✓ Linting passed$(NC)"
 	@echo ""
-	@echo "$(YELLOW)2/4 Formatting...$(NC)"
+	@echo "$(YELLOW)2/5 Formatting...$(NC)"
 	@uv run ruff format --check .
 	@echo "$(GREEN)✓ Format check passed$(NC)"
 	@echo ""
-	@echo "$(YELLOW)3/4 Type checking...$(NC)"
+	@echo "$(YELLOW)3/5 Type checking...$(NC)"
 	@uv run mypy .
 	@echo "$(GREEN)✓ Type checking passed$(NC)"
 	@echo ""
-	@echo "$(YELLOW)4/4 Tests...$(NC)"
+	@echo "$(YELLOW)4/5 Tests...$(NC)"
 	@uv run pytest --quiet
 	@echo "$(GREEN)✓ Tests passed$(NC)"
+	@echo ""
+	@echo "$(YELLOW)5/5 Secret scanning...$(NC)"
+	@gitleaks detect --source . --verbose
+	@echo "$(GREEN)✓ Secret scan passed$(NC)"
 	@echo ""
 	@echo "$(GREEN)━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━$(NC)"
 	@echo "$(GREEN)✓ All checks passed!$(NC)"
