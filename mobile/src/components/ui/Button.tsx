@@ -1,0 +1,108 @@
+import React from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  ViewStyle,
+  TextStyle,
+} from 'react-native';
+import { Colors, Typography, BorderRadius, Spacing } from '../../constants';
+
+type ButtonVariant = 'primary' | 'secondary' | 'ghost';
+
+interface ButtonProps {
+  title: string;
+  onPress: () => void;
+  variant?: ButtonVariant;
+  fullWidth?: boolean;
+  disabled?: boolean;
+  loading?: boolean;
+}
+
+export const Button: React.FC<ButtonProps> = ({
+  title,
+  onPress,
+  variant = 'primary',
+  fullWidth = false,
+  disabled = false,
+  loading = false,
+}) => {
+  const containerStyle: ViewStyle[] = [
+    styles.base,
+    styles[`${variant}Container`],
+    fullWidth && styles.fullWidth,
+    disabled && styles.disabled,
+  ].filter(Boolean) as ViewStyle[];
+
+  const textStyle: TextStyle[] = [
+    styles.baseText,
+    styles[`${variant}Text`],
+  ].filter(Boolean) as TextStyle[];
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled || loading}
+      style={({ pressed }) => [
+        ...containerStyle,
+        pressed && !disabled && styles.pressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: disabled || loading }}
+    >
+      {loading ? (
+        <ActivityIndicator
+          color={variant === 'primary' ? Colors.white : Colors.primary}
+          size="small"
+        />
+      ) : (
+        <Text style={textStyle}>{title}</Text>
+      )}
+    </Pressable>
+  );
+};
+
+const styles = StyleSheet.create({
+  base: {
+    minHeight: 48,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+  },
+  fullWidth: {
+    width: '100%',
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+  primaryContainer: {
+    backgroundColor: Colors.primary,
+  },
+  secondaryContainer: {
+    backgroundColor: Colors.white,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+  },
+  ghostContainer: {
+    backgroundColor: 'transparent',
+  },
+  baseText: {
+    ...Typography.button,
+  },
+  primaryText: {
+    color: Colors.white,
+  },
+  secondaryText: {
+    color: Colors.primary,
+  },
+  ghostText: {
+    color: Colors.primary,
+  },
+});
