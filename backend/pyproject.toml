@@ -44,7 +44,6 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "ruff>=0.4.4",
-    "black>=24.4.2",
     "mypy>=1.10.0",
     "django-stubs>=5.0.0",
     "pytest>=8.2.1",
@@ -100,29 +99,13 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "*/migrations/*.py" = ["ALL"]
-"*/tests/*.py" = ["S101", "ARG"]
+"*/tests/*.py" = ["S101", "ARG", "S106"]
+"tests/*.py" = ["S101", "ARG", "S106"]
 "*/settings/*.py" = ["F403", "F405"]
 "__init__.py" = ["F401"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["config", "apps"]
-
-# Black Configuration
-[tool.black]
-line-length = 120
-target-version = ['py312']
-include = '\.pyi?$'
-exclude = '''
-/(
-    \.git
-  | __pycache__
-  | \.venv
-  | venv
-  | migrations
-  | build
-  | dist
-)/
-'''
 
 # Mypy Configuration (Type Checking)
 [tool.mypy]
@@ -166,7 +149,7 @@ addopts = [
     "-n", "auto",
     "-v",
 ]
-testpaths = ["apps"]
+testpaths = ["apps", "tests"]
 
 [tool.coverage.run]
 source = ["apps"]
