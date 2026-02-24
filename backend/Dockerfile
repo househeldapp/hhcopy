@@ -9,7 +9,7 @@ RUN uv sync --frozen --no-dev
 
 COPY . .
 
-RUN uv run python manage.py collectstatic --noinput 2>/dev/null || true
+RUN uv run python manage.py collectstatic --noinput
 
 EXPOSE 8000
 
