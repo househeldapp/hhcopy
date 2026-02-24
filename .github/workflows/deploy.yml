@@ -1,0 +1,37 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install doctl
+        uses: digitalocean/action-doctl@v2
+        with:
+          token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+
+      - name: Login to DO Registry
+        run: doctl registry login --expiry-seconds 300
+
+      - name: Build and Push
+        run: |
+          cd backend
+          docker build --platform linux/amd64 -t registry.digitalocean.com/benmore/househeld-api:latest .
+          docker push registry.digitalocean.com/benmore/househeld-api:latest
+
+      - name: Deploy to Server
+        uses: appleboy/ssh-action@v1
+        with:
+          host: 143.244.173.195
+          username: root
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            cd /opt/apps
+            docker compose pull househeld-api
+            docker compose up -d househeld-api
+            docker exec househeld-api uv run python manage.py migrate
