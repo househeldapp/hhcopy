@@ -19,7 +19,8 @@ RUN groupadd -r django && useradd -r -g django django
 
 WORKDIR /app
 
-# Copy virtual environment from builder
+# Copy uv and virtual environment from builder
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 COPY --from=builder /app/.venv /app/.venv
 
 # Copy application code

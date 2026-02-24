@@ -34,4 +34,4 @@ jobs:
             cd /opt/apps
             docker compose pull househeld-api
             docker compose up -d househeld-api
-            docker exec househeld-api uv run python manage.py migrate
+            docker exec househeld-api python manage.py migrate
