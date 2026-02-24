@@ -21,7 +21,7 @@ WORKDIR /app
 
 # Copy uv and virtual environment from builder
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
-COPY --from=builder /app/.venv /app/.venv
+COPY --chown=django:django --from=builder /app/.venv /app/.venv
 
 # Copy application code
 COPY --chown=django:django . /app/
