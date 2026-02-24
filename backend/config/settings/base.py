@@ -82,6 +82,13 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Using django-environ for configuration
 DATABASES = {"default": env.db("DATABASE_URL", default="postgresql://localhost/househeld")}
 
+# Password hashing — Argon2 primary, PBKDF2 fallback for existing hashes
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+]
+
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -89,6 +96,7 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 12},
     },
     {
         "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
