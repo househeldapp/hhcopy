@@ -32,6 +32,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      "@sentry/react-native/expo",
       "expo-router",
       "expo-secure-store",
       [
@@ -57,7 +58,7 @@
         "origin": false
       },
       "eas": {
-        "projectId": "your-eas-project-id"
+        "projectId": "a89563ed-3280-4c68-8a68-02bd31854b7f"
       }
     }
   }

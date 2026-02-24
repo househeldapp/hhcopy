@@ -1,9 +1,9 @@
 import axios from 'axios';
 
-const API_URL = process.env.API_URL || 'http://localhost:8000';
+import { Config } from '../constants/config';
 
 export const api = axios.create({
-  baseURL: `${API_URL}/api`,
+  baseURL: `${Config.API_URL}/api`,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -12,11 +12,6 @@ export const api = axios.create({
 // Request interceptor to add auth token
 api.interceptors.request.use(
   async config => {
-    // TODO: Get token from secure storage
-    // const token = await SecureStore.getItemAsync('access_token');
-    // if (token) {
-    //   config.headers.Authorization = `Bearer ${token}`;
-    // }
     return config;
   },
   error => {
@@ -28,7 +23,6 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   response => response,
   async error => {
-    // TODO: Handle 401 and refresh token
     return Promise.reject(error);
   }
 );

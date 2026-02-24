@@ -1,10 +1,19 @@
+import * as Sentry from '@sentry/react-native';
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 
-export default function RootLayout() {
+import { Config } from '../src/constants/config';
+
+Sentry.init({
+  dsn: Config.SENTRY_DSN,
+  tracesSampleRate: __DEV__ ? 1.0 : 0.2,
+  debug: __DEV__,
+  enabled: !__DEV__,
+});
+
+function RootLayout() {
   useEffect(() => {
     // Initialize app-level services here
-    // - Sentry
     // - Expo Push Notifications
     // - Check authentication status
   }, []);
@@ -17,3 +26,5 @@ export default function RootLayout() {
     </Stack>
   );
 }
+
+export default Sentry.wrap(RootLayout);
