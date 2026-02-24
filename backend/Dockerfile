@@ -9,10 +9,10 @@ RUN uv sync --frozen --no-dev
 
 COPY . .
 
-RUN uv run python manage.py collectstatic --noinput
+ENV DJANGO_SETTINGS_MODULE=config.settings.prod
+
+RUN SECRET_KEY=build-placeholder uv run python manage.py collectstatic --noinput
 
 EXPOSE 8000
-
-ENV DJANGO_SETTINGS_MODULE=config.settings.prod
 
 CMD ["uv", "run", "gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--timeout", "120"]
