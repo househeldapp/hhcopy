@@ -34,4 +34,10 @@ jobs:
             cd /opt/apps
             docker compose pull househeld-api
             docker compose up -d househeld-api
+            sleep 5
+            echo "=== Container status ==="
+            docker compose ps househeld-api
+            echo "=== Container logs ==="
+            docker logs househeld-api --tail 100
+            echo "=== Running migrations ==="
             docker exec househeld-api python manage.py migrate
