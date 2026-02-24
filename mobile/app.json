@@ -12,7 +12,9 @@
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.househeld.app",
@@ -32,7 +34,6 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "@sentry/react-native/expo",
       "expo-router",
       "expo-secure-store",
       [
@@ -48,7 +49,8 @@
           "photosPermission": "HouseHeld needs access to your photos to upload chore completion photos.",
           "cameraPermission": "HouseHeld needs access to your camera to take chore completion photos."
         }
-      ]
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true
