@@ -1,9 +1,13 @@
 import { View, Text, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors, Typography, Spacing } from '../../../src/constants';
 
-export default function Rewards() {
+export default function RewardsPlaceholder() {
   return (
     <View style={styles.container}>
-      <Text style={styles.text}>Rewards</Text>
+      <Ionicons name="gift-outline" size={64} color={Colors.textTertiary} />
+      <Text style={styles.title}>Rewards</Text>
+      <Text style={styles.subtitle}>Coming in Sprint M3</Text>
     </View>
   );
 }
@@ -13,8 +17,16 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: Colors.background,
+    gap: Spacing.sm,
   },
-  text: {
-    fontSize: 18,
+  title: {
+    ...Typography.h3,
+    color: Colors.textPrimary,
+    marginTop: Spacing.sm,
+  },
+  subtitle: {
+    ...Typography.body,
+    color: Colors.textSecondary,
   },
 });
