@@ -92,6 +92,21 @@ export default function CreateProfile() {
     null,
   );
   const [dobText, setDobText] = useState('');
+
+  const handleDobChange = (text: string) => {
+    // Strip non-digits
+    const digits = text.replace(/\D/g, '');
+    // Auto-format as MM/DD/YYYY
+    let formatted = '';
+    if (digits.length <= 2) {
+      formatted = digits;
+    } else if (digits.length <= 4) {
+      formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+    } else {
+      formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)}`;
+    }
+    setDobText(formatted);
+  };
   const [role, setRole] = useState<Role>('admin');
   const [coppaConsent, setCoppaConsent] = useState(false);
   const [addedProfiles, setAddedProfiles] = useState<Profile[]>([]);
@@ -270,7 +285,7 @@ export default function CreateProfile() {
             <TextInput
               label="Date of Birth"
               value={dobText}
-              onChangeText={setDobText}
+              onChangeText={handleDobChange}
               placeholder="MM/DD/YYYY"
               keyboardType="number-pad"
               error={dobError}
