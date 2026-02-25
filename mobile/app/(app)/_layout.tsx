@@ -50,28 +50,28 @@ export default function AppLayout() {
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color, size }) => <Ionicons name="home" size={size} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="home" size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="chores"
         options={{
           title: 'My Chores',
-          tabBarIcon: ({ color, size }) => <Ionicons name="checkmark-done" size={size} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="checkmark-done" size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="rewards"
         options={{
           title: 'Rewards',
-          tabBarIcon: ({ color, size }) => <Ionicons name="gift" size={size} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="gift" size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
-          tabBarIcon: ({ color, size }) => <Ionicons name="person" size={size} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="person" size={24} color={color} />,
         }}
       />
       <Tabs.Screen
