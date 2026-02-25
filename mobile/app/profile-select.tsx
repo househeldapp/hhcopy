@@ -6,7 +6,6 @@ import {
   FlatList,
   Pressable,
   StyleSheet,
-  Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
@@ -17,7 +16,6 @@ import { PushPermissionPrompt } from '../src/components/notifications/PushPermis
 import type { Profile } from '../src/types';
 
 const ITEM_WIDTH = 140;
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function ProfileSelect() {
   const router = useRouter();
@@ -107,7 +105,7 @@ export default function ProfileSelect() {
         />
 
         {/* Heading */}
-        <Text style={styles.heading}>Who's using HouseHeld?</Text>
+        <Text style={styles.heading}>Who&apos;s using HouseHeld?</Text>
 
         {/* Profile Grid */}
         <FlatList

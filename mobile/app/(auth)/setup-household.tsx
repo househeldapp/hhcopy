@@ -9,7 +9,7 @@ import {
   Platform,
 } from 'react-native';
 import { useRouter, Href } from 'expo-router';
-import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
+import { Colors, Typography, Spacing } from '../../src/constants';
 import { Button, TextInput, PinInput } from '../../src/components/ui';
 import { useProfileStore } from '../../src/stores';
 

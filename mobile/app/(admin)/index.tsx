@@ -1,7 +1,7 @@
-import { SafeAreaView, ScrollView, View, Text, Pressable, StyleSheet } from 'react-native';
+import { SafeAreaView, ScrollView, View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
+import { Colors, Typography, Spacing } from '../../src/constants';
 import { useProfileStore } from '../../src/stores';
 import { Card, Button } from '../../src/components/ui';
 import type { Href } from 'expo-router';
