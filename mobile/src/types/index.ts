@@ -24,9 +24,9 @@ export interface Household {
   createdAt: string;
 }
 
-export type ChoreStatus = 'pending' | 'in_progress' | 'awaiting_approval' | 'approved';
+export type ChoreStatus = 'pending' | 'in_progress' | 'awaiting_approval' | 'approved' | 'rejected';
 
-export interface ChoreInstance {
+export interface ChoreInstancePreview {
   id: string;
   name: string;
   effortLevel: number;
@@ -67,4 +67,71 @@ export interface RecentActivity {
   icon: string;
   timestamp: string;
   profileId: string;
+}
+
+export type ScheduleType = 'recurring' | 'one_time' | 'on_request';
+export type RecurrencePattern = 'daily' | 'weekly' | 'bi_weekly' | 'monthly';
+
+export interface ChecklistItem {
+  id: string;
+  description: string;
+  order: number;
+}
+
+export interface MonthlyRule {
+  days_of_month: number[];
+}
+
+export interface ChoreAssignment {
+  profileId: string;
+  rotationOrder: number;
+  timesAssigned: number;
+  lastAssigned: string | null;
+}
+
+export interface Chore {
+  id: string;
+  name: string;
+  description: string;
+  effortLevel: 1 | 2 | 3;
+  rewardPoints: number;
+  requiresPhoto: boolean;
+  requiresApproval: boolean;
+  scheduleType: ScheduleType;
+  recurrencePattern: RecurrencePattern | null;
+  recurrenceDays: number[];
+  monthlyRules: MonthlyRule[];
+  recurrenceInterval: number;
+  completeByTime: string;
+  room: string;
+  category: string;
+  isActive: boolean;
+  checklist: ChecklistItem[];
+  assignments: ChoreAssignment[];
+  createdAt: string;
+}
+
+export interface ChoreInstance {
+  id: string;
+  choreId: string;
+  choreName: string;
+  choreDescription: string;
+  effortLevel: 1 | 2 | 3;
+  rewardPoints: number;
+  requiresPhoto: boolean;
+  requiresApproval: boolean;
+  assignedTo: string;
+  dueDate: string;
+  dueTime: string;
+  status: ChoreStatus;
+  room: string;
+  category: string;
+  checklist: ChecklistItem[];
+  checklistCompleted: Record<string, boolean>;
+  photos: string[];
+  rejectionFeedback: string;
+  xpAwarded: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  approvedAt: string | null;
 }
