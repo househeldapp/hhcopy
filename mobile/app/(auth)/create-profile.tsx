@@ -136,6 +136,7 @@ export default function CreateProfile() {
         role,
         avatarUrl: null,
         avatarIndex: selectedAvatarIndex,
+        avatarColor: AVATAR_COLORS[selectedAvatarIndex as number],
         dateOfBirth: dobIso as string,
         totalXp: 0,
         currentLevel: 1,
