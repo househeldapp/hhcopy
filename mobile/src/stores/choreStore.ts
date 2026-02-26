@@ -1,0 +1,281 @@
+import { create } from 'zustand';
+import { format, addDays, subDays } from 'date-fns';
+import { Chore, ChoreInstance, ChoreStatus } from '../types';
+import { mockChores, mockChoreInstances } from '../mocks/chores';
+
+interface ChoreState {
+  chores: Chore[];
+  choreInstances: ChoreInstance[];
+  activeTab: 'today' | 'upcoming' | 'completed';
+  sortBy: 'all' | 'room' | 'category';
+  searchQuery: string;
+
+  // Actions
+  loadMockData: () => void;
+  setActiveTab: (tab: 'today' | 'upcoming' | 'completed') => void;
+  setSortBy: (sort: 'all' | 'room' | 'category') => void;
+  setSearchQuery: (query: string) => void;
+  startChore: (instanceId: string) => void;
+  completeChore: (
+    instanceId: string,
+    checklistCompleted: Record<string, boolean>,
+    photos: string[]
+  ) => void;
+  unmarkChore: (instanceId: string) => void;
+  redoChore: (instanceId: string) => void;
+  approveChore: (instanceId: string) => void;
+  rejectChore: (instanceId: string, feedback: string) => void;
+  createChore: (chore: Chore) => void;
+  updateChore: (choreId: string, updates: Partial<Chore>) => void;
+  deleteChore: (choreId: string) => void;
+  toggleAssignment: (choreId: string, profileId: string) => void;
+  requestChore: (choreId: string, profileId: string) => void;
+  toggleChecklistItem: (instanceId: string, checklistItemId: string) => void;
+  addPhoto: (instanceId: string, photoUri: string) => void;
+  removePhoto: (instanceId: string, photoIndex: number) => void;
+
+  // Computed selectors
+  getTodayInstances: (profileId?: string) => ChoreInstance[];
+  getUpcomingInstances: (profileId?: string) => ChoreInstance[];
+  getCompletedInstances: (profileId?: string) => ChoreInstance[];
+  getInstancesForDate: (date: string) => ChoreInstance[];
+  getInstancesForProfile: (profileId: string) => ChoreInstance[];
+  getInstancesForDateRange: (start: string, end: string) => ChoreInstance[];
+  getOnRequestChores: () => Chore[];
+}
+
+export const useChoreStore = create<ChoreState>((set, get) => ({
+  chores: [],
+  choreInstances: [],
+  activeTab: 'today',
+  sortBy: 'all',
+  searchQuery: '',
+
+  loadMockData: () =>
+    set({
+      chores: mockChores as Chore[],
+      choreInstances: mockChoreInstances as ChoreInstance[],
+    }),
+
+  setActiveTab: tab => set({ activeTab: tab }),
+
+  setSortBy: sort => set({ sortBy: sort }),
+
+  setSearchQuery: query => set({ searchQuery: query }),
+
+  startChore: instanceId =>
+    set(state => ({
+      choreInstances: state.choreInstances.map(ci =>
+        ci.id === instanceId
+          ? { ...ci, status: 'in_progress' as const, startedAt: new Date().toISOString() }
+          : ci
+      ),
+    })),
+
+  completeChore: (instanceId, checklistCompleted, photos) =>
+    set(state => ({
+      choreInstances: state.choreInstances.map(ci => {
+        if (ci.id !== instanceId) return ci;
+        const newStatus: ChoreStatus = ci.requiresApproval ? 'awaiting_approval' : 'approved';
+        const xpAwarded = ci.requiresApproval ? 0 : ci.rewardPoints;
+        return {
+          ...ci,
+          status: newStatus,
+          checklistCompleted,
+          photos,
+          completedAt: new Date().toISOString(),
+          xpAwarded,
+          approvedAt: ci.requiresApproval ? null : new Date().toISOString(),
+        };
+      }),
+    })),
+
+  unmarkChore: instanceId =>
+    set(state => ({
+      choreInstances: state.choreInstances.map(ci =>
+        ci.id === instanceId ? { ...ci, status: 'in_progress' as const } : ci
+      ),
+    })),
+
+  redoChore: instanceId =>
+    set(state => ({
+      choreInstances: state.choreInstances.map(ci =>
+        ci.id === instanceId ? { ...ci, status: 'in_progress' as const, rejectionFeedback: '' } : ci
+      ),
+    })),
+
+  approveChore: instanceId =>
+    set(state => ({
+      choreInstances: state.choreInstances.map(ci =>
+        ci.id === instanceId
+          ? {
+              ...ci,
+              status: 'approved' as const,
+              approvedAt: new Date().toISOString(),
+              xpAwarded: ci.rewardPoints,
+            }
+          : ci
+      ),
+    })),
+
+  rejectChore: (instanceId, feedback) =>
+    set(state => ({
+      choreInstances: state.choreInstances.map(ci =>
+        ci.id === instanceId
+          ? { ...ci, status: 'rejected' as const, rejectionFeedback: feedback }
+          : ci
+      ),
+    })),
+
+  createChore: chore => set(state => ({ chores: [...state.chores, chore] })),
+
+  updateChore: (choreId, updates) =>
+    set(state => ({
+      chores: state.chores.map(c => (c.id === choreId ? { ...c, ...updates } : c)),
+    })),
+
+  deleteChore: choreId =>
+    set(state => ({
+      chores: state.chores.filter(c => c.id !== choreId),
+    })),
+
+  toggleAssignment: (choreId, profileId) =>
+    set(state => ({
+      chores: state.chores.map(c => {
+        if (c.id !== choreId) return c;
+        const exists = c.assignments.some(a => a.profileId === profileId);
+        if (exists) {
+          return {
+            ...c,
+            assignments: c.assignments.filter(a => a.profileId !== profileId),
+          };
+        }
+        return {
+          ...c,
+          assignments: [
+            ...c.assignments,
+            {
+              profileId,
+              rotationOrder: c.assignments.length,
+              timesAssigned: 0,
+              lastAssigned: null,
+            },
+          ],
+        };
+      }),
+    })),
+
+  requestChore: (choreId, profileId) =>
+    set(state => {
+      const chore = state.chores.find(c => c.id === choreId);
+      if (!chore) return state;
+      const today = format(new Date(), 'yyyy-MM-dd');
+      const newInstance: ChoreInstance = {
+        id: `ci-req-${Date.now()}`,
+        choreId: chore.id,
+        choreName: chore.name,
+        choreDescription: chore.description,
+        effortLevel: chore.effortLevel,
+        rewardPoints: chore.rewardPoints,
+        requiresPhoto: chore.requiresPhoto,
+        requiresApproval: chore.requiresApproval,
+        assignedTo: profileId,
+        dueDate: today,
+        dueTime: chore.completeByTime,
+        status: 'pending',
+        room: chore.room,
+        category: chore.category,
+        checklist: [...chore.checklist],
+        checklistCompleted: {},
+        photos: [],
+        rejectionFeedback: '',
+        xpAwarded: 0,
+        startedAt: null,
+        completedAt: null,
+        approvedAt: null,
+      };
+      return { choreInstances: [...state.choreInstances, newInstance] };
+    }),
+
+  toggleChecklistItem: (instanceId, checklistItemId) =>
+    set(state => ({
+      choreInstances: state.choreInstances.map(ci => {
+        if (ci.id !== instanceId) return ci;
+        const current = ci.checklistCompleted[checklistItemId] ?? false;
+        return {
+          ...ci,
+          checklistCompleted: {
+            ...ci.checklistCompleted,
+            [checklistItemId]: !current,
+          },
+        };
+      }),
+    })),
+
+  addPhoto: (instanceId, photoUri) =>
+    set(state => ({
+      choreInstances: state.choreInstances.map(ci =>
+        ci.id === instanceId ? { ...ci, photos: [...ci.photos, photoUri] } : ci
+      ),
+    })),
+
+  removePhoto: (instanceId, photoIndex) =>
+    set(state => ({
+      choreInstances: state.choreInstances.map(ci =>
+        ci.id === instanceId ? { ...ci, photos: ci.photos.filter((_, i) => i !== photoIndex) } : ci
+      ),
+    })),
+
+  // Computed selectors
+  getTodayInstances: (profileId?: string) => {
+    const { choreInstances } = get();
+    const today = format(new Date(), 'yyyy-MM-dd');
+    return choreInstances.filter(ci => {
+      if (ci.dueDate !== today) return false;
+      if (profileId && ci.assignedTo !== profileId) return false;
+      return true;
+    });
+  },
+
+  getUpcomingInstances: (profileId?: string) => {
+    const { choreInstances } = get();
+    const today = format(new Date(), 'yyyy-MM-dd');
+    const weekFromNow = format(addDays(new Date(), 7), 'yyyy-MM-dd');
+    return choreInstances.filter(ci => {
+      if (ci.dueDate <= today || ci.dueDate > weekFromNow) return false;
+      if (profileId && ci.assignedTo !== profileId) return false;
+      return true;
+    });
+  },
+
+  getCompletedInstances: (profileId?: string) => {
+    const { choreInstances } = get();
+    const sevenDaysAgo = format(subDays(new Date(), 7), 'yyyy-MM-dd');
+    return choreInstances.filter(ci => {
+      if (ci.status !== 'approved' && ci.status !== 'rejected') return false;
+      if (ci.dueDate < sevenDaysAgo) return false;
+      if (profileId && ci.assignedTo !== profileId) return false;
+      return true;
+    });
+  },
+
+  getInstancesForDate: (date: string) => {
+    const { choreInstances } = get();
+    return choreInstances.filter(ci => ci.dueDate === date);
+  },
+
+  getInstancesForProfile: (profileId: string) => {
+    const { choreInstances } = get();
+    return choreInstances.filter(ci => ci.assignedTo === profileId);
+  },
+
+  getInstancesForDateRange: (start: string, end: string) => {
+    const { choreInstances } = get();
+    return choreInstances.filter(ci => ci.dueDate >= start && ci.dueDate <= end);
+  },
+
+  getOnRequestChores: () => {
+    const { chores } = get();
+    return chores.filter(c => c.scheduleType === 'on_request' && c.isActive);
+  },
+}));
