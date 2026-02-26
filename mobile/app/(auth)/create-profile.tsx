@@ -1,0 +1,517 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  SafeAreaView,
+  ScrollView,
+  Pressable,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter, Href } from 'expo-router';
+import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
+import { Button, TextInput } from '../../src/components/ui';
+import { useProfileStore } from '../../src/stores';
+import { Profile, Role } from '../../src/types';
+
+const AVATAR_COLORS = [
+  '#EF4444',
+  '#F97316',
+  '#F59E0B',
+  '#84CC16',
+  '#22C55E',
+  '#06B6D4',
+  '#3B82F6',
+  '#6366F1',
+  '#8B5CF6',
+  '#EC4899',
+  '#F43F5E',
+  '#14B8A6',
+  '#0EA5E9',
+  '#A855F7',
+  '#D946EF',
+  '#FB923C',
+];
+
+function isUnder13(dobString: string): boolean {
+  const dob = new Date(dobString);
+  if (isNaN(dob.getTime())) return false;
+  const today = new Date();
+  const age = today.getFullYear() - dob.getFullYear();
+  const monthDiff = today.getMonth() - dob.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) {
+    return age - 1 < 13;
+  }
+  return age < 13;
+}
+
+function parseDateString(input: string): Date | null {
+  // Expect MM/DD/YYYY
+  const parts = input.split('/');
+  if (parts.length !== 3) return null;
+  const month = parseInt(parts[0], 10);
+  const day = parseInt(parts[1], 10);
+  const year = parseInt(parts[2], 10);
+  if (
+    isNaN(month) ||
+    isNaN(day) ||
+    isNaN(year) ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    year < 1900 ||
+    year > new Date().getFullYear()
+  ) {
+    return null;
+  }
+  const date = new Date(year, month - 1, day);
+  // Verify the date is valid (handles things like Feb 30)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null;
+  }
+  return date;
+}
+
+export default function CreateProfile() {
+  const router = useRouter();
+  const addProfile = useProfileStore(s => s.addProfile);
+
+  const [name, setName] = useState('');
+  const [selectedAvatarIndex, setSelectedAvatarIndex] = useState<number | null>(null);
+  const [dobText, setDobText] = useState('');
+
+  const handleDobChange = (text: string) => {
+    // Strip non-digits
+    const digits = text.replace(/\D/g, '');
+    // Auto-format as MM/DD/YYYY
+    let formatted = '';
+    if (digits.length <= 2) {
+      formatted = digits;
+    } else if (digits.length <= 4) {
+      formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+    } else {
+      formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)}`;
+    }
+    setDobText(formatted);
+  };
+  const [role, setRole] = useState<Role>('admin');
+  const [coppaConsent, setCoppaConsent] = useState(false);
+  const [addedProfiles, setAddedProfiles] = useState<Profile[]>([]);
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [lastAddedName, setLastAddedName] = useState('');
+  const [attempted, setAttempted] = useState(false);
+
+  const parsedDate = parseDateString(dobText);
+  const dobIso = parsedDate ? parsedDate.toISOString().split('T')[0] : null;
+  const under13 = dobIso ? isUnder13(dobIso) : false;
+
+  const nameError = attempted && name.trim().length === 0 ? 'Name is required' : undefined;
+
+  const avatarError =
+    attempted && selectedAvatarIndex === null ? 'Please choose an avatar' : undefined;
+
+  const dobError = attempted && !parsedDate ? 'Please enter a valid date (MM/DD/YYYY)' : undefined;
+
+  const coppaError =
+    attempted && under13 && !coppaConsent
+      ? 'Parental consent is required for users under 13'
+      : undefined;
+
+  const handleAddMember = () => {
+    setAttempted(true);
+
+    const isNameValid = name.trim().length > 0;
+    const isAvatarValid = selectedAvatarIndex !== null;
+    const isDobValid = parsedDate !== null;
+    const isCoppaValid = !under13 || coppaConsent;
+
+    if (isNameValid && isAvatarValid && isDobValid && isCoppaValid) {
+      const profile: Profile = {
+        id: `p-new-${Date.now()}`,
+        name: name.trim(),
+        role,
+        avatarUrl: null,
+        avatarIndex: selectedAvatarIndex,
+        avatarColor: AVATAR_COLORS[selectedAvatarIndex as number],
+        dateOfBirth: dobIso as string,
+        totalXp: 0,
+        currentLevel: 1,
+        pointsBalance: 0,
+        isActive: true,
+        coppaConsentGiven: coppaConsent,
+        notificationsEnabled: false,
+        hasSeenNotificationPrompt: false,
+      };
+
+      addProfile(profile);
+      setAddedProfiles(prev => [...prev, profile]);
+      setLastAddedName(name.trim());
+      setShowSuccess(true);
+    }
+  };
+
+  const handleAddAnother = () => {
+    setName('');
+    setSelectedAvatarIndex(null);
+    setDobText('');
+    setRole('admin');
+    setCoppaConsent(false);
+    setAttempted(false);
+    setShowSuccess(false);
+  };
+
+  const handleDone = () => {
+    router.replace('/profile-select' as Href);
+  };
+
+  const renderAvatarItem = ({ item, index }: { item: string; index: number }) => {
+    const isSelected = selectedAvatarIndex === index;
+    return (
+      <Pressable
+        onPress={() => setSelectedAvatarIndex(index)}
+        style={[
+          styles.avatarCircle,
+          { backgroundColor: item },
+          isSelected && styles.avatarSelected,
+        ]}
+      >
+        <Text style={styles.avatarText}>{index + 1}</Text>
+      </Pressable>
+    );
+  };
+
+  if (showSuccess) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <View style={styles.successContainer}>
+          <Ionicons name="checkmark-circle" size={80} color={Colors.success} />
+          <Text style={styles.successHeading}>Profile Added!</Text>
+          <Text style={styles.successSubtext}>
+            {lastAddedName} has been added to your household
+          </Text>
+
+          <View style={styles.successButtons}>
+            <Button
+              title="Add Another Member"
+              onPress={handleAddAnother}
+              variant="secondary"
+              fullWidth
+            />
+            {addedProfiles.length >= 1 ? (
+              <View style={styles.doneButtonGap}>
+                <Button
+                  title="Done — Start Using HouseHeld"
+                  onPress={handleDone}
+                  variant="primary"
+                  fullWidth
+                />
+              </View>
+            ) : null}
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Progress indicator */}
+          <View style={styles.progressSection}>
+            <Text style={styles.stepText}>Step 2 of 2</Text>
+            <View style={styles.progressBar}>
+              <View style={styles.progressFillFull} />
+            </View>
+          </View>
+
+          {/* Heading */}
+          <Text style={styles.heading}>Add Family Member</Text>
+
+          {/* Name input */}
+          <TextInput
+            label="Name"
+            value={name}
+            onChangeText={setName}
+            placeholder="Enter name"
+            error={nameError}
+          />
+
+          {/* Avatar picker */}
+          <View style={styles.sectionGap}>
+            <Text style={styles.fieldLabel}>Choose Avatar</Text>
+            <FlatList
+              data={AVATAR_COLORS}
+              renderItem={renderAvatarItem}
+              keyExtractor={(_, index) => index.toString()}
+              numColumns={4}
+              columnWrapperStyle={styles.avatarRow}
+              scrollEnabled={false}
+              contentContainerStyle={styles.avatarGrid}
+            />
+            {avatarError ? <Text style={styles.errorText}>{avatarError}</Text> : null}
+          </View>
+
+          {/* Date of Birth */}
+          <View style={styles.sectionGap}>
+            <TextInput
+              label="Date of Birth"
+              value={dobText}
+              onChangeText={handleDobChange}
+              placeholder="MM/DD/YYYY"
+              keyboardType="number-pad"
+              error={dobError}
+            />
+          </View>
+
+          {/* Role selector */}
+          <View style={styles.sectionGap}>
+            <Text style={styles.fieldLabel}>Role</Text>
+            <View style={styles.roleRow}>
+              <Pressable
+                onPress={() => setRole('admin')}
+                style={[
+                  styles.roleButton,
+                  role === 'admin' ? styles.roleButtonSelected : styles.roleButtonUnselected,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.roleText,
+                    role === 'admin' ? styles.roleTextSelected : styles.roleTextUnselected,
+                  ]}
+                >
+                  Parent
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setRole('member')}
+                style={[
+                  styles.roleButton,
+                  role === 'member' ? styles.roleButtonSelected : styles.roleButtonUnselected,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.roleText,
+                    role === 'member' ? styles.roleTextSelected : styles.roleTextUnselected,
+                  ]}
+                >
+                  Child
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* COPPA consent (conditional) */}
+          {under13 ? (
+            <View style={styles.coppaSection}>
+              <View style={styles.coppaBox}>
+                <Text style={styles.coppaHeading}>Parental Consent Required</Text>
+                <Text style={styles.coppaBody}>
+                  This user is under 13. Federal law (COPPA) requires parental consent for data
+                  collection.
+                </Text>
+                <Pressable
+                  onPress={() => setCoppaConsent(prev => !prev)}
+                  style={styles.coppaCheckRow}
+                >
+                  <Ionicons
+                    name={coppaConsent ? 'checkbox' : 'square-outline'}
+                    size={24}
+                    color={coppaConsent ? Colors.primary : Colors.textSecondary}
+                  />
+                  <Text style={styles.coppaCheckText}>I am the parent/guardian and I consent</Text>
+                </Pressable>
+              </View>
+              {coppaError ? <Text style={styles.errorText}>{coppaError}</Text> : null}
+            </View>
+          ) : null}
+
+          {/* Add Member button */}
+          <View style={styles.buttonWrapper}>
+            <Button title="Add Member" onPress={handleAddMember} variant="primary" fullWidth />
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  flex: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.lg,
+  },
+  progressSection: {
+    marginBottom: Spacing.lg,
+  },
+  stepText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.xs,
+  },
+  progressBar: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.border,
+  },
+  progressFillFull: {
+    width: '100%',
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.primary,
+  },
+  heading: {
+    ...Typography.h2,
+    color: Colors.textPrimary,
+    marginBottom: Spacing.md,
+  },
+  sectionGap: {
+    marginTop: Spacing.md,
+  },
+  fieldLabel: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.xs,
+  },
+  // Avatar grid
+  avatarGrid: {
+    gap: Spacing.xs,
+  },
+  avatarRow: {
+    gap: Spacing.xs,
+  },
+  avatarCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 1,
+    maxWidth: 60,
+  },
+  avatarSelected: {
+    borderWidth: 3,
+    borderColor: Colors.primary,
+    transform: [{ scale: 1.1 }],
+  },
+  avatarText: {
+    ...Typography.body,
+    color: Colors.white,
+    fontFamily: Typography.fontFamily.bold,
+  },
+  // Role selector
+  roleRow: {
+    flexDirection: 'row',
+    gap: Spacing.xs,
+  },
+  roleButton: {
+    flex: 1,
+    height: 44,
+    borderRadius: BorderRadius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleButtonSelected: {
+    backgroundColor: Colors.primary,
+  },
+  roleButtonUnselected: {
+    backgroundColor: Colors.surfaceSecondary,
+  },
+  roleText: {
+    ...Typography.button,
+  },
+  roleTextSelected: {
+    color: Colors.white,
+  },
+  roleTextUnselected: {
+    color: Colors.textSecondary,
+  },
+  // COPPA
+  coppaSection: {
+    marginTop: Spacing.md,
+  },
+  coppaBox: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: BorderRadius.md,
+    padding: Spacing.md,
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+  },
+  coppaHeading: {
+    ...Typography.h4,
+    color: Colors.textPrimary,
+  },
+  coppaBody: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
+    marginTop: Spacing.xs,
+  },
+  coppaCheckRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  coppaCheckText: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+  // Errors
+  errorText: {
+    ...Typography.bodySmall,
+    color: Colors.error,
+    marginTop: 4,
+  },
+  // Button
+  buttonWrapper: {
+    marginTop: Spacing.lg,
+  },
+  // Success state
+  successContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+  },
+  successHeading: {
+    ...Typography.h2,
+    color: Colors.textPrimary,
+    textAlign: 'center',
+    marginTop: Spacing.md,
+  },
+  successSubtext: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginTop: Spacing.xs,
+  },
+  successButtons: {
+    width: '100%',
+    marginTop: Spacing.lg,
+  },
+  doneButtonGap: {
+    marginTop: Spacing.sm,
+  },
+});

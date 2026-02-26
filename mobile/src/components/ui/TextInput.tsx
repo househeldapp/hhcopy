@@ -1,0 +1,107 @@
+import React, { useState } from 'react';
+import {
+  View,
+  TextInput as RNTextInput,
+  Text,
+  Pressable,
+  StyleSheet,
+  KeyboardTypeOptions,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
+
+interface TextInputProps {
+  label?: string;
+  value: string;
+  onChangeText: (text: string) => void;
+  placeholder?: string;
+  error?: string;
+  secureTextEntry?: boolean;
+  keyboardType?: KeyboardTypeOptions;
+}
+
+export const TextInput: React.FC<TextInputProps> = ({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  error,
+  secureTextEntry = false,
+  keyboardType,
+}) => {
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+
+  const togglePasswordVisibility = () => {
+    setIsPasswordVisible(prev => !prev);
+  };
+
+  return (
+    <View style={styles.container}>
+      {label ? <Text style={styles.label}>{label}</Text> : null}
+      <View style={[styles.inputContainer, error ? styles.inputError : null]}>
+        <RNTextInput
+          style={styles.input}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={Colors.textTertiary}
+          secureTextEntry={secureTextEntry && !isPasswordVisible}
+          keyboardType={keyboardType}
+          autoCapitalize="none"
+        />
+        {secureTextEntry ? (
+          <Pressable onPress={togglePasswordVisibility} style={styles.eyeButton} hitSlop={8}>
+            <Ionicons
+              name={isPasswordVisible ? 'eye-off-outline' : 'eye-outline'}
+              size={20}
+              color={Colors.textSecondary}
+            />
+          </Pressable>
+        ) : null}
+      </View>
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    width: '100%',
+  },
+  label: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
+    marginBottom: 4,
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 48,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: BorderRadius.sm,
+    paddingHorizontal: Spacing.sm,
+  },
+  inputError: {
+    borderColor: Colors.error,
+  },
+  input: {
+    flex: 1,
+    height: '100%',
+    ...Typography.body,
+    color: Colors.textPrimary,
+    paddingVertical: Spacing.xs,
+  },
+  eyeButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorText: {
+    ...Typography.bodySmall,
+    color: Colors.error,
+    marginTop: 4,
+  },
+});

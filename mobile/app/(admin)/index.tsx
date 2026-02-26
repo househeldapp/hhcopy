@@ -1,0 +1,124 @@
+import { ScrollView, View, Text, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors, Typography, Spacing } from '../../src/constants';
+import { useProfileStore } from '../../src/stores';
+import { Card, Button } from '../../src/components/ui';
+import type { Href } from 'expo-router';
+
+type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
+
+interface AdminSection {
+  title: string;
+  icon: IoniconsName;
+  sprint: string;
+}
+
+const ADMIN_SECTIONS: AdminSection[] = [
+  { title: 'Manage Profiles', icon: 'people', sprint: 'M1' },
+  { title: 'Manage Chores', icon: 'list', sprint: 'M2' },
+  { title: 'Assign Chores', icon: 'person-add', sprint: 'M2' },
+  { title: 'Manage Rewards', icon: 'gift', sprint: 'M3' },
+  { title: 'Allowance', icon: 'wallet', sprint: 'M3' },
+  { title: 'Approvals', icon: 'checkmark-circle', sprint: 'M4' },
+  { title: 'Send Notification', icon: 'notifications', sprint: 'M4' },
+  { title: 'Subscription', icon: 'card', sprint: 'M4' },
+];
+
+export default function AdminHome() {
+  const router = useRouter();
+  const { household } = useProfileStore();
+
+  const handleSectionPress = (item: AdminSection) => {
+    router.push({
+      pathname: '/(admin)/placeholder',
+      params: { title: item.title, sprint: item.sprint },
+    } as Href);
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.header}>
+          <Text style={styles.heading}>Household Settings</Text>
+          <Text style={styles.subtitle}>{household?.name ?? 'My Household'}</Text>
+        </View>
+
+        <View style={styles.grid}>
+          {ADMIN_SECTIONS.map(item => (
+            <Card key={item.title} style={styles.card} onPress={() => handleSectionPress(item)}>
+              <View style={styles.cardContent}>
+                <Ionicons name={item.icon} size={32} color={Colors.primary} />
+                <Text style={styles.cardTitle}>{item.title}</Text>
+                <Text style={styles.cardSprint}>Sprint {item.sprint}</Text>
+              </View>
+            </Card>
+          ))}
+        </View>
+
+        <View style={styles.backButtonWrapper}>
+          <Button
+            title="Back to App"
+            variant="secondary"
+            fullWidth
+            onPress={() => router.replace('/(app)' as Href)}
+          />
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  scrollContent: {
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.lg,
+  },
+  header: {
+    marginTop: Spacing.md,
+    marginBottom: Spacing.lg,
+  },
+  heading: {
+    ...Typography.h2,
+    color: Colors.textPrimary,
+  },
+  subtitle: {
+    ...Typography.bodyLarge,
+    color: Colors.textSecondary,
+    marginTop: 4,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  card: {
+    width: '48%',
+    padding: Spacing.md,
+    marginBottom: 0,
+  },
+  cardContent: {
+    alignItems: 'center',
+  },
+  cardTitle: {
+    ...Typography.bodySmall,
+    color: Colors.textPrimary,
+    fontFamily: Typography.fontFamily.semiBold,
+    textAlign: 'center',
+    marginTop: Spacing.xs,
+  },
+  cardSprint: {
+    ...Typography.caption,
+    color: Colors.textTertiary,
+    marginTop: 4,
+  },
+  backButtonWrapper: {
+    marginTop: Spacing.lg,
+  },
+});

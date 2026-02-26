@@ -2,17 +2,13 @@
   "expo": {
     "name": "HouseHeld",
     "slug": "househeld",
+    "owner": "househeld-ben-147",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "househeld",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "./assets/images/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
-    "assetBundlePatterns": ["**/*"],
+    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.househeld.app",
@@ -32,9 +28,16 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "@sentry/react-native/expo",
       "expo-router",
       "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ],
       [
         "expo-notifications",
         {
@@ -48,8 +51,15 @@
           "photosPermission": "HouseHeld needs access to your photos to upload chore completion photos.",
           "cameraPermission": "HouseHeld needs access to your camera to take chore completion photos."
         }
-      ]
+      ],
+      "expo-font"
     ],
+    "updates": {
+      "url": "https://u.expo.dev/a89563ed-3280-4c68-8a68-02bd31854b7f"
+    },
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
     "experiments": {
       "typedRoutes": true
     },
