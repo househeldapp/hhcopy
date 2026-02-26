@@ -17,6 +17,16 @@ export const Colors = {
   textTertiary: '#94A3B8',
   white: '#FFFFFF',
   black: '#000000',
+
+  // White transparency variants (for dark/gradient backgrounds)
+  whiteHigh: 'rgba(255,255,255,0.8)',
+  whiteMed: 'rgba(255,255,255,0.7)',
+  whiteLow: 'rgba(255,255,255,0.6)',
+  glassBg: 'rgba(255,255,255,0.12)',
+  glassBgStrong: 'rgba(255,255,255,0.18)',
+  glassBorder: 'rgba(255,255,255,0.2)',
+  glassBorderLight: 'rgba(255,255,255,0.3)',
+  glassOverlay: 'rgba(255,255,255,0.15)',
   badgeCommon: '#9ca3af',
   badgeUncommon: '#22c55e',
   badgeRare: '#3b82f6',

@@ -54,22 +54,25 @@ export default function AppLayout() {
         }}
       />
       <Tabs.Screen
-        name="chores"
+        name="chores/index"
         options={{
+          tabBarLabel: 'My Chores',
           title: 'My Chores',
           tabBarIcon: ({ color }) => <Ionicons name="checkmark-done" size={24} color={color} />,
         }}
       />
       <Tabs.Screen
-        name="rewards"
+        name="rewards/index"
         options={{
+          tabBarLabel: 'Rewards',
           title: 'Rewards',
           tabBarIcon: ({ color }) => <Ionicons name="gift" size={24} color={color} />,
         }}
       />
       <Tabs.Screen
-        name="profile"
+        name="profile/index"
         options={{
+          tabBarLabel: 'Profile',
           title: 'Profile',
           tabBarIcon: ({ color }) => <Ionicons name="person" size={24} color={color} />,
         }}

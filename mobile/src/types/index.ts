@@ -6,6 +6,7 @@ export interface Profile {
   role: Role;
   avatarUrl: string | null;
   avatarIndex?: number;
+  avatarColor?: string;
   dateOfBirth: string;
   totalXp: number;
   currentLevel: number;

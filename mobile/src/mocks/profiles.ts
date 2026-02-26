@@ -11,6 +11,7 @@ export const mockProfiles = [
     name: 'Mom',
     role: 'admin' as const,
     avatarUrl: null,
+    avatarColor: '#eb2563', // accent
     dateOfBirth: '1988-03-15',
     totalXp: 0,
     currentLevel: 1,
@@ -25,6 +26,7 @@ export const mockProfiles = [
     name: 'Dad',
     role: 'admin' as const,
     avatarUrl: null,
+    avatarColor: '#2563EB', // primary
     dateOfBirth: '1986-07-22',
     totalXp: 0,
     currentLevel: 1,
@@ -39,6 +41,7 @@ export const mockProfiles = [
     name: 'Emma',
     role: 'member' as const,
     avatarUrl: null,
+    avatarColor: '#ebad25', // secondary
     dateOfBirth: '2014-05-10',
     totalXp: 450,
     currentLevel: 3,
@@ -53,6 +56,7 @@ export const mockProfiles = [
     name: 'Jack',
     role: 'member' as const,
     avatarUrl: null,
+    avatarColor: '#6b95f1', // primaryLight
     dateOfBirth: '2012-11-28',
     totalXp: 280,
     currentLevel: 2,

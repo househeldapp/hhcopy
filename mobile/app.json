@@ -2,6 +2,7 @@
   "expo": {
     "name": "HouseHeld",
     "slug": "househeld",
+    "owner": "househeld-ben-147",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -53,6 +54,12 @@
       ],
       "expo-font"
     ],
+    "updates": {
+      "url": "https://u.expo.dev/a89563ed-3280-4c68-8a68-02bd31854b7f"
+    },
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
     "experiments": {
       "typedRoutes": true
     },
