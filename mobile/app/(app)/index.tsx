@@ -1,39 +1,56 @@
-import React, { useState, useCallback } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
-import { Card, ProgressRing, Toast } from '../../src/components/ui';
+import { Card, ProgressRing } from '../../src/components/ui';
 import { ChoreCard } from '../../src/components/home/ChoreCard';
 import { ActivityItem } from '../../src/components/home/ActivityItem';
-import { useProfileStore } from '../../src/stores';
-import { mockTodayChores } from '../../src/mocks/choresPreview';
+import { useProfileStore, useChoreStore } from '../../src/stores';
 import { mockRecentActivity } from '../../src/mocks/recentActivity';
-import { mockProfiles } from '../../src/mocks/profiles';
-
-const getProfileName = (profileId: string) => {
-  const profile = mockProfiles.find(p => p.id === profileId);
-  return profile?.name || 'Unknown';
-};
 
 export default function Home() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const [toastVisible, setToastVisible] = useState(false);
-  const [toastMessage, setToastMessage] = useState('');
+  const profiles = useProfileStore(s => s.profiles);
+  const loadChoreData = useChoreStore(s => s.loadMockData);
+  const choreInstances = useChoreStore(s => s.choreInstances);
+  const getTodayInstances = useChoreStore(s => s.getTodayInstances);
 
-  const showToast = useCallback((message: string) => {
-    setToastMessage(message);
-    setToastVisible(true);
-  }, []);
+  // Ensure choreStore has data
+  useEffect(() => {
+    if (choreInstances.length === 0) loadChoreData();
+  }, [choreInstances.length, loadChoreData]);
 
-  const hideToast = useCallback(() => {
-    setToastVisible(false);
-  }, []);
+  const getProfileName = (profileId: string) => {
+    const profile = profiles.find(p => p.id === profileId);
+    return profile?.name || 'Unknown';
+  };
+
+  // Get today's chores for the active profile
+  const todayChores = useMemo(() => {
+    return getTodayInstances(activeProfile?.id);
+  }, [getTodayInstances, activeProfile?.id]);
+
+  // Map ChoreInstance to ChoreInstancePreview shape for ChoreCard
+  const todayChorePreviews = useMemo(
+    () =>
+      todayChores.map(ci => ({
+        id: ci.id,
+        name: ci.choreName,
+        effortLevel: ci.effortLevel,
+        room: ci.room,
+        status: ci.status,
+        assignedTo: ci.assignedTo,
+        dueTime: ci.dueTime,
+        rewardPoints: ci.rewardPoints,
+      })),
+    [todayChores]
+  );
 
   // Calculate overview stats
-  const totalCount = mockTodayChores.length;
-  const completedCount = mockTodayChores.filter(c => c.status === 'approved').length;
+  const totalCount = todayChorePreviews.length;
+  const completedCount = todayChorePreviews.filter(c => c.status === 'approved').length;
   const progress = totalCount > 0 ? completedCount / totalCount : 0;
 
   // Points balance from active profile
@@ -77,12 +94,17 @@ export default function Home() {
         {/* Chore Cards Section */}
         <Text style={styles.sectionTitle}>Today&apos;s Chores</Text>
         <View style={styles.choresList}>
-          {mockTodayChores.map(chore => (
+          {todayChorePreviews.map(chore => (
             <ChoreCard
               key={chore.id}
               chore={chore}
               profileName={getProfileName(chore.assignedTo)}
-              onPress={() => showToast('Coming in Sprint M2')}
+              onPress={() =>
+                router.push({
+                  pathname: '/(app)/chores/[id]',
+                  params: { id: chore.id },
+                } as Href)
+              }
             />
           ))}
         </View>
@@ -96,13 +118,19 @@ export default function Home() {
               <Text style={styles.quickActionLabel}>Settings</Text>
             </View>
           </Card>
-          <Card style={styles.quickActionCard} onPress={() => showToast('Coming in Sprint M2')}>
+          <Card
+            style={styles.quickActionCard}
+            onPress={() => router.push('/(app)/calendar' as Href)}
+          >
             <View style={styles.quickActionContent}>
               <Ionicons name="calendar" size={28} color={Colors.primary} />
               <Text style={styles.quickActionLabel}>Calendar</Text>
             </View>
           </Card>
-          <Card style={styles.quickActionCard} onPress={() => showToast('Coming in Sprint M2')}>
+          <Card
+            style={styles.quickActionCard}
+            onPress={() => router.push('/(app)/chores/request' as Href)}
+          >
             <View style={styles.quickActionContent}>
               <Ionicons name="document-text" size={28} color={Colors.primary} />
               <Text style={styles.quickActionLabel}>Request</Text>
@@ -118,9 +146,6 @@ export default function Home() {
           ))}
         </View>
       </ScrollView>
-
-      {/* Toast overlay */}
-      <Toast message={toastMessage} type="info" visible={toastVisible} onHide={hideToast} />
     </View>
   );
 }
