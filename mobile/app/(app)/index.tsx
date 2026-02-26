@@ -30,7 +30,7 @@ export default function Home() {
   // Get today's chores for the active profile
   const todayChores = useMemo(() => {
     return getTodayInstances(activeProfile?.id);
-  }, [getTodayInstances, activeProfile?.id]);
+  }, [getTodayInstances, activeProfile?.id, choreInstances]);
 
   // Map ChoreInstance to ChoreInstancePreview shape for ChoreCard
   const todayChorePreviews = useMemo(

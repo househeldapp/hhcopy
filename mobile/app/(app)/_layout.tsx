@@ -95,6 +95,11 @@ export default function AppLayout() {
           href: null,
         }}
       />
+      {/* Hide sub-routes from tab bar */}
+      <Tabs.Screen name="chores/[id]" options={{ href: null }} />
+      <Tabs.Screen name="chores/request" options={{ href: null }} />
+      <Tabs.Screen name="chores/daily-overview" options={{ href: null }} />
+      <Tabs.Screen name="calendar/chart" options={{ href: null }} />
     </Tabs>
   );
 }
