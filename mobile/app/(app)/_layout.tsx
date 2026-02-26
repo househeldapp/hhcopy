@@ -65,6 +65,15 @@ export default function AppLayout() {
         }}
       />
       <Tabs.Screen
+        name="calendar/index"
+        options={{
+          tabBarLabel: 'Calendar',
+          title: 'Calendar',
+          headerShown: false,
+          tabBarIcon: ({ color }) => <Ionicons name="calendar" size={24} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="rewards/index"
         options={{
           tabBarLabel: 'Rewards',
