@@ -3,3 +3,7 @@ export { ChoreStatusBadge } from './ChoreStatusBadge';
 export { ChoreCard } from './ChoreCard';
 export { ChecklistView } from './ChecklistView';
 export { PhotoCapture } from './PhotoCapture';
+export { SuggestionPicker } from './SuggestionPicker';
+export { RecurrenceConfig } from './RecurrenceConfig';
+export { MonthlyDayPicker } from './MonthlyDayPicker';
+export { SchedulePreview } from './SchedulePreview';
