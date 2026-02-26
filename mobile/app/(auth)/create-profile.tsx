@@ -42,10 +42,7 @@ function isUnder13(dobString: string): boolean {
   const today = new Date();
   const age = today.getFullYear() - dob.getFullYear();
   const monthDiff = today.getMonth() - dob.getMonth();
-  if (
-    monthDiff < 0 ||
-    (monthDiff === 0 && today.getDate() < dob.getDate())
-  ) {
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) {
     return age - 1 < 13;
   }
   return age < 13;
@@ -73,11 +70,7 @@ function parseDateString(input: string): Date | null {
   }
   const date = new Date(year, month - 1, day);
   // Verify the date is valid (handles things like Feb 30)
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
     return null;
   }
   return date;
@@ -85,12 +78,10 @@ function parseDateString(input: string): Date | null {
 
 export default function CreateProfile() {
   const router = useRouter();
-  const addProfile = useProfileStore((s) => s.addProfile);
+  const addProfile = useProfileStore(s => s.addProfile);
 
   const [name, setName] = useState('');
-  const [selectedAvatarIndex, setSelectedAvatarIndex] = useState<number | null>(
-    null,
-  );
+  const [selectedAvatarIndex, setSelectedAvatarIndex] = useState<number | null>(null);
   const [dobText, setDobText] = useState('');
 
   const handleDobChange = (text: string) => {
@@ -118,16 +109,12 @@ export default function CreateProfile() {
   const dobIso = parsedDate ? parsedDate.toISOString().split('T')[0] : null;
   const under13 = dobIso ? isUnder13(dobIso) : false;
 
-  const nameError =
-    attempted && name.trim().length === 0 ? 'Name is required' : undefined;
+  const nameError = attempted && name.trim().length === 0 ? 'Name is required' : undefined;
 
   const avatarError =
-    attempted && selectedAvatarIndex === null
-      ? 'Please choose an avatar'
-      : undefined;
+    attempted && selectedAvatarIndex === null ? 'Please choose an avatar' : undefined;
 
-  const dobError =
-    attempted && !parsedDate ? 'Please enter a valid date (MM/DD/YYYY)' : undefined;
+  const dobError = attempted && !parsedDate ? 'Please enter a valid date (MM/DD/YYYY)' : undefined;
 
   const coppaError =
     attempted && under13 && !coppaConsent
@@ -160,7 +147,7 @@ export default function CreateProfile() {
       };
 
       addProfile(profile);
-      setAddedProfiles((prev) => [...prev, profile]);
+      setAddedProfiles(prev => [...prev, profile]);
       setLastAddedName(name.trim());
       setShowSuccess(true);
     }
@@ -200,11 +187,7 @@ export default function CreateProfile() {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.successContainer}>
-          <Ionicons
-            name="checkmark-circle"
-            size={80}
-            color={Colors.success}
-          />
+          <Ionicons name="checkmark-circle" size={80} color={Colors.success} />
           <Text style={styles.successHeading}>Profile Added!</Text>
           <Text style={styles.successSubtext}>
             {lastAddedName} has been added to your household
@@ -275,9 +258,7 @@ export default function CreateProfile() {
               scrollEnabled={false}
               contentContainerStyle={styles.avatarGrid}
             />
-            {avatarError ? (
-              <Text style={styles.errorText}>{avatarError}</Text>
-            ) : null}
+            {avatarError ? <Text style={styles.errorText}>{avatarError}</Text> : null}
           </View>
 
           {/* Date of Birth */}
@@ -300,17 +281,13 @@ export default function CreateProfile() {
                 onPress={() => setRole('admin')}
                 style={[
                   styles.roleButton,
-                  role === 'admin'
-                    ? styles.roleButtonSelected
-                    : styles.roleButtonUnselected,
+                  role === 'admin' ? styles.roleButtonSelected : styles.roleButtonUnselected,
                 ]}
               >
                 <Text
                   style={[
                     styles.roleText,
-                    role === 'admin'
-                      ? styles.roleTextSelected
-                      : styles.roleTextUnselected,
+                    role === 'admin' ? styles.roleTextSelected : styles.roleTextUnselected,
                   ]}
                 >
                   Parent
@@ -320,17 +297,13 @@ export default function CreateProfile() {
                 onPress={() => setRole('member')}
                 style={[
                   styles.roleButton,
-                  role === 'member'
-                    ? styles.roleButtonSelected
-                    : styles.roleButtonUnselected,
+                  role === 'member' ? styles.roleButtonSelected : styles.roleButtonUnselected,
                 ]}
               >
                 <Text
                   style={[
                     styles.roleText,
-                    role === 'member'
-                      ? styles.roleTextSelected
-                      : styles.roleTextUnselected,
+                    role === 'member' ? styles.roleTextSelected : styles.roleTextUnselected,
                   ]}
                 >
                   Child
@@ -343,15 +316,13 @@ export default function CreateProfile() {
           {under13 ? (
             <View style={styles.coppaSection}>
               <View style={styles.coppaBox}>
-                <Text style={styles.coppaHeading}>
-                  Parental Consent Required
-                </Text>
+                <Text style={styles.coppaHeading}>Parental Consent Required</Text>
                 <Text style={styles.coppaBody}>
-                  This user is under 13. Federal law (COPPA) requires parental
-                  consent for data collection.
+                  This user is under 13. Federal law (COPPA) requires parental consent for data
+                  collection.
                 </Text>
                 <Pressable
-                  onPress={() => setCoppaConsent((prev) => !prev)}
+                  onPress={() => setCoppaConsent(prev => !prev)}
                   style={styles.coppaCheckRow}
                 >
                   <Ionicons
@@ -359,25 +330,16 @@ export default function CreateProfile() {
                     size={24}
                     color={coppaConsent ? Colors.primary : Colors.textSecondary}
                   />
-                  <Text style={styles.coppaCheckText}>
-                    I am the parent/guardian and I consent
-                  </Text>
+                  <Text style={styles.coppaCheckText}>I am the parent/guardian and I consent</Text>
                 </Pressable>
               </View>
-              {coppaError ? (
-                <Text style={styles.errorText}>{coppaError}</Text>
-              ) : null}
+              {coppaError ? <Text style={styles.errorText}>{coppaError}</Text> : null}
             </View>
           ) : null}
 
           {/* Add Member button */}
           <View style={styles.buttonWrapper}>
-            <Button
-              title="Add Member"
-              onPress={handleAddMember}
-              variant="primary"
-              fullWidth
-            />
+            <Button title="Add Member" onPress={handleAddMember} variant="primary" fullWidth />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

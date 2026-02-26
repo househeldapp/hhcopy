@@ -12,13 +12,13 @@ import { mockRecentActivity } from '../../src/mocks/recentActivity';
 import { mockProfiles } from '../../src/mocks/profiles';
 
 const getProfileName = (profileId: string) => {
-  const profile = mockProfiles.find((p) => p.id === profileId);
+  const profile = mockProfiles.find(p => p.id === profileId);
   return profile?.name || 'Unknown';
 };
 
 export default function Home() {
   const router = useRouter();
-  const activeProfile = useProfileStore((s) => s.activeProfile);
+  const activeProfile = useProfileStore(s => s.activeProfile);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
@@ -33,9 +33,7 @@ export default function Home() {
 
   // Calculate overview stats
   const totalCount = mockTodayChores.length;
-  const completedCount = mockTodayChores.filter(
-    (c) => c.status === 'approved'
-  ).length;
+  const completedCount = mockTodayChores.filter(c => c.status === 'approved').length;
   const progress = totalCount > 0 ? completedCount / totalCount : 0;
 
   // Points balance from active profile
@@ -71,9 +69,7 @@ export default function Home() {
               <Text style={styles.overviewSubtitle}>
                 {completedCount} of {totalCount} complete
               </Text>
-              <Text style={styles.overviewCaption}>
-                {totalCount} chores to do today
-              </Text>
+              <Text style={styles.overviewCaption}>{totalCount} chores to do today</Text>
             </View>
           </View>
         </Card>
@@ -81,7 +77,7 @@ export default function Home() {
         {/* Chore Cards Section */}
         <Text style={styles.sectionTitle}>Today&apos;s Chores</Text>
         <View style={styles.choresList}>
-          {mockTodayChores.map((chore) => (
+          {mockTodayChores.map(chore => (
             <ChoreCard
               key={chore.id}
               chore={chore}
@@ -94,28 +90,19 @@ export default function Home() {
         {/* Quick Actions Row */}
         <Text style={styles.quickActionsHeading}>Quick Actions</Text>
         <View style={styles.quickActionsRow}>
-          <Card
-            style={styles.quickActionCard}
-            onPress={() => router.push('/(admin)' as Href)}
-          >
+          <Card style={styles.quickActionCard} onPress={() => router.push('/(admin)' as Href)}>
             <View style={styles.quickActionContent}>
               <Ionicons name="settings" size={28} color={Colors.primary} />
               <Text style={styles.quickActionLabel}>Settings</Text>
             </View>
           </Card>
-          <Card
-            style={styles.quickActionCard}
-            onPress={() => showToast('Coming in Sprint M2')}
-          >
+          <Card style={styles.quickActionCard} onPress={() => showToast('Coming in Sprint M2')}>
             <View style={styles.quickActionContent}>
               <Ionicons name="calendar" size={28} color={Colors.primary} />
               <Text style={styles.quickActionLabel}>Calendar</Text>
             </View>
           </Card>
-          <Card
-            style={styles.quickActionCard}
-            onPress={() => showToast('Coming in Sprint M2')}
-          >
+          <Card style={styles.quickActionCard} onPress={() => showToast('Coming in Sprint M2')}>
             <View style={styles.quickActionContent}>
               <Ionicons name="document-text" size={28} color={Colors.primary} />
               <Text style={styles.quickActionLabel}>Request</Text>
@@ -126,19 +113,14 @@ export default function Home() {
         {/* Recent Activity Feed */}
         <Text style={styles.activityHeading}>Recent Activity</Text>
         <View style={styles.activityList}>
-          {mockRecentActivity.map((activity) => (
+          {mockRecentActivity.map(activity => (
             <ActivityItem key={activity.id} activity={activity} />
           ))}
         </View>
       </ScrollView>
 
       {/* Toast overlay */}
-      <Toast
-        message={toastMessage}
-        type="info"
-        visible={toastVisible}
-        onHide={hideToast}
-      />
+      <Toast message={toastMessage} type="info" visible={toastVisible} onHide={hideToast} />
     </View>
   );
 }

@@ -7,7 +7,6 @@ import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
 import { useProfileStore } from '../../src/stores';
 import { PinInput } from '../../src/components/ui';
 
-
 export default function AdminLayout() {
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);

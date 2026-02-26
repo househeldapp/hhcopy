@@ -1,13 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import {
-  View,
-  Text,
-  Image,
-  Pressable,
-  StyleSheet,
-  Animated,
-  ScrollView,
-} from 'react-native';
+import { View, Text, Image, Pressable, StyleSheet, Animated, ScrollView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
@@ -20,13 +12,7 @@ import type { Profile } from '../src/types';
 const CARD_GAP = Spacing.sm;
 
 // --- Profile Card with spring animation ---
-function ProfileCard({
-  profile,
-  onPress,
-}: {
-  profile: Profile;
-  onPress: () => void;
-}) {
+function ProfileCard({ profile, onPress }: { profile: Profile; onPress: () => void }) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -56,11 +42,7 @@ function ProfileCard({
   const needsContrast = avatarBg === Colors.primary;
 
   return (
-    <Pressable
-      onPress={onPress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-    >
+    <Pressable onPress={onPress} onPressIn={handlePressIn} onPressOut={handlePressOut}>
       <Animated.View
         style={[
           styles.card,
@@ -70,11 +52,13 @@ function ProfileCard({
       >
         {/* Avatar */}
         <View style={styles.avatarWrapper}>
-          <View style={[
-            styles.avatar,
-            { backgroundColor: avatarBg },
-            needsContrast && styles.avatarContrast,
-          ]}>
+          <View
+            style={[
+              styles.avatar,
+              { backgroundColor: avatarBg },
+              needsContrast && styles.avatarContrast,
+            ]}
+          >
             <Text style={styles.avatarInitial}>{initial}</Text>
           </View>
           {/* Level badge — children only */}
@@ -122,17 +106,8 @@ function AddUserCard({ onPress }: { onPress: () => void }) {
   };
 
   return (
-    <Pressable
-      onPress={onPress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-    >
-      <Animated.View
-        style={[
-          styles.addCard,
-          { transform: [{ scale: scaleAnim }] },
-        ]}
-      >
+    <Pressable onPress={onPress} onPressIn={handlePressIn} onPressOut={handlePressOut}>
+      <Animated.View style={[styles.addCard, { transform: [{ scale: scaleAnim }] }]}>
         <Ionicons name="add" size={40} color={Colors.white} />
         <Text style={styles.addCardText}>Add User</Text>
       </Animated.View>
@@ -165,8 +140,7 @@ export default function ProfileSelect() {
       profileStore.setActiveProfile(profile);
       setSelectedProfile(profile);
 
-      const hasSeenPrompt =
-        profile.hasSeenNotificationPrompt || seenPromptIds.has(profile.id);
+      const hasSeenPrompt = profile.hasSeenNotificationPrompt || seenPromptIds.has(profile.id);
 
       if (!hasSeenPrompt) {
         setShowNotificationPrompt(true);
@@ -174,12 +148,12 @@ export default function ProfileSelect() {
         router.replace('/(app)' as Href);
       }
     },
-    [profileStore, seenPromptIds, router],
+    [profileStore, seenPromptIds, router]
   );
 
   const handleEnableNotifications = useCallback(() => {
     if (selectedProfile) {
-      setSeenPromptIds((prev) => new Set(prev).add(selectedProfile.id));
+      setSeenPromptIds(prev => new Set(prev).add(selectedProfile.id));
     }
     setShowNotificationPrompt(false);
     navigateToApp();
@@ -187,7 +161,7 @@ export default function ProfileSelect() {
 
   const handleDismissNotifications = useCallback(() => {
     if (selectedProfile) {
-      setSeenPromptIds((prev) => new Set(prev).add(selectedProfile.id));
+      setSeenPromptIds(prev => new Set(prev).add(selectedProfile.id));
     }
     setShowNotificationPrompt(false);
     navigateToApp();
@@ -215,10 +189,7 @@ export default function ProfileSelect() {
   }
 
   return (
-    <LinearGradient
-      colors={[Colors.primaryDark, Colors.primary]}
-      style={styles.gradient}
-    >
+    <LinearGradient colors={[Colors.primaryDark, Colors.primary]} style={styles.gradient}>
       <SafeAreaView style={styles.safe}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -245,19 +216,16 @@ export default function ProfileSelect() {
           <View style={styles.grid}>
             {rows.map((row, rowIdx) => (
               <View key={rowIdx} style={styles.gridRow}>
-                {row.map((item) =>
+                {row.map(item =>
                   item === 'add' ? (
                     <View key="add-user" style={styles.gridCell}>
                       <AddUserCard onPress={handleAddUser} />
                     </View>
                   ) : (
                     <View key={item.id} style={styles.gridCell}>
-                      <ProfileCard
-                        profile={item}
-                        onPress={() => handleProfilePress(item)}
-                      />
+                      <ProfileCard profile={item} onPress={() => handleProfilePress(item)} />
                     </View>
-                  ),
+                  )
                 )}
                 {/* If odd row, add empty spacer */}
                 {row.length === 1 && <View style={styles.gridCell} />}

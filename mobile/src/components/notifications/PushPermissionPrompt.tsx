@@ -20,12 +20,7 @@ export const PushPermissionPrompt: React.FC<PushPermissionPromptProps> = ({
     <Modal visible={visible} onClose={onDismiss}>
       <View style={styles.container}>
         {/* Bell icon */}
-        <Ionicons
-          name="notifications"
-          size={64}
-          color={Colors.primary}
-          style={styles.icon}
-        />
+        <Ionicons name="notifications" size={64} color={Colors.primary} style={styles.icon} />
 
         {/* Heading */}
         <Text style={styles.heading}>Stay in the Loop!</Text>

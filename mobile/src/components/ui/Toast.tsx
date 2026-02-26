@@ -26,12 +26,7 @@ const TOAST_COLORS: Record<ToastType, string> = {
 
 const AUTO_DISMISS_MS = 3000;
 
-export const Toast: React.FC<ToastProps> = ({
-  message,
-  type = 'info',
-  visible,
-  onHide,
-}) => {
+export const Toast: React.FC<ToastProps> = ({ message, type = 'info', visible, onHide }) => {
   const opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -64,19 +59,11 @@ export const Toast: React.FC<ToastProps> = ({
 
   return (
     <Animated.View
-      style={[
-        styles.container,
-        { backgroundColor: TOAST_COLORS[type], opacity },
-      ]}
+      style={[styles.container, { backgroundColor: TOAST_COLORS[type], opacity }]}
       pointerEvents="none"
     >
       <View style={styles.content}>
-        <Ionicons
-          name={TOAST_ICONS[type]}
-          size={20}
-          color={Colors.white}
-          style={styles.icon}
-        />
+        <Ionicons name={TOAST_ICONS[type]} size={20} color={Colors.white} style={styles.icon} />
         <Text style={styles.message} numberOfLines={2}>
           {message}
         </Text>

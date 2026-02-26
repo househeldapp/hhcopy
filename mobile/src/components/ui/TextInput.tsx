@@ -32,18 +32,13 @@ export const TextInput: React.FC<TextInputProps> = ({
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
   const togglePasswordVisibility = () => {
-    setIsPasswordVisible((prev) => !prev);
+    setIsPasswordVisible(prev => !prev);
   };
 
   return (
     <View style={styles.container}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
-      <View
-        style={[
-          styles.inputContainer,
-          error ? styles.inputError : null,
-        ]}
-      >
+      <View style={[styles.inputContainer, error ? styles.inputError : null]}>
         <RNTextInput
           style={styles.input}
           value={value}
@@ -55,11 +50,7 @@ export const TextInput: React.FC<TextInputProps> = ({
           autoCapitalize="none"
         />
         {secureTextEntry ? (
-          <Pressable
-            onPress={togglePasswordVisibility}
-            style={styles.eyeButton}
-            hitSlop={8}
-          >
+          <Pressable onPress={togglePasswordVisibility} style={styles.eyeButton} hitSlop={8}>
             <Ionicons
               name={isPasswordVisible ? 'eye-off-outline' : 'eye-outline'}
               size={20}

@@ -18,12 +18,7 @@ interface ModalProps {
   children: React.ReactNode;
 }
 
-export const Modal: React.FC<ModalProps> = ({
-  visible,
-  onClose,
-  title,
-  children,
-}) => {
+export const Modal: React.FC<ModalProps> = ({ visible, onClose, title, children }) => {
   return (
     <RNModal
       visible={visible}
@@ -54,11 +49,7 @@ export const Modal: React.FC<ModalProps> = ({
                 accessibilityLabel="Close"
                 accessibilityRole="button"
               >
-                <Ionicons
-                  name="close"
-                  size={22}
-                  color={Colors.textSecondary}
-                />
+                <Ionicons name="close" size={22} color={Colors.textSecondary} />
               </Pressable>
             </View>
 

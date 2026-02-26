@@ -11,11 +11,7 @@ interface ProfileAvatarProps {
   onPress?: () => void;
 }
 
-export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
-  profile,
-  size = 'lg',
-  onPress,
-}) => {
+export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({ profile, size = 'lg', onPress }) => {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -36,17 +32,8 @@ export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
   const nameStyle = size === 'lg' ? styles.nameLarge : styles.nameMedium;
 
   const content = (
-    <Animated.View
-      style={[
-        styles.container,
-        { transform: [{ scale: scaleAnim }] },
-      ]}
-    >
-      <Avatar
-        name={profile.name}
-        imageUrl={profile.avatarUrl}
-        size={size}
-      />
+    <Animated.View style={[styles.container, { transform: [{ scale: scaleAnim }] }]}>
+      <Avatar name={profile.name} imageUrl={profile.avatarUrl} size={size} />
       <Text style={nameStyle}>{profile.name}</Text>
       <Badge label={roleLabel} />
     </Animated.View>
@@ -54,11 +41,7 @@ export const ProfileAvatar: React.FC<ProfileAvatarProps> = ({
 
   if (onPress) {
     return (
-      <Pressable
-        onPress={onPress}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-      >
+      <Pressable onPress={onPress} onPressIn={handlePressIn} onPressOut={handlePressOut}>
         {content}
       </Pressable>
     );

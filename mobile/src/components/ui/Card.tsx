@@ -13,11 +13,7 @@ export const Card: React.FC<CardProps> = ({ children, style, onPress }) => {
     return (
       <Pressable
         onPress={onPress}
-        style={({ pressed }) => [
-          styles.card,
-          style,
-          pressed && styles.pressed,
-        ]}
+        style={({ pressed }) => [styles.card, style, pressed && styles.pressed]}
       >
         {children}
       </Pressable>

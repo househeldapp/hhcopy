@@ -35,7 +35,7 @@ function getPasswordStrength(password: string) {
 
 export default function Register() {
   const router = useRouter();
-  const register = useAuthStore((s) => s.register);
+  const register = useAuthStore(s => s.register);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -43,19 +43,13 @@ export default function Register() {
   const [attempted, setAttempted] = useState(false);
 
   const emailError =
-    attempted && !/\S+@\S+\.\S+/.test(email)
-      ? 'Please enter a valid email'
-      : undefined;
+    attempted && !/\S+@\S+\.\S+/.test(email) ? 'Please enter a valid email' : undefined;
 
   const passwordError =
-    attempted && password.length < 12
-      ? 'Password must be at least 12 characters'
-      : undefined;
+    attempted && password.length < 12 ? 'Password must be at least 12 characters' : undefined;
 
   const confirmPasswordError =
-    attempted && confirmPassword !== password
-      ? 'Passwords do not match'
-      : undefined;
+    attempted && confirmPassword !== password ? 'Passwords do not match' : undefined;
 
   const strength = getPasswordStrength(password);
 
@@ -89,9 +83,7 @@ export default function Register() {
           />
 
           <Text style={styles.heading}>Create Account</Text>
-          <Text style={styles.subtitle}>
-            Set up your family&apos;s HouseHeld
-          </Text>
+          <Text style={styles.subtitle}>Set up your family&apos;s HouseHeld</Text>
 
           <View style={styles.formGap} />
 
@@ -148,12 +140,7 @@ export default function Register() {
           />
 
           <View style={styles.buttonWrapper}>
-            <Button
-              title="Create Account"
-              onPress={handleRegister}
-              variant="primary"
-              fullWidth
-            />
+            <Button title="Create Account" onPress={handleRegister} variant="primary" fullWidth />
           </View>
 
           <View style={styles.footerRow}>

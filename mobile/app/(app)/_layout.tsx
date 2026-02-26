@@ -7,8 +7,8 @@ import { useProfileStore, useNotificationStore } from '../../src/stores';
 
 export default function AppLayout() {
   const router = useRouter();
-  const activeProfile = useProfileStore((s) => s.activeProfile);
-  const unreadCount = useNotificationStore((s) => s.unreadCount);
+  const activeProfile = useProfileStore(s => s.activeProfile);
+  const unreadCount = useNotificationStore(s => s.unreadCount);
 
   return (
     <Tabs
@@ -35,7 +35,10 @@ export default function AppLayout() {
           </View>
         ),
         headerRight: () => (
-          <Pressable onPress={() => router.push('/(app)/notifications' as Href)} style={styles.headerRight}>
+          <Pressable
+            onPress={() => router.push('/(app)/notifications' as Href)}
+            style={styles.headerRight}
+          >
             <Ionicons name="notifications-outline" size={24} color={Colors.textPrimary} />
             {unreadCount > 0 && (
               <View style={styles.badge}>

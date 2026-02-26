@@ -15,7 +15,7 @@ import { useProfileStore } from '../../src/stores';
 
 export default function SetupHousehold() {
   const router = useRouter();
-  const setHousehold = useProfileStore((s) => s.setHousehold);
+  const setHousehold = useProfileStore(s => s.setHousehold);
 
   const [householdName, setHouseholdName] = useState('');
   const [pin, setPin] = useState('');
@@ -23,16 +23,12 @@ export default function SetupHousehold() {
   const [attempted, setAttempted] = useState(false);
 
   const nameError =
-    attempted && householdName.trim().length === 0
-      ? 'Household name is required'
-      : undefined;
+    attempted && householdName.trim().length === 0 ? 'Household name is required' : undefined;
 
   const pinLengthValid = pin.length >= 4 && pin.length <= 6;
-  const pinError =
-    attempted && !pinLengthValid ? 'PIN must be 4-6 digits' : undefined;
+  const pinError = attempted && !pinLengthValid ? 'PIN must be 4-6 digits' : undefined;
 
-  const pinMismatch =
-    attempted && pin.length > 0 && confirmPin.length > 0 && pin !== confirmPin;
+  const pinMismatch = attempted && pin.length > 0 && confirmPin.length > 0 && pin !== confirmPin;
 
   const handleContinue = () => {
     setAttempted(true);
@@ -85,15 +81,9 @@ export default function SetupHousehold() {
           {/* Set Master PIN section */}
           <View style={styles.sectionGap}>
             <Text style={styles.subheading}>Set Master PIN</Text>
-            <Text style={styles.explanation}>
-              This PIN protects parent-only settings
-            </Text>
+            <Text style={styles.explanation}>This PIN protects parent-only settings</Text>
             <View style={styles.pinWrapper}>
-              <PinInput
-                length={4}
-                onComplete={(value) => setPin(value)}
-                error={pinError}
-              />
+              <PinInput length={4} onComplete={value => setPin(value)} error={pinError} />
             </View>
             <Text style={styles.pinHint}>PIN must be 4-6 digits</Text>
           </View>
@@ -102,24 +92,14 @@ export default function SetupHousehold() {
           <View style={styles.confirmSection}>
             <Text style={styles.subheading}>Confirm Master PIN</Text>
             <View style={styles.pinWrapper}>
-              <PinInput
-                length={4}
-                onComplete={(value) => setConfirmPin(value)}
-              />
+              <PinInput length={4} onComplete={value => setConfirmPin(value)} />
             </View>
-            {pinMismatch ? (
-              <Text style={styles.mismatchError}>PINs do not match</Text>
-            ) : null}
+            {pinMismatch ? <Text style={styles.mismatchError}>PINs do not match</Text> : null}
           </View>
 
           {/* Continue button */}
           <View style={styles.buttonWrapper}>
-            <Button
-              title="Continue"
-              onPress={handleContinue}
-              variant="primary"
-              fullWidth
-            />
+            <Button title="Continue" onPress={handleContinue} variant="primary" fullWidth />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

@@ -13,11 +13,7 @@ interface PinInputProps {
 
 const KEY_SIZE = 64;
 
-export const PinInput: React.FC<PinInputProps> = ({
-  length = 4,
-  onComplete,
-  error,
-}) => {
+export const PinInput: React.FC<PinInputProps> = ({ length = 4, onComplete, error }) => {
   const [pin, setPin] = useState('');
   const shakeAnim = useRef(new Animated.Value(0)).current;
 
@@ -65,11 +61,11 @@ export const PinInput: React.FC<PinInputProps> = ({
         onComplete(newPin);
       }
     },
-    [pin, length, onComplete],
+    [pin, length, onComplete]
   );
 
   const handleBackspace = useCallback(() => {
-    setPin((prev) => prev.slice(0, -1));
+    setPin(prev => prev.slice(0, -1));
   }, []);
 
   const renderDots = () => {
@@ -83,7 +79,7 @@ export const PinInput: React.FC<PinInputProps> = ({
             i < pin.length ? styles.dotFilled : styles.dotEmpty,
             error ? styles.dotError : null,
           ]}
-        />,
+        />
       );
     }
     return dots;
@@ -100,18 +96,11 @@ export const PinInput: React.FC<PinInputProps> = ({
             <Pressable
               key="backspace"
               onPress={handleBackspace}
-              style={({ pressed }) => [
-                styles.key,
-                pressed && styles.keyPressed,
-              ]}
+              style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
               accessibilityLabel="Backspace"
               accessibilityRole="button"
             >
-              <Ionicons
-                name="backspace-outline"
-                size={24}
-                color={Colors.textPrimary}
-              />
+              <Ionicons name="backspace-outline" size={24} color={Colors.textPrimary} />
             </Pressable>
           );
         }
@@ -119,10 +108,7 @@ export const PinInput: React.FC<PinInputProps> = ({
           <Pressable
             key={key}
             onPress={() => handleKeyPress(key)}
-            style={({ pressed }) => [
-              styles.key,
-              pressed && styles.keyPressed,
-            ]}
+            style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
             accessibilityRole="button"
           >
             <Text style={styles.keyText}>{key}</Text>
@@ -135,9 +121,7 @@ export const PinInput: React.FC<PinInputProps> = ({
   return (
     <View style={styles.container}>
       {/* Dots */}
-      <Animated.View
-        style={[styles.dotsRow, { transform: [{ translateX: shakeAnim }] }]}
-      >
+      <Animated.View style={[styles.dotsRow, { transform: [{ translateX: shakeAnim }] }]}>
         {renderDots()}
       </Animated.View>
 

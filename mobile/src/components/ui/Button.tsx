@@ -1,12 +1,5 @@
 import React from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  ViewStyle,
-  TextStyle,
-} from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, ViewStyle, TextStyle } from 'react-native';
 import { Colors, Typography, BorderRadius, Spacing } from '../../constants';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost';
@@ -35,19 +28,15 @@ export const Button: React.FC<ButtonProps> = ({
     disabled && styles.disabled,
   ].filter(Boolean) as ViewStyle[];
 
-  const textStyle: TextStyle[] = [
-    styles.baseText,
-    styles[`${variant}Text`],
-  ].filter(Boolean) as TextStyle[];
+  const textStyle: TextStyle[] = [styles.baseText, styles[`${variant}Text`]].filter(
+    Boolean
+  ) as TextStyle[];
 
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled || loading}
-      style={({ pressed }) => [
-        ...containerStyle,
-        pressed && !disabled && styles.pressed,
-      ]}
+      style={({ pressed }) => [...containerStyle, pressed && !disabled && styles.pressed]}
       accessibilityRole="button"
       accessibilityState={{ disabled: disabled || loading }}
     >

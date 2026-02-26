@@ -35,10 +35,10 @@ function groupNotifications(notifications: AppNotification[]) {
 }
 
 export default function Notifications() {
-  const notifications = useNotificationStore((s) => s.notifications);
-  const unreadCount = useNotificationStore((s) => s.unreadCount);
-  const markAsRead = useNotificationStore((s) => s.markAsRead);
-  const markAllRead = useNotificationStore((s) => s.markAllRead);
+  const notifications = useNotificationStore(s => s.notifications);
+  const unreadCount = useNotificationStore(s => s.unreadCount);
+  const markAsRead = useNotificationStore(s => s.markAsRead);
+  const markAllRead = useNotificationStore(s => s.markAllRead);
 
   const sections = useMemo(() => groupNotifications(notifications), [notifications]);
 
@@ -64,15 +64,12 @@ export default function Notifications() {
       ) : (
         <SectionList
           sections={sections}
-          keyExtractor={(item) => item.id}
+          keyExtractor={item => item.id}
           renderSectionHeader={({ section: { title } }) => (
             <Text style={styles.sectionHeader}>{title}</Text>
           )}
           renderItem={({ item }) => (
-            <NotificationItem
-              notification={item}
-              onPress={() => markAsRead(item.id)}
-            />
+            <NotificationItem notification={item} onPress={() => markAsRead(item.id)} />
           )}
         />
       )}

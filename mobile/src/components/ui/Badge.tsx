@@ -49,11 +49,7 @@ function getVariantForRole(label: string): BadgeVariant | null {
   return null;
 }
 
-export const Badge: React.FC<BadgeProps> = ({
-  label,
-  variant,
-  size = 'md',
-}) => {
+export const Badge: React.FC<BadgeProps> = ({ label, variant, size = 'md' }) => {
   const resolvedVariant = variant ?? getVariantForRole(label) ?? 'neutral';
   const colors = VARIANT_COLORS[resolvedVariant];
 

@@ -38,10 +38,18 @@ export interface ChoreInstance {
 }
 
 export type NotificationType =
-  | 'chore_approved' | 'chore_rejected' | 'chore_assigned' | 'chore_pending' | 'chore_requested'
-  | 'badge_earned' | 'level_up'
-  | 'reward_approved' | 'reward_denied'
-  | 'allowance_paid' | 'daily_overview' | 'custom_alert';
+  | 'chore_approved'
+  | 'chore_rejected'
+  | 'chore_assigned'
+  | 'chore_pending'
+  | 'chore_requested'
+  | 'badge_earned'
+  | 'level_up'
+  | 'reward_approved'
+  | 'reward_denied'
+  | 'allowance_paid'
+  | 'daily_overview'
+  | 'custom_alert';
 
 export interface AppNotification {
   id: string;

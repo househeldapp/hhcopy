@@ -17,21 +17,16 @@ import { useAuthStore } from '../../src/stores';
 
 export default function Login() {
   const router = useRouter();
-  const login = useAuthStore((s) => s.login);
+  const login = useAuthStore(s => s.login);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [attempted, setAttempted] = useState(false);
 
   const emailError =
-    attempted && !/\S+@\S+\.\S+/.test(email)
-      ? 'Please enter a valid email'
-      : undefined;
+    attempted && !/\S+@\S+\.\S+/.test(email) ? 'Please enter a valid email' : undefined;
 
-  const passwordError =
-    attempted && password.length === 0
-      ? 'Password is required'
-      : undefined;
+  const passwordError = attempted && password.length === 0 ? 'Password is required' : undefined;
 
   const handleLogin = () => {
     setAttempted(true);
@@ -87,12 +82,7 @@ export default function Login() {
           />
 
           <View style={styles.buttonWrapper}>
-            <Button
-              title="Log In"
-              onPress={handleLogin}
-              variant="primary"
-              fullWidth
-            />
+            <Button title="Log In" onPress={handleLogin} variant="primary" fullWidth />
           </View>
 
           <View style={styles.footerRow}>

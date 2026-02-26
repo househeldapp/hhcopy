@@ -29,11 +29,7 @@ const STATUS_CONFIG: Record<ChoreStatus, StatusConfig> = {
 
 const MAX_EFFORT = 3;
 
-export const ChoreCard: React.FC<ChoreCardProps> = ({
-  chore,
-  profileName,
-  onPress,
-}) => {
+export const ChoreCard: React.FC<ChoreCardProps> = ({ chore, profileName, onPress }) => {
   const statusConfig = STATUS_CONFIG[chore.status];
 
   return (
@@ -53,10 +49,7 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
                   style={[
                     styles.dot,
                     {
-                      backgroundColor:
-                        i < chore.effortLevel
-                          ? Colors.primary
-                          : Colors.border,
+                      backgroundColor: i < chore.effortLevel ? Colors.primary : Colors.border,
                     },
                   ]}
                 />
@@ -69,11 +62,7 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
 
         {/* Right section */}
         <View style={styles.right}>
-          <Badge
-            label={statusConfig.label}
-            variant={statusConfig.variant}
-            size="sm"
-          />
+          <Badge label={statusConfig.label} variant={statusConfig.variant} size="sm" />
           <View style={styles.avatarWrap}>
             <Avatar name={profileName} size="sm" />
           </View>

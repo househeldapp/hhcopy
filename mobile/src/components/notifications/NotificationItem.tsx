@@ -29,19 +29,13 @@ const ICON_MAP: Record<NotificationType, IconConfig> = {
   custom_alert: { name: 'megaphone', color: Colors.accent },
 };
 
-export const NotificationItem: React.FC<NotificationItemProps> = ({
-  notification,
-  onPress,
-}) => {
+export const NotificationItem: React.FC<NotificationItemProps> = ({ notification, onPress }) => {
   const iconConfig = ICON_MAP[notification.type];
 
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.container,
-        pressed && onPress ? styles.pressed : undefined,
-      ]}
+      style={({ pressed }) => [styles.container, pressed && onPress ? styles.pressed : undefined]}
       disabled={!onPress}
     >
       {/* Unread dot */}
@@ -50,12 +44,7 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
       </View>
 
       {/* Type icon */}
-      <Ionicons
-        name={iconConfig.name}
-        size={24}
-        color={iconConfig.color}
-        style={styles.icon}
-      />
+      <Ionicons name={iconConfig.name} size={24} color={iconConfig.color} style={styles.icon} />
 
       {/* Title + Body */}
       <View style={styles.content}>
@@ -68,9 +57,7 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
       </View>
 
       {/* Timestamp */}
-      <Text style={styles.timestamp}>
-        {formatTimestamp(notification.createdAt)}
-      </Text>
+      <Text style={styles.timestamp}>{formatTimestamp(notification.createdAt)}</Text>
     </Pressable>
   );
 };

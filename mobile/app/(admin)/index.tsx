@@ -46,12 +46,8 @@ export default function AdminHome() {
         </View>
 
         <View style={styles.grid}>
-          {ADMIN_SECTIONS.map((item) => (
-            <Card
-              key={item.title}
-              style={styles.card}
-              onPress={() => handleSectionPress(item)}
-            >
+          {ADMIN_SECTIONS.map(item => (
+            <Card key={item.title} style={styles.card} onPress={() => handleSectionPress(item)}>
               <View style={styles.cardContent}>
                 <Ionicons name={item.icon} size={32} color={Colors.primary} />
                 <Text style={styles.cardTitle}>{item.title}</Text>

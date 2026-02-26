@@ -10,7 +10,7 @@ interface AuthState {
   checkStoredAuth: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>(set => ({
   isAuthenticated: false,
   mockToken: null,
   loading: true,

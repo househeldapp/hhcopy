@@ -36,12 +36,7 @@ function getColorFromName(name: string): string {
   return `hsl(${hue}, 55%, 50%)`;
 }
 
-export const Avatar: React.FC<AvatarProps> = ({
-  name,
-  imageUrl,
-  size = 'md',
-  backgroundColor,
-}) => {
+export const Avatar: React.FC<AvatarProps> = ({ name, imageUrl, size = 'md', backgroundColor }) => {
   const dimension = AVATAR_SIZES[size];
   const fontSize = FONT_SIZES[size];
   const bgColor = backgroundColor ?? getColorFromName(name);
