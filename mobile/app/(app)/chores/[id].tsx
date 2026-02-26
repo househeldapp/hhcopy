@@ -34,6 +34,45 @@ function formatDueTime(time: string): string {
   return `${h}:${m} ${ampm}`;
 }
 
+/** Build a human-readable schedule description from the parent Chore. */
+function getScheduleDescription(chore: {
+  scheduleType: string;
+  recurrencePattern: string | null;
+  recurrenceInterval: number;
+  recurrenceDays: number[];
+  monthlyRules: { days_of_month: number[] }[];
+}): string {
+  const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  switch (chore.scheduleType) {
+    case 'recurring': {
+      if (chore.recurrencePattern === 'daily') {
+        return chore.recurrenceInterval === 1
+          ? 'Every day'
+          : `Every ${chore.recurrenceInterval} days`;
+      }
+      if (chore.recurrencePattern === 'weekly' || chore.recurrencePattern === 'bi_weekly') {
+        const days = chore.recurrenceDays.map(d => WEEKDAYS[d]).join(' & ');
+        const prefix = chore.recurrencePattern === 'bi_weekly' ? 'Bi-weekly' : 'Every week';
+        return `${prefix} on ${days || 'no days set'}`;
+      }
+      if (chore.recurrencePattern === 'monthly') {
+        const monthDays =
+          chore.monthlyRules.length > 0
+            ? chore.monthlyRules[0].days_of_month.join(', ')
+            : chore.recurrenceDays.join(', ');
+        return `Monthly on day ${monthDays || 'none'}`;
+      }
+      return 'Recurring';
+    }
+    case 'one_time':
+      return 'One-time task';
+    case 'on_request':
+      return 'On request';
+    default:
+      return '';
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Banner config per status
 // ---------------------------------------------------------------------------
@@ -125,6 +164,9 @@ export default function ChoreDetailScreen() {
 
   // ---- Store selectors ----
   const instance = useChoreStore(s => s.choreInstances.find(ci => ci.id === id));
+  const parentChore = useChoreStore(s =>
+    instance ? s.chores.find(c => c.id === instance.choreId) : undefined
+  );
   const startChore = useChoreStore(s => s.startChore);
   const completeChore = useChoreStore(s => s.completeChore);
   const unmarkChore = useChoreStore(s => s.unmarkChore);
@@ -345,6 +387,13 @@ export default function ChoreDetailScreen() {
             />
             <InfoRow icon="star-outline" label="Points" value={`${instance.rewardPoints} pts`} />
             <InfoRow icon="time-outline" label="Due by" value={formatDueTime(instance.dueTime)} />
+            {parentChore && (
+              <InfoRow
+                icon="calendar-outline"
+                label="Schedule"
+                value={getScheduleDescription(parentChore)}
+              />
+            )}
             <InfoRow icon="person-outline" label="Assigned to" value={assigneeName} />
           </View>
         </Card>

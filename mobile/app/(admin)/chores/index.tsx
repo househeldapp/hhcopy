@@ -10,6 +10,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Swipeable } from 'react-native-gesture-handler';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
@@ -190,17 +191,52 @@ export default function ManageChoresScreen() {
     );
   };
 
+  const renderSwipeActions = (chore: Chore) => {
+    return (
+      <View style={styles.swipeActionsContainer}>
+        <Pressable
+          onPress={() => handleEdit(chore)}
+          style={[styles.swipeAction, { backgroundColor: Colors.primary }]}
+        >
+          <Ionicons name="create-outline" size={20} color={Colors.white} />
+          <Text style={styles.swipeActionText}>Edit</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => handleTogglePause(chore)}
+          style={[styles.swipeAction, { backgroundColor: Colors.warning }]}
+        >
+          <Ionicons
+            name={chore.isActive ? 'pause-circle-outline' : 'play-circle-outline'}
+            size={20}
+            color={Colors.white}
+          />
+          <Text style={styles.swipeActionText}>{chore.isActive ? 'Pause' : 'Resume'}</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => handleDelete(chore)}
+          style={[styles.swipeAction, { backgroundColor: Colors.error }]}
+        >
+          <Ionicons name="trash-outline" size={20} color={Colors.white} />
+          <Text style={styles.swipeActionText}>Delete</Text>
+        </Pressable>
+      </View>
+    );
+  };
+
   const renderChoreItem = (chore: Chore) => {
     const assigneeCount = chore.assignments.length;
 
     return (
-      <Pressable
+      <Swipeable
         key={chore.id}
-        onPress={() => handleChorePress(chore)}
-        style={({ pressed }) => [styles.choreCard, pressed && styles.choreCardPressed]}
+        renderRightActions={() => renderSwipeActions(chore)}
+        overshootRight={false}
+        rightThreshold={40}
       >
-        {/* Main content */}
-        <View style={styles.choreContent}>
+        <Pressable
+          onPress={() => handleChorePress(chore)}
+          style={({ pressed }) => [styles.choreCard, pressed && styles.choreCardPressed]}
+        >
           <View style={styles.choreTopRow}>
             <Text style={styles.choreName} numberOfLines={1}>
               {chore.name}
@@ -223,36 +259,8 @@ export default function ManageChoresScreen() {
               {assigneeCount} {assigneeCount === 1 ? 'assignee' : 'assignees'}
             </Text>
           </View>
-        </View>
-
-        {/* Action buttons row */}
-        <View style={styles.actionRow}>
-          <Pressable onPress={() => handleEdit(chore)} style={styles.actionButton} hitSlop={4}>
-            <Ionicons name="create-outline" size={18} color={Colors.primary} />
-            <Text style={[styles.actionLabel, { color: Colors.primary }]}>Edit</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => handleTogglePause(chore)}
-            style={styles.actionButton}
-            hitSlop={4}
-          >
-            <Ionicons
-              name={chore.isActive ? 'pause-circle-outline' : 'play-circle-outline'}
-              size={18}
-              color={Colors.warning}
-            />
-            <Text style={[styles.actionLabel, { color: Colors.warning }]}>
-              {chore.isActive ? 'Pause' : 'Resume'}
-            </Text>
-          </Pressable>
-
-          <Pressable onPress={() => handleDelete(chore)} style={styles.actionButton} hitSlop={4}>
-            <Ionicons name="trash-outline" size={18} color={Colors.error} />
-            <Text style={[styles.actionLabel, { color: Colors.error }]}>Delete</Text>
-          </Pressable>
-        </View>
-      </Pressable>
+        </Pressable>
+      </Swipeable>
     );
   };
 
@@ -483,9 +491,6 @@ const styles = StyleSheet.create({
   choreCardPressed: {
     opacity: 0.85,
   },
-  choreContent: {
-    marginBottom: Spacing.xs,
-  },
   choreTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -535,23 +540,20 @@ const styles = StyleSheet.create({
     color: Colors.textTertiary,
   },
 
-  // -- Action buttons -------------------------------------------------------
-  actionRow: {
+  // -- Swipe actions --------------------------------------------------------
+  swipeActionsContainer: {
     flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    paddingTop: Spacing.xs,
-    gap: Spacing.sm,
+    alignItems: 'stretch',
   },
-  actionButton: {
-    flexDirection: 'row',
+  swipeAction: {
+    width: 72,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 4,
-    minHeight: 44,
-    paddingHorizontal: Spacing.xs,
   },
-  actionLabel: {
+  swipeActionText: {
     ...Typography.caption,
+    color: Colors.white,
   },
 
   // -- Suggestions ----------------------------------------------------------

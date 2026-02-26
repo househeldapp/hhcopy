@@ -252,7 +252,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
     const { choreInstances } = get();
     const sevenDaysAgo = format(subDays(new Date(), 7), 'yyyy-MM-dd');
     return choreInstances.filter(ci => {
-      if (ci.status !== 'approved' && ci.status !== 'rejected') return false;
+      if (ci.status !== 'approved' && ci.status !== 'awaiting_approval') return false;
       if (ci.dueDate < sevenDaysAgo) return false;
       if (profileId && ci.assignedTo !== profileId) return false;
       return true;

@@ -220,6 +220,7 @@ export default function MyChoresScreen() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
   const loadMockData = useChoreStore(s => s.loadMockData);
+  const choreInstances = useChoreStore(s => s.choreInstances);
   const activeTab = useChoreStore(s => s.activeTab);
   const setActiveTab = useChoreStore(s => s.setActiveTab);
   const sortBy = useChoreStore(s => s.sortBy);
@@ -238,15 +239,15 @@ export default function MyChoresScreen() {
   // ---- Data ----
   const todayInstances = useMemo(
     () => getTodayInstances(profileFilter),
-    [getTodayInstances, profileFilter]
+    [getTodayInstances, profileFilter, choreInstances]
   );
   const upcomingInstances = useMemo(
     () => getUpcomingInstances(profileFilter),
-    [getUpcomingInstances, profileFilter]
+    [getUpcomingInstances, profileFilter, choreInstances]
   );
   const completedInstances = useMemo(
     () => getCompletedInstances(profileFilter),
-    [getCompletedInstances, profileFilter]
+    [getCompletedInstances, profileFilter, choreInstances]
   );
 
   // ---- Progress stats (Today tab) ----

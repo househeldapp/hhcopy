@@ -14,7 +14,7 @@ import type { Href } from 'expo-router';
 // Types
 // ---------------------------------------------------------------------------
 type TabKey = 'scheduled' | 'request_only';
-type SortKey = 'alpha' | 'room' | 'category';
+type SortKey = 'alpha' | 'recently_used' | 'room' | 'category';
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'scheduled', label: 'Scheduled' },
@@ -23,6 +23,7 @@ const TABS: { key: TabKey; label: string }[] = [
 
 const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'alpha', label: 'Alphabetical' },
+  { key: 'recently_used', label: 'Recently Used' },
   { key: 'room', label: 'By Room' },
   { key: 'category', label: 'By Category' },
 ];
@@ -35,6 +36,12 @@ function sortChores(chores: Chore[], sortBy: SortKey): Chore[] {
   switch (sortBy) {
     case 'alpha':
       return sorted.sort((a, b) => a.name.localeCompare(b.name));
+    case 'recently_used':
+      return sorted.sort((a, b) => {
+        const aDate = a.assignments[0]?.lastAssigned || '';
+        const bDate = b.assignments[0]?.lastAssigned || '';
+        return bDate.localeCompare(aDate) || a.name.localeCompare(b.name);
+      });
     case 'room':
       return sorted.sort((a, b) => a.room.localeCompare(b.room) || a.name.localeCompare(b.name));
     case 'category':
@@ -133,7 +140,10 @@ export default function AssignChoresScreen() {
           return (
             <Pressable
               key={tab.key}
-              onPress={() => setActiveTab(tab.key)}
+              onPress={() => {
+                setActiveTab(tab.key);
+                setSortBy(tab.key === 'request_only' ? 'recently_used' : 'alpha');
+              }}
               style={[styles.tab, isActive && styles.tabActive]}
             >
               <Text style={[styles.tabText, isActive && styles.tabTextActive]}>{tab.label}</Text>

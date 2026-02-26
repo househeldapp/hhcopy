@@ -26,7 +26,16 @@ import type { Chore, ScheduleType, RecurrencePattern, ChecklistItem } from '../.
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-const ROOMS = ['Kitchen', 'Bathroom', 'Bedroom', 'Living Room', 'Outdoor', 'Garage', 'General'];
+const ROOMS = [
+  'Kitchen',
+  'Bathroom',
+  'Bedroom',
+  'Living Room',
+  'Outdoor',
+  'Garage',
+  'General',
+  'Custom',
+];
 const CATEGORIES = [
   'Cleaning',
   'Organization',
@@ -35,6 +44,7 @@ const CATEGORIES = [
   'Laundry',
   'Kitchen',
   'General',
+  'Custom',
 ];
 
 const EFFORT_OPTIONS: { value: 1 | 2 | 3; label: string; color: string; defaultPts: number }[] = [
@@ -67,7 +77,9 @@ export default function CreateChoreScreen() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [room, setRoom] = useState('');
+  const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
+  const [customCategory, setCustomCategory] = useState('');
   const [effortLevel, setEffortLevel] = useState<1 | 2 | 3>(2);
   const [rewardPoints, setRewardPoints] = useState(15);
   const [requiresPhoto, setRequiresPhoto] = useState(false);
@@ -181,8 +193,8 @@ export default function CreateChoreScreen() {
             ? parseInt(idealInterval, 10) || 7
             : 0,
       completeByTime: scheduleType === 'one_time' ? oneTimeTime || '17:00' : completeByTime,
-      room: room || 'General',
-      category: category || 'General',
+      room: room === 'Custom' ? customRoom || 'General' : room || 'General',
+      category: category === 'Custom' ? customCategory || 'General' : category || 'General',
       isActive: true,
       checklist: checklist.filter(c => c.description.trim() !== ''),
       assignments: [],
@@ -207,7 +219,9 @@ export default function CreateChoreScreen() {
     oneTimeTime,
     idealInterval,
     room,
+    customRoom,
     category,
+    customCategory,
     checklist,
     createChore,
     router,
@@ -293,6 +307,15 @@ export default function CreateChoreScreen() {
                 </Pressable>
               ))}
             </View>
+            {room === 'Custom' && (
+              <RNTextInput
+                style={styles.textInput}
+                placeholder="Enter custom room..."
+                placeholderTextColor={Colors.textTertiary}
+                value={customRoom}
+                onChangeText={setCustomRoom}
+              />
+            )}
           </View>
 
           {/* Category */}
@@ -311,6 +334,15 @@ export default function CreateChoreScreen() {
                 </Pressable>
               ))}
             </View>
+            {category === 'Custom' && (
+              <RNTextInput
+                style={styles.textInput}
+                placeholder="Enter custom category..."
+                placeholderTextColor={Colors.textTertiary}
+                value={customCategory}
+                onChangeText={setCustomCategory}
+              />
+            )}
           </View>
         </View>
 

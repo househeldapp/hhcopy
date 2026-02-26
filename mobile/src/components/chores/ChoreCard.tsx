@@ -7,6 +7,19 @@ import { EffortDots } from './EffortDots';
 import { ChoreStatusBadge } from './ChoreStatusBadge';
 import type { ChoreInstance, ChoreStatus } from '../../types';
 
+/** Convert "HH:mm" (e.g. "18:00") to "h:mm AM/PM" (e.g. "6:00 PM"). */
+function formatDueTime(time: string): string {
+  if (!time) return '';
+  const [hStr, mStr] = time.split(':');
+  let h = parseInt(hStr, 10);
+  const m = mStr ?? '00';
+  if (Number.isNaN(h)) return time;
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  if (h === 0) h = 12;
+  else if (h > 12) h -= 12;
+  return `${h}:${m} ${ampm}`;
+}
+
 interface ChoreCardProps {
   instance: ChoreInstance;
   onPress?: () => void;
@@ -46,7 +59,7 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
         <Text style={styles.compactName} numberOfLines={1}>
           {instance.choreName}
         </Text>
-        <Text style={styles.compactTime}>{instance.dueTime}</Text>
+        <Text style={styles.compactTime}>{formatDueTime(instance.dueTime)}</Text>
       </Pressable>
     );
   }
@@ -79,7 +92,7 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
 
         {/* Right section */}
         <View style={styles.right}>
-          <Text style={styles.dueTime}>{instance.dueTime}</Text>
+          <Text style={styles.dueTime}>{formatDueTime(instance.dueTime)}</Text>
           <View style={styles.pointsBadge}>
             <Text style={styles.pointsText}>+{instance.rewardPoints} pts</Text>
           </View>
