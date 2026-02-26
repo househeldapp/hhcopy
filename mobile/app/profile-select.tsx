@@ -1,0 +1,452 @@
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  Pressable,
+  StyleSheet,
+  Animated,
+  ScrollView,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter, Href } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Colors, Typography, Spacing, BorderRadius } from '../src/constants';
+import { useAuthStore, useProfileStore, useNotificationStore } from '../src/stores';
+import { PushPermissionPrompt } from '../src/components/notifications/PushPermissionPrompt';
+import type { Profile } from '../src/types';
+
+const CARD_GAP = Spacing.sm;
+
+// --- Profile Card with spring animation ---
+function ProfileCard({
+  profile,
+  onPress,
+}: {
+  profile: Profile;
+  onPress: () => void;
+}) {
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 0.95,
+      speed: 50,
+      bounciness: 4,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      speed: 50,
+      bounciness: 4,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const avatarBg = profile.avatarColor ?? Colors.primary;
+  const initial = profile.name.charAt(0).toUpperCase();
+  const isChild = profile.role === 'member';
+  const roleLabel = profile.role === 'admin' ? 'Parent' : 'Child';
+
+  // For Dad (primary blue on blue gradient), add a lighter card bg for contrast
+  const needsContrast = avatarBg === Colors.primary;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+    >
+      <Animated.View
+        style={[
+          styles.card,
+          needsContrast && styles.cardHighContrast,
+          { transform: [{ scale: scaleAnim }] },
+        ]}
+      >
+        {/* Avatar */}
+        <View style={styles.avatarWrapper}>
+          <View style={[
+            styles.avatar,
+            { backgroundColor: avatarBg },
+            needsContrast && styles.avatarContrast,
+          ]}>
+            <Text style={styles.avatarInitial}>{initial}</Text>
+          </View>
+          {/* Level badge — children only */}
+          {isChild && (
+            <View style={styles.levelBadge}>
+              <Text style={styles.levelText}>Lv {profile.currentLevel}</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Name */}
+        <Text style={styles.cardName} numberOfLines={1}>
+          {profile.name}
+        </Text>
+
+        {/* Role tag */}
+        <View style={styles.roleTag}>
+          <Text style={styles.roleTagText}>{roleLabel}</Text>
+        </View>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+// --- Add User Card ---
+function AddUserCard({ onPress }: { onPress: () => void }) {
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 0.95,
+      speed: 50,
+      bounciness: 4,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      speed: 50,
+      bounciness: 4,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+    >
+      <Animated.View
+        style={[
+          styles.addCard,
+          { transform: [{ scale: scaleAnim }] },
+        ]}
+      >
+        <Ionicons name="add" size={40} color={Colors.white} />
+        <Text style={styles.addCardText}>Add User</Text>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+// --- Main Screen ---
+export default function ProfileSelect() {
+  const router = useRouter();
+  const authStore = useAuthStore();
+  const profileStore = useProfileStore();
+  const notificationStore = useNotificationStore();
+
+  const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
+  const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
+  const [seenPromptIds, setSeenPromptIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    profileStore.loadMockData();
+    notificationStore.loadMockData();
+  }, []);
+
+  const navigateToApp = useCallback(() => {
+    router.replace('/(app)' as Href);
+  }, [router]);
+
+  const handleProfilePress = useCallback(
+    (profile: Profile) => {
+      profileStore.setActiveProfile(profile);
+      setSelectedProfile(profile);
+
+      const hasSeenPrompt =
+        profile.hasSeenNotificationPrompt || seenPromptIds.has(profile.id);
+
+      if (!hasSeenPrompt) {
+        setShowNotificationPrompt(true);
+      } else {
+        router.replace('/(app)' as Href);
+      }
+    },
+    [profileStore, seenPromptIds, router],
+  );
+
+  const handleEnableNotifications = useCallback(() => {
+    if (selectedProfile) {
+      setSeenPromptIds((prev) => new Set(prev).add(selectedProfile.id));
+    }
+    setShowNotificationPrompt(false);
+    navigateToApp();
+  }, [selectedProfile, navigateToApp]);
+
+  const handleDismissNotifications = useCallback(() => {
+    if (selectedProfile) {
+      setSeenPromptIds((prev) => new Set(prev).add(selectedProfile.id));
+    }
+    setShowNotificationPrompt(false);
+    navigateToApp();
+  }, [selectedProfile, navigateToApp]);
+
+  const handleAddUser = useCallback(() => {
+    router.push('/(admin)' as Href);
+  }, [router]);
+
+  const handleHouseholdSettings = useCallback(() => {
+    router.push('/(admin)' as Href);
+  }, [router]);
+
+  const handleLogout = useCallback(() => {
+    authStore.logout();
+    router.replace('/(auth)/login' as Href);
+  }, [authStore, router]);
+
+  // Build rows of 2 for the grid
+  const profiles = profileStore.profiles;
+  const rows: (Profile | 'add')[][] = [];
+  const items: (Profile | 'add')[] = [...profiles, 'add'];
+  for (let i = 0; i < items.length; i += 2) {
+    rows.push(items.slice(i, i + 2));
+  }
+
+  return (
+    <LinearGradient
+      colors={[Colors.primaryDark, Colors.primary]}
+      style={styles.gradient}
+    >
+      <SafeAreaView style={styles.safe}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Logo */}
+          <View style={styles.logoWrapper}>
+            <Image
+              source={require('../assets/images/househeld-logo-white.png')}
+              style={styles.logo}
+              resizeMode="contain"
+            />
+          </View>
+
+          {/* Household name */}
+          <Text style={styles.householdName}>
+            {profileStore.household?.name ?? 'Your Household'}
+          </Text>
+
+          {/* Subtitle */}
+          <Text style={styles.subtitle}>Who&apos;s doing chores today?</Text>
+
+          {/* Profile Grid */}
+          <View style={styles.grid}>
+            {rows.map((row, rowIdx) => (
+              <View key={rowIdx} style={styles.gridRow}>
+                {row.map((item) =>
+                  item === 'add' ? (
+                    <View key="add-user" style={styles.gridCell}>
+                      <AddUserCard onPress={handleAddUser} />
+                    </View>
+                  ) : (
+                    <View key={item.id} style={styles.gridCell}>
+                      <ProfileCard
+                        profile={item}
+                        onPress={() => handleProfilePress(item)}
+                      />
+                    </View>
+                  ),
+                )}
+                {/* If odd row, add empty spacer */}
+                {row.length === 1 && <View style={styles.gridCell} />}
+              </View>
+            ))}
+          </View>
+
+          {/* Bottom Links */}
+          <View style={styles.bottomSection}>
+            <Pressable onPress={handleHouseholdSettings}>
+              <Text style={styles.settingsText}>Household Settings</Text>
+            </Pressable>
+
+            <Pressable onPress={handleLogout} style={styles.logoutButton}>
+              <Text style={styles.logoutText}>Log Out</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+
+      {/* Notification Prompt Modal */}
+      <PushPermissionPrompt
+        visible={showNotificationPrompt}
+        onEnable={handleEnableNotifications}
+        onDismiss={handleDismissNotifications}
+      />
+    </LinearGradient>
+  );
+}
+
+const styles = StyleSheet.create({
+  gradient: {
+    flex: 1,
+  },
+  safe: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.lg,
+  },
+
+  // Logo
+  logoWrapper: {
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  logo: {
+    width: 56,
+    height: 56,
+  },
+
+  // Heading
+  householdName: {
+    ...Typography.h2,
+    color: Colors.white,
+    textAlign: 'center',
+  },
+  subtitle: {
+    ...Typography.body,
+    color: Colors.whiteMed,
+    textAlign: 'center',
+    marginTop: 4,
+    marginBottom: Spacing.lg,
+  },
+
+  // Grid
+  grid: {
+    gap: CARD_GAP,
+  },
+  gridRow: {
+    flexDirection: 'row',
+    gap: CARD_GAP,
+  },
+  gridCell: {
+    flex: 1,
+  },
+
+  // Profile Card
+  card: {
+    backgroundColor: Colors.glassBg,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.glassBorder,
+    alignItems: 'center',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.sm,
+  },
+  cardHighContrast: {
+    backgroundColor: Colors.glassBgStrong,
+  },
+
+  // Avatar
+  avatarWrapper: {
+    position: 'relative',
+    marginBottom: Spacing.xs,
+  },
+  avatar: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarContrast: {
+    borderWidth: 2.5,
+    borderColor: Colors.white,
+  },
+  avatarInitial: {
+    fontSize: 26,
+    fontFamily: Typography.fontFamily.bold,
+    color: Colors.white,
+  },
+
+  // Level badge (children only)
+  levelBadge: {
+    position: 'absolute',
+    bottom: -2,
+    right: -6,
+    backgroundColor: Colors.secondary,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    minWidth: 32,
+    alignItems: 'center',
+  },
+  levelText: {
+    ...Typography.caption,
+    color: Colors.white,
+    fontFamily: Typography.fontFamily.semiBold,
+  },
+
+  // Card text
+  cardName: {
+    ...Typography.bodyLarge,
+    color: Colors.white,
+    fontFamily: Typography.fontFamily.semiBold,
+    textAlign: 'center',
+  },
+  roleTag: {
+    backgroundColor: Colors.glassOverlay,
+    borderRadius: BorderRadius.sm,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    marginTop: 4,
+  },
+  roleTagText: {
+    ...Typography.caption,
+    color: Colors.whiteHigh,
+  },
+
+  // Add User Card
+  addCard: {
+    borderRadius: BorderRadius.md,
+    borderWidth: 1.5,
+    borderColor: Colors.glassBorderLight,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.sm,
+    // Match profile card height roughly
+    minHeight: 152,
+  },
+  addCardText: {
+    ...Typography.body,
+    color: Colors.white,
+    marginTop: Spacing.xs,
+  },
+
+  // Bottom links
+  bottomSection: {
+    marginTop: Spacing.xl,
+    alignItems: 'center',
+    paddingBottom: Spacing.md,
+  },
+  settingsText: {
+    ...Typography.body,
+    color: Colors.whiteHigh,
+    textAlign: 'center',
+  },
+  logoutButton: {
+    marginTop: Spacing.sm,
+  },
+  logoutText: {
+    ...Typography.body,
+    color: Colors.whiteLow,
+    textAlign: 'center',
+  },
+});
