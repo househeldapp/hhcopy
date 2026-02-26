@@ -7,3 +7,4 @@ export { SuggestionPicker } from './SuggestionPicker';
 export { RecurrenceConfig } from './RecurrenceConfig';
 export { MonthlyDayPicker } from './MonthlyDayPicker';
 export { SchedulePreview } from './SchedulePreview';
+export { AssignmentGrid } from './AssignmentGrid';
