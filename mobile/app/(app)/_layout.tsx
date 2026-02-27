@@ -65,6 +65,15 @@ export default function AppLayout() {
         }}
       />
       <Tabs.Screen
+        name="calendar/index"
+        options={{
+          tabBarLabel: 'Calendar',
+          title: 'Calendar',
+          headerShown: false,
+          tabBarIcon: ({ color }) => <Ionicons name="calendar" size={24} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="rewards/index"
         options={{
           tabBarLabel: 'Rewards',
@@ -86,6 +95,11 @@ export default function AppLayout() {
           href: null,
         }}
       />
+      {/* Hide sub-routes from tab bar */}
+      <Tabs.Screen name="chores/[id]" options={{ href: null }} />
+      <Tabs.Screen name="chores/request" options={{ href: null }} />
+      <Tabs.Screen name="chores/daily-overview" options={{ href: null }} />
+      <Tabs.Screen name="calendar/chart" options={{ href: null }} />
     </Tabs>
   );
 }

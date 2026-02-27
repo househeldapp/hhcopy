@@ -5,10 +5,10 @@ import { Colors, Typography, Spacing } from '../../constants';
 import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
 import { Avatar } from '../ui/Avatar';
-import type { ChoreInstance, ChoreStatus } from '../../types';
+import type { ChoreInstancePreview, ChoreStatus } from '../../types';
 
 interface ChoreCardProps {
-  chore: ChoreInstance;
+  chore: ChoreInstancePreview;
   profileName: string;
   onPress?: () => void;
 }
@@ -25,6 +25,7 @@ const STATUS_CONFIG: Record<ChoreStatus, StatusConfig> = {
   in_progress: { label: 'In Progress', variant: 'primary' },
   awaiting_approval: { label: 'Awaiting', variant: 'warning' },
   approved: { label: 'Approved', variant: 'success' },
+  rejected: { label: 'Rejected', variant: 'error' },
 };
 
 const MAX_EFFORT = 3;

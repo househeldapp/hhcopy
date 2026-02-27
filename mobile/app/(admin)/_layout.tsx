@@ -55,6 +55,11 @@ export default function AdminLayout() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="placeholder" />
+      <Stack.Screen name="chores/index" />
+      <Stack.Screen name="chores/create" />
+      <Stack.Screen name="chores/edit/[id]" />
+      <Stack.Screen name="chores/assign" />
+      <Stack.Screen name="chores/detail/[id]" />
     </Stack>
   );
 }

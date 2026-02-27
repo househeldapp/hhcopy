@@ -31,6 +31,14 @@ export default function AdminHome() {
   const { household } = useProfileStore();
 
   const handleSectionPress = (item: AdminSection) => {
+    if (item.title === 'Manage Chores') {
+      router.push('/(admin)/chores' as Href);
+      return;
+    }
+    if (item.title === 'Assign Chores') {
+      router.push('/(admin)/chores/assign' as Href);
+      return;
+    }
     router.push({
       pathname: '/(admin)/placeholder',
       params: { title: item.title, sprint: item.sprint },
