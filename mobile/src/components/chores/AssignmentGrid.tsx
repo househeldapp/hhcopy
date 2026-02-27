@@ -30,7 +30,6 @@ const AVATAR_HEADER_HEIGHT = 80;
 function getAssignmentTypeIcon(chore: Chore): 'person-outline' | 'people-outline' | 'sync-outline' {
   const count = chore.assignments.length;
   if (count <= 1) return 'person-outline';
-  const hasRotation = chore.assignments.some((a, i) => a.rotationOrder !== i);
   // If all have same rotationOrder === 0 => same schedule (people), otherwise rotating
   const allSameOrder = chore.assignments.every(a => a.rotationOrder === 0);
   if (allSameOrder) return 'people-outline';

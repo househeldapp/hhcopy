@@ -1,5 +1,5 @@
 import { addDays, subDays, format } from 'date-fns';
-import type { Chore, ChoreInstance, ChecklistItem } from '../types';
+import type { Chore, ChoreInstance } from '../types';
 
 const today = format(new Date(), 'yyyy-MM-dd');
 const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');

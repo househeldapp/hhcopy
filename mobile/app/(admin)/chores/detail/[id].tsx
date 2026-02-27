@@ -17,14 +17,7 @@ import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../../
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import { EffortDots, RecurrenceConfig, SchedulePreview } from '../../../../src/components/chores';
 import { Avatar, Button, Modal, Toast } from '../../../../src/components/ui';
-import type {
-  Chore,
-  ScheduleType,
-  RecurrencePattern,
-  ChecklistItem,
-  Profile,
-} from '../../../../src/types';
-import type { Href } from 'expo-router';
+import type { ScheduleType, RecurrencePattern } from '../../../../src/types';
 
 // ---------------------------------------------------------------------------
 // Constants

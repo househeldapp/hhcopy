@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { addDays, format, getDay, getDate } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
+import { Colors, Typography, Spacing } from '../../constants';
 
 interface SchedulePreviewProps {
   scheduleType: 'recurring' | 'one_time' | 'on_request';

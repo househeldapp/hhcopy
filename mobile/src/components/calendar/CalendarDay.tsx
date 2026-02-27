@@ -26,14 +26,6 @@ const formatHourLabel = (hour: number): string => {
   return `${display} ${ampm}`;
 };
 
-const formatTime12 = (time: string): string => {
-  const [h, m] = time.split(':');
-  const hour = parseInt(h, 10);
-  const ampm = hour >= 12 ? 'PM' : 'AM';
-  const display = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
-  return `${display}:${m} ${ampm}`;
-};
-
 export const CalendarDay: React.FC = () => {
   const router = useRouter();
   const selectedDate = useCalendarStore(s => s.selectedDate);

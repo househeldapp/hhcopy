@@ -10,10 +10,10 @@ import {
   NativeScrollEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { format, addDays, eachDayOfInterval, isSameDay, isToday } from 'date-fns';
+import { format, addDays, eachDayOfInterval, isToday } from 'date-fns';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
-import type { Chore, ChoreInstance, Profile } from '../../types';
+import type { ChoreInstance } from '../../types';
 
 // ---------------------------------------------------------------------------
 // Profile color map

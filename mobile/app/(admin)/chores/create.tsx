@@ -7,7 +7,6 @@ import {
   Switch,
   TextInput as RNTextInput,
   StyleSheet,
-  Alert,
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

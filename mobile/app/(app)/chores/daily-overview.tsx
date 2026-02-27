@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, ViewStyle } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, subDays } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
 import { Card, ProgressRing, Avatar } from '../../../src/components/ui';
 import { EffortDots, ChoreStatusBadge } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
@@ -311,7 +311,7 @@ export default function DailyOverviewScreen() {
           <View style={styles.cardHeader}>
             <View style={styles.cardHeaderLeft}>
               <Ionicons name="today-outline" size={20} color={Colors.primary} />
-              <Text style={styles.cardTitle}>Today's Tasks</Text>
+              <Text style={styles.cardTitle}>Today&apos;s Tasks</Text>
             </View>
             <ProgressRing
               progress={todayProgress}
@@ -348,7 +348,7 @@ export default function DailyOverviewScreen() {
           <View style={styles.cardHeader}>
             <View style={styles.cardHeaderLeft}>
               <Ionicons name="time-outline" size={20} color={Colors.secondary} />
-              <Text style={styles.cardTitle}>Yesterday's Recap</Text>
+              <Text style={styles.cardTitle}>Yesterday&apos;s Recap</Text>
             </View>
           </View>
 
