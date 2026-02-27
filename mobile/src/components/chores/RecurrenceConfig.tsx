@@ -184,7 +184,7 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
             style={styles.timeInput}
             value={completeByTime}
             onChangeText={onChangeTime}
-            placeholder="11:59 PM"
+            placeholder="18:00"
             placeholderTextColor={Colors.textTertiary}
           />
         </View>

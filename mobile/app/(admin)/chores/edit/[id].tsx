@@ -73,7 +73,7 @@ export default function EditChoreScreen() {
   const [recurrencePattern, setRecurrencePattern] = useState<RecurrencePattern>('weekly');
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
-  const [completeByTime, setCompleteByTime] = useState('11:59 PM');
+  const [completeByTime, setCompleteByTime] = useState('23:59');
   const [oneTimeDate, setOneTimeDate] = useState('');
   const [oneTimeTime, setOneTimeTime] = useState('');
   const [idealInterval, setIdealInterval] = useState('7');
@@ -498,7 +498,7 @@ export default function EditChoreScreen() {
                     style={styles.textInput}
                     value={oneTimeTime}
                     onChangeText={setOneTimeTime}
-                    placeholder="5:00 PM"
+                    placeholder="17:00"
                     placeholderTextColor={Colors.textTertiary}
                   />
                 </View>
