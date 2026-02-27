@@ -6,7 +6,6 @@ import { format, parseISO } from 'date-fns';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useChoreStore, useProfileStore } from '../../stores';
 import { EffortDots, ChoreStatusBadge } from '../chores';
-import { Avatar } from '../ui';
 import type { ChoreInstance } from '../../types';
 
 const PROFILE_COLORS: Record<string, string> = {
@@ -94,7 +93,11 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
                   </View>
                 </View>
                 <View style={styles.avatarCol}>
-                  <Avatar name={profile?.name || '?'} size="sm" backgroundColor={profileColor} />
+                  <View style={[styles.miniAvatar, { backgroundColor: profileColor }]}>
+                    <Text style={styles.miniAvatarText}>
+                      {(profile?.name || '?').charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
                 </View>
               </Pressable>
             );
@@ -155,7 +158,8 @@ const styles = StyleSheet.create({
     minHeight: 56,
   },
   choreTimeCol: {
-    width: 64,
+    width: 58,
+    marginRight: 4,
   },
   choreTime: {
     ...Typography.caption,
@@ -163,7 +167,7 @@ const styles = StyleSheet.create({
   },
   choreInfoCol: {
     flex: 1,
-    marginRight: Spacing.xs,
+    marginRight: Spacing.sm,
   },
   choreName: {
     ...Typography.body,
@@ -175,6 +179,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.xs,
+    flexWrap: 'wrap',
   },
   pointsText: {
     ...Typography.caption,
@@ -182,5 +187,17 @@ const styles = StyleSheet.create({
   },
   avatarCol: {
     marginLeft: Spacing.xs,
+  },
+  miniAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  miniAvatarText: {
+    color: Colors.white,
+    fontSize: 12,
+    fontFamily: Typography.fontFamily.bold,
   },
 });

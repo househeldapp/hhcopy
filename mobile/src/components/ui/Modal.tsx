@@ -27,11 +27,12 @@ export const Modal: React.FC<ModalProps> = ({ visible, onClose, title, children 
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.overlay}
-      >
-        <Pressable style={styles.overlay} onPress={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.centered}
+          pointerEvents="box-none"
+        >
           <Pressable style={styles.card} onPress={() => {}}>
             {/* Header */}
             <View style={styles.header}>
@@ -56,16 +57,19 @@ export const Modal: React.FC<ModalProps> = ({ visible, onClose, title, children 
             {/* Content */}
             <View style={styles.content}>{children}</View>
           </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </Pressable>
     </RNModal>
   );
 };
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  centered: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.md,
