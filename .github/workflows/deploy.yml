@@ -40,4 +40,6 @@ jobs:
             echo "=== Container logs ==="
             docker logs househeld-api --tail 100
             echo "=== Running migrations ==="
-            docker exec househeld-api python manage.py migrate
+            docker exec househeld-api python manage.py migrate --noinput
+            echo "=== Migration status ==="
+            docker exec househeld-api python manage.py showmigrations --list 2>&1 | head -60

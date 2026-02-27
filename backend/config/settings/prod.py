@@ -8,6 +8,10 @@ from .base import *
 
 DEBUG = False
 
+# Allow localhost for Docker HEALTHCHECK (curl from inside the container)
+if "localhost" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append("localhost")
+
 # Security Settings
 SECURE_SSL_REDIRECT = False  # nginx-proxy handles SSL termination
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
