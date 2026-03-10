@@ -110,10 +110,7 @@ export default function Home() {
           return (
             <View key={profile.id} style={styles.userSection}>
               {/* Section header */}
-              <Pressable
-                onPress={() => toggleSection(profile.id)}
-                style={styles.userHeader}
-              >
+              <Pressable onPress={() => toggleSection(profile.id)} style={styles.userHeader}>
                 <Avatar
                   name={profile.name}
                   size="sm"
