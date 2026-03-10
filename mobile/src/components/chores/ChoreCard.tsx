@@ -82,6 +82,9 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
           <View style={styles.metaRow}>
             <EffortDots level={instance.effortLevel} />
             <Badge label={instance.room} variant="neutral" size="sm" />
+            {instance.currentStreak > 0 && (
+              <Text style={styles.streakText}>🔥 {instance.currentStreak} days</Text>
+            )}
           </View>
           {isRejected && instance.rejectionFeedback ? (
             <Text style={styles.rejectionText} numberOfLines={1}>
@@ -175,6 +178,10 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   pointsText: {
+    ...Typography.caption,
+    color: Colors.secondary,
+  },
+  streakText: {
     ...Typography.caption,
     color: Colors.secondary,
   },

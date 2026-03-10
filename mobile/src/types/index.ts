@@ -35,6 +35,7 @@ export interface ChoreInstancePreview {
   assignedTo: string;
   dueTime: string;
   rewardPoints: number;
+  currentStreak?: number;
 }
 
 export type NotificationType =
@@ -134,4 +135,5 @@ export interface ChoreInstance {
   startedAt: string | null;
   completedAt: string | null;
   approvedAt: string | null;
+  currentStreak: number;
 }
