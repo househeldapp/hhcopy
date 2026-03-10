@@ -1,13 +1,15 @@
-import React, { useEffect, useMemo } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
 import { Card, ProgressRing } from '../../src/components/ui';
+import { Avatar } from '../../src/components/ui/Avatar';
 import { ChoreCard } from '../../src/components/home/ChoreCard';
 import { ActivityItem } from '../../src/components/home/ActivityItem';
 import { useProfileStore, useChoreStore } from '../../src/stores';
 import { mockRecentActivity } from '../../src/mocks/recentActivity';
+import type { ChoreInstancePreview, Profile } from '../../src/types';
 
 export default function Home() {
   const router = useRouter();
@@ -17,25 +19,25 @@ export default function Home() {
   const choreInstances = useChoreStore(s => s.choreInstances);
   const getTodayInstances = useChoreStore(s => s.getTodayInstances);
 
+  // Track collapsed sections by profileId
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+
   // Ensure choreStore has data
   useEffect(() => {
     if (choreInstances.length === 0) loadChoreData();
   }, [choreInstances.length, loadChoreData]);
 
-  const getProfileName = (profileId: string) => {
-    const profile = profiles.find(p => p.id === profileId);
-    return profile?.name || 'Unknown';
-  };
-
-  // Get today's chores for the active profile
+  // Get ALL today's chores (no profileId filter)
   const todayChores = useMemo(() => {
-    return getTodayInstances(activeProfile?.id);
-  }, [getTodayInstances, activeProfile?.id, choreInstances]);
+    return getTodayInstances();
+  }, [getTodayInstances, choreInstances]);
 
-  // Map ChoreInstance to ChoreInstancePreview shape for ChoreCard
-  const todayChorePreviews = useMemo(
-    () =>
-      todayChores.map(ci => ({
+  // Group chores by assignedTo profileId
+  const choresByProfile = useMemo(() => {
+    const map: Record<string, ChoreInstancePreview[]> = {};
+    for (const ci of todayChores) {
+      if (!map[ci.assignedTo]) map[ci.assignedTo] = [];
+      map[ci.assignedTo].push({
         id: ci.id,
         name: ci.choreName,
         effortLevel: ci.effortLevel,
@@ -44,17 +46,23 @@ export default function Home() {
         assignedTo: ci.assignedTo,
         dueTime: ci.dueTime,
         rewardPoints: ci.rewardPoints,
-      })),
-    [todayChores]
-  );
+        currentStreak: ci.currentStreak,
+      });
+    }
+    return map;
+  }, [todayChores]);
 
-  // Calculate overview stats
-  const totalCount = todayChorePreviews.length;
-  const completedCount = todayChorePreviews.filter(c => c.status === 'approved').length;
+  // Calculate overview stats for ALL users
+  const totalCount = todayChores.length;
+  const completedCount = todayChores.filter(c => c.status === 'approved').length;
   const progress = totalCount > 0 ? completedCount / totalCount : 0;
 
   // Points balance from active profile
   const pointsBalance = activeProfile?.pointsBalance ?? 0;
+
+  const toggleSection = (profileId: string) => {
+    setCollapsedSections(prev => ({ ...prev, [profileId]: !prev[profileId] }));
+  };
 
   return (
     <View style={styles.screen}>
@@ -91,23 +99,61 @@ export default function Home() {
           </View>
         </Card>
 
-        {/* Chore Cards Section */}
+        {/* Chore Cards Section — Grouped by User */}
         <Text style={styles.sectionTitle}>Today&apos;s Chores</Text>
-        <View style={styles.choresList}>
-          {todayChorePreviews.map(chore => (
-            <ChoreCard
-              key={chore.id}
-              chore={chore}
-              profileName={getProfileName(chore.assignedTo)}
-              onPress={() =>
-                router.push({
-                  pathname: '/(app)/chores/[id]',
-                  params: { id: chore.id },
-                } as Href)
-              }
-            />
-          ))}
-        </View>
+
+        {profiles.map((profile: Profile) => {
+          const userChores = choresByProfile[profile.id] || [];
+          const userCompleted = userChores.filter(c => c.status === 'approved').length;
+          const isCollapsed = collapsedSections[profile.id] ?? false;
+
+          return (
+            <View key={profile.id} style={styles.userSection}>
+              {/* Section header */}
+              <Pressable onPress={() => toggleSection(profile.id)} style={styles.userHeader}>
+                <Avatar
+                  name={profile.name}
+                  size="sm"
+                  backgroundColor={profile.avatarColor ?? undefined}
+                />
+                <View style={styles.userHeaderText}>
+                  <Text style={styles.userName}>{profile.name}</Text>
+                  <Text style={styles.userCount}>
+                    {userCompleted}/{userChores.length} done
+                  </Text>
+                </View>
+                <Ionicons
+                  name={isCollapsed ? 'chevron-forward' : 'chevron-down'}
+                  size={20}
+                  color={Colors.textTertiary}
+                />
+              </Pressable>
+
+              {/* Chore cards or empty state */}
+              {!isCollapsed && (
+                <View style={styles.userChoresList}>
+                  {userChores.length === 0 ? (
+                    <Text style={styles.noChoresText}>No chores due today</Text>
+                  ) : (
+                    userChores.map(chore => (
+                      <ChoreCard
+                        key={chore.id}
+                        chore={chore}
+                        profileName={profile.name}
+                        onPress={() =>
+                          router.push({
+                            pathname: '/(app)/chores/[id]',
+                            params: { id: chore.id },
+                          } as Href)
+                        }
+                      />
+                    ))
+                  )}
+                </View>
+              )}
+            </View>
+          );
+        })}
 
         {/* Quick Actions Row */}
         <Text style={styles.quickActionsHeading}>Quick Actions</Text>
@@ -209,8 +255,40 @@ const styles = StyleSheet.create({
     marginTop: Spacing.lg,
     marginBottom: Spacing.sm,
   },
-  choresList: {
+
+  // User section grouping
+  userSection: {
+    marginBottom: Spacing.sm,
+  },
+  userHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.xs,
+  },
+  userHeaderText: {
+    flex: 1,
+    marginLeft: Spacing.sm,
+  },
+  userName: {
+    ...Typography.bodyLarge,
+    fontFamily: Typography.fontFamily.semiBold,
+    color: Colors.textPrimary,
+  },
+  userCount: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  userChoresList: {
     gap: Spacing.xs,
+    paddingLeft: Spacing.xs,
+  },
+  noChoresText: {
+    ...Typography.body,
+    color: Colors.textTertiary,
+    fontStyle: 'italic',
+    paddingVertical: Spacing.xs,
+    paddingLeft: Spacing.sm,
   },
 
   // Quick Actions

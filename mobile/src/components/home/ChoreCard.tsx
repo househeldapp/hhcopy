@@ -58,6 +58,10 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({ chore, profileName, onPres
             </View>
             {/* Room tag */}
             <Badge label={chore.room} variant="neutral" size="sm" />
+            {/* Streak indicator */}
+            {(chore.currentStreak ?? 0) > 0 && (
+              <Text style={styles.streakText}>🔥 {chore.currentStreak} days</Text>
+            )}
           </View>
         </View>
 
@@ -101,6 +105,10 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
+  },
+  streakText: {
+    ...Typography.caption,
+    color: Colors.secondary,
   },
   right: {
     alignItems: 'flex-end',
