@@ -193,6 +193,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
         startedAt: null,
         completedAt: null,
         approvedAt: null,
+        currentStreak: 0,
       };
       return { choreInstances: [...state.choreInstances, newInstance] };
     }),

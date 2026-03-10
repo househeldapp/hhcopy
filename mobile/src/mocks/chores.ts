@@ -259,6 +259,7 @@ export const mockChoreInstances: ChoreInstance[] = [
     startedAt: null,
     completedAt: null,
     approvedAt: null,
+    currentStreak: 3,
   },
   {
     id: 'ci-002',
@@ -283,6 +284,7 @@ export const mockChoreInstances: ChoreInstance[] = [
     startedAt: today + 'T07:30:00Z',
     completedAt: today + 'T07:35:00Z',
     approvedAt: today + 'T07:35:00Z',
+    currentStreak: 7,
   },
   // TODAY - Jack's chores
   {
@@ -308,6 +310,7 @@ export const mockChoreInstances: ChoreInstance[] = [
     startedAt: today + 'T18:00:00Z',
     completedAt: today + 'T18:05:00Z',
     approvedAt: null,
+    currentStreak: 0,
   },
   {
     id: 'ci-004',
@@ -332,6 +335,7 @@ export const mockChoreInstances: ChoreInstance[] = [
     startedAt: today + 'T08:00:00Z',
     completedAt: null,
     approvedAt: null,
+    currentStreak: 5,
   },
   // TODAY - Dad's chore
   {
@@ -362,6 +366,7 @@ export const mockChoreInstances: ChoreInstance[] = [
     startedAt: null,
     completedAt: null,
     approvedAt: null,
+    currentStreak: 0,
   },
   // YESTERDAY - Completed chores
   {
@@ -391,6 +396,7 @@ export const mockChoreInstances: ChoreInstance[] = [
     startedAt: yesterday + 'T14:00:00Z',
     completedAt: yesterday + 'T14:30:00Z',
     approvedAt: yesterday + 'T15:00:00Z',
+    currentStreak: 2,
   },
   {
     id: 'ci-011',
@@ -415,6 +421,7 @@ export const mockChoreInstances: ChoreInstance[] = [
     startedAt: yesterday + 'T07:20:00Z',
     completedAt: yesterday + 'T07:25:00Z',
     approvedAt: yesterday + 'T07:25:00Z',
+    currentStreak: 6,
   },
   {
     id: 'ci-012',
@@ -439,6 +446,7 @@ export const mockChoreInstances: ChoreInstance[] = [
     startedAt: yesterday + 'T19:00:00Z',
     completedAt: yesterday + 'T19:05:00Z',
     approvedAt: null,
+    currentStreak: 0,
   },
   // TOMORROW - Upcoming
   {
@@ -464,6 +472,7 @@ export const mockChoreInstances: ChoreInstance[] = [
     startedAt: null,
     completedAt: null,
     approvedAt: null,
+    currentStreak: 0,
   },
   {
     id: 'ci-021',
@@ -488,6 +497,7 @@ export const mockChoreInstances: ChoreInstance[] = [
     startedAt: null,
     completedAt: null,
     approvedAt: null,
+    currentStreak: 8,
   },
   // DAY AFTER TOMORROW
   {
@@ -518,5 +528,6 @@ export const mockChoreInstances: ChoreInstance[] = [
     startedAt: null,
     completedAt: null,
     approvedAt: null,
+    currentStreak: 1,
   },
 ];

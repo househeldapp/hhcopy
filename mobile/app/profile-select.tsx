@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { View, Text, Image, Pressable, StyleSheet, Animated, ScrollView } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
@@ -190,6 +191,7 @@ export default function ProfileSelect() {
 
   return (
     <LinearGradient colors={[Colors.primaryDark, Colors.primary]} style={styles.gradient}>
+      <StatusBar style="light" />
       <SafeAreaView style={styles.safe}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
