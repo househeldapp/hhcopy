@@ -98,7 +98,7 @@ export default function ManageChoresScreen() {
 
   const handleEdit = (chore: Chore) => {
     router.push({
-      pathname: '/(admin)/chores/edit/[id]',
+      pathname: '/(admin)/chores/detail/[id]',
       params: { id: chore.id },
     } as unknown as Href);
   };

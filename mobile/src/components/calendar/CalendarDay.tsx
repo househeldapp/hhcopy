@@ -87,7 +87,7 @@ export const CalendarDay: React.FC = () => {
   };
 
   const handleChorePress = (instance: ChoreInstance) => {
-    router.push(`/(app)/chores/${instance.choreId}` as Href);
+    router.push(`/(app)/chores/${instance.id}` as Href);
   };
 
   const renderChoreBlock = (instance: ChoreInstance) => {

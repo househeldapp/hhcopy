@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';
 import { Colors, Typography, BorderRadius } from '../../constants';
 
-type AvatarSize = 'sm' | 'md' | 'lg';
+type AvatarSize = 'xs' | 'sm' | 'md' | 'lg';
 
 interface AvatarProps {
   name: string;
@@ -12,12 +12,14 @@ interface AvatarProps {
 }
 
 const AVATAR_SIZES: Record<AvatarSize, number> = {
+  xs: 26,
   sm: 40,
   md: 56,
   lg: 80,
 };
 
 const FONT_SIZES: Record<AvatarSize, number> = {
+  xs: 11,
   sm: 16,
   md: 22,
   lg: 32,

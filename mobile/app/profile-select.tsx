@@ -53,15 +53,22 @@ function ProfileCard({ profile, onPress }: { profile: Profile; onPress: () => vo
       >
         {/* Avatar */}
         <View style={styles.avatarWrapper}>
-          <View
-            style={[
-              styles.avatar,
-              { backgroundColor: avatarBg },
-              needsContrast && styles.avatarContrast,
-            ]}
-          >
-            <Text style={styles.avatarInitial}>{initial}</Text>
-          </View>
+          {profile.avatarUrl ? (
+            <Image
+              source={{ uri: profile.avatarUrl }}
+              style={[styles.avatar, needsContrast && styles.avatarContrast]}
+            />
+          ) : (
+            <View
+              style={[
+                styles.avatar,
+                { backgroundColor: avatarBg },
+                needsContrast && styles.avatarContrast,
+              ]}
+            >
+              <Text style={styles.avatarInitial}>{initial}</Text>
+            </View>
+          )}
           {/* Level badge — children only */}
           {isChild && (
             <View style={styles.levelBadge}>
@@ -125,7 +132,6 @@ export default function ProfileSelect() {
 
   const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
-  const [seenPromptIds, setSeenPromptIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     profileStore.loadMockData();
@@ -141,32 +147,30 @@ export default function ProfileSelect() {
       profileStore.setActiveProfile(profile);
       setSelectedProfile(profile);
 
-      const hasSeenPrompt = profile.hasSeenNotificationPrompt || seenPromptIds.has(profile.id);
-
-      if (!hasSeenPrompt) {
+      if (!profile.hasSeenNotificationPrompt) {
         setShowNotificationPrompt(true);
       } else {
         router.replace('/(app)' as Href);
       }
     },
-    [profileStore, seenPromptIds, router]
+    [profileStore, router]
   );
 
   const handleEnableNotifications = useCallback(() => {
     if (selectedProfile) {
-      setSeenPromptIds(prev => new Set(prev).add(selectedProfile.id));
+      profileStore.setNotificationPermission(selectedProfile.id, true);
     }
     setShowNotificationPrompt(false);
     navigateToApp();
-  }, [selectedProfile, navigateToApp]);
+  }, [selectedProfile, profileStore, navigateToApp]);
 
   const handleDismissNotifications = useCallback(() => {
     if (selectedProfile) {
-      setSeenPromptIds(prev => new Set(prev).add(selectedProfile.id));
+      profileStore.setNotificationPermission(selectedProfile.id, false);
     }
     setShowNotificationPrompt(false);
     navigateToApp();
-  }, [selectedProfile, navigateToApp]);
+  }, [selectedProfile, profileStore, navigateToApp]);
 
   const handleAddUser = useCallback(() => {
     router.push('/(admin)' as Href);
@@ -192,7 +196,7 @@ export default function ProfileSelect() {
   return (
     <LinearGradient colors={[Colors.primaryDark, Colors.primary]} style={styles.gradient}>
       <StatusBar style="light" />
-      <SafeAreaView style={styles.safe}>
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}

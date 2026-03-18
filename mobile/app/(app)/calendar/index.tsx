@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, Href } from 'expo-router';
 import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
 import { CalendarMonth, CalendarWeek, CalendarDay } from '../../../src/components/calendar';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../../src/stores';
@@ -8,7 +9,7 @@ import { useCalendarStore, useChoreStore, useProfileStore } from '../../../src/s
 type ViewMode = 'month' | 'week' | 'day';
 type GroupBy = 'all' | 'child' | 'chore';
 
-const VIEW_MODES: { key: ViewMode; label: string }[] = [
+const BASE_VIEW_MODES: { key: ViewMode | 'chart'; label: string }[] = [
   { key: 'month', label: 'Month' },
   { key: 'week', label: 'Week' },
   { key: 'day', label: 'Day' },
@@ -21,6 +22,7 @@ const GROUP_OPTIONS: { key: GroupBy; label: string }[] = [
 ];
 
 export default function CalendarScreen() {
+  const router = useRouter();
   const viewMode = useCalendarStore(s => s.viewMode);
   const setViewMode = useCalendarStore(s => s.setViewMode);
   const groupBy = useCalendarStore(s => s.groupBy);
@@ -30,6 +32,9 @@ export default function CalendarScreen() {
   const activeProfile = useProfileStore(s => s.activeProfile);
 
   const isAdmin = activeProfile?.role === 'admin';
+  const viewModes = isAdmin
+    ? [...BASE_VIEW_MODES, { key: 'chart' as const, label: 'Chart' }]
+    : BASE_VIEW_MODES;
 
   // Ensure mock data is loaded
   useEffect(() => {
@@ -49,12 +54,18 @@ export default function CalendarScreen() {
 
         {/* View mode segmented control */}
         <View style={styles.segmentedControl}>
-          {VIEW_MODES.map(mode => {
-            const isActive = viewMode === mode.key;
+          {viewModes.map(mode => {
+            const isActive = mode.key !== 'chart' && viewMode === mode.key;
             return (
               <Pressable
                 key={mode.key}
-                onPress={() => setViewMode(mode.key)}
+                onPress={() => {
+                  if (mode.key === 'chart') {
+                    router.push('/(app)/calendar/chart' as Href);
+                  } else {
+                    setViewMode(mode.key);
+                  }
+                }}
                 style={[styles.segment, isActive && styles.segmentActive]}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: isActive }}

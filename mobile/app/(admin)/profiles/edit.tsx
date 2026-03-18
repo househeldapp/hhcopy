@@ -1,0 +1,484 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  StyleSheet,
+  ScrollView,
+  StatusBar,
+  Pressable,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Alert,
+} from 'react-native';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
+import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
+import { useProfileStore } from '../../../src/stores';
+import { Button, TextInput } from '../../../src/components/ui';
+import { Role } from '../../../src/types';
+
+const AVATAR_COLORS = [
+  '#EF4444',
+  '#F97316',
+  '#F59E0B',
+  '#84CC16',
+  '#22C55E',
+  '#06B6D4',
+  '#3B82F6',
+  '#6366F1',
+  '#8B5CF6',
+  '#EC4899',
+  '#F43F5E',
+  '#14B8A6',
+  '#0EA5E9',
+  '#A855F7',
+  '#D946EF',
+  '#FB923C',
+];
+
+export default function EditProfile() {
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { profiles, updateProfile, deleteProfile } = useProfileStore();
+
+  const profile = profiles.find(p => p.id === id);
+
+  const [name, setName] = useState('');
+  const [role, setRole] = useState<Role>('admin');
+  const [avatarImageUri, setAvatarImageUri] = useState<string | null>(null);
+  const [selectedAvatarColor, setSelectedAvatarColor] = useState<string | null>(null);
+  const [dateOfBirth, setDateOfBirth] = useState('');
+
+  useEffect(() => {
+    if (profile) {
+      setName(profile.name);
+      setRole(profile.role);
+      setAvatarImageUri(profile.avatarUrl);
+      setSelectedAvatarColor(profile.avatarColor ?? null);
+      setDateOfBirth(profile.dateOfBirth);
+    }
+  }, [profile]);
+
+  if (!profile) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+        <StatusBar barStyle="dark-content" />
+        <View style={styles.header}>
+          <Pressable onPress={() => router.back()} style={styles.backButton}>
+            <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+          </Pressable>
+          <Text style={styles.headerTitle}>Edit Profile</Text>
+          <View style={styles.headerSpacer} />
+        </View>
+        <View style={styles.notFound}>
+          <Text style={styles.notFoundText}>Profile not found</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const formattedDob = (() => {
+    if (!dateOfBirth) return '';
+    const date = new Date(dateOfBirth);
+    if (isNaN(date.getTime())) return dateOfBirth;
+    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(date.getUTCDate()).padStart(2, '0');
+    const year = date.getUTCFullYear();
+    return `${month}/${day}/${year}`;
+  })();
+
+  const pickImage = (source: 'camera' | 'library') => async () => {
+    try {
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert('Permission Needed', 'Camera access is required to take a photo.');
+          return;
+        }
+      }
+      const picker =
+        source === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
+      const result = await picker({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+      if (!result.canceled && result.assets[0]) {
+        setAvatarImageUri(result.assets[0].uri);
+        setSelectedAvatarColor(null);
+      }
+    } catch {
+      Alert.alert('Error', 'Could not open the image picker. Please try again.');
+    }
+  };
+
+  const handleAvatarPress = () => {
+    Alert.alert('Profile Photo', 'Choose a source', [
+      { text: 'Take Photo', onPress: pickImage('camera') },
+      { text: 'Choose from Gallery', onPress: pickImage('library') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+
+  const handleColorSelect = (color: string) => {
+    setSelectedAvatarColor(color);
+    setAvatarImageUri(null);
+  };
+
+  const handleSave = () => {
+    if (!name.trim()) {
+      Alert.alert('Validation Error', 'Name is required.');
+      return;
+    }
+
+    const selectedIndex = selectedAvatarColor
+      ? AVATAR_COLORS.indexOf(selectedAvatarColor)
+      : undefined;
+
+    updateProfile(profile.id, {
+      name: name.trim(),
+      role,
+      avatarUrl: avatarImageUri,
+      avatarColor: selectedAvatarColor ?? undefined,
+      avatarIndex: selectedIndex !== undefined && selectedIndex >= 0 ? selectedIndex : undefined,
+    });
+
+    router.back();
+  };
+
+  const handleDelete = () => {
+    Alert.alert(
+      'Delete Profile',
+      `Are you sure you want to delete "${profile.name}"? This action cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            deleteProfile(profile.id);
+            router.back();
+          },
+        },
+      ]
+    );
+  };
+
+  const renderAvatarItem = ({ item }: { item: string }) => {
+    const isSelected = selectedAvatarColor === item;
+    return (
+      <Pressable
+        onPress={() => handleColorSelect(item)}
+        style={[
+          styles.avatarCircle,
+          { backgroundColor: item },
+          isSelected && styles.avatarSelected,
+        ]}
+      >
+        {isSelected && <Ionicons name="checkmark" size={20} color={Colors.white} />}
+      </Pressable>
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      <StatusBar barStyle="dark-content" />
+      <View style={styles.header}>
+        <Pressable onPress={() => router.back()} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+        </Pressable>
+        <Text style={styles.headerTitle}>Edit Profile</Text>
+        <View style={styles.headerSpacer} />
+      </View>
+
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Avatar preview */}
+          <Pressable onPress={handleAvatarPress} style={styles.avatarPreviewWrapper}>
+            {avatarImageUri ? (
+              <Image source={{ uri: avatarImageUri }} style={styles.avatarPreviewImage} />
+            ) : (
+              <View
+                style={[
+                  styles.avatarPreviewFallback,
+                  {
+                    backgroundColor: selectedAvatarColor ?? Colors.surfaceSecondary,
+                  },
+                ]}
+              >
+                {name.trim() ? (
+                  <Text style={styles.avatarPreviewInitial}>
+                    {name.trim().charAt(0).toUpperCase()}
+                  </Text>
+                ) : (
+                  <Ionicons name="person" size={40} color={Colors.textTertiary} />
+                )}
+              </View>
+            )}
+            <View style={styles.cameraOverlay}>
+              <Ionicons name="camera" size={16} color={Colors.white} />
+            </View>
+          </Pressable>
+
+          {/* Name input */}
+          <TextInput label="Name" value={name} onChangeText={setName} placeholder="Enter name" />
+
+          {/* Avatar color picker */}
+          <View style={styles.sectionGap}>
+            <Text style={styles.fieldLabel}>Avatar Color</Text>
+            <FlatList
+              data={AVATAR_COLORS}
+              renderItem={renderAvatarItem}
+              keyExtractor={item => item}
+              numColumns={4}
+              columnWrapperStyle={styles.avatarRow}
+              scrollEnabled={false}
+              contentContainerStyle={styles.avatarGrid}
+            />
+          </View>
+
+          {/* Role selector */}
+          <View style={styles.sectionGap}>
+            <Text style={styles.fieldLabel}>Role</Text>
+            <View style={styles.roleRow}>
+              <Pressable
+                onPress={() => setRole('admin')}
+                style={[
+                  styles.roleButton,
+                  role === 'admin' ? styles.roleButtonSelected : styles.roleButtonUnselected,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.roleText,
+                    role === 'admin' ? styles.roleTextSelected : styles.roleTextUnselected,
+                  ]}
+                >
+                  Parent
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setRole('member')}
+                style={[
+                  styles.roleButton,
+                  role === 'member' ? styles.roleButtonSelected : styles.roleButtonUnselected,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.roleText,
+                    role === 'member' ? styles.roleTextSelected : styles.roleTextUnselected,
+                  ]}
+                >
+                  Child
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Date of Birth (read-only) */}
+          <View style={styles.sectionGap}>
+            <Text style={styles.fieldLabel}>Date of Birth</Text>
+            <View style={styles.readOnlyField}>
+              <Text style={styles.readOnlyText}>{formattedDob || 'Not set'}</Text>
+            </View>
+          </View>
+
+          {/* Save button */}
+          <View style={styles.buttonWrapper}>
+            <Button title="Save Changes" onPress={handleSave} variant="primary" fullWidth />
+          </View>
+
+          {/* Delete button */}
+          <View style={styles.deleteWrapper}>
+            <Pressable onPress={handleDelete} style={styles.deleteButton}>
+              <Ionicons name="trash-outline" size={18} color={Colors.error} />
+              <Text style={styles.deleteText}>Delete Profile</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  flex: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+  },
+  backButton: {
+    width: 44,
+    height: 44,
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    ...Typography.h4,
+    color: Colors.textPrimary,
+    flex: 1,
+    textAlign: 'center',
+  },
+  headerSpacer: {
+    width: 44,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.lg,
+  },
+  notFound: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  notFoundText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+  },
+  // Avatar preview
+  avatarPreviewWrapper: {
+    alignSelf: 'center',
+    marginBottom: Spacing.md,
+  },
+  avatarPreviewImage: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+  },
+  avatarPreviewFallback: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarPreviewInitial: {
+    fontSize: 36,
+    color: Colors.white,
+    fontFamily: Typography.fontFamily.bold,
+  },
+  cameraOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: Colors.background,
+  },
+  sectionGap: {
+    marginTop: Spacing.md,
+  },
+  fieldLabel: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.xs,
+  },
+  // Avatar grid
+  avatarGrid: {
+    gap: Spacing.xs,
+  },
+  avatarRow: {
+    gap: Spacing.xs,
+  },
+  avatarCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 1,
+    maxWidth: 52,
+  },
+  avatarSelected: {
+    borderWidth: 3,
+    borderColor: Colors.textPrimary,
+    transform: [{ scale: 1.1 }],
+  },
+  // Role selector
+  roleRow: {
+    flexDirection: 'row',
+    gap: Spacing.xs,
+  },
+  roleButton: {
+    flex: 1,
+    height: 44,
+    borderRadius: BorderRadius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleButtonSelected: {
+    backgroundColor: Colors.primary,
+  },
+  roleButtonUnselected: {
+    backgroundColor: Colors.surfaceSecondary,
+  },
+  roleText: {
+    ...Typography.button,
+  },
+  roleTextSelected: {
+    color: Colors.white,
+  },
+  roleTextUnselected: {
+    color: Colors.textSecondary,
+  },
+  // Read-only field
+  readOnlyField: {
+    height: 48,
+    backgroundColor: Colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: BorderRadius.sm,
+    paddingHorizontal: Spacing.sm,
+    justifyContent: 'center',
+  },
+  readOnlyText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+  },
+  // Buttons
+  buttonWrapper: {
+    marginTop: Spacing.lg,
+  },
+  deleteWrapper: {
+    marginTop: Spacing.md,
+    alignItems: 'center',
+  },
+  deleteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    gap: Spacing.xs,
+  },
+  deleteText: {
+    ...Typography.body,
+    color: Colors.error,
+    fontFamily: Typography.fontFamily.semiBold,
+  },
+});

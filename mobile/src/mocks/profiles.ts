@@ -43,7 +43,7 @@ export const mockProfiles = [
     avatarUrl: null,
     avatarColor: '#ebad25', // secondary
     dateOfBirth: '2014-05-10',
-    totalXp: 450,
+    totalXp: 650,
     currentLevel: 3,
     pointsBalance: 120,
     isActive: true,
@@ -58,7 +58,7 @@ export const mockProfiles = [
     avatarUrl: null,
     avatarColor: '#6b95f1', // primaryLight
     dateOfBirth: '2012-11-28',
-    totalXp: 280,
+    totalXp: 320,
     currentLevel: 2,
     pointsBalance: 80,
     isActive: true,
