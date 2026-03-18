@@ -28,12 +28,7 @@ export const CheckmarkAnimation: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      <Animated.View
-        style={[
-          styles.circle,
-          { transform: [{ scale }] },
-        ]}
-      >
+      <Animated.View style={[styles.circle, { transform: [{ scale }] }]}>
         <Animated.View style={{ opacity: checkOpacity }}>
           <Ionicons name="checkmark" size={48} color={Colors.white} />
         </Animated.View>

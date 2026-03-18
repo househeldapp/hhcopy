@@ -9,9 +9,7 @@ interface Props {
 
 export function StreakCard({ streak }: Props) {
   const nextBadgeTier = BADGE_TIERS.find(t => t.threshold > streak.totalCompletions);
-  const progressToNext = nextBadgeTier
-    ? streak.totalCompletions / nextBadgeTier.threshold
-    : 1;
+  const progressToNext = nextBadgeTier ? streak.totalCompletions / nextBadgeTier.threshold : 1;
 
   return (
     <View style={styles.container}>
@@ -23,9 +21,7 @@ export function StreakCard({ streak }: Props) {
           </View>
         </View>
         {streak.currentStreak > 0 && (
-          <Text style={styles.fireStreak}>
-            🔥 {streak.currentStreak} days
-          </Text>
+          <Text style={styles.fireStreak}>🔥 {streak.currentStreak} days</Text>
         )}
       </View>
 

@@ -13,25 +13,17 @@ interface PlanCardProps {
 
 export const PlanCard: React.FC<PlanCardProps> = ({
   plan,
-  billingCycle,
+  billingCycle: _billingCycle,
   isSelected,
   onSelect,
 }) => {
   const isAnnual = plan.yearlyPrice > 0 && plan.monthlyPrice === 0;
   const price = isAnnual ? plan.yearlyPrice : plan.monthlyPrice;
   const period = isAnnual ? '/yr' : '/mo';
-  const perMonthLabel = isAnnual
-    ? `$${(plan.yearlyPrice / 12).toFixed(2)}/mo`
-    : null;
+  const perMonthLabel = isAnnual ? `$${(plan.yearlyPrice / 12).toFixed(2)}/mo` : null;
 
   return (
-    <Pressable
-      style={[
-        styles.card,
-        isSelected && styles.cardSelected,
-      ]}
-      onPress={onSelect}
-    >
+    <Pressable style={[styles.card, isSelected && styles.cardSelected]} onPress={onSelect}>
       {plan.isRecommended && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>BEST VALUE</Text>
@@ -39,11 +31,10 @@ export const PlanCard: React.FC<PlanCardProps> = ({
       )}
       <Text style={styles.name}>{plan.name}</Text>
       <Text style={styles.price}>
-        ${price.toFixed(2)}{period}
+        ${price.toFixed(2)}
+        {period}
       </Text>
-      {perMonthLabel && (
-        <Text style={styles.perMonth}>{perMonthLabel}</Text>
-      )}
+      {perMonthLabel && <Text style={styles.perMonth}>{perMonthLabel}</Text>}
       <View style={styles.features}>
         {plan.features.map((feature, i) => (
           <View key={i} style={styles.featureRow}>

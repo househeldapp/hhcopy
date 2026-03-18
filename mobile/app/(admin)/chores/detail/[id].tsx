@@ -182,8 +182,7 @@ export default function ChoreDetailEditScreen() {
     setCompleteByTime(chore.completeByTime);
     // Detect rotation mode from existing assignments
     const hasRotation =
-      chore.assignments.length >= 2 &&
-      chore.assignments.some(a => a.rotationOrder > 0);
+      chore.assignments.length >= 2 && chore.assignments.some(a => a.rotationOrder > 0);
     setRotationMode(hasRotation ? 'rotate' : 'same');
   }, [chore]);
 
@@ -609,29 +608,31 @@ export default function ChoreDetailEditScreen() {
         title="Select Assignees"
       >
         <View style={styles.pickerList}>
-          {profiles.filter(p => p.role === 'member').map(p => {
-            const assigned = chore.assignments.some(a => a.profileId === p.id);
-            return (
-              <Pressable
-                key={p.id}
-                onPress={() => handleToggleAssignee(p.id)}
-                style={styles.pickerRow}
-              >
-                <Avatar
-                  name={p.name}
-                  size="sm"
-                  backgroundColor={p.avatarColor}
-                  imageUrl={p.avatarUrl}
-                />
-                <Text style={styles.pickerName}>{p.name}</Text>
-                <Ionicons
-                  name={assigned ? 'checkbox' : 'square-outline'}
-                  size={24}
-                  color={assigned ? Colors.primary : Colors.textTertiary}
-                />
-              </Pressable>
-            );
-          })}
+          {profiles
+            .filter(p => p.role === 'member')
+            .map(p => {
+              const assigned = chore.assignments.some(a => a.profileId === p.id);
+              return (
+                <Pressable
+                  key={p.id}
+                  onPress={() => handleToggleAssignee(p.id)}
+                  style={styles.pickerRow}
+                >
+                  <Avatar
+                    name={p.name}
+                    size="sm"
+                    backgroundColor={p.avatarColor}
+                    imageUrl={p.avatarUrl}
+                  />
+                  <Text style={styles.pickerName}>{p.name}</Text>
+                  <Ionicons
+                    name={assigned ? 'checkbox' : 'square-outline'}
+                    size={24}
+                    color={assigned ? Colors.primary : Colors.textTertiary}
+                  />
+                </Pressable>
+              );
+            })}
         </View>
         <Button
           title="Done"

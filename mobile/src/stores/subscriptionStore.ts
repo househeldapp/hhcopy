@@ -35,14 +35,10 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
       renewsAt.setFullYear(renewsAt.getFullYear() + 1);
     }
 
-    const plan = get().plans.find((p) => p.id === planId);
-    const amount = plan
-      ? billingCycle === 'monthly'
-        ? plan.monthlyPrice
-        : plan.yearlyPrice
-      : 0;
+    const plan = get().plans.find(p => p.id === planId);
+    const amount = plan ? (billingCycle === 'monthly' ? plan.monthlyPrice : plan.yearlyPrice) : 0;
 
-    set((state) => ({
+    set(state => ({
       subscription: {
         id: `sub-${Date.now()}`,
         planId,
@@ -67,7 +63,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
   },
 
   cancelSubscription: () =>
-    set((state) => ({
+    set(state => ({
       subscription: state.subscription
         ? {
             ...state.subscription,
@@ -95,6 +91,6 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
   getActivePlan: () => {
     const { subscription, plans } = get();
     if (!subscription) return null;
-    return plans.find((p) => p.id === subscription.planId) ?? null;
+    return plans.find(p => p.id === subscription.planId) ?? null;
   },
 }));

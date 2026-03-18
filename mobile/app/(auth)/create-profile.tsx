@@ -150,8 +150,7 @@ export default function CreateProfile() {
   const nameError = attempted && name.trim().length === 0 ? 'Name is required' : undefined;
 
   const hasAvatar = avatarImageUri !== null || selectedAvatarIndex !== null;
-  const avatarError =
-    attempted && !hasAvatar ? 'Please choose an avatar' : undefined;
+  const avatarError = attempted && !hasAvatar ? 'Please choose an avatar' : undefined;
 
   const dobError = attempted && !parsedDate ? 'Please enter a valid date (MM/DD/YYYY)' : undefined;
 
@@ -322,9 +321,7 @@ export default function CreateProfile() {
             </Pressable>
 
             {/* Color picker fallback */}
-            <Text style={[styles.fieldLabel, { marginTop: Spacing.sm }]}>
-              Or choose a color
-            </Text>
+            <Text style={[styles.fieldLabel, { marginTop: Spacing.sm }]}>Or choose a color</Text>
             <FlatList
               data={AVATAR_COLORS}
               renderItem={renderAvatarItem}

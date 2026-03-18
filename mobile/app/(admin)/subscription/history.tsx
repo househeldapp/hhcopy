@@ -35,7 +35,7 @@ export default function PaymentHistory() {
         />
       ) : (
         <ScrollView>
-          {transactions.map((tx) => (
+          {transactions.map(tx => (
             <TransactionRow key={tx.id} transaction={tx} />
           ))}
         </ScrollView>

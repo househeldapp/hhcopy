@@ -3,15 +3,15 @@ import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Colors, Typography, Spacing } from '../../../src/constants';
 import { useProfileStore, useNotificationStore } from '../../../src/stores';
 import { Avatar, Button, Toast } from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
 
 export default function ComposeNotification() {
   const router = useRouter();
-  const profiles = useProfileStore((s) => s.profiles);
-  const addNotification = useNotificationStore((s) => s.addNotification);
+  const profiles = useProfileStore(s => s.profiles);
+  const addNotification = useNotificationStore(s => s.addNotification);
 
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -25,12 +25,12 @@ export default function ComposeNotification() {
     if (allSelected) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(profiles.map((p) => p.id)));
+      setSelectedIds(new Set(profiles.map(p => p.id)));
     }
   };
 
   const toggleProfile = (id: string) => {
-    setSelectedIds((prev) => {
+    setSelectedIds(prev => {
       const next = new Set(prev);
       if (next.has(id)) {
         next.delete(id);
@@ -44,7 +44,7 @@ export default function ComposeNotification() {
   const canSend = title.trim().length > 0 && selectedIds.size > 0;
 
   const handleSend = () => {
-    selectedIds.forEach((profileId) => {
+    selectedIds.forEach(profileId => {
       addNotification({
         id: `n-custom-${Date.now()}-${profileId}`,
         type: 'custom_alert',
@@ -55,7 +55,9 @@ export default function ComposeNotification() {
         data: { recipientId: profileId },
       });
     });
-    setToastMessage(`Notification sent to ${selectedIds.size} recipient${selectedIds.size > 1 ? 's' : ''}`);
+    setToastMessage(
+      `Notification sent to ${selectedIds.size} recipient${selectedIds.size > 1 ? 's' : ''}`
+    );
     setToastVisible(true);
     setTitle('');
     setBody('');
@@ -103,7 +105,7 @@ export default function ComposeNotification() {
           <Text style={styles.selectAllText}>Select All</Text>
         </Pressable>
 
-        {profiles.map((profile) => {
+        {profiles.map(profile => {
           const isSelected = selectedIds.has(profile.id);
           return (
             <Pressable
@@ -133,12 +135,7 @@ export default function ComposeNotification() {
         })}
 
         <View style={styles.sendButtonWrapper}>
-          <Button
-            title="Send Notification"
-            onPress={handleSend}
-            fullWidth
-            disabled={!canSend}
-          />
+          <Button title="Send Notification" onPress={handleSend} fullWidth disabled={!canSend} />
         </View>
       </ScrollView>
 

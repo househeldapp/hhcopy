@@ -27,14 +27,14 @@ interface RewardState {
     rewardId: string,
     profileId: string,
     scheduledDate?: string,
-    scheduledTime?: string,
+    scheduledTime?: string
   ) => void;
   approveRedemption: (redemptionId: string) => void;
   denyRedemption: (redemptionId: string, reason: string) => void;
   canAfford: (rewardId: string, pointsBalance: number) => boolean;
   checkLimit: (
     rewardId: string,
-    profileId: string,
+    profileId: string
   ) => { allowed: boolean; remaining: number; message: string };
   getRedemptionsForProfile: (profileId: string) => Redemption[];
   getSortedFilteredRewards: (pointsBalance: number) => Reward[];
@@ -68,11 +68,11 @@ export const useRewardStore = create<RewardState>((set, get) => ({
 
   loadMockData: () => set({ rewards: mockRewards, redemptions: mockRedemptions }),
 
-  setSortBy: (sortBy) => set({ sortBy }),
-  setFilterBy: (filterBy) => set({ filterBy }),
+  setSortBy: sortBy => set({ sortBy }),
+  setFilterBy: filterBy => set({ filterBy }),
 
-  createReward: (reward) =>
-    set((state) => ({
+  createReward: reward =>
+    set(state => ({
       rewards: [
         ...state.rewards,
         {
@@ -84,23 +84,23 @@ export const useRewardStore = create<RewardState>((set, get) => ({
     })),
 
   updateReward: (id, updates) =>
-    set((state) => ({
-      rewards: state.rewards.map((r) => (r.id === id ? { ...r, ...updates } : r)),
+    set(state => ({
+      rewards: state.rewards.map(r => (r.id === id ? { ...r, ...updates } : r)),
     })),
 
-  deleteReward: (id) =>
-    set((state) => ({
-      rewards: state.rewards.filter((r) => r.id !== id),
+  deleteReward: id =>
+    set(state => ({
+      rewards: state.rewards.filter(r => r.id !== id),
     })),
 
-  toggleRewardActive: (id) =>
-    set((state) => ({
-      rewards: state.rewards.map((r) => (r.id === id ? { ...r, isActive: !r.isActive } : r)),
+  toggleRewardActive: id =>
+    set(state => ({
+      rewards: state.rewards.map(r => (r.id === id ? { ...r, isActive: !r.isActive } : r)),
     })),
 
   redeemReward: (rewardId, profileId, scheduledDate, scheduledTime) => {
     const { rewards } = get();
-    const reward = rewards.find((r) => r.id === rewardId);
+    const reward = rewards.find(r => r.id === rewardId);
     if (!reward) return;
 
     const redemption: Redemption = {
@@ -117,29 +117,29 @@ export const useRewardStore = create<RewardState>((set, get) => ({
       processedAt: reward.requiresApproval ? null : new Date().toISOString(),
     };
 
-    set((state) => ({ redemptions: [...state.redemptions, redemption] }));
+    set(state => ({ redemptions: [...state.redemptions, redemption] }));
     useProfileStore.getState().updatePointsBalance(profileId, -reward.pointCost);
   },
 
-  approveRedemption: (redemptionId) =>
-    set((state) => ({
-      redemptions: state.redemptions.map((r) =>
+  approveRedemption: redemptionId =>
+    set(state => ({
+      redemptions: state.redemptions.map(r =>
         r.id === redemptionId
           ? { ...r, status: 'approved' as RedemptionStatus, processedAt: new Date().toISOString() }
-          : r,
+          : r
       ),
     })),
 
   denyRedemption: (redemptionId, reason) => {
     const { redemptions } = get();
-    const redemption = redemptions.find((r) => r.id === redemptionId);
+    const redemption = redemptions.find(r => r.id === redemptionId);
     if (!redemption) return;
 
     // Refund points
     useProfileStore.getState().updatePointsBalance(redemption.profileId, redemption.pointsSpent);
 
-    set((state) => ({
-      redemptions: state.redemptions.map((r) =>
+    set(state => ({
+      redemptions: state.redemptions.map(r =>
         r.id === redemptionId
           ? {
               ...r,
@@ -147,26 +147,26 @@ export const useRewardStore = create<RewardState>((set, get) => ({
               denialReason: reason,
               processedAt: new Date().toISOString(),
             }
-          : r,
+          : r
       ),
     }));
   },
 
   canAfford: (rewardId, pointsBalance) => {
-    const reward = get().rewards.find((r) => r.id === rewardId);
+    const reward = get().rewards.find(r => r.id === rewardId);
     return reward ? pointsBalance >= reward.pointCost : false;
   },
 
   checkLimit: (rewardId, profileId) => {
     const { rewards, redemptions } = get();
-    const reward = rewards.find((r) => r.id === rewardId);
+    const reward = rewards.find(r => r.id === rewardId);
     if (!reward || reward.limitCount === 0 || reward.limitPeriod === 'unlimited') {
       return { allowed: true, remaining: Infinity, message: 'Unlimited' };
     }
 
     const periodStart = getPeriodStart(reward.limitPeriod);
 
-    const relevantRedemptions = redemptions.filter((r) => {
+    const relevantRedemptions = redemptions.filter(r => {
       if (r.rewardId !== rewardId) return false;
       if (r.status === 'denied') return false;
       if (new Date(r.createdAt) < periodStart) return false;
@@ -193,21 +193,21 @@ export const useRewardStore = create<RewardState>((set, get) => ({
     return { allowed, remaining, message };
   },
 
-  getRedemptionsForProfile: (profileId) => {
+  getRedemptionsForProfile: profileId => {
     return get()
-      .redemptions.filter((r) => r.profileId === profileId)
+      .redemptions.filter(r => r.profileId === profileId)
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   },
 
-  getSortedFilteredRewards: (pointsBalance) => {
+  getSortedFilteredRewards: pointsBalance => {
     const { rewards, sortBy, filterBy } = get();
 
-    let filtered = rewards.filter((r) => r.isActive);
+    let filtered = rewards.filter(r => r.isActive);
 
     if (filterBy === 'available') {
-      filtered = filtered.filter((r) => pointsBalance >= r.pointCost);
+      filtered = filtered.filter(r => pointsBalance >= r.pointCost);
     } else if (filterBy === 'unavailable') {
-      filtered = filtered.filter((r) => pointsBalance < r.pointCost);
+      filtered = filtered.filter(r => pointsBalance < r.pointCost);
     }
 
     switch (sortBy) {
@@ -218,9 +218,7 @@ export const useRewardStore = create<RewardState>((set, get) => ({
         filtered.sort((a, b) => b.pointCost - a.pointCost);
         break;
       case 'newest':
-        filtered.sort(
-          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-        );
+        filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         break;
     }
 

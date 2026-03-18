@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable, Platform } from 'react-native';
 import { useLocalSearchParams, useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,6 +26,7 @@ export default function RewardDetail() {
   const [selectedTime, setSelectedTime] = useState<Date>(new Date());
   const [showDatePicker, setShowDatePicker] = useState(Platform.OS === 'ios');
   const [showTimePicker, setShowTimePicker] = useState(Platform.OS === 'ios');
+  const isRedeeming = useRef(false);
 
   if (!reward) {
     return (
@@ -76,7 +77,6 @@ export default function RewardDetail() {
     }
   };
 
-  const isRedeeming = useRef(false);
   const handleConfirm = () => {
     if (step !== 'confirm' || isRedeeming.current) return;
     isRedeeming.current = true;
@@ -85,7 +85,7 @@ export default function RewardDetail() {
       reward.id,
       activeProfile?.id ?? '',
       scheduledDate || undefined,
-      scheduledTime || undefined,
+      scheduledTime || undefined
     );
   };
 
@@ -137,13 +137,9 @@ export default function RewardDetail() {
           </Text>
         </View>
 
-        {!canAfford && (
-          <Text style={styles.deficitText}>You need {deficit} more points</Text>
-        )}
+        {!canAfford && <Text style={styles.deficitText}>You need {deficit} more points</Text>}
 
-        {!limitCheck.allowed && (
-          <Text style={styles.deficitText}>{limitCheck.message}</Text>
-        )}
+        {!limitCheck.allowed && <Text style={styles.deficitText}>{limitCheck.message}</Text>}
 
         <Button
           title={reward.requiresScheduling ? 'Schedule & Redeem' : 'Redeem Now'}
@@ -169,9 +165,7 @@ export default function RewardDetail() {
         }}
       >
         <Ionicons name="calendar-outline" size={20} color={Colors.textSecondary} />
-        <Text style={styles.dateText}>
-          {scheduledDate || 'Pick a date'}
-        </Text>
+        <Text style={styles.dateText}>{scheduledDate || 'Pick a date'}</Text>
       </Pressable>
 
       {showDatePicker && (
@@ -194,9 +188,7 @@ export default function RewardDetail() {
         }}
       >
         <Ionicons name="time-outline" size={20} color={Colors.textSecondary} />
-        <Text style={styles.dateText}>
-          {scheduledTime || 'Pick a time'}
-        </Text>
+        <Text style={styles.dateText}>{scheduledTime || 'Pick a time'}</Text>
       </Pressable>
 
       {showTimePicker && (
@@ -208,12 +200,7 @@ export default function RewardDetail() {
         />
       )}
 
-      <Button
-        title="Continue"
-        onPress={handleProceed}
-        disabled={!scheduledDate}
-        fullWidth
-      />
+      <Button title="Continue" onPress={handleProceed} disabled={!scheduledDate} fullWidth />
     </View>
   );
 
@@ -226,13 +213,16 @@ export default function RewardDetail() {
         <Text style={styles.summaryValue}>{reward.name}</Text>
 
         <Text style={styles.summaryLabel}>Cost</Text>
-        <Text style={styles.summaryValue}>{reward.pointCost} pts (${dollarValue})</Text>
+        <Text style={styles.summaryValue}>
+          {reward.pointCost} pts (${dollarValue})
+        </Text>
 
         {scheduledDate && (
           <>
             <Text style={styles.summaryLabel}>Scheduled</Text>
             <Text style={styles.summaryValue}>
-              {scheduledDate}{scheduledTime ? ` at ${scheduledTime}` : ''}
+              {scheduledDate}
+              {scheduledTime ? ` at ${scheduledTime}` : ''}
             </Text>
           </>
         )}
@@ -262,9 +252,7 @@ export default function RewardDetail() {
         {reward.requiresApproval ? 'Sent for approval!' : 'Redeemed!'}
       </Text>
       <Text style={styles.doneSubtitle}>
-        {reward.requiresApproval
-          ? 'Your parents will review it.'
-          : 'Enjoy your reward!'}
+        {reward.requiresApproval ? 'Your parents will review it.' : 'Enjoy your reward!'}
       </Text>
       <Button title="Back to Rewards" onPress={goBack} fullWidth />
     </View>
@@ -277,7 +265,9 @@ export default function RewardDetail() {
         <Pressable onPress={goBack} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>{reward.name}</Text>
+        <Text style={styles.headerTitle} numberOfLines={1}>
+          {reward.name}
+        </Text>
         <View style={{ width: 44 }} />
       </View>
 

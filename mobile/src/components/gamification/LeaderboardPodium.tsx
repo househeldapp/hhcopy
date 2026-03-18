@@ -17,17 +17,18 @@ export function LeaderboardPodium({ entries, metricKey, metricLabel }: Props) {
   if (entries.length < 2) return null;
 
   // Reorder for podium: [2nd, 1st, 3rd]
-  const podiumOrder = entries.length >= 3
-    ? [entries[1], entries[0], entries[2]]
-    : [entries[1], entries[0]];
+  const podiumOrder =
+    entries.length >= 3 ? [entries[1], entries[0], entries[2]] : [entries[1], entries[0]];
 
-  const podiumHeightsOrdered = entries.length >= 3
-    ? [PODIUM_HEIGHTS[1], PODIUM_HEIGHTS[0], PODIUM_HEIGHTS[2]]
-    : [PODIUM_HEIGHTS[1], PODIUM_HEIGHTS[0]];
+  const podiumHeightsOrdered =
+    entries.length >= 3
+      ? [PODIUM_HEIGHTS[1], PODIUM_HEIGHTS[0], PODIUM_HEIGHTS[2]]
+      : [PODIUM_HEIGHTS[1], PODIUM_HEIGHTS[0]];
 
-  const podiumColorsOrdered = entries.length >= 3
-    ? [PODIUM_COLORS[1], PODIUM_COLORS[0], PODIUM_COLORS[2]]
-    : [PODIUM_COLORS[1], PODIUM_COLORS[0]];
+  const podiumColorsOrdered =
+    entries.length >= 3
+      ? [PODIUM_COLORS[1], PODIUM_COLORS[0], PODIUM_COLORS[2]]
+      : [PODIUM_COLORS[1], PODIUM_COLORS[0]];
 
   const ranks = entries.length >= 3 ? [2, 1, 3] : [2, 1];
 

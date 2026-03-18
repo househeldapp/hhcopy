@@ -38,7 +38,7 @@ interface GamificationState {
 }
 
 function cumulativeXpForLevel(level: number): number {
-  return (level * (level + 1)) / 2 * 100;
+  return ((level * (level + 1)) / 2) * 100;
 }
 
 function levelFromXp(totalXp: number): number {
@@ -64,13 +64,13 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
       leaderboard: mockLeaderboard,
     }),
 
-  setLeaderboardSort: (leaderboardSort) => set({ leaderboardSort }),
+  setLeaderboardSort: leaderboardSort => set({ leaderboardSort }),
 
-  getBadgesForProfile: (profileId) => get().badges[profileId] || [],
-  getProgressForProfile: (profileId) => get().choreProgress[profileId] || [],
-  getStreaksForProfile: (profileId) => get().streaks[profileId] || [],
+  getBadgesForProfile: profileId => get().badges[profileId] || [],
+  getProgressForProfile: profileId => get().choreProgress[profileId] || [],
+  getStreaksForProfile: profileId => get().streaks[profileId] || [],
 
-  getLevelInfo: (totalXp) => {
+  getLevelInfo: totalXp => {
     const level = levelFromXp(totalXp);
     const totalXpForCurrentLevel = cumulativeXpForLevel(level);
     const totalXpForNextLevel = cumulativeXpForLevel(level + 1);

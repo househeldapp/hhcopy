@@ -52,7 +52,13 @@ const TYPE_GROUPS: TypeGroup[] = [
     key: 'chores',
     title: 'Chore Updates',
     icon: 'checkmark-done',
-    types: ['chore_approved', 'chore_rejected', 'chore_assigned', 'chore_pending', 'chore_requested'],
+    types: [
+      'chore_approved',
+      'chore_rejected',
+      'chore_assigned',
+      'chore_pending',
+      'chore_requested',
+    ],
   },
   {
     key: 'rewards',
@@ -165,13 +171,15 @@ export default function Notifications() {
           }))}
           keyExtractor={item => item.id}
           renderSectionHeader={({ section }) => {
-            const s = section as typeof section & { icon: string; count: number; unread: number; key: string };
+            const s = section as typeof section & {
+              icon: string;
+              count: number;
+              unread: number;
+              key: string;
+            };
             const isCollapsed = collapsedGroups[s.key];
             return (
-              <Pressable
-                style={styles.typeGroupHeader}
-                onPress={() => handleToggleGroup(s.key)}
-              >
+              <Pressable style={styles.typeGroupHeader} onPress={() => handleToggleGroup(s.key)}>
                 <Ionicons
                   name={s.icon as React.ComponentProps<typeof Ionicons>['name']}
                   size={20}

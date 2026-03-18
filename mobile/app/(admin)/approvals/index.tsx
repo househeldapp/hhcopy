@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -41,12 +41,7 @@ const FloatingXP: React.FC<{ points: number; onDone: () => void }> = ({ points, 
   }, []);
 
   return (
-    <Animated.Text
-      style={[
-        styles.floatingXp,
-        { opacity, transform: [{ translateY }] },
-      ]}
-    >
+    <Animated.Text style={[styles.floatingXp, { opacity, transform: [{ translateY }] }]}>
       +{points} XP
     </Animated.Text>
   );
@@ -63,41 +58,53 @@ export default function ApprovalsScreen() {
   const [floatingXp, setFloatingXp] = useState<{ id: string; points: number } | null>(null);
   const [photoModalUri, setPhotoModalUri] = useState<string | null>(null);
 
-  const choreInstances = useChoreStore((s) => s.choreInstances);
-  const approveChore = useChoreStore((s) => s.approveChore);
-  const rejectChore = useChoreStore((s) => s.rejectChore);
-  const redemptions = useRewardStore((s) => s.redemptions);
-  const approveRedemption = useRewardStore((s) => s.approveRedemption);
-  const denyRedemption = useRewardStore((s) => s.denyRedemption);
-  const profiles = useProfileStore((s) => s.profiles);
-  const updateXp = useProfileStore((s) => s.updateXp);
+  const choreInstances = useChoreStore(s => s.choreInstances);
+  const approveChore = useChoreStore(s => s.approveChore);
+  const rejectChore = useChoreStore(s => s.rejectChore);
+  const loadChores = useChoreStore(s => s.loadMockData);
+  const redemptions = useRewardStore(s => s.redemptions);
+  const approveRedemption = useRewardStore(s => s.approveRedemption);
+  const denyRedemption = useRewardStore(s => s.denyRedemption);
+  const loadRewards = useRewardStore(s => s.loadMockData);
+  const profiles = useProfileStore(s => s.profiles);
+  const updateXp = useProfileStore(s => s.updateXp);
+  const loadProfiles = useProfileStore(s => s.loadMockData);
+
+  useEffect(() => {
+    if (choreInstances.length === 0) loadChores();
+    if (redemptions.length === 0) loadRewards();
+    if (profiles.length === 0) loadProfiles();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pendingChores = useMemo(
-    () => choreInstances.filter((ci) => ci.status === 'awaiting_approval'),
-    [choreInstances],
+    () => choreInstances.filter(ci => ci.status === 'awaiting_approval'),
+    [choreInstances]
   );
 
   const pendingRedemptions = useMemo(
-    () => redemptions.filter((r) => r.status === 'pending'),
-    [redemptions],
+    () => redemptions.filter(r => r.status === 'pending'),
+    [redemptions]
   );
 
-  const getProfile = (profileId: string) => profiles.find((p) => p.id === profileId);
+  const getProfile = (profileId: string) => profiles.find(p => p.id === profileId);
 
   const showToast = (message: string) => {
     setToastMessage(message);
     setToastVisible(true);
   };
 
-  const handleApproveChore = useCallback((instanceId: string) => {
-    const instance = choreInstances.find((ci) => ci.id === instanceId);
-    if (instance) {
-      setFloatingXp({ id: instanceId, points: instance.rewardPoints });
-      approveChore(instanceId);
-      updateXp(instance.assignedTo, instance.rewardPoints);
-    }
-    showToast('Chore approved!');
-  }, [choreInstances, approveChore, updateXp]);
+  const handleApproveChore = useCallback(
+    (instanceId: string) => {
+      const instance = choreInstances.find(ci => ci.id === instanceId);
+      if (instance) {
+        setFloatingXp({ id: instanceId, points: instance.rewardPoints });
+        approveChore(instanceId);
+        updateXp(instance.assignedTo, instance.rewardPoints);
+      }
+      showToast('Chore approved!');
+    },
+    [choreInstances, approveChore, updateXp]
+  );
 
   const handleApproveRedemption = (redemptionId: string) => {
     approveRedemption(redemptionId);
@@ -132,7 +139,7 @@ export default function ApprovalsScreen() {
     }
   };
 
-  const getChecklistProgress = (ci: typeof choreInstances[0]) => {
+  const getChecklistProgress = (ci: (typeof choreInstances)[0]) => {
     if (!ci.checklist || ci.checklist.length === 0) return null;
     const total = ci.checklist.length;
     const completed = ci.checklistCompleted
@@ -143,11 +150,8 @@ export default function ApprovalsScreen() {
 
   const renderEffortDots = (level: number) => (
     <View style={styles.effortRow}>
-      {[1, 2, 3].map((i) => (
-        <View
-          key={i}
-          style={[styles.effortDot, i <= level && styles.effortDotActive]}
-        />
+      {[1, 2, 3].map(i => (
+        <View key={i} style={[styles.effortDot, i <= level && styles.effortDotActive]} />
       ))}
     </View>
   );
@@ -165,7 +169,7 @@ export default function ApprovalsScreen() {
 
       {/* Segmented control */}
       <View style={styles.segmentedControl}>
-        {(['chores', 'rewards'] as Tab[]).map((tab) => {
+        {(['chores', 'rewards'] as Tab[]).map(tab => {
           const count = tab === 'chores' ? pendingChores.length : pendingRedemptions.length;
           const isActive = activeTab === tab;
           return (
@@ -191,7 +195,7 @@ export default function ApprovalsScreen() {
               message="All chores have been reviewed"
             />
           ) : (
-            pendingChores.map((ci) => {
+            pendingChores.map(ci => {
               const profile = getProfile(ci.assignedTo);
               const checklistProgress = getChecklistProgress(ci);
               return (
@@ -206,9 +210,7 @@ export default function ApprovalsScreen() {
                   </View>
                   <Text style={styles.cardTitle}>{ci.choreName}</Text>
                   <View style={styles.cardMeta}>
-                    <Text style={styles.cardMetaText}>
-                      Completed {formatTime(ci.completedAt)}
-                    </Text>
+                    <Text style={styles.cardMetaText}>Completed {formatTime(ci.completedAt)}</Text>
                     {renderEffortDots(ci.effortLevel)}
                     <Text style={styles.cardPoints}>+{ci.rewardPoints} pts</Text>
                   </View>
@@ -225,13 +227,14 @@ export default function ApprovalsScreen() {
 
                   {/* Photo thumbnails */}
                   {ci.photos && ci.photos.length > 0 && (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoRow}>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      style={styles.photoRow}
+                    >
                       {ci.photos.map((uri, idx) => (
                         <Pressable key={idx} onPress={() => setPhotoModalUri(uri)}>
-                          <Image
-                            source={{ uri }}
-                            style={styles.photoThumb}
-                          />
+                          <Image source={{ uri }} style={styles.photoThumb} />
                         </Pressable>
                       ))}
                     </ScrollView>
@@ -251,10 +254,7 @@ export default function ApprovalsScreen() {
                       />
                     </View>
                     {floatingXp && floatingXp.id === ci.id && (
-                      <FloatingXP
-                        points={floatingXp.points}
-                        onDone={() => setFloatingXp(null)}
-                      />
+                      <FloatingXP points={floatingXp.points} onDone={() => setFloatingXp(null)} />
                     )}
                   </View>
                 </View>
@@ -268,7 +268,7 @@ export default function ApprovalsScreen() {
             message="All redemptions have been reviewed"
           />
         ) : (
-          pendingRedemptions.map((rd) => {
+          pendingRedemptions.map(rd => {
             const profile = getProfile(rd.profileId);
             return (
               <View key={rd.id} style={styles.card}>
@@ -314,11 +314,7 @@ export default function ApprovalsScreen() {
             </View>
           </Pressable>
           {photoModalUri && (
-            <Image
-              source={{ uri: photoModalUri }}
-              style={styles.photoFull}
-              resizeMode="contain"
-            />
+            <Image source={{ uri: photoModalUri }} style={styles.photoFull} resizeMode="contain" />
           )}
         </Pressable>
       </RNModal>
@@ -337,7 +333,12 @@ export default function ApprovalsScreen() {
           multiline
         />
         <View style={styles.modalActions}>
-          <Button title="Confirm Reject" onPress={handleConfirmReject} variant="primary" fullWidth />
+          <Button
+            title="Confirm Reject"
+            onPress={handleConfirmReject}
+            variant="primary"
+            fullWidth
+          />
         </View>
       </Modal>
 

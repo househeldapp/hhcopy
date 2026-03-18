@@ -36,13 +36,13 @@ export const useNotificationStore = create<NotificationState>(set => ({
     const notifications = mockNotifications as AppNotification[];
     set({ notifications, unreadCount: notifications.filter(n => !n.isRead).length });
   },
-  addNotification: (notification) =>
+  addNotification: notification =>
     set(state => {
       const notifications = [notification, ...state.notifications];
       return { notifications, unreadCount: notifications.filter(n => !n.isRead).length };
     }),
-  setViewMode: (mode) => set({ viewMode: mode }),
-  toggleGroupCollapsed: (group) =>
+  setViewMode: mode => set({ viewMode: mode }),
+  toggleGroupCollapsed: group =>
     set(state => ({
       collapsedGroups: {
         ...state.collapsedGroups,

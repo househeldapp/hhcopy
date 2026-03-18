@@ -1,13 +1,5 @@
 import { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  StatusBar,
-  Pressable,
-  Switch,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable, Switch } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -177,7 +169,12 @@ export default function AllowanceConfig() {
               const dollarValue = (amount / 10).toFixed(2);
               return (
                 <View key={member.id} style={styles.userRow}>
-                  <Avatar name={member.name} imageUrl={member.avatarUrl} size="sm" backgroundColor={member.avatarColor ?? undefined} />
+                  <Avatar
+                    name={member.name}
+                    imageUrl={member.avatarUrl}
+                    size="sm"
+                    backgroundColor={member.avatarColor ?? undefined}
+                  />
                   <Text style={styles.userName}>{member.name}</Text>
                   <View style={styles.amountControl}>
                     <Pressable
@@ -204,7 +201,8 @@ export default function AllowanceConfig() {
             {/* Info box */}
             <View style={styles.infoBox}>
               <Text style={styles.infoText}>
-                Allowance works alongside chore reward points. Children earn points from both sources.
+                Allowance works alongside chore reward points. Children earn points from both
+                sources.
               </Text>
             </View>
           </>
@@ -237,41 +235,158 @@ export default function AllowanceConfig() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+  },
   backButton: { width: 44, height: 44, justifyContent: 'center' },
   headerTitle: { ...Typography.h4, color: Colors.textPrimary, flex: 1, textAlign: 'center' },
   form: { padding: Spacing.md, paddingBottom: Spacing.xl },
-  pendingBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.warningLight, borderRadius: BorderRadius.md, padding: Spacing.sm, marginBottom: Spacing.md },
-  pendingText: { ...Typography.bodySmall, color: Colors.warning, fontFamily: Typography.fontFamily.semiBold, flex: 1 },
-  sectionTitle: { ...Typography.h4, color: Colors.textPrimary, marginTop: Spacing.md, marginBottom: Spacing.xs },
-  label: { ...Typography.bodySmall, fontFamily: Typography.fontFamily.semiBold, color: Colors.textSecondary, marginTop: Spacing.sm, marginBottom: 4 },
-  segmentedControl: { flexDirection: 'row', backgroundColor: Colors.surfaceSecondary, borderRadius: BorderRadius.md, padding: 2 },
-  segment: { flex: 1, paddingVertical: 8, borderRadius: BorderRadius.md - 2, alignItems: 'center', minHeight: 44, justifyContent: 'center' },
+  pendingBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.warningLight,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  pendingText: {
+    ...Typography.bodySmall,
+    color: Colors.warning,
+    fontFamily: Typography.fontFamily.semiBold,
+    flex: 1,
+  },
+  sectionTitle: {
+    ...Typography.h4,
+    color: Colors.textPrimary,
+    marginTop: Spacing.md,
+    marginBottom: Spacing.xs,
+  },
+  label: {
+    ...Typography.bodySmall,
+    fontFamily: Typography.fontFamily.semiBold,
+    color: Colors.textSecondary,
+    marginTop: Spacing.sm,
+    marginBottom: 4,
+  },
+  segmentedControl: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+    padding: 2,
+  },
+  segment: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: BorderRadius.md - 2,
+    alignItems: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   segmentActive: { backgroundColor: Colors.primary },
   segmentText: { ...Typography.caption, color: Colors.textSecondary },
   segmentTextActive: { color: Colors.white, fontFamily: Typography.fontFamily.semiBold },
   dayRow: { flexDirection: 'row', marginVertical: Spacing.xs },
-  dayPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: BorderRadius.full, backgroundColor: Colors.surfaceSecondary, marginRight: 8, minHeight: 44, justifyContent: 'center' },
+  dayPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: BorderRadius.full,
+    backgroundColor: Colors.surfaceSecondary,
+    marginRight: 8,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   dayPillActive: { backgroundColor: Colors.primary },
   dayPillText: { ...Typography.bodySmall, color: Colors.textSecondary },
   dayPillTextActive: { color: Colors.white },
-  stepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.md, marginVertical: Spacing.xs },
-  stepperButton: { width: 44, height: 44, borderRadius: BorderRadius.circle, backgroundColor: Colors.surfaceSecondary, justifyContent: 'center', alignItems: 'center' },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.md,
+    marginVertical: Spacing.xs,
+  },
+  stepperButton: {
+    width: 44,
+    height: 44,
+    borderRadius: BorderRadius.circle,
+    backgroundColor: Colors.surfaceSecondary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   stepperValueText: { ...Typography.h3, color: Colors.textPrimary },
-  toggleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: Spacing.xs, minHeight: 52, marginTop: Spacing.sm },
+  toggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: Spacing.xs,
+    minHeight: 52,
+    marginTop: Spacing.sm,
+  },
   toggleInfo: { flex: 1, marginRight: Spacing.sm },
-  toggleLabel: { ...Typography.body, fontFamily: Typography.fontFamily.semiBold, color: Colors.textPrimary },
+  toggleLabel: {
+    ...Typography.body,
+    fontFamily: Typography.fontFamily.semiBold,
+    color: Colors.textPrimary,
+  },
   toggleHelper: { ...Typography.caption, color: Colors.textTertiary },
-  userRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.surface, borderRadius: BorderRadius.md, padding: Spacing.sm, marginBottom: Spacing.xs, ...Shadows.sm },
-  userName: { ...Typography.body, fontFamily: Typography.fontFamily.semiBold, color: Colors.textPrimary, flex: 1, marginLeft: Spacing.xs },
+  userRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.sm,
+    marginBottom: Spacing.xs,
+    ...Shadows.sm,
+  },
+  userName: {
+    ...Typography.body,
+    fontFamily: Typography.fontFamily.semiBold,
+    color: Colors.textPrimary,
+    flex: 1,
+    marginLeft: Spacing.xs,
+  },
   amountControl: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  miniStepper: { width: 32, height: 32, borderRadius: BorderRadius.circle, backgroundColor: Colors.surfaceSecondary, justifyContent: 'center', alignItems: 'center' },
+  miniStepper: {
+    width: 32,
+    height: 32,
+    borderRadius: BorderRadius.circle,
+    backgroundColor: Colors.surfaceSecondary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   amountDisplay: { alignItems: 'center', minWidth: 60 },
-  amountText: { ...Typography.bodySmall, fontFamily: Typography.fontFamily.bold, color: Colors.textPrimary },
+  amountText: {
+    ...Typography.bodySmall,
+    fontFamily: Typography.fontFamily.bold,
+    color: Colors.textPrimary,
+  },
   amountDollar: { ...Typography.caption, color: Colors.secondary },
-  infoBox: { flexDirection: 'row', gap: 8, backgroundColor: Colors.surfaceSecondary, borderRadius: BorderRadius.md, padding: Spacing.sm, marginTop: Spacing.sm },
+  infoBox: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.sm,
+    marginTop: Spacing.sm,
+  },
   infoText: { ...Typography.bodySmall, color: Colors.textSecondary, flex: 1 },
   navLinks: { marginTop: Spacing.md, marginBottom: Spacing.md },
-  navLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: Spacing.sm, borderBottomWidth: 1, borderBottomColor: Colors.border, minHeight: 44 },
-  navLinkText: { ...Typography.body, color: Colors.primary, fontFamily: Typography.fontFamily.semiBold },
+  navLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    minHeight: 44,
+  },
+  navLinkText: {
+    ...Typography.body,
+    color: Colors.primary,
+    fontFamily: Typography.fontFamily.semiBold,
+  },
 });

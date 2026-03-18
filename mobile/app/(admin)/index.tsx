@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { ScrollView, View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -30,12 +31,19 @@ const ADMIN_SECTIONS: AdminSection[] = [
 export default function AdminHome() {
   const router = useRouter();
   const { household } = useProfileStore();
-  const choreInstances = useChoreStore((s) => s.choreInstances);
-  const redemptions = useRewardStore((s) => s.redemptions);
+  const choreInstances = useChoreStore(s => s.choreInstances);
+  const loadChores = useChoreStore(s => s.loadMockData);
+  const redemptions = useRewardStore(s => s.redemptions);
+  const loadRewards = useRewardStore(s => s.loadMockData);
+
+  useEffect(() => {
+    if (choreInstances.length === 0) loadChores();
+    if (redemptions.length === 0) loadRewards();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pendingCount =
-    choreInstances.filter((ci) => ci.status === 'awaiting_approval').length +
-    redemptions.filter((r) => r.status === 'pending').length;
+    choreInstances.filter(ci => ci.status === 'awaiting_approval').length +
+    redemptions.filter(r => r.status === 'pending').length;
 
   const handleSectionPress = (item: AdminSection) => {
     if (item.title === 'Manage Profiles') {

@@ -6,7 +6,6 @@ import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constant
 import { CalendarMonth, CalendarWeek, CalendarDay } from '../../../src/components/calendar';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../../src/stores';
 
-
 type ViewMode = 'month' | 'week' | 'day';
 type GroupBy = 'all' | 'child' | 'chore';
 

@@ -9,7 +9,13 @@ interface Props {
   totalXp: number;
 }
 
-export function LevelProgress({ level, currentXpInLevel, xpForNextLevel, progress, totalXp }: Props) {
+export function LevelProgress({
+  level,
+  currentXpInLevel,
+  xpForNextLevel,
+  progress,
+  totalXp,
+}: Props) {
   return (
     <View style={styles.container}>
       <Text style={styles.levelText}>Level {level}</Text>
@@ -17,7 +23,8 @@ export function LevelProgress({ level, currentXpInLevel, xpForNextLevel, progres
         <View style={[styles.barFill, { width: `${Math.round(progress * 100)}%` }]} />
       </View>
       <Text style={styles.xpText}>
-        {totalXp} / {Math.round(xpForNextLevel + totalXp - currentXpInLevel)} XP to Level {level + 1}
+        {totalXp} / {Math.round(xpForNextLevel + totalXp - currentXpInLevel)} XP to Level{' '}
+        {level + 1}
       </Text>
       <Text style={styles.totalXp}>{totalXp} XP total</Text>
     </View>

@@ -18,7 +18,7 @@ interface ProfileState {
   setNotificationPermission: (profileId: string, granted: boolean) => void;
 }
 
-export const useProfileStore = create<ProfileState>((set, get) => ({
+export const useProfileStore = create<ProfileState>((set, _get) => ({
   profiles: [],
   activeProfile: null,
   household: null,
@@ -27,9 +27,7 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
   addProfile: profile => set(state => ({ profiles: [...state.profiles, profile] })),
   updateProfile: (profileId, updates) =>
     set(state => {
-      const profiles = state.profiles.map(p =>
-        p.id === profileId ? { ...p, ...updates } : p,
-      );
+      const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updates } : p));
       const activeProfile =
         state.activeProfile?.id === profileId
           ? { ...state.activeProfile, ...updates }
@@ -41,13 +39,12 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
       const target = state.profiles.find(p => p.id === profileId);
       if (target?.role === 'admin') {
         const remainingAdmins = state.profiles.filter(
-          p => p.role === 'admin' && p.id !== profileId,
+          p => p.role === 'admin' && p.id !== profileId
         );
         if (remainingAdmins.length === 0) return state;
       }
       const profiles = state.profiles.filter(p => p.id !== profileId);
-      const activeProfile =
-        state.activeProfile?.id === profileId ? null : state.activeProfile;
+      const activeProfile = state.activeProfile?.id === profileId ? null : state.activeProfile;
       return { profiles, activeProfile };
     }),
   setHousehold: household => set({ household }),
@@ -55,7 +52,7 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
   updatePointsBalance: (profileId, delta) =>
     set(state => {
       const profiles = state.profiles.map(p =>
-        p.id === profileId ? { ...p, pointsBalance: Math.max(0, p.pointsBalance + delta) } : p,
+        p.id === profileId ? { ...p, pointsBalance: Math.max(0, p.pointsBalance + delta) } : p
       );
       const activeProfile =
         state.activeProfile?.id === profileId
@@ -69,7 +66,7 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
   updateXp: (profileId, amount) =>
     set(state => {
       const profiles = state.profiles.map(p =>
-        p.id === profileId ? { ...p, totalXp: p.totalXp + amount } : p,
+        p.id === profileId ? { ...p, totalXp: p.totalXp + amount } : p
       );
       const activeProfile =
         state.activeProfile?.id === profileId
@@ -80,9 +77,7 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
   setNotificationPermission: (profileId: string, granted: boolean) =>
     set(state => {
       const updates = { notificationsEnabled: granted, hasSeenNotificationPrompt: true };
-      const profiles = state.profiles.map(p =>
-        p.id === profileId ? { ...p, ...updates } : p,
-      );
+      const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updates } : p));
       const activeProfile =
         state.activeProfile?.id === profileId
           ? { ...state.activeProfile, ...updates }

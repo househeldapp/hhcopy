@@ -24,7 +24,10 @@ export default function StreakTracking() {
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <StatusBar barStyle="dark-content" />
       <View style={styles.header}>
-        <Pressable onPress={() => router.navigate('/(app)/profile' as Href)} style={styles.backButton}>
+        <Pressable
+          onPress={() => router.navigate('/(app)/profile' as Href)}
+          style={styles.backButton}
+        >
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </Pressable>
         <Text style={styles.headerTitle}>🔥 Streak Tracking</Text>
@@ -60,10 +63,7 @@ export default function StreakTracking() {
             </>
           )}
 
-          <Pressable
-            style={styles.rulesToggle}
-            onPress={() => setShowRules(!showRules)}
-          >
+          <Pressable style={styles.rulesToggle} onPress={() => setShowRules(!showRules)}>
             <Ionicons
               name={showRules ? 'chevron-up' : 'chevron-down'}
               size={20}
@@ -74,12 +74,8 @@ export default function StreakTracking() {
 
           {showRules && (
             <View style={styles.rulesBox}>
-              <Text style={styles.ruleText}>
-                Complete your assigned chore on time = +1 day
-              </Text>
-              <Text style={styles.ruleText}>
-                Miss a chore or get rejected = streak resets to 0
-              </Text>
+              <Text style={styles.ruleText}>Complete your assigned chore on time = +1 day</Text>
+              <Text style={styles.ruleText}>Miss a chore or get rejected = streak resets to 0</Text>
             </View>
           )}
         </ScrollView>

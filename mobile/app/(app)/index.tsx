@@ -62,9 +62,7 @@ export default function Home() {
   // Yesterday's recap
   const yesterdayRecap = useMemo(() => {
     const yesterdayStr = format(subDays(new Date(), 1), 'yyyy-MM-dd');
-    const all = getInstancesForDate(yesterdayStr).filter(
-      ci => ci.assignedTo === activeProfile?.id,
-    );
+    const all = getInstancesForDate(yesterdayStr).filter(ci => ci.assignedTo === activeProfile?.id);
     if (all.length === 0) return null;
 
     const completed = all.filter(ci => ci.status === 'approved');
@@ -218,10 +216,7 @@ export default function Home() {
         {/* Yesterday's Recap */}
         {yesterdayRecap && (
           <View style={styles.recapCard}>
-            <Pressable
-              onPress={() => setRecapExpanded(!recapExpanded)}
-              style={styles.recapHeader}
-            >
+            <Pressable onPress={() => setRecapExpanded(!recapExpanded)} style={styles.recapHeader}>
               <Text style={styles.recapHeaderText}>Yesterday&apos;s Recap</Text>
               <Ionicons
                 name={recapExpanded ? 'chevron-up' : 'chevron-down'}
@@ -241,7 +236,8 @@ export default function Home() {
                 </Text>
                 {yesterdayRecap.activeStreakCount > 0 && (
                   <Text style={[styles.recapStat, { color: Colors.secondary }]}>
-                    🔥 {yesterdayRecap.activeStreakCount} active streak{yesterdayRecap.activeStreakCount !== 1 ? 's' : ''}
+                    🔥 {yesterdayRecap.activeStreakCount} active streak
+                    {yesterdayRecap.activeStreakCount !== 1 ? 's' : ''}
                   </Text>
                 )}
                 <Text style={styles.recapMotivation}>{yesterdayRecap.message}</Text>

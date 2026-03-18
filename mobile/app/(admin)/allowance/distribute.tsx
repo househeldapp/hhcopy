@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useAllowanceStore } from '../../../src/stores';
-import { Avatar, Button } from '../../../src/components/ui';
+import { Avatar } from '../../../src/components/ui';
 
 export default function AllowanceDistribution() {
   const router = useRouter();
@@ -36,7 +36,9 @@ export default function AllowanceDistribution() {
       {/* Status banner */}
       {config.autoPayout ? (
         <View style={[styles.banner, styles.bannerBlue]}>
-          <Text style={styles.bannerText}>Auto-payout enabled. Allowances distributed automatically.</Text>
+          <Text style={styles.bannerText}>
+            Auto-payout enabled. Allowances distributed automatically.
+          </Text>
         </View>
       ) : hasPending ? (
         <View style={[styles.banner, styles.bannerYellow]}>
@@ -146,32 +148,81 @@ export default function AllowanceDistribution() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+  },
   backButton: { width: 44, height: 44, justifyContent: 'center' },
   headerTitle: { ...Typography.h4, color: Colors.textPrimary, flex: 1, textAlign: 'center' },
-  periodLabel: { ...Typography.bodySmall, color: Colors.textTertiary, textAlign: 'center', marginBottom: Spacing.xs },
-  banner: { marginHorizontal: Spacing.md, borderRadius: BorderRadius.md, padding: Spacing.sm, marginBottom: Spacing.sm },
+  periodLabel: {
+    ...Typography.bodySmall,
+    color: Colors.textTertiary,
+    textAlign: 'center',
+    marginBottom: Spacing.xs,
+  },
+  banner: {
+    marginHorizontal: Spacing.md,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
   bannerYellow: { backgroundColor: Colors.warningLight },
   bannerGreen: { backgroundColor: Colors.successLight },
   bannerBlue: { backgroundColor: Colors.infoLight },
   bannerText: { ...Typography.bodySmall, color: Colors.textPrimary, textAlign: 'center' },
   list: { padding: Spacing.md, paddingBottom: Spacing.xl },
   sectionTitle: { ...Typography.h4, color: Colors.textPrimary, marginBottom: Spacing.xs },
-  paymentCard: { backgroundColor: Colors.surface, borderRadius: BorderRadius.md, padding: Spacing.sm, marginBottom: Spacing.xs, ...Shadows.sm },
+  paymentCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.sm,
+    marginBottom: Spacing.xs,
+    ...Shadows.sm,
+  },
   paymentHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   paymentInfo: { marginLeft: Spacing.xs, flex: 1 },
-  paymentName: { ...Typography.body, fontFamily: Typography.fontFamily.semiBold, color: Colors.textPrimary },
+  paymentName: {
+    ...Typography.body,
+    fontFamily: Typography.fontFamily.semiBold,
+    color: Colors.textPrimary,
+  },
   paymentAmount: { ...Typography.bodySmall, color: Colors.textSecondary },
   actionRow: { flexDirection: 'row', gap: 8 },
-  actionButton: { flex: 1, paddingVertical: 10, borderRadius: BorderRadius.md, alignItems: 'center', minHeight: 44, justifyContent: 'center' },
+  actionButton: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: BorderRadius.md,
+    alignItems: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   payButton: { backgroundColor: Colors.success },
   payButtonText: { ...Typography.button, color: Colors.white },
   declineButton: { borderWidth: 1, borderColor: Colors.error },
   declineButtonText: { ...Typography.button, color: Colors.error },
-  statusBadge: { borderRadius: BorderRadius.sm, paddingHorizontal: 12, paddingVertical: 6, alignSelf: 'flex-start' },
+  statusBadge: {
+    borderRadius: BorderRadius.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    alignSelf: 'flex-start',
+  },
   statusText: { ...Typography.caption, fontFamily: Typography.fontFamily.semiBold },
-  historyCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: Colors.surface, borderRadius: BorderRadius.md, padding: Spacing.sm, marginBottom: Spacing.xs },
+  historyCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.sm,
+    marginBottom: Spacing.xs,
+  },
   historyLeft: { flex: 1 },
-  historyName: { ...Typography.body, fontFamily: Typography.fontFamily.semiBold, color: Colors.textPrimary },
+  historyName: {
+    ...Typography.body,
+    fontFamily: Typography.fontFamily.semiBold,
+    color: Colors.textPrimary,
+  },
   historyMeta: { ...Typography.caption, color: Colors.textTertiary },
 });

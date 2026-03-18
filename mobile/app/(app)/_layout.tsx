@@ -30,7 +30,12 @@ export default function AppLayout() {
         headerShadowVisible: false,
         headerTitle: () => (
           <View style={styles.headerLeft}>
-            <Avatar name={activeProfile?.name || '?'} imageUrl={activeProfile?.avatarUrl} size="sm" backgroundColor={activeProfile?.avatarColor ?? undefined} />
+            <Avatar
+              name={activeProfile?.name || '?'}
+              imageUrl={activeProfile?.avatarUrl}
+              size="sm"
+              backgroundColor={activeProfile?.avatarColor ?? undefined}
+            />
             <Text style={styles.greeting}>Hi, {activeProfile?.name || 'there'}!</Text>
           </View>
         ),
@@ -88,12 +93,7 @@ export default function AppLayout() {
           title: 'Profile',
           tabBarIcon: ({ focused }) =>
             activeProfile ? (
-              <View
-                style={[
-                  styles.tabAvatar,
-                  focused && styles.tabAvatarFocused,
-                ]}
-              >
+              <View style={[styles.tabAvatar, focused && styles.tabAvatarFocused]}>
                 <Avatar
                   name={activeProfile.name}
                   imageUrl={activeProfile.avatarUrl}
@@ -102,7 +102,11 @@ export default function AppLayout() {
                 />
               </View>
             ) : (
-              <Ionicons name="person" size={24} color={focused ? Colors.primary : Colors.textTertiary} />
+              <Ionicons
+                name="person"
+                size={24}
+                color={focused ? Colors.primary : Colors.textTertiary}
+              />
             ),
         }}
       />

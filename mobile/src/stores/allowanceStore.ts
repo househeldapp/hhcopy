@@ -36,28 +36,36 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
       adjustments: mockPointAdjustments,
     }),
 
-  updateConfig: (config) => set({ config }),
+  updateConfig: config => set({ config }),
 
-  payUser: (paymentId) => {
-    const payment = get().pendingPayments.find((p) => p.id === paymentId);
+  payUser: paymentId => {
+    const payment = get().pendingPayments.find(p => p.id === paymentId);
     if (!payment) return;
 
     useProfileStore.getState().updatePointsBalance(payment.profileId, payment.amount);
 
-    const processed = { ...payment, status: 'paid' as const, processedAt: new Date().toISOString() };
-    set((state) => ({
-      pendingPayments: state.pendingPayments.filter((p) => p.id !== paymentId),
+    const processed = {
+      ...payment,
+      status: 'paid' as const,
+      processedAt: new Date().toISOString(),
+    };
+    set(state => ({
+      pendingPayments: state.pendingPayments.filter(p => p.id !== paymentId),
       paymentHistory: [processed, ...state.paymentHistory],
     }));
   },
 
-  declineUser: (paymentId) => {
-    const payment = get().pendingPayments.find((p) => p.id === paymentId);
+  declineUser: paymentId => {
+    const payment = get().pendingPayments.find(p => p.id === paymentId);
     if (!payment) return;
 
-    const processed = { ...payment, status: 'declined' as const, processedAt: new Date().toISOString() };
-    set((state) => ({
-      pendingPayments: state.pendingPayments.filter((p) => p.id !== paymentId),
+    const processed = {
+      ...payment,
+      status: 'declined' as const,
+      processedAt: new Date().toISOString(),
+    };
+    set(state => ({
+      pendingPayments: state.pendingPayments.filter(p => p.id !== paymentId),
       paymentHistory: [processed, ...state.paymentHistory],
     }));
   },
@@ -74,7 +82,7 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
       createdAt: new Date().toISOString(),
     };
 
-    set((state) => ({
+    set(state => ({
       adjustments: [adjustment, ...state.adjustments],
     }));
   },

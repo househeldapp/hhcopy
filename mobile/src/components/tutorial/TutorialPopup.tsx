@@ -13,14 +13,14 @@ interface TutorialPopupProps {
 }
 
 export const TutorialPopup: React.FC<TutorialPopupProps> = ({ tutorialId }) => {
-  const activeProfile = useProfileStore((s) => s.activeProfile);
-  const shouldShow = useTutorialStore((s) => s.shouldShow);
-  const markComplete = useTutorialStore((s) => s.markComplete);
-  const skipAll = useTutorialStore((s) => s.skipAll);
+  const activeProfile = useProfileStore(s => s.activeProfile);
+  const shouldShow = useTutorialStore(s => s.shouldShow);
+  const markComplete = useTutorialStore(s => s.markComplete);
+  const skipAll = useTutorialStore(s => s.skipAll);
 
   const profileId = activeProfile?.id ?? '';
   const visible = shouldShow(tutorialId, profileId);
-  const content = tutorialContent.find((t) => t.id === tutorialId);
+  const content = tutorialContent.find(t => t.id === tutorialId);
 
   if (!visible || !content) return null;
 

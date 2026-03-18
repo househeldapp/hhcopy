@@ -40,7 +40,13 @@ export const TextInput: React.FC<TextInputProps> = ({
   return (
     <View style={styles.container}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
-      <View style={[styles.inputContainer, multiline && styles.multilineContainer, error ? styles.inputError : null]}>
+      <View
+        style={[
+          styles.inputContainer,
+          multiline && styles.multilineContainer,
+          error ? styles.inputError : null,
+        ]}
+      >
         <RNTextInput
           style={[styles.input, multiline && styles.multilineInput]}
           value={value}

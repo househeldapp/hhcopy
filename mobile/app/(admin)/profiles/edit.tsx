@@ -12,7 +12,7 @@ import {
   Platform,
   Alert,
 } from 'react-native';
-import { useRouter, useLocalSearchParams, Href } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -165,7 +165,7 @@ export default function EditProfile() {
             router.back();
           },
         },
-      ],
+      ]
     );
   };
 
@@ -180,9 +180,7 @@ export default function EditProfile() {
           isSelected && styles.avatarSelected,
         ]}
       >
-        {isSelected && (
-          <Ionicons name="checkmark" size={20} color={Colors.white} />
-        )}
+        {isSelected && <Ionicons name="checkmark" size={20} color={Colors.white} />}
       </Pressable>
     );
   };
@@ -234,12 +232,7 @@ export default function EditProfile() {
           </Pressable>
 
           {/* Name input */}
-          <TextInput
-            label="Name"
-            value={name}
-            onChangeText={setName}
-            placeholder="Enter name"
-          />
+          <TextInput label="Name" value={name} onChangeText={setName} placeholder="Enter name" />
 
           {/* Avatar color picker */}
           <View style={styles.sectionGap}>
@@ -247,7 +240,7 @@ export default function EditProfile() {
             <FlatList
               data={AVATAR_COLORS}
               renderItem={renderAvatarItem}
-              keyExtractor={(item) => item}
+              keyExtractor={item => item}
               numColumns={4}
               columnWrapperStyle={styles.avatarRow}
               scrollEnabled={false}
@@ -304,13 +297,7 @@ export default function EditProfile() {
 
           {/* Save button */}
           <View style={styles.buttonWrapper}>
-            <Button
-              title="Save Changes"
-              onPress={handleSave}
-              variant="primary"
-              fullWidth
-
-            />
+            <Button title="Save Changes" onPress={handleSave} variant="primary" fullWidth />
           </View>
 
           {/* Delete button */}

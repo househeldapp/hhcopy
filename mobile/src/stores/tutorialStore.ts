@@ -18,7 +18,7 @@ export const useTutorialStore = create<TutorialState>((set, get) => ({
   tutorialsSkipped: {},
 
   markComplete: (id, profileId) =>
-    set((state) => ({
+    set(state => ({
       completedTutorials: {
         ...state.completedTutorials,
         [profileId]: {
@@ -28,19 +28,19 @@ export const useTutorialStore = create<TutorialState>((set, get) => ({
       },
     })),
 
-  skipAll: (profileId) =>
-    set((state) => ({
+  skipAll: profileId =>
+    set(state => ({
       tutorialsSkipped: { ...state.tutorialsSkipped, [profileId]: true },
     })),
 
-  resetAll: (profileId) =>
-    set((state) => ({
+  resetAll: profileId =>
+    set(state => ({
       completedTutorials: { ...state.completedTutorials, [profileId]: {} },
       tutorialsSkipped: { ...state.tutorialsSkipped, [profileId]: false },
     })),
 
   resetOne: (id, profileId) =>
-    set((state) => {
+    set(state => {
       const profileCompleted = { ...(state.completedTutorials[profileId] ?? {}) };
       delete profileCompleted[id];
       return {
@@ -55,6 +55,6 @@ export const useTutorialStore = create<TutorialState>((set, get) => ({
     if (!profileId) return false;
     const { completedTutorials, tutorialsSkipped } = get();
     if (tutorialsSkipped[profileId]) return false;
-    return !(completedTutorials[profileId]?.[id]);
+    return !completedTutorials[profileId]?.[id];
   },
 }));

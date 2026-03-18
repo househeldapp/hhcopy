@@ -29,7 +29,12 @@ export function BadgeDetailModal({ visible, badge, isLocked, completionCount, on
     );
   }
 
-  if (!badge) return <Modal visible={false} onClose={onClose}><View /></Modal>;
+  if (!badge)
+    return (
+      <Modal visible={false} onClose={onClose}>
+        <View />
+      </Modal>
+    );
 
   const nextTier = BADGE_TIERS.find(t => t.tier === badge.tier + 1);
   const earnedDate = new Date(badge.awardedAt).toLocaleDateString();

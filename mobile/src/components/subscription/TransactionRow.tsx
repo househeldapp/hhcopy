@@ -37,12 +37,8 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({ transaction }) =
       </View>
       <View style={styles.right}>
         <Text style={styles.amount}>${transaction.amount.toFixed(2)}</Text>
-        <View
-          style={[styles.statusBadge, { backgroundColor: STATUS_COLORS[transaction.status] }]}
-        >
-          <Text
-            style={[styles.statusText, { color: STATUS_TEXT_COLORS[transaction.status] }]}
-          >
+        <View style={[styles.statusBadge, { backgroundColor: STATUS_COLORS[transaction.status] }]}>
+          <Text style={[styles.statusText, { color: STATUS_TEXT_COLORS[transaction.status] }]}>
             {transaction.status.charAt(0).toUpperCase() + transaction.status.slice(1)}
           </Text>
         </View>

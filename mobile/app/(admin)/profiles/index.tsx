@@ -57,10 +57,7 @@ export default function ManageProfiles() {
               />
               <View style={styles.profileInfo}>
                 <Text style={styles.profileName}>{profile.name}</Text>
-                <Badge
-                  label={profile.role === 'admin' ? 'Parent' : 'Child'}
-                  size="sm"
-                />
+                <Badge label={profile.role === 'admin' ? 'Parent' : 'Child'} size="sm" />
               </View>
               <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
             </Pressable>

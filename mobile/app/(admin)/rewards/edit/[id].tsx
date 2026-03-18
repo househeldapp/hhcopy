@@ -14,7 +14,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../../src/constants';
+import { Colors, Typography, Spacing, BorderRadius } from '../../../../src/constants';
 import { useRewardStore } from '../../../../src/stores';
 import { Button, TextInput } from '../../../../src/components/ui';
 import { LimitPeriod, LimitType } from '../../../../src/mocks/rewards';
@@ -65,7 +65,14 @@ export default function EditReward() {
   if (!reward) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
-        <Text style={{ ...Typography.body, color: Colors.error, textAlign: 'center', marginTop: Spacing.xl }}>
+        <Text
+          style={{
+            ...Typography.body,
+            color: Colors.error,
+            textAlign: 'center',
+            marginTop: Spacing.xl,
+          }}
+        >
           Reward not found
         </Text>
       </SafeAreaView>
@@ -195,7 +202,9 @@ export default function EditReward() {
               style={[styles.segment, limitType === opt.value && styles.segmentActive]}
               onPress={() => setLimitType(opt.value)}
             >
-              <Text style={[styles.segmentText, limitType === opt.value && styles.segmentTextActive]}>
+              <Text
+                style={[styles.segmentText, limitType === opt.value && styles.segmentTextActive]}
+              >
                 {opt.label}
               </Text>
             </Pressable>
@@ -209,7 +218,9 @@ export default function EditReward() {
               style={[styles.segment, limitPeriod === opt.value && styles.segmentActive]}
               onPress={() => setLimitPeriod(opt.value)}
             >
-              <Text style={[styles.segmentText, limitPeriod === opt.value && styles.segmentTextActive]}>
+              <Text
+                style={[styles.segmentText, limitPeriod === opt.value && styles.segmentTextActive]}
+              >
                 {opt.label}
               </Text>
             </Pressable>
@@ -236,13 +247,21 @@ export default function EditReward() {
           <View style={styles.toggleInfo}>
             <Text style={styles.toggleLabel}>Require scheduling</Text>
           </View>
-          <Switch value={requiresScheduling} onValueChange={setRequiresScheduling} trackColor={{ true: Colors.primary }} />
+          <Switch
+            value={requiresScheduling}
+            onValueChange={setRequiresScheduling}
+            trackColor={{ true: Colors.primary }}
+          />
         </View>
         <View style={styles.toggleRow}>
           <View style={styles.toggleInfo}>
             <Text style={styles.toggleLabel}>Require approval</Text>
           </View>
-          <Switch value={requiresApproval} onValueChange={setRequiresApproval} trackColor={{ true: Colors.primary }} />
+          <Switch
+            value={requiresApproval}
+            onValueChange={setRequiresApproval}
+            trackColor={{ true: Colors.primary }}
+          />
         </View>
 
         <Button title="Save Changes" onPress={handleSave} fullWidth />
@@ -253,25 +272,70 @@ export default function EditReward() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+  },
   headerButton: { width: 60, minHeight: 44, justifyContent: 'center' },
   cancelText: { ...Typography.body, color: Colors.textSecondary },
   headerTitle: { ...Typography.h4, color: Colors.textPrimary, flex: 1, textAlign: 'center' },
   form: { padding: Spacing.md, paddingBottom: Spacing.xl },
-  sectionTitle: { ...Typography.h4, color: Colors.textPrimary, marginTop: Spacing.md, marginBottom: Spacing.xs },
-  stepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.md, marginVertical: Spacing.xs },
-  stepperButton: { width: 44, height: 44, borderRadius: BorderRadius.circle, backgroundColor: Colors.surfaceSecondary, justifyContent: 'center', alignItems: 'center' },
+  sectionTitle: {
+    ...Typography.h4,
+    color: Colors.textPrimary,
+    marginTop: Spacing.md,
+    marginBottom: Spacing.xs,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.md,
+    marginVertical: Spacing.xs,
+  },
+  stepperButton: {
+    width: 44,
+    height: 44,
+    borderRadius: BorderRadius.circle,
+    backgroundColor: Colors.surfaceSecondary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   stepperValue: { alignItems: 'center' },
   stepperValueText: { ...Typography.h3, color: Colors.textPrimary },
   dollarEquiv: { ...Typography.caption, color: Colors.secondary },
-  segmentedControl: { flexDirection: 'row', backgroundColor: Colors.surfaceSecondary, borderRadius: BorderRadius.md, padding: 2 },
-  segment: { flex: 1, paddingVertical: 8, borderRadius: BorderRadius.md - 2, alignItems: 'center', minHeight: 44, justifyContent: 'center' },
+  segmentedControl: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+    padding: 2,
+  },
+  segment: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: BorderRadius.md - 2,
+    alignItems: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   segmentActive: { backgroundColor: Colors.primary },
   segmentText: { ...Typography.caption, color: Colors.textSecondary },
   segmentTextActive: { color: Colors.white, fontFamily: Typography.fontFamily.semiBold },
-  toggleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: Spacing.xs, minHeight: 52 },
+  toggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: Spacing.xs,
+    minHeight: 52,
+  },
   toggleInfo: { flex: 1 },
-  toggleLabel: { ...Typography.body, fontFamily: Typography.fontFamily.semiBold, color: Colors.textPrimary },
+  toggleLabel: {
+    ...Typography.body,
+    fontFamily: Typography.fontFamily.semiBold,
+    color: Colors.textPrimary,
+  },
   imagePicker: {
     borderWidth: 2,
     borderColor: Colors.border,

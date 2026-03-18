@@ -4,7 +4,7 @@ import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useProfileStore, useGamificationStore, useRewardStore } from '../../../src/stores';
+import { useProfileStore, useGamificationStore } from '../../../src/stores';
 import { Avatar, Badge } from '../../../src/components/ui';
 import { LevelProgress } from '../../../src/components/gamification/LevelProgress';
 import { StatsCard } from '../../../src/components/gamification/StatsCard';
@@ -48,63 +48,77 @@ export default function ProfileTab() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar barStyle="dark-content" />
       <ScrollView style={styles.scrollContainer} contentContainerStyle={styles.scrollContent}>
+        {/* Profile header */}
+        <View style={styles.profileHeader}>
+          <Avatar
+            name={activeProfile?.name ?? '?'}
+            imageUrl={activeProfile?.avatarUrl}
+            size="lg"
+            backgroundColor={activeProfile?.avatarColor ?? undefined}
+          />
+          <Text style={styles.name}>{activeProfile?.name}</Text>
+          <View style={styles.badgeWrapper}>
+            <Badge label={activeProfile?.role === 'admin' ? 'Parent' : 'Child'} />
+          </View>
+        </View>
 
-      {/* Profile header */}
-      <View style={styles.profileHeader}>
-        <Avatar name={activeProfile?.name ?? '?'} imageUrl={activeProfile?.avatarUrl} size="lg" backgroundColor={activeProfile?.avatarColor ?? undefined} />
-        <Text style={styles.name}>{activeProfile?.name}</Text>
-        <View style={styles.badgeWrapper}>
-          <Badge
-            label={activeProfile?.role === 'admin' ? 'Parent' : 'Child'}
+        {/* Level & XP */}
+        <View style={styles.section}>
+          <LevelProgress
+            level={levelInfo.level}
+            currentXpInLevel={levelInfo.currentXpInLevel}
+            xpForNextLevel={levelInfo.xpForNextLevel}
+            progress={levelInfo.progress}
+            totalXp={totalXp}
           />
         </View>
-      </View>
 
-      {/* Level & XP */}
-      <View style={styles.section}>
-        <LevelProgress
-          level={levelInfo.level}
-          currentXpInLevel={levelInfo.currentXpInLevel}
-          xpForNextLevel={levelInfo.xpForNextLevel}
-          progress={levelInfo.progress}
-          totalXp={totalXp}
-        />
-      </View>
+        {/* Points balance */}
+        <PointsBalanceBar points={activeProfile?.pointsBalance ?? 0} />
+        <Pressable style={styles.shopLink} onPress={() => router.push('/(app)/rewards' as Href)}>
+          <Text style={styles.shopLinkText}>Go to Reward Shop</Text>
+          <Ionicons name="arrow-forward" size={14} color={Colors.primary} />
+        </Pressable>
 
-      {/* Points balance */}
-      <PointsBalanceBar points={activeProfile?.pointsBalance ?? 0} />
-      <Pressable
-        style={styles.shopLink}
-        onPress={() => router.push('/(app)/rewards' as Href)}
-      >
-        <Text style={styles.shopLinkText}>Go to Reward Shop</Text>
-        <Ionicons name="arrow-forward" size={14} color={Colors.primary} />
-      </Pressable>
+        {/* Stats grid */}
+        <View style={styles.statsGrid}>
+          <StatsCard icon="checkmark-done" label="Chores Completed" value={totalCompletions} />
+          <StatsCard
+            icon="flame"
+            label="Current Streaks"
+            value={activeStreaks.length}
+            color={Colors.secondary}
+          />
+          <StatsCard
+            icon="ribbon"
+            label="Badges Earned"
+            value={badges.length}
+            color={Colors.badgeRare}
+          />
+          <StatsCard
+            icon="cash"
+            label="Points Earned"
+            value={activeProfile?.pointsBalance ?? 0}
+            color={Colors.secondary}
+          />
+        </View>
 
-      {/* Stats grid */}
-      <View style={styles.statsGrid}>
-        <StatsCard icon="checkmark-done" label="Chores Completed" value={totalCompletions} />
-        <StatsCard icon="flame" label="Current Streaks" value={activeStreaks.length} color={Colors.secondary} />
-        <StatsCard icon="ribbon" label="Badges Earned" value={badges.length} color={Colors.badgeRare} />
-        <StatsCard icon="cash" label="Points Earned" value={activeProfile?.pointsBalance ?? 0} color={Colors.secondary} />
-      </View>
-
-      {/* Navigation cards */}
-      <View style={styles.navSection}>
-        {NAV_ITEMS.map(item => (
-          <Pressable
-            key={item.route}
-            style={styles.navCard}
-            onPress={() => router.push(item.route as Href)}
-          >
-            <View style={styles.navLeft}>
-              <Text style={styles.navEmoji}>{item.emoji}</Text>
-              <Text style={styles.navLabel}>{item.label}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
-          </Pressable>
-        ))}
-      </View>
+        {/* Navigation cards */}
+        <View style={styles.navSection}>
+          {NAV_ITEMS.map(item => (
+            <Pressable
+              key={item.route}
+              style={styles.navCard}
+              onPress={() => router.push(item.route as Href)}
+            >
+              <View style={styles.navLeft}>
+                <Text style={styles.navEmoji}>{item.emoji}</Text>
+                <Text style={styles.navLabel}>{item.label}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
+            </Pressable>
+          ))}
+        </View>
       </ScrollView>
       <TutorialPopup tutorialId="profile_stats" />
     </SafeAreaView>

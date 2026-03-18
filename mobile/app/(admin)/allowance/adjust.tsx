@@ -41,7 +41,7 @@ export default function ManualPointAdjustment() {
             router.back();
           },
         },
-      ],
+      ]
     );
   };
 
@@ -69,7 +69,12 @@ export default function ManualPointAdjustment() {
               ]}
               onPress={() => setSelectedProfileId(member.id)}
             >
-              <Avatar name={member.name} imageUrl={member.avatarUrl} size="sm" backgroundColor={member.avatarColor ?? undefined} />
+              <Avatar
+                name={member.name}
+                imageUrl={member.avatarUrl}
+                size="sm"
+                backgroundColor={member.avatarColor ?? undefined}
+              />
               <Text
                 style={[
                   styles.userOptionName,
@@ -89,9 +94,7 @@ export default function ManualPointAdjustment() {
             style={[styles.segment, adjustType === 'add' && styles.segmentAdd]}
             onPress={() => setAdjustType('add')}
           >
-            <Text
-              style={[styles.segmentText, adjustType === 'add' && styles.segmentTextActive]}
-            >
+            <Text style={[styles.segmentText, adjustType === 'add' && styles.segmentTextActive]}>
               Add Points
             </Text>
           </Pressable>
@@ -99,9 +102,7 @@ export default function ManualPointAdjustment() {
             style={[styles.segment, adjustType === 'remove' && styles.segmentRemove]}
             onPress={() => setAdjustType('remove')}
           >
-            <Text
-              style={[styles.segmentText, adjustType === 'remove' && styles.segmentTextActive]}
-            >
+            <Text style={[styles.segmentText, adjustType === 'remove' && styles.segmentTextActive]}>
               Remove Points
             </Text>
           </Pressable>
@@ -135,9 +136,7 @@ export default function ManualPointAdjustment() {
 
         {/* Preview */}
         <View style={styles.previewCard}>
-          <Text style={styles.previewLabel}>
-            {selectedProfile?.name}'s balance:
-          </Text>
+          <Text style={styles.previewLabel}>{selectedProfile?.name}&apos;s balance:</Text>
           <Text style={styles.previewChange}>
             {currentBalance} pts → {newBalance} pts
           </Text>
@@ -156,28 +155,76 @@ export default function ManualPointAdjustment() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+  },
   backButton: { width: 44, height: 44, justifyContent: 'center' },
   headerTitle: { ...Typography.h4, color: Colors.textPrimary, flex: 1, textAlign: 'center' },
   form: { padding: Spacing.md, paddingBottom: Spacing.xl },
-  sectionTitle: { ...Typography.h4, color: Colors.textPrimary, marginTop: Spacing.md, marginBottom: Spacing.xs },
+  sectionTitle: {
+    ...Typography.h4,
+    color: Colors.textPrimary,
+    marginTop: Spacing.md,
+    marginBottom: Spacing.xs,
+  },
   userList: { flexDirection: 'row', gap: Spacing.xs },
-  userOption: { alignItems: 'center', padding: Spacing.sm, borderRadius: BorderRadius.md, backgroundColor: Colors.surface, minWidth: 80, ...Shadows.sm },
+  userOption: {
+    alignItems: 'center',
+    padding: Spacing.sm,
+    borderRadius: BorderRadius.md,
+    backgroundColor: Colors.surface,
+    minWidth: 80,
+    ...Shadows.sm,
+  },
   userOptionActive: { borderWidth: 2, borderColor: Colors.primary },
   userOptionName: { ...Typography.caption, color: Colors.textSecondary, marginTop: 4 },
   userOptionNameActive: { color: Colors.primary, fontFamily: Typography.fontFamily.semiBold },
-  segmentedControl: { flexDirection: 'row', backgroundColor: Colors.surfaceSecondary, borderRadius: BorderRadius.md, padding: 2 },
-  segment: { flex: 1, paddingVertical: 10, borderRadius: BorderRadius.md - 2, alignItems: 'center', minHeight: 44, justifyContent: 'center' },
+  segmentedControl: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+    padding: 2,
+  },
+  segment: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: BorderRadius.md - 2,
+    alignItems: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   segmentAdd: { backgroundColor: Colors.success },
   segmentRemove: { backgroundColor: Colors.error },
   segmentText: { ...Typography.buttonSmall, color: Colors.textSecondary },
   segmentTextActive: { color: Colors.white },
-  stepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.md, marginVertical: Spacing.xs },
-  stepperButton: { width: 44, height: 44, borderRadius: BorderRadius.circle, backgroundColor: Colors.surfaceSecondary, justifyContent: 'center', alignItems: 'center' },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.md,
+    marginVertical: Spacing.xs,
+  },
+  stepperButton: {
+    width: 44,
+    height: 44,
+    borderRadius: BorderRadius.circle,
+    backgroundColor: Colors.surfaceSecondary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   stepperValue: { alignItems: 'center' },
   stepperValueText: { ...Typography.h3, color: Colors.textPrimary },
   dollarEquiv: { ...Typography.caption, color: Colors.secondary },
-  previewCard: { backgroundColor: Colors.surfaceSecondary, borderRadius: BorderRadius.md, padding: Spacing.sm, marginVertical: Spacing.md, alignItems: 'center' },
+  previewCard: {
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.sm,
+    marginVertical: Spacing.md,
+    alignItems: 'center',
+  },
   previewLabel: { ...Typography.bodySmall, color: Colors.textSecondary },
   previewChange: { ...Typography.h4, color: Colors.textPrimary, marginTop: 4 },
 });

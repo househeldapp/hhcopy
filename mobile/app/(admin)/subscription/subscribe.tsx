@@ -29,7 +29,7 @@ export default function SubscribeScreen() {
     loadMockData();
   }, []);
 
-  const selectedPlan = plans.find((p) => p.id === selectedPlanId);
+  const selectedPlan = plans.find(p => p.id === selectedPlanId);
 
   const selectedBillingCycle: BillingCycle =
     selectedPlan && selectedPlan.yearlyPrice > 0 && selectedPlan.monthlyPrice === 0
@@ -37,9 +37,7 @@ export default function SubscribeScreen() {
       : 'monthly';
 
   const isAnnual = selectedBillingCycle === 'yearly';
-  const price = isAnnual
-    ? selectedPlan?.yearlyPrice ?? 0
-    : selectedPlan?.monthlyPrice ?? 0;
+  const price = isAnnual ? (selectedPlan?.yearlyPrice ?? 0) : (selectedPlan?.monthlyPrice ?? 0);
 
   const handleContinue = () => {
     if (!selectedPlan) return;
@@ -67,7 +65,7 @@ export default function SubscribeScreen() {
   // ---- Step 1: Plan Selection ----
   const renderStep1 = () => (
     <>
-      {plans.map((plan) => (
+      {plans.map(plan => (
         <PlanCard
           key={plan.id}
           plan={plan}
@@ -78,12 +76,7 @@ export default function SubscribeScreen() {
       ))}
 
       <View style={styles.continueWrapper}>
-        <Button
-          title="Continue"
-          onPress={handleContinue}
-          fullWidth
-          disabled={!selectedPlanId}
-        />
+        <Button title="Continue" onPress={handleContinue} fullWidth disabled={!selectedPlanId} />
       </View>
     </>
   );
@@ -120,9 +113,7 @@ export default function SubscribeScreen() {
 
           {/* Plan summary card */}
           <View style={styles.stripeSummary}>
-            <Text style={styles.stripeSummaryLabel}>
-              {selectedPlan?.name} Plan
-            </Text>
+            <Text style={styles.stripeSummaryLabel}>{selectedPlan?.name} Plan</Text>
             <Text style={styles.stripeSummaryPrice}>
               ${price.toFixed(2)}/{isAnnual ? 'year' : 'month'}
             </Text>
@@ -157,10 +148,7 @@ export default function SubscribeScreen() {
           <Text style={styles.stripeBranding}>Powered by Stripe</Text>
 
           {/* Dev toggle */}
-          <Pressable
-            onPress={() => setMockPaymentSuccess((prev) => !prev)}
-            style={styles.devToggle}
-          >
+          <Pressable onPress={() => setMockPaymentSuccess(prev => !prev)} style={styles.devToggle}>
             <Text style={styles.devToggleText}>
               Toggle: {mockPaymentSuccess ? 'Success' : 'Failure'}
             </Text>
@@ -233,15 +221,11 @@ export default function SubscribeScreen() {
       )}
 
       {step === 1 && (
-        <ScrollView contentContainerStyle={styles.scrollContent}>
-          {renderStep1()}
-        </ScrollView>
+        <ScrollView contentContainerStyle={styles.scrollContent}>{renderStep1()}</ScrollView>
       )}
       {step === 2 && renderStep2()}
       {step === 3 && (
-        <ScrollView contentContainerStyle={styles.scrollContent}>
-          {renderStep3()}
-        </ScrollView>
+        <ScrollView contentContainerStyle={styles.scrollContent}>{renderStep3()}</ScrollView>
       )}
     </SafeAreaView>
   );

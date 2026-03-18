@@ -13,10 +13,7 @@ export function BadgeIcon({ tierName, tierColor, isUnlocked, onPress }: Props) {
   return (
     <Pressable style={styles.container} onPress={onPress}>
       <View
-        style={[
-          styles.icon,
-          { backgroundColor: isUnlocked ? tierColor : Colors.surfaceSecondary },
-        ]}
+        style={[styles.icon, { backgroundColor: isUnlocked ? tierColor : Colors.surfaceSecondary }]}
       >
         {isUnlocked ? (
           <Ionicons name="shield-checkmark" size={20} color={Colors.white} />

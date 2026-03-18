@@ -22,7 +22,13 @@ import {
 } from '../../../src/components/chores';
 import { Toast } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
-import type { Chore, ScheduleType, RecurrencePattern, ChecklistItem, ChoreAssignment } from '../../../src/types';
+import type {
+  Chore,
+  ScheduleType,
+  RecurrencePattern,
+  ChecklistItem,
+  ChoreAssignment,
+} from '../../../src/types';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -173,9 +179,7 @@ export default function CreateChoreScreen() {
   // ---- Assignee toggle handler --------------------------------------------
   const toggleAssignee = useCallback((profileId: string) => {
     setSelectedAssignees(prev =>
-      prev.includes(profileId)
-        ? prev.filter(id => id !== profileId)
-        : [...prev, profileId]
+      prev.includes(profileId) ? prev.filter(id => id !== profileId) : [...prev, profileId]
     );
   }, []);
 

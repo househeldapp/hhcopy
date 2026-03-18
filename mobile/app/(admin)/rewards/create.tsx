@@ -14,7 +14,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
 import { useRewardStore } from '../../../src/stores';
 import { Button, TextInput } from '../../../src/components/ui';
 import { LimitPeriod, LimitType } from '../../../src/mocks/rewards';
@@ -158,10 +158,7 @@ export default function CreateReward() {
             <Text style={styles.stepperValueText}>{pointCost} pts</Text>
             <Text style={styles.dollarEquiv}>= ${dollarValue}</Text>
           </View>
-          <Pressable
-            style={styles.stepperButton}
-            onPress={() => setPointCost(pointCost + 10)}
-          >
+          <Pressable style={styles.stepperButton} onPress={() => setPointCost(pointCost + 10)}>
             <Ionicons name="add" size={20} color={Colors.textPrimary} />
           </Pressable>
         </View>
@@ -196,10 +193,7 @@ export default function CreateReward() {
               onPress={() => setLimitPeriod(opt.value)}
             >
               <Text
-                style={[
-                  styles.segmentText,
-                  limitPeriod === opt.value && styles.segmentTextActive,
-                ]}
+                style={[styles.segmentText, limitPeriod === opt.value && styles.segmentTextActive]}
               >
                 {opt.label}
               </Text>
@@ -218,15 +212,19 @@ export default function CreateReward() {
                 <Ionicons name="remove" size={20} color={Colors.textPrimary} />
               </Pressable>
               <Text style={styles.stepperValueText}>{limitCount}</Text>
-              <Pressable
-                style={styles.stepperButton}
-                onPress={() => setLimitCount(limitCount + 1)}
-              >
+              <Pressable style={styles.stepperButton} onPress={() => setLimitCount(limitCount + 1)}>
                 <Ionicons name="add" size={20} color={Colors.textPrimary} />
               </Pressable>
             </View>
             <Text style={styles.helperText}>
-              Limits reset at the start of each {limitPeriod === 'daily' ? 'day' : limitPeriod === 'weekly' ? 'week' : limitPeriod === 'monthly' ? 'month' : 'year'}
+              Limits reset at the start of each{' '}
+              {limitPeriod === 'daily'
+                ? 'day'
+                : limitPeriod === 'weekly'
+                  ? 'week'
+                  : limitPeriod === 'monthly'
+                    ? 'month'
+                    : 'year'}
             </Text>
           </>
         )}

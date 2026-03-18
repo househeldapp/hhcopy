@@ -60,7 +60,9 @@ export default function ManageRewards() {
                 <Text style={styles.rewardName}>{reward.name}</Text>
                 <Text style={styles.rewardMeta}>
                   {reward.pointCost} pts &middot;{' '}
-                  {reward.limitCount === 0 ? 'Unlimited' : `${reward.limitCount}/${reward.limitPeriod}`}
+                  {reward.limitCount === 0
+                    ? 'Unlimited'
+                    : `${reward.limitCount}/${reward.limitPeriod}`}
                 </Text>
               </View>
               <View style={styles.actions}>
@@ -80,10 +82,7 @@ export default function ManageRewards() {
                     color={Colors.textSecondary}
                   />
                 </Pressable>
-                <Pressable
-                  style={styles.actionButton}
-                  onPress={() => handleDelete(reward)}
-                >
+                <Pressable style={styles.actionButton} onPress={() => handleDelete(reward)}>
                   <Ionicons name="trash-outline" size={18} color={Colors.error} />
                 </Pressable>
               </View>

@@ -10,13 +10,13 @@ import { tutorialContent } from '../../../src/mocks/tutorials';
 
 export default function TutorialSettings() {
   const router = useRouter();
-  const activeProfile = useProfileStore((s) => s.activeProfile);
+  const activeProfile = useProfileStore(s => s.activeProfile);
   const profileId = activeProfile?.id ?? '';
-  const completedTutorials = useTutorialStore((s) => s.completedTutorials);
+  const completedTutorials = useTutorialStore(s => s.completedTutorials);
   const profileCompleted = completedTutorials[profileId] ?? {};
-  const resetAll = useTutorialStore((s) => s.resetAll);
-  const resetOne = useTutorialStore((s) => s.resetOne);
-  const skipAll = useTutorialStore((s) => s.skipAll);
+  const resetAll = useTutorialStore(s => s.resetAll);
+  const resetOne = useTutorialStore(s => s.resetOne);
+  const skipAll = useTutorialStore(s => s.skipAll);
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
@@ -30,7 +30,7 @@ export default function TutorialSettings() {
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        {tutorialContent.map((tutorial) => {
+        {tutorialContent.map(tutorial => {
           const isSeen = !!profileCompleted[tutorial.id];
           return (
             <View key={tutorial.id} style={styles.row}>
@@ -70,9 +70,19 @@ export default function TutorialSettings() {
         })}
 
         <View style={styles.actions}>
-          <Button title="Reset All Tutorials" onPress={() => resetAll(profileId)} variant="secondary" fullWidth />
+          <Button
+            title="Reset All Tutorials"
+            onPress={() => resetAll(profileId)}
+            variant="secondary"
+            fullWidth
+          />
           <View style={styles.actionSpacer} />
-          <Button title="Skip All Tutorials" onPress={() => skipAll(profileId)} variant="ghost" fullWidth />
+          <Button
+            title="Skip All Tutorials"
+            onPress={() => skipAll(profileId)}
+            variant="ghost"
+            fullWidth
+          />
         </View>
       </ScrollView>
     </SafeAreaView>

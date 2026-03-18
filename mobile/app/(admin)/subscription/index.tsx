@@ -28,7 +28,7 @@ export default function SubscriptionScreen() {
       [
         { text: 'Keep Subscription', style: 'cancel' },
         { text: 'Cancel', style: 'destructive', onPress: () => cancelSubscription() },
-      ],
+      ]
     );
   };
 
@@ -95,7 +95,12 @@ export default function SubscriptionScreen() {
               Renews {formatDate(subscription?.renewsAt ?? null)}
             </Text>
             <View style={styles.statusAction}>
-              <Button title="Cancel Subscription" onPress={handleCancel} variant="secondary" fullWidth />
+              <Button
+                title="Cancel Subscription"
+                onPress={handleCancel}
+                variant="secondary"
+                fullWidth
+              />
             </View>
           </View>
         );
