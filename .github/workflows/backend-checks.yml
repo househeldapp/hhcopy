@@ -56,6 +56,7 @@ jobs:
         run: uv run mypy .
 
       - name: Scan for secrets with Gitleaks
+        if: github.actor != 'dependabot[bot]'
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
