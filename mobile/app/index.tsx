@@ -15,7 +15,7 @@ export default function Index() {
     return (
       <View style={styles.container}>
         <Image
-          source={require('../assets/images/househeld-logo.png')}
+          source={require('../assets/images/househeld-logo-white.png')}
           style={styles.logo}
           resizeMode="contain"
         />
@@ -41,6 +41,7 @@ const styles = StyleSheet.create({
   logo: {
     width: 120,
     height: 120,
+    tintColor: Colors.textPrimary,
   },
   loader: {
     marginTop: 24,

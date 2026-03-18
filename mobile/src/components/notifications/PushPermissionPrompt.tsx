@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../constants';
 import { Modal } from '../ui/Modal';
@@ -19,24 +19,15 @@ export const PushPermissionPrompt: React.FC<PushPermissionPromptProps> = ({
   return (
     <Modal visible={visible} onClose={onDismiss}>
       <View style={styles.container}>
-        {/* Bell icon */}
-        <Ionicons name="notifications" size={64} color={Colors.primary} style={styles.icon} />
-
-        {/* Heading */}
+        <Ionicons name="notifications" size={48} color={Colors.primary} />
         <Text style={styles.heading}>Stay in the Loop!</Text>
-
-        {/* Body */}
         <Text style={styles.body}>
-          Get notified when chores are approved, rewards are earned, and more.
+          Get notified when chores are approved, badges are earned, and more!
         </Text>
-
-        {/* Enable button */}
         <Button title="Enable Notifications" onPress={onEnable} fullWidth />
-
-        {/* Maybe Later */}
-        <Pressable onPress={onDismiss} style={styles.dismissButton}>
-          <Text style={styles.dismissText}>Maybe Later</Text>
-        </Pressable>
+        <View style={styles.dismissWrapper}>
+          <Button title="Maybe Later" onPress={onDismiss} variant="ghost" fullWidth />
+        </View>
       </View>
     </Modal>
   );
@@ -47,14 +38,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: Spacing.xs,
   },
-  icon: {
-    marginBottom: Spacing.md,
-  },
   heading: {
-    ...Typography.h2,
+    ...Typography.h3,
     color: Colors.textPrimary,
     textAlign: 'center',
-    marginBottom: Spacing.md,
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.sm,
   },
   body: {
     ...Typography.body,
@@ -62,13 +51,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: Spacing.md,
   },
-  dismissButton: {
-    marginTop: Spacing.sm,
-    paddingVertical: Spacing.xs,
-  },
-  dismissText: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
-    textAlign: 'center',
+  dismissWrapper: {
+    marginTop: Spacing.xs,
+    width: '100%',
   },
 });

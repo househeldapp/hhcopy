@@ -29,7 +29,7 @@ export default function AdminLayout() {
 
   if (!isUnlocked) {
     return (
-      <SafeAreaView style={styles.overlay}>
+      <SafeAreaView style={styles.overlay} edges={['top', 'bottom']}>
         <View style={styles.centered}>
           <View style={styles.card}>
             <Ionicons name="lock-closed" size={48} color={Colors.primary} />
@@ -60,6 +60,19 @@ export default function AdminLayout() {
       <Stack.Screen name="chores/edit/[id]" />
       <Stack.Screen name="chores/assign" />
       <Stack.Screen name="chores/detail/[id]" />
+      <Stack.Screen name="profiles/index" />
+      <Stack.Screen name="profiles/edit" />
+      <Stack.Screen name="approvals/index" />
+      <Stack.Screen name="notifications/compose" />
+      <Stack.Screen name="subscription/index" />
+      <Stack.Screen name="subscription/subscribe" />
+      <Stack.Screen name="subscription/history" />
+      <Stack.Screen name="allowance/index" />
+      <Stack.Screen name="allowance/distribute" />
+      <Stack.Screen name="allowance/adjust" />
+      <Stack.Screen name="rewards/index" />
+      <Stack.Screen name="rewards/create" />
+      <Stack.Screen name="rewards/edit/[id]" />
     </Stack>
   );
 }

@@ -40,7 +40,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
   };
 
   const handleChorePress = (instance: ChoreInstance) => {
-    router.push(`/(app)/chores/${instance.choreId}` as Href);
+    router.push(`/(app)/chores/${instance.id}` as Href);
   };
 
   return (

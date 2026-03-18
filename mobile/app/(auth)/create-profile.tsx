@@ -2,16 +2,19 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
+  Image,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   Pressable,
   FlatList,
   KeyboardAvoidingView,
   Platform,
+  Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
 import { Button, TextInput } from '../../src/components/ui';
 import { useProfileStore } from '../../src/stores';
@@ -82,6 +85,7 @@ export default function CreateProfile() {
 
   const [name, setName] = useState('');
   const [selectedAvatarIndex, setSelectedAvatarIndex] = useState<number | null>(null);
+  const [avatarImageUri, setAvatarImageUri] = useState<string | null>(null);
   const [dobText, setDobText] = useState('');
 
   const handleDobChange = (text: string) => {
@@ -98,6 +102,40 @@ export default function CreateProfile() {
     }
     setDobText(formatted);
   };
+
+  const pickImage = (source: 'camera' | 'library') => async () => {
+    try {
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert('Permission Needed', 'Camera access is required to take a photo.');
+          return;
+        }
+      }
+      const picker =
+        source === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
+      const result = await picker({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+      if (!result.canceled && result.assets[0]) {
+        setAvatarImageUri(result.assets[0].uri);
+      }
+    } catch {
+      Alert.alert('Error', 'Could not open the image picker. Please try again.');
+    }
+  };
+
+  const handleAvatarPress = () => {
+    Alert.alert('Profile Photo', 'Choose a source', [
+      { text: 'Take Photo', onPress: pickImage('camera') },
+      { text: 'Choose from Gallery', onPress: pickImage('library') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+
   const [role, setRole] = useState<Role>('admin');
   const [coppaConsent, setCoppaConsent] = useState(false);
   const [addedProfiles, setAddedProfiles] = useState<Profile[]>([]);
@@ -111,8 +149,8 @@ export default function CreateProfile() {
 
   const nameError = attempted && name.trim().length === 0 ? 'Name is required' : undefined;
 
-  const avatarError =
-    attempted && selectedAvatarIndex === null ? 'Please choose an avatar' : undefined;
+  const hasAvatar = avatarImageUri !== null || selectedAvatarIndex !== null;
+  const avatarError = attempted && !hasAvatar ? 'Please choose an avatar' : undefined;
 
   const dobError = attempted && !parsedDate ? 'Please enter a valid date (MM/DD/YYYY)' : undefined;
 
@@ -125,7 +163,7 @@ export default function CreateProfile() {
     setAttempted(true);
 
     const isNameValid = name.trim().length > 0;
-    const isAvatarValid = selectedAvatarIndex !== null;
+    const isAvatarValid = hasAvatar;
     const isDobValid = parsedDate !== null;
     const isCoppaValid = !under13 || coppaConsent;
 
@@ -134,9 +172,9 @@ export default function CreateProfile() {
         id: `p-new-${Date.now()}`,
         name: name.trim(),
         role,
-        avatarUrl: null,
-        avatarIndex: selectedAvatarIndex,
-        avatarColor: AVATAR_COLORS[selectedAvatarIndex as number],
+        avatarUrl: avatarImageUri,
+        avatarIndex: selectedAvatarIndex ?? undefined,
+        avatarColor: selectedAvatarIndex !== null ? AVATAR_COLORS[selectedAvatarIndex] : undefined,
         dateOfBirth: dobIso as string,
         totalXp: 0,
         currentLevel: 1,
@@ -157,6 +195,7 @@ export default function CreateProfile() {
   const handleAddAnother = () => {
     setName('');
     setSelectedAvatarIndex(null);
+    setAvatarImageUri(null);
     setDobText('');
     setRole('admin');
     setCoppaConsent(false);
@@ -186,7 +225,7 @@ export default function CreateProfile() {
 
   if (showSuccess) {
     return (
-      <SafeAreaView style={styles.safe}>
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.successContainer}>
           <Ionicons name="checkmark-circle" size={80} color={Colors.success} />
           <Text style={styles.successHeading}>Profile Added!</Text>
@@ -218,7 +257,7 @@ export default function CreateProfile() {
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -249,7 +288,40 @@ export default function CreateProfile() {
 
           {/* Avatar picker */}
           <View style={styles.sectionGap}>
-            <Text style={styles.fieldLabel}>Choose Avatar</Text>
+            <Text style={styles.fieldLabel}>Profile Photo</Text>
+
+            {/* Avatar preview with camera overlay */}
+            <Pressable onPress={handleAvatarPress} style={styles.avatarPreviewWrapper}>
+              {avatarImageUri ? (
+                <Image source={{ uri: avatarImageUri }} style={styles.avatarPreviewImage} />
+              ) : (
+                <View
+                  style={[
+                    styles.avatarPreviewFallback,
+                    {
+                      backgroundColor:
+                        selectedAvatarIndex !== null
+                          ? AVATAR_COLORS[selectedAvatarIndex]
+                          : Colors.surfaceSecondary,
+                    },
+                  ]}
+                >
+                  {name.trim() ? (
+                    <Text style={styles.avatarPreviewInitial}>
+                      {name.trim().charAt(0).toUpperCase()}
+                    </Text>
+                  ) : (
+                    <Ionicons name="person" size={40} color={Colors.textTertiary} />
+                  )}
+                </View>
+              )}
+              <View style={styles.cameraOverlay}>
+                <Ionicons name="camera" size={16} color={Colors.white} />
+              </View>
+            </Pressable>
+
+            {/* Color picker fallback */}
+            <Text style={[styles.fieldLabel, { marginTop: Spacing.sm }]}>Or choose a color</Text>
             <FlatList
               data={AVATAR_COLORS}
               renderItem={renderAvatarItem}
@@ -393,6 +465,41 @@ const styles = StyleSheet.create({
     ...Typography.bodySmall,
     color: Colors.textSecondary,
     marginBottom: Spacing.xs,
+  },
+  // Avatar preview
+  avatarPreviewWrapper: {
+    alignSelf: 'center',
+    marginBottom: Spacing.sm,
+  },
+  avatarPreviewImage: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+  },
+  avatarPreviewFallback: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarPreviewInitial: {
+    fontSize: 36,
+    color: Colors.white,
+    fontFamily: Typography.fontFamily.bold,
+  },
+  cameraOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: Colors.background,
   },
   // Avatar grid
   avatarGrid: {

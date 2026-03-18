@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { format, subDays } from 'date-fns';
 import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
 import { Card, ProgressRing } from '../../src/components/ui';
 import { Avatar } from '../../src/components/ui/Avatar';
 import { ChoreCard } from '../../src/components/home/ChoreCard';
 import { ActivityItem } from '../../src/components/home/ActivityItem';
-import { useProfileStore, useChoreStore } from '../../src/stores';
+import { useProfileStore, useChoreStore, useGamificationStore } from '../../src/stores';
+
 import { mockRecentActivity } from '../../src/mocks/recentActivity';
 import type { ChoreInstancePreview, Profile } from '../../src/types';
 
@@ -21,6 +23,11 @@ export default function Home() {
 
   // Track collapsed sections by profileId
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [recapExpanded, setRecapExpanded] = useState(false);
+
+  // Yesterday's Recap data
+  const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
+  const getStreaksForProfile = useGamificationStore(s => s.getStreaksForProfile);
 
   // Ensure choreStore has data
   useEffect(() => {
@@ -52,6 +59,28 @@ export default function Home() {
     return map;
   }, [todayChores]);
 
+  // Yesterday's recap
+  const yesterdayRecap = useMemo(() => {
+    const yesterdayStr = format(subDays(new Date(), 1), 'yyyy-MM-dd');
+    const all = getInstancesForDate(yesterdayStr).filter(ci => ci.assignedTo === activeProfile?.id);
+    if (all.length === 0) return null;
+
+    const completed = all.filter(ci => ci.status === 'approved');
+    const pointsEarned = all.reduce((sum, ci) => sum + (ci.xpAwarded ?? 0), 0);
+    const rate = completed.length / all.length;
+
+    let message: string;
+    if (rate >= 1) message = 'Perfect day! You crushed it!';
+    else if (rate >= 0.8) message = 'Great job yesterday!';
+    else if (rate >= 0.5) message = "Good effort — let's do even better today!";
+    else message = "Tough day — today's a fresh start!";
+
+    const streaks = getStreaksForProfile(activeProfile?.id ?? '');
+    const activeStreakCount = streaks.filter(s => s.currentStreak > 0).length;
+
+    return { all, completed, pointsEarned, activeStreakCount, message };
+  }, [getInstancesForDate, getStreaksForProfile, activeProfile?.id, choreInstances]);
+
   // Calculate overview stats for ALL users
   const totalCount = todayChores.length;
   const completedCount = todayChores.filter(c => c.status === 'approved').length;
@@ -75,6 +104,34 @@ export default function Home() {
         <View style={styles.pointsRow}>
           <Ionicons name="cash" size={20} color={Colors.secondary} />
           <Text style={styles.pointsText}>{pointsBalance} pts</Text>
+        </View>
+
+        {/* Quick Actions Row */}
+        <View style={styles.quickActionsRow}>
+          <Card style={styles.quickActionCard} onPress={() => router.push('/(admin)' as Href)}>
+            <View style={styles.quickActionContent}>
+              <Ionicons name="settings" size={28} color={Colors.primary} />
+              <Text style={styles.quickActionLabel}>Settings</Text>
+            </View>
+          </Card>
+          <Card
+            style={styles.quickActionCard}
+            onPress={() => router.push('/(app)/calendar' as Href)}
+          >
+            <View style={styles.quickActionContent}>
+              <Ionicons name="calendar" size={28} color={Colors.primary} />
+              <Text style={styles.quickActionLabel}>Calendar</Text>
+            </View>
+          </Card>
+          <Card
+            style={styles.quickActionCard}
+            onPress={() => router.push('/(app)/chores/request' as Href)}
+          >
+            <View style={styles.quickActionContent}>
+              <Ionicons name="document-text" size={28} color={Colors.primary} />
+              <Text style={styles.quickActionLabel}>Request</Text>
+            </View>
+          </Card>
         </View>
 
         {/* Today's Overview Card */}
@@ -113,6 +170,7 @@ export default function Home() {
               <Pressable onPress={() => toggleSection(profile.id)} style={styles.userHeader}>
                 <Avatar
                   name={profile.name}
+                  imageUrl={profile.avatarUrl}
                   size="sm"
                   backgroundColor={profile.avatarColor ?? undefined}
                 />
@@ -155,34 +213,51 @@ export default function Home() {
           );
         })}
 
-        {/* Quick Actions Row */}
-        <Text style={styles.quickActionsHeading}>Quick Actions</Text>
-        <View style={styles.quickActionsRow}>
-          <Card style={styles.quickActionCard} onPress={() => router.push('/(admin)' as Href)}>
-            <View style={styles.quickActionContent}>
-              <Ionicons name="settings" size={28} color={Colors.primary} />
-              <Text style={styles.quickActionLabel}>Settings</Text>
-            </View>
-          </Card>
-          <Card
-            style={styles.quickActionCard}
-            onPress={() => router.push('/(app)/calendar' as Href)}
-          >
-            <View style={styles.quickActionContent}>
-              <Ionicons name="calendar" size={28} color={Colors.primary} />
-              <Text style={styles.quickActionLabel}>Calendar</Text>
-            </View>
-          </Card>
-          <Card
-            style={styles.quickActionCard}
-            onPress={() => router.push('/(app)/chores/request' as Href)}
-          >
-            <View style={styles.quickActionContent}>
-              <Ionicons name="document-text" size={28} color={Colors.primary} />
-              <Text style={styles.quickActionLabel}>Request</Text>
-            </View>
-          </Card>
-        </View>
+        {/* Yesterday's Recap */}
+        {yesterdayRecap && (
+          <View style={styles.recapCard}>
+            <Pressable onPress={() => setRecapExpanded(!recapExpanded)} style={styles.recapHeader}>
+              <Text style={styles.recapHeaderText}>Yesterday&apos;s Recap</Text>
+              <Ionicons
+                name={recapExpanded ? 'chevron-up' : 'chevron-down'}
+                size={20}
+                color={Colors.textSecondary}
+              />
+            </Pressable>
+
+            {recapExpanded && (
+              <>
+                <View style={styles.recapDivider} />
+                <Text style={styles.recapStat}>
+                  Completed: {yesterdayRecap.completed.length}/{yesterdayRecap.all.length} chores
+                </Text>
+                <Text style={[styles.recapStat, { color: Colors.secondary }]}>
+                  Points earned: {yesterdayRecap.pointsEarned} pts
+                </Text>
+                {yesterdayRecap.activeStreakCount > 0 && (
+                  <Text style={[styles.recapStat, { color: Colors.secondary }]}>
+                    🔥 {yesterdayRecap.activeStreakCount} active streak
+                    {yesterdayRecap.activeStreakCount !== 1 ? 's' : ''}
+                  </Text>
+                )}
+                <Text style={styles.recapMotivation}>{yesterdayRecap.message}</Text>
+
+                <View style={styles.recapDivider} />
+
+                {yesterdayRecap.all.map(ci => (
+                  <View key={ci.id} style={styles.recapChoreRow}>
+                    <Ionicons
+                      name={ci.status === 'approved' ? 'checkmark-circle' : 'close-circle'}
+                      size={18}
+                      color={ci.status === 'approved' ? Colors.success : Colors.error}
+                    />
+                    <Text style={styles.recapChoreName}>{ci.choreName}</Text>
+                  </View>
+                ))}
+              </>
+            )}
+          </View>
+        )}
 
         {/* Recent Activity Feed */}
         <Text style={styles.activityHeading}>Recent Activity</Text>
@@ -291,16 +366,56 @@ const styles = StyleSheet.create({
     paddingLeft: Spacing.sm,
   },
 
-  // Quick Actions
-  quickActionsHeading: {
-    ...Typography.h4,
-    color: Colors.textSecondary,
+  // Yesterday's Recap
+  recapCard: {
     marginTop: Spacing.lg,
-    marginBottom: Spacing.sm,
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
   },
+  recapHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 28,
+  },
+  recapHeaderText: {
+    ...Typography.h4,
+    color: Colors.textPrimary,
+  },
+  recapStat: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    marginBottom: 4,
+  },
+  recapMotivation: {
+    ...Typography.body,
+    fontFamily: Typography.fontFamily.semiBold,
+    color: Colors.primary,
+    marginTop: Spacing.xs,
+  },
+  recapDivider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginVertical: Spacing.sm,
+  },
+  recapChoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  recapChoreName: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+
+  // Quick Actions
   quickActionsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    marginBottom: Spacing.sm,
   },
   quickActionCard: {
     width: '30%',

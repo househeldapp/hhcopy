@@ -10,7 +10,7 @@ export default function AdminPlaceholder() {
   const { title, sprint } = useLocalSearchParams<{ title: string; sprint: string }>();
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <View style={styles.content}>
         <Ionicons name="construct-outline" size={64} color={Colors.textTertiary} />
         <Text style={styles.title}>{title ?? 'Coming Soon'}</Text>

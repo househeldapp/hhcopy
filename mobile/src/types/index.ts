@@ -112,6 +112,58 @@ export interface Chore {
   createdAt: string;
 }
 
+// Tutorial & Subscription types (M4)
+export type TutorialId =
+  | 'chore_creation'
+  | 'reward_shop'
+  | 'badge_collection'
+  | 'allowance_view'
+  | 'leaderboard'
+  | 'notification_center'
+  | 'profile_stats';
+
+export type SubscriptionStatus = 'none' | 'trial' | 'active' | 'cancelled' | 'expired';
+export type BillingCycle = 'monthly' | 'yearly';
+export type TransactionStatus = 'paid' | 'refunded' | 'failed';
+
+export interface SubscriptionPlan {
+  id: string;
+  name: string;
+  monthlyPrice: number;
+  yearlyPrice: number;
+  maxMembers: number;
+  maxChoresPerWeek: number;
+  features: string[];
+  isRecommended: boolean;
+}
+
+export interface Subscription {
+  id: string;
+  planId: string;
+  status: SubscriptionStatus;
+  billingCycle: BillingCycle;
+  startedAt: string;
+  renewsAt: string | null;
+  trialEndsAt: string | null;
+  cancelledAt: string | null;
+}
+
+export interface Transaction {
+  id: string;
+  description: string;
+  amount: number;
+  status: TransactionStatus;
+  date: string;
+}
+
+export interface TutorialContent {
+  id: TutorialId;
+  title: string;
+  body: string;
+  icon: string;
+  screenLabel: string;
+}
+
 export interface ChoreInstance {
   id: string;
   choreId: string;

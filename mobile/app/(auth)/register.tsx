@@ -4,12 +4,12 @@ import {
   Text,
   Image,
   StyleSheet,
-  SafeAreaView,
   KeyboardAvoidingView,
   ScrollView,
   Platform,
   Pressable,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Colors, Typography, Spacing } from '../../src/constants';
 import { Button, TextInput } from '../../src/components/ui';
@@ -67,7 +67,7 @@ export default function Register() {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -77,7 +77,7 @@ export default function Register() {
           keyboardShouldPersistTaps="handled"
         >
           <Image
-            source={require('../../assets/images/househeld-logo.png')}
+            source={require('../../assets/images/househeld-logo-white.png')}
             style={styles.logo}
             resizeMode="contain"
           />
@@ -173,6 +173,7 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     alignSelf: 'center',
+    tintColor: Colors.textPrimary,
   },
   heading: {
     ...Typography.h1,

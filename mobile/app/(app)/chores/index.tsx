@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, ViewStyle } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, ViewStyle, StatusBar } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, isToday, isTomorrow, parseISO } from 'date-fns';
@@ -7,6 +8,7 @@ import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constant
 import { EmptyState } from '../../../src/components/ui';
 import { ChoreCard } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
+
 import type { ChoreInstance } from '../../../src/types';
 
 type SubTab = 'today' | 'upcoming' | 'completed';
@@ -420,7 +422,8 @@ export default function MyChoresScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <StatusBar barStyle="dark-content" />
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -458,7 +461,7 @@ export default function MyChoresScreen() {
         {/* Tab content */}
         <View style={styles.contentArea}>{renderTabContent()}</View>
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
