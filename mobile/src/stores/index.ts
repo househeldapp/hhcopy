@@ -3,3 +3,8 @@ export { useProfileStore } from './profileStore';
 export { useNotificationStore } from './notificationStore';
 export { useChoreStore } from './choreStore';
 export { useCalendarStore } from './calendarStore';
+export { useRewardStore } from './rewardStore';
+export { useGamificationStore, BADGE_TIERS } from './gamificationStore';
+export { useAllowanceStore } from './allowanceStore';
+export { useTutorialStore } from './tutorialStore';
+export { useSubscriptionStore } from './subscriptionStore';

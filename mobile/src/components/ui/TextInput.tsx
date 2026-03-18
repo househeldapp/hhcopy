@@ -18,6 +18,7 @@ interface TextInputProps {
   error?: string;
   secureTextEntry?: boolean;
   keyboardType?: KeyboardTypeOptions;
+  multiline?: boolean;
 }
 
 export const TextInput: React.FC<TextInputProps> = ({
@@ -28,6 +29,7 @@ export const TextInput: React.FC<TextInputProps> = ({
   error,
   secureTextEntry = false,
   keyboardType,
+  multiline = false,
 }) => {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
@@ -38,9 +40,9 @@ export const TextInput: React.FC<TextInputProps> = ({
   return (
     <View style={styles.container}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
-      <View style={[styles.inputContainer, error ? styles.inputError : null]}>
+      <View style={[styles.inputContainer, multiline && styles.multilineContainer, error ? styles.inputError : null]}>
         <RNTextInput
-          style={styles.input}
+          style={[styles.input, multiline && styles.multilineInput]}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
@@ -48,6 +50,9 @@ export const TextInput: React.FC<TextInputProps> = ({
           secureTextEntry={secureTextEntry && !isPasswordVisible}
           keyboardType={keyboardType}
           autoCapitalize="none"
+          multiline={multiline}
+          numberOfLines={multiline ? 3 : 1}
+          textAlignVertical={multiline ? 'top' : 'center'}
         />
         {secureTextEntry ? (
           <Pressable onPress={togglePasswordVisibility} style={styles.eyeButton} hitSlop={8}>
@@ -98,6 +103,14 @@ const styles = StyleSheet.create({
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  multilineContainer: {
+    height: 96,
+    alignItems: 'flex-start',
+  },
+  multilineInput: {
+    height: 80,
+    paddingTop: 8,
   },
   errorText: {
     ...Typography.bodySmall,

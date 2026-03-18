@@ -151,6 +151,8 @@ export default function ChoreDetailEditScreen() {
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [completeByTime, setCompleteByTime] = useState('11:59 PM');
 
+  const [rotationMode, setRotationMode] = useState<'same' | 'rotate'>('same');
+
   // UI state
   const [showAssigneePicker, setShowAssigneePicker] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
@@ -178,6 +180,11 @@ export default function ChoreDetailEditScreen() {
     setRecurrenceInterval(chore.recurrenceInterval);
     setRecurrenceDays(chore.recurrenceDays);
     setCompleteByTime(chore.completeByTime);
+    // Detect rotation mode from existing assignments
+    const hasRotation =
+      chore.assignments.length >= 2 &&
+      chore.assignments.some(a => a.rotationOrder > 0);
+    setRotationMode(hasRotation ? 'rotate' : 'same');
   }, [chore]);
 
   // Auto-require approval when points > 0
@@ -190,6 +197,13 @@ export default function ChoreDetailEditScreen() {
   // -- Handlers -------------------------------------------------------------
   const handleSave = useCallback(() => {
     if (!chore || !name.trim()) return;
+
+    // Update rotation order on existing assignments
+    const updatedAssignments = chore.assignments.map((a, index) => ({
+      ...a,
+      rotationOrder: rotationMode === 'rotate' ? index : 0,
+    }));
+
     updateChore(chore.id, {
       name: name.trim(),
       description: description.trim(),
@@ -205,6 +219,7 @@ export default function ChoreDetailEditScreen() {
       recurrenceInterval,
       recurrenceDays,
       completeByTime,
+      assignments: updatedAssignments,
     });
     setToastMessage('Changes saved!');
     setToastVisible(true);
@@ -224,6 +239,7 @@ export default function ChoreDetailEditScreen() {
     recurrenceInterval,
     recurrenceDays,
     completeByTime,
+    rotationMode,
     updateChore,
   ]);
 
@@ -377,6 +393,65 @@ export default function ChoreDetailEditScreen() {
             <Ionicons name="people-outline" size={18} color={Colors.primary} />
             <Text style={styles.selectAssigneesText}>Select Assignees</Text>
           </Pressable>
+
+          {/* Same Schedule / Rotate toggle — shown when 2+ assignees */}
+          {assignedProfiles.length >= 2 && (
+            <View style={styles.rotationContainer}>
+              <Text style={styles.rotationLabel}>Assignment Mode</Text>
+              <View style={styles.rotationSegmentedControl}>
+                <Pressable
+                  onPress={() => setRotationMode('same')}
+                  style={[
+                    styles.rotationSegmentButton,
+                    rotationMode === 'same' && styles.rotationSegmentButtonActive,
+                  ]}
+                >
+                  <Ionicons
+                    name="people-outline"
+                    size={16}
+                    color={rotationMode === 'same' ? Colors.primary : Colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.rotationSegmentText,
+                      rotationMode === 'same' && styles.rotationSegmentTextActive,
+                    ]}
+                  >
+                    Same Schedule
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setRotationMode('rotate')}
+                  style={[
+                    styles.rotationSegmentButton,
+                    rotationMode === 'rotate' && styles.rotationSegmentButtonActive,
+                  ]}
+                >
+                  <Ionicons
+                    name="swap-horizontal-outline"
+                    size={16}
+                    color={rotationMode === 'rotate' ? Colors.primary : Colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.rotationSegmentText,
+                      rotationMode === 'rotate' && styles.rotationSegmentTextActive,
+                    ]}
+                  >
+                    Rotate
+                  </Text>
+                </Pressable>
+              </View>
+              <View style={styles.rotationInfoRow}>
+                <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
+                <Text style={styles.rotationInfoText}>
+                  {rotationMode === 'same'
+                    ? 'All assigned members will be assigned every time.'
+                    : 'Members take turns in order each cycle.'}
+                </Text>
+              </View>
+            </View>
+          )}
         </AccordionSection>
 
         {/* ▸ Options */}
@@ -534,7 +609,7 @@ export default function ChoreDetailEditScreen() {
         title="Select Assignees"
       >
         <View style={styles.pickerList}>
-          {profiles.map(p => {
+          {profiles.filter(p => p.role === 'member').map(p => {
             const assigned = chore.assignments.some(a => a.profileId === p.id);
             return (
               <Pressable
@@ -723,6 +798,56 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.primary,
     fontFamily: Typography.fontFamily.semiBold,
+  },
+
+  // -- Rotation mode toggle ------------------------------------------------
+  rotationContainer: {
+    gap: 6,
+    marginTop: Spacing.xs,
+  },
+  rotationLabel: {
+    ...Typography.bodySmall,
+    fontFamily: Typography.fontFamily.semiBold,
+    color: Colors.textSecondary,
+    marginBottom: 4,
+  },
+  rotationSegmentedControl: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+    padding: 4,
+  },
+  rotationSegmentButton: {
+    flex: 1,
+    height: 44,
+    borderRadius: BorderRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 6,
+  },
+  rotationSegmentButtonActive: {
+    backgroundColor: Colors.surface,
+    ...Shadows.sm,
+  } as ViewStyle,
+  rotationSegmentText: {
+    ...Typography.buttonSmall,
+    color: Colors.textSecondary,
+  },
+  rotationSegmentTextActive: {
+    color: Colors.primary,
+    fontFamily: Typography.fontFamily.semiBold,
+  },
+  rotationInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
+  rotationInfoText: {
+    ...Typography.caption,
+    color: Colors.info,
+    flex: 1,
   },
 
   // -- Effort selector ------------------------------------------------------

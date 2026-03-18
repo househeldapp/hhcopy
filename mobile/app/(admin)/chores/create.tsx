@@ -13,14 +13,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useChoreStore } from '../../../src/stores';
+import { useChoreStore, useProfileStore } from '../../../src/stores';
+import { Avatar } from '../../../src/components/ui';
 import {
   SuggestionPicker,
   RecurrenceConfig,
   SchedulePreview,
 } from '../../../src/components/chores';
 import { Toast } from '../../../src/components/ui';
-import type { Chore, ScheduleType, RecurrencePattern, ChecklistItem } from '../../../src/types';
+import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
+import type { Chore, ScheduleType, RecurrencePattern, ChecklistItem, ChoreAssignment } from '../../../src/types';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -71,6 +73,15 @@ export default function CreateChoreScreen() {
     category?: string;
   }>();
   const createChore = useChoreStore(s => s.createChore);
+  const profiles = useProfileStore(s => s.profiles);
+  const loadProfileData = useProfileStore(s => s.loadMockData);
+
+  // Ensure profile data is loaded
+  useEffect(() => {
+    if (profiles.length === 0) loadProfileData();
+  }, [profiles.length, loadProfileData]);
+
+  const memberProfiles = profiles.filter(p => p.role === 'member');
 
   // ---- Form state ----------------------------------------------------------
   const [name, setName] = useState('');
@@ -91,6 +102,8 @@ export default function CreateChoreScreen() {
   const [oneTimeDate, setOneTimeDate] = useState('');
   const [oneTimeTime, setOneTimeTime] = useState('');
   const [idealInterval, setIdealInterval] = useState('7');
+  const [selectedAssignees, setSelectedAssignees] = useState<string[]>([]);
+  const [rotationMode, setRotationMode] = useState<'same' | 'rotate'>('same');
   const [nameError, setNameError] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
@@ -157,6 +170,15 @@ export default function CreateChoreScreen() {
     );
   }, []);
 
+  // ---- Assignee toggle handler --------------------------------------------
+  const toggleAssignee = useCallback((profileId: string) => {
+    setSelectedAssignees(prev =>
+      prev.includes(profileId)
+        ? prev.filter(id => id !== profileId)
+        : [...prev, profileId]
+    );
+  }, []);
+
   // ---- Validate & Save ----------------------------------------------------
   const handleSave = useCallback(() => {
     // Validate
@@ -167,6 +189,14 @@ export default function CreateChoreScreen() {
     setNameError('');
 
     const requiresApproval = rewardPoints > 0;
+
+    // Build assignments from selected assignees
+    const assignments: ChoreAssignment[] = selectedAssignees.map((profileId, index) => ({
+      profileId,
+      rotationOrder: rotationMode === 'rotate' ? index : 0,
+      timesAssigned: 0,
+      lastAssigned: null,
+    }));
 
     const newChore: Chore = {
       id: `c-${Date.now()}`,
@@ -196,7 +226,7 @@ export default function CreateChoreScreen() {
       category: category === 'Custom' ? customCategory || 'General' : category || 'General',
       isActive: true,
       checklist: checklist.filter(c => c.description.trim() !== ''),
-      assignments: [],
+      assignments,
       createdAt: new Date().toISOString(),
     };
 
@@ -222,6 +252,8 @@ export default function CreateChoreScreen() {
     category,
     customCategory,
     checklist,
+    selectedAssignees,
+    rotationMode,
     createChore,
     router,
   ]);
@@ -569,6 +601,100 @@ export default function CreateChoreScreen() {
           )}
         </View>
 
+        {/* ---- Section 5: Assign To ---- */}
+        <View style={styles.formSection}>
+          <Text style={styles.sectionTitle}>Assign To</Text>
+
+          {memberProfiles.length === 0 ? (
+            <Text style={styles.emptyAssigneesText}>No household members found</Text>
+          ) : (
+            <View style={styles.assigneeListContainer}>
+              {memberProfiles.map(p => {
+                const isSelected = selectedAssignees.includes(p.id);
+                return (
+                  <Pressable
+                    key={p.id}
+                    onPress={() => toggleAssignee(p.id)}
+                    style={[styles.assigneeCheckRow, isSelected && styles.assigneeCheckRowActive]}
+                  >
+                    <Avatar
+                      name={p.name}
+                      size="sm"
+                      backgroundColor={p.avatarColor}
+                      imageUrl={p.avatarUrl}
+                    />
+                    <Text style={styles.assigneeCheckName}>{p.name}</Text>
+                    <Ionicons
+                      name={isSelected ? 'checkbox' : 'square-outline'}
+                      size={24}
+                      color={isSelected ? Colors.primary : Colors.textTertiary}
+                    />
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Same Schedule / Rotate toggle — shown when 2+ members selected */}
+          {selectedAssignees.length >= 2 && (
+            <View style={styles.rotationContainer}>
+              <Text style={styles.fieldLabel}>Assignment Mode</Text>
+              <View style={styles.rotationSegmentedControl}>
+                <Pressable
+                  onPress={() => setRotationMode('same')}
+                  style={[
+                    styles.rotationSegmentButton,
+                    rotationMode === 'same' && styles.rotationSegmentButtonActive,
+                  ]}
+                >
+                  <Ionicons
+                    name="people-outline"
+                    size={16}
+                    color={rotationMode === 'same' ? Colors.primary : Colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.rotationSegmentText,
+                      rotationMode === 'same' && styles.rotationSegmentTextActive,
+                    ]}
+                  >
+                    Same Schedule
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setRotationMode('rotate')}
+                  style={[
+                    styles.rotationSegmentButton,
+                    rotationMode === 'rotate' && styles.rotationSegmentButtonActive,
+                  ]}
+                >
+                  <Ionicons
+                    name="swap-horizontal-outline"
+                    size={16}
+                    color={rotationMode === 'rotate' ? Colors.primary : Colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.rotationSegmentText,
+                      rotationMode === 'rotate' && styles.rotationSegmentTextActive,
+                    ]}
+                  >
+                    Rotate
+                  </Text>
+                </Pressable>
+              </View>
+              <View style={styles.infoRow}>
+                <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
+                <Text style={styles.infoText}>
+                  {rotationMode === 'same'
+                    ? 'All selected members will be assigned every time.'
+                    : 'Members take turns in order each cycle.'}
+                </Text>
+              </View>
+            </View>
+          )}
+        </View>
+
         {/* ---- Save Button ---- */}
         <Pressable
           onPress={handleSave}
@@ -584,6 +710,7 @@ export default function CreateChoreScreen() {
         visible={toastVisible}
         onHide={() => setToastVisible(false)}
       />
+      <TutorialPopup tutorialId="chore_creation" />
     </SafeAreaView>
   );
 }
@@ -868,6 +995,67 @@ const styles = StyleSheet.create({
   },
   onRequestConfig: {
     gap: Spacing.sm,
+  },
+
+  // -- Assignee selection ---------------------------------------------------
+  assigneeListContainer: {
+    gap: Spacing.xs,
+  },
+  assigneeCheckRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    minHeight: 52,
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.xs,
+    borderRadius: BorderRadius.sm,
+  },
+  assigneeCheckRowActive: {
+    backgroundColor: `${Colors.primary}10`,
+  },
+  assigneeCheckName: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+  emptyAssigneesText: {
+    ...Typography.bodySmall,
+    color: Colors.textTertiary,
+    fontStyle: 'italic',
+    paddingVertical: Spacing.xs,
+  },
+
+  // -- Rotation mode toggle ------------------------------------------------
+  rotationContainer: {
+    gap: 6,
+    marginTop: Spacing.xs,
+  },
+  rotationSegmentedControl: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+    padding: 4,
+  },
+  rotationSegmentButton: {
+    flex: 1,
+    height: 44,
+    borderRadius: BorderRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 6,
+  },
+  rotationSegmentButtonActive: {
+    backgroundColor: Colors.surface,
+    ...Shadows.sm,
+  } as ViewStyle,
+  rotationSegmentText: {
+    ...Typography.buttonSmall,
+    color: Colors.textSecondary,
+  },
+  rotationSegmentTextActive: {
+    color: Colors.primary,
+    fontFamily: Typography.fontFamily.semiBold,
   },
 
   // -- Save button ----------------------------------------------------------

@@ -3,8 +3,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../src/constants';
-import { useProfileStore } from '../../src/stores';
+import { useProfileStore, useChoreStore, useRewardStore } from '../../src/stores';
 import { Card, Button } from '../../src/components/ui';
+
 import type { Href } from 'expo-router';
 
 type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
@@ -29,14 +30,44 @@ const ADMIN_SECTIONS: AdminSection[] = [
 export default function AdminHome() {
   const router = useRouter();
   const { household } = useProfileStore();
+  const choreInstances = useChoreStore((s) => s.choreInstances);
+  const redemptions = useRewardStore((s) => s.redemptions);
+
+  const pendingCount =
+    choreInstances.filter((ci) => ci.status === 'awaiting_approval').length +
+    redemptions.filter((r) => r.status === 'pending').length;
 
   const handleSectionPress = (item: AdminSection) => {
+    if (item.title === 'Manage Profiles') {
+      router.push('/(admin)/profiles' as Href);
+      return;
+    }
     if (item.title === 'Manage Chores') {
       router.push('/(admin)/chores' as Href);
       return;
     }
     if (item.title === 'Assign Chores') {
       router.push('/(admin)/chores/assign' as Href);
+      return;
+    }
+    if (item.title === 'Manage Rewards') {
+      router.push('/(admin)/rewards' as Href);
+      return;
+    }
+    if (item.title === 'Allowance') {
+      router.push('/(admin)/allowance' as Href);
+      return;
+    }
+    if (item.title === 'Approvals') {
+      router.push('/(admin)/approvals' as Href);
+      return;
+    }
+    if (item.title === 'Send Notification') {
+      router.push('/(admin)/notifications/compose' as Href);
+      return;
+    }
+    if (item.title === 'Subscription') {
+      router.push('/(admin)/subscription' as Href);
       return;
     }
     router.push({
@@ -46,7 +77,7 @@ export default function AdminHome() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
           <Text style={styles.heading}>Household Settings</Text>
@@ -57,9 +88,17 @@ export default function AdminHome() {
           {ADMIN_SECTIONS.map(item => (
             <Card key={item.title} style={styles.card} onPress={() => handleSectionPress(item)}>
               <View style={styles.cardContent}>
-                <Ionicons name={item.icon} size={32} color={Colors.primary} />
+                <View style={styles.iconWrapper}>
+                  <Ionicons name={item.icon} size={32} color={Colors.primary} />
+                  {item.title === 'Approvals' && pendingCount > 0 && (
+                    <View style={styles.pendingBadge}>
+                      <Text style={styles.pendingBadgeText}>
+                        {pendingCount > 9 ? '9+' : pendingCount}
+                      </Text>
+                    </View>
+                  )}
+                </View>
                 <Text style={styles.cardTitle}>{item.title}</Text>
-                <Text style={styles.cardSprint}>Sprint {item.sprint}</Text>
               </View>
             </Card>
           ))}
@@ -121,12 +160,27 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: Spacing.xs,
   },
-  cardSprint: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
-    marginTop: 4,
-  },
   backButtonWrapper: {
     marginTop: Spacing.lg,
+  },
+  iconWrapper: {
+    position: 'relative',
+  },
+  pendingBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -8,
+    backgroundColor: Colors.error,
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+  },
+  pendingBadgeText: {
+    color: Colors.white,
+    fontSize: 10,
+    fontFamily: Typography.fontFamily.bold,
   },
 });

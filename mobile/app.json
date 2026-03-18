@@ -52,14 +52,13 @@
           "cameraPermission": "HouseHeld needs access to your camera to take chore completion photos."
         }
       ],
-      "expo-font"
+      "expo-font",
+      "@react-native-community/datetimepicker"
     ],
     "updates": {
       "url": "https://u.expo.dev/a89563ed-3280-4c68-8a68-02bd31854b7f"
     },
-    "runtimeVersion": {
-      "policy": "sdkVersion"
-    },
+    "runtimeVersion": "exposdk:54.0.0",
     "experiments": {
       "typedRoutes": true
     },

@@ -35,4 +35,10 @@ export const Colors = {
   badgeLegendary: '#f59e0b',
   badgeMythic: '#ef4444',
   badgeUltimate: '#06b6d4',
+
+  // Semantic status backgrounds
+  successLight: '#dcfce7',
+  errorLight: '#fee2e2',
+  warningLight: '#fef3c7',
+  infoLight: '#dbeafe',
 };

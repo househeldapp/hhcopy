@@ -30,7 +30,7 @@ export default function AppLayout() {
         headerShadowVisible: false,
         headerTitle: () => (
           <View style={styles.headerLeft}>
-            <Avatar name={activeProfile?.name || '?'} imageUrl={null} size="sm" />
+            <Avatar name={activeProfile?.name || '?'} imageUrl={activeProfile?.avatarUrl} size="sm" backgroundColor={activeProfile?.avatarColor ?? undefined} />
             <Text style={styles.greeting}>Hi, {activeProfile?.name || 'there'}!</Text>
           </View>
         ),
@@ -86,7 +86,24 @@ export default function AppLayout() {
         options={{
           tabBarLabel: 'Profile',
           title: 'Profile',
-          tabBarIcon: ({ color }) => <Ionicons name="person" size={24} color={color} />,
+          tabBarIcon: ({ focused }) =>
+            activeProfile ? (
+              <View
+                style={[
+                  styles.tabAvatar,
+                  focused && styles.tabAvatarFocused,
+                ]}
+              >
+                <Avatar
+                  name={activeProfile.name}
+                  imageUrl={activeProfile.avatarUrl}
+                  size="xs"
+                  backgroundColor={activeProfile.avatarColor ?? undefined}
+                />
+              </View>
+            ) : (
+              <Ionicons name="person" size={24} color={focused ? Colors.primary : Colors.textTertiary} />
+            ),
         }}
       />
       <Tabs.Screen
@@ -100,6 +117,12 @@ export default function AppLayout() {
       <Tabs.Screen name="chores/request" options={{ href: null }} />
       <Tabs.Screen name="chores/daily-overview" options={{ href: null }} />
       <Tabs.Screen name="calendar/chart" options={{ href: null }} />
+      <Tabs.Screen name="rewards/[id]" options={{ href: null }} />
+      <Tabs.Screen name="rewards/history" options={{ href: null }} />
+      <Tabs.Screen name="profile/badges" options={{ href: null }} />
+      <Tabs.Screen name="profile/streaks" options={{ href: null }} />
+      <Tabs.Screen name="profile/leaderboard" options={{ href: null }} />
+      <Tabs.Screen name="profile/tutorials" options={{ href: null }} />
     </Tabs>
   );
 }
@@ -134,5 +157,17 @@ const styles = StyleSheet.create({
     color: Colors.white,
     fontSize: 10,
     fontFamily: Typography.fontFamily.bold,
+  },
+  tabAvatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  tabAvatarFocused: {
+    borderColor: Colors.primary,
   },
 });

@@ -9,17 +9,84 @@ interface ProfileState {
   setActiveProfile: (profile: Profile) => void;
   clearActiveProfile: () => void;
   addProfile: (profile: Profile) => void;
+  updateProfile: (profileId: string, updates: Partial<Omit<Profile, 'id'>>) => void;
+  deleteProfile: (profileId: string) => void;
   setHousehold: (household: Household) => void;
   loadMockData: () => void;
+  updatePointsBalance: (profileId: string, delta: number) => void;
+  updateXp: (profileId: string, amount: number) => void;
+  setNotificationPermission: (profileId: string, granted: boolean) => void;
 }
 
-export const useProfileStore = create<ProfileState>(set => ({
+export const useProfileStore = create<ProfileState>((set, get) => ({
   profiles: [],
   activeProfile: null,
   household: null,
   setActiveProfile: profile => set({ activeProfile: profile }),
   clearActiveProfile: () => set({ activeProfile: null }),
   addProfile: profile => set(state => ({ profiles: [...state.profiles, profile] })),
+  updateProfile: (profileId, updates) =>
+    set(state => {
+      const profiles = state.profiles.map(p =>
+        p.id === profileId ? { ...p, ...updates } : p,
+      );
+      const activeProfile =
+        state.activeProfile?.id === profileId
+          ? { ...state.activeProfile, ...updates }
+          : state.activeProfile;
+      return { profiles, activeProfile };
+    }),
+  deleteProfile: profileId =>
+    set(state => {
+      const target = state.profiles.find(p => p.id === profileId);
+      if (target?.role === 'admin') {
+        const remainingAdmins = state.profiles.filter(
+          p => p.role === 'admin' && p.id !== profileId,
+        );
+        if (remainingAdmins.length === 0) return state;
+      }
+      const profiles = state.profiles.filter(p => p.id !== profileId);
+      const activeProfile =
+        state.activeProfile?.id === profileId ? null : state.activeProfile;
+      return { profiles, activeProfile };
+    }),
   setHousehold: household => set({ household }),
   loadMockData: () => set({ profiles: mockProfiles as Profile[], household: mockHousehold }),
+  updatePointsBalance: (profileId, delta) =>
+    set(state => {
+      const profiles = state.profiles.map(p =>
+        p.id === profileId ? { ...p, pointsBalance: Math.max(0, p.pointsBalance + delta) } : p,
+      );
+      const activeProfile =
+        state.activeProfile?.id === profileId
+          ? {
+              ...state.activeProfile,
+              pointsBalance: Math.max(0, state.activeProfile.pointsBalance + delta),
+            }
+          : state.activeProfile;
+      return { profiles, activeProfile };
+    }),
+  updateXp: (profileId, amount) =>
+    set(state => {
+      const profiles = state.profiles.map(p =>
+        p.id === profileId ? { ...p, totalXp: p.totalXp + amount } : p,
+      );
+      const activeProfile =
+        state.activeProfile?.id === profileId
+          ? { ...state.activeProfile, totalXp: state.activeProfile.totalXp + amount }
+          : state.activeProfile;
+      return { profiles, activeProfile };
+    }),
+  setNotificationPermission: (profileId: string, granted: boolean) =>
+    set(state => {
+      const updates = { notificationsEnabled: granted, hasSeenNotificationPrompt: true };
+      const profiles = state.profiles.map(p =>
+        p.id === profileId ? { ...p, ...updates } : p,
+      );
+      const activeProfile =
+        state.activeProfile?.id === profileId
+          ? { ...state.activeProfile, ...updates }
+          : state.activeProfile;
+      return { profiles, activeProfile };
+    }),
 }));

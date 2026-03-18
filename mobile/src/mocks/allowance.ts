@@ -1,0 +1,126 @@
+export type AllowancePeriod = 'disabled' | 'daily' | 'weekly' | 'monthly';
+export type PaymentStatus = 'pending' | 'paid' | 'declined';
+
+export interface AllowanceConfig {
+  period: AllowancePeriod;
+  dayOfWeek: number; // 0=Mon for weekly
+  dayOfMonth: number; // 1-28 for monthly
+  autoPayout: boolean;
+  perUserAmounts: Record<string, number>; // profileId → point amount
+}
+
+export interface AllowancePayment {
+  id: string;
+  profileId: string;
+  profileName: string;
+  amount: number;
+  status: PaymentStatus;
+  periodLabel: string;
+  createdAt: string;
+  processedAt: string | null;
+}
+
+export interface PointAdjustment {
+  id: string;
+  profileId: string;
+  profileName: string;
+  amount: number; // positive = add, negative = remove
+  reason: string;
+  createdAt: string;
+}
+
+export const mockAllowanceConfig: AllowanceConfig = {
+  period: 'weekly',
+  dayOfWeek: 0, // Monday
+  dayOfMonth: 1,
+  autoPayout: false,
+  perUserAmounts: {
+    'p-003': 50, // Emma gets 50 pts ($5.00) per week
+    'p-004': 40, // Jack gets 40 pts ($4.00) per week
+  },
+};
+
+export const mockPendingPayments: AllowancePayment[] = [
+  {
+    id: 'ap-001',
+    profileId: 'p-003',
+    profileName: 'Emma',
+    amount: 50,
+    status: 'pending',
+    periodLabel: 'Week of Feb 24',
+    createdAt: '2026-02-24T07:00:00Z',
+    processedAt: null,
+  },
+  {
+    id: 'ap-002',
+    profileId: 'p-004',
+    profileName: 'Jack',
+    amount: 40,
+    status: 'pending',
+    periodLabel: 'Week of Feb 24',
+    createdAt: '2026-02-24T07:00:00Z',
+    processedAt: null,
+  },
+];
+
+export const mockPaymentHistory: AllowancePayment[] = [
+  {
+    id: 'ap-010',
+    profileId: 'p-003',
+    profileName: 'Emma',
+    amount: 50,
+    status: 'paid',
+    periodLabel: 'Week of Feb 17',
+    createdAt: '2026-02-17T07:00:00Z',
+    processedAt: '2026-02-17T08:00:00Z',
+  },
+  {
+    id: 'ap-011',
+    profileId: 'p-004',
+    profileName: 'Jack',
+    amount: 40,
+    status: 'paid',
+    periodLabel: 'Week of Feb 17',
+    createdAt: '2026-02-17T07:00:00Z',
+    processedAt: '2026-02-17T08:30:00Z',
+  },
+  {
+    id: 'ap-012',
+    profileId: 'p-003',
+    profileName: 'Emma',
+    amount: 50,
+    status: 'paid',
+    periodLabel: 'Week of Feb 10',
+    createdAt: '2026-02-10T07:00:00Z',
+    processedAt: '2026-02-10T09:00:00Z',
+  },
+  {
+    id: 'ap-013',
+    profileId: 'p-004',
+    profileName: 'Jack',
+    amount: 40,
+    status: 'declined',
+    periodLabel: 'Week of Feb 10',
+    createdAt: '2026-02-10T07:00:00Z',
+    processedAt: '2026-02-10T09:00:00Z',
+  },
+];
+
+export const mockPointAdjustments: PointAdjustment[] = [
+  {
+    id: 'pa-001',
+    profileId: 'p-003',
+    profileName: 'Emma',
+    amount: 20,
+    reason: 'Bonus for helping neighbor',
+    createdAt: '2026-02-20T10:00:00Z',
+  },
+  {
+    id: 'pa-002',
+    profileId: 'p-004',
+    profileName: 'Jack',
+    amount: -10,
+    reason: 'Deducted for breaking house rule',
+    createdAt: '2026-02-18T14:00:00Z',
+  },
+];
