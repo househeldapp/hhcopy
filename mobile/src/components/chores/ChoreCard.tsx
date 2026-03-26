@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, ViewStyle } from 'react-native';
+import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
 import { Badge } from '../ui/Badge';
 import { Avatar } from '../ui/Avatar';
@@ -18,6 +19,25 @@ function formatDueTime(time: string): string {
   if (h === 0) h = 12;
   else if (h > 12) h -= 12;
   return `${h}:${m} ${ampm}`;
+}
+
+/** Returns a due indicator label and whether it's overdue, or null if not applicable. */
+function getDueIndicator(instance: ChoreInstance): { label: string; overdue: boolean } | null {
+  if (instance.status === 'approved' || instance.status === 'awaiting_approval') return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const due = parseISO(instance.dueDate);
+  due.setHours(0, 0, 0, 0);
+  const diff = differenceInCalendarDays(due, today);
+  if (diff < 0)
+    return {
+      label: `${Math.abs(diff)} day${Math.abs(diff) !== 1 ? 's' : ''} overdue`,
+      overdue: true,
+    };
+  if (diff === 0) return { label: 'Due today', overdue: false };
+  if (diff === 1) return { label: 'Due tomorrow', overdue: false };
+  if (diff <= 2) return { label: `Due in ${diff} days`, overdue: false };
+  return null;
 }
 
 interface ChoreCardProps {
@@ -45,6 +65,7 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
   const borderColor = STATUS_BORDER_COLORS[instance.status];
   const isApproved = instance.status === 'approved';
   const isRejected = instance.status === 'rejected';
+  const dueIndicator = getDueIndicator(instance);
 
   if (compact) {
     return (
@@ -83,7 +104,7 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
             <EffortDots level={instance.effortLevel} />
             <Badge label={instance.room} variant="neutral" size="sm" />
             {instance.currentStreak > 0 && (
-              <Text style={styles.streakText}>🔥 {instance.currentStreak} days</Text>
+              <Text style={styles.streakText}>🔥 {instance.currentStreak}</Text>
             )}
           </View>
           {isRejected && instance.rejectionFeedback ? (
@@ -100,6 +121,16 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
             <Text style={styles.pointsText}>+{instance.rewardPoints} pts</Text>
           </View>
           <ChoreStatusBadge status={instance.status} />
+          {dueIndicator && (
+            <View
+              style={[
+                styles.dueBadge,
+                { backgroundColor: dueIndicator.overdue ? Colors.error : Colors.warning },
+              ]}
+            >
+              <Text style={styles.dueBadgeText}>{dueIndicator.label}</Text>
+            </View>
+          )}
           {showAssignee ? (
             <View style={styles.avatarWrap}>
               <Avatar name={instance.assignedTo} size="sm" />
@@ -184,6 +215,16 @@ const styles = StyleSheet.create({
   streakText: {
     ...Typography.caption,
     color: Colors.secondary,
+  },
+  dueBadge: {
+    borderRadius: BorderRadius.sm,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  dueBadgeText: {
+    ...Typography.caption,
+    color: Colors.white,
+    fontFamily: Typography.fontFamily.semiBold,
   },
   avatarWrap: {
     marginTop: 4,

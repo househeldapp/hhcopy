@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, Alert } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, Alert, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -42,9 +42,6 @@ const RequestChoreItem: React.FC<{
         </View>
       </View>
       <View style={itemStyles.right}>
-        <View style={itemStyles.pointsBadge}>
-          <Text style={itemStyles.pointsText}>+{chore.rewardPoints} pts</Text>
-        </View>
         <Pressable
           onPress={() => onRequest(chore)}
           style={({ pressed }) => [itemStyles.requestButton, pressed && itemStyles.pressed]}
@@ -89,17 +86,6 @@ const itemStyles = StyleSheet.create({
   right: {
     alignItems: 'flex-end',
     gap: Spacing.xs,
-  },
-  pointsBadge: {
-    backgroundColor: `${Colors.secondary}26`,
-    borderRadius: BorderRadius.circle,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  pointsText: {
-    ...Typography.caption,
-    color: Colors.secondary,
-    fontFamily: Typography.fontFamily.semiBold,
   },
   requestButton: {
     backgroundColor: Colors.primary,
@@ -156,22 +142,18 @@ export default function RequestChoresScreen() {
 
   const handleRequest = useCallback(
     (chore: Chore) => {
-      Alert.alert(
-        'Request Chore',
-        `Do you want to request "${chore.name}" for +${chore.rewardPoints} pts?`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Request',
-            onPress: () => {
-              if (activeProfile) {
-                requestChore(chore.id, activeProfile.id);
-              }
-              showToast('Request sent to parents!');
-            },
+      Alert.alert('Request Chore', `Do you want to request "${chore.name}"?`, [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Request',
+          onPress: () => {
+            if (activeProfile) {
+              requestChore(chore.id, activeProfile.id);
+            }
+            showToast('Request sent to parents!');
           },
-        ]
-      );
+        },
+      ]);
     },
     [activeProfile, requestChore, showToast]
   );
@@ -187,6 +169,7 @@ export default function RequestChoresScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
+      <StatusBar barStyle="dark-content" />
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}

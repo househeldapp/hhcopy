@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, StatusBar } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, subDays } from 'date-fns';
@@ -8,7 +8,13 @@ import { Card, ProgressRing } from '../../src/components/ui';
 import { Avatar } from '../../src/components/ui/Avatar';
 import { ChoreCard } from '../../src/components/home/ChoreCard';
 import { ActivityItem } from '../../src/components/home/ActivityItem';
-import { useProfileStore, useChoreStore, useGamificationStore } from '../../src/stores';
+import {
+  useProfileStore,
+  useChoreStore,
+  useGamificationStore,
+  useRewardStore,
+  useAllowanceStore,
+} from '../../src/stores';
 
 import { mockRecentActivity } from '../../src/mocks/recentActivity';
 import type { ChoreInstancePreview, Profile } from '../../src/types';
@@ -20,6 +26,9 @@ export default function Home() {
   const loadChoreData = useChoreStore(s => s.loadMockData);
   const choreInstances = useChoreStore(s => s.choreInstances);
   const getTodayInstances = useChoreStore(s => s.getTodayInstances);
+
+  const redemptions = useRewardStore(s => s.redemptions);
+  const pendingPayments = useAllowanceStore(s => s.pendingPayments);
 
   // Track collapsed sections by profileId
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
@@ -62,7 +71,10 @@ export default function Home() {
   // Yesterday's recap
   const yesterdayRecap = useMemo(() => {
     const yesterdayStr = format(subDays(new Date(), 1), 'yyyy-MM-dd');
-    const all = getInstancesForDate(yesterdayStr).filter(ci => ci.assignedTo === activeProfile?.id);
+    const isAdmin = activeProfile?.role === 'admin';
+    const all = getInstancesForDate(yesterdayStr).filter(
+      ci => isAdmin || ci.assignedTo === activeProfile?.id
+    );
     if (all.length === 0) return null;
 
     const completed = all.filter(ci => ci.status === 'approved');
@@ -79,7 +91,13 @@ export default function Home() {
     const activeStreakCount = streaks.filter(s => s.currentStreak > 0).length;
 
     return { all, completed, pointsEarned, activeStreakCount, message };
-  }, [getInstancesForDate, getStreaksForProfile, activeProfile?.id, choreInstances]);
+  }, [
+    getInstancesForDate,
+    getStreaksForProfile,
+    activeProfile?.id,
+    activeProfile?.role,
+    choreInstances,
+  ]);
 
   // Calculate overview stats for ALL users
   const totalCount = todayChores.length;
@@ -89,12 +107,22 @@ export default function Home() {
   // Points balance from active profile
   const pointsBalance = activeProfile?.pointsBalance ?? 0;
 
+  // Admin: pending approval count (approvals + allowance pending)
+  const isAdmin = activeProfile?.role === 'admin';
+  const pendingApprovalCount = useMemo(() => {
+    const choresPending = choreInstances.filter(ci => ci.status === 'awaiting_approval').length;
+    const rewardsPending = redemptions.filter(r => r.status === 'pending').length;
+    return choresPending + rewardsPending;
+  }, [choreInstances, redemptions]);
+  const totalPendingCount = pendingApprovalCount + pendingPayments.length;
+
   const toggleSection = (profileId: string) => {
     setCollapsedSections(prev => ({ ...prev, [profileId]: !prev[profileId] }));
   };
 
   return (
     <View style={styles.screen}>
+      <StatusBar barStyle="dark-content" />
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -110,10 +138,39 @@ export default function Home() {
         <View style={styles.quickActionsRow}>
           <Card style={styles.quickActionCard} onPress={() => router.push('/(admin)' as Href)}>
             <View style={styles.quickActionContent}>
-              <Ionicons name="settings" size={28} color={Colors.primary} />
+              <View style={styles.iconBadgeWrap}>
+                <Ionicons name="settings" size={28} color={Colors.primary} />
+                {isAdmin && totalPendingCount > 0 && (
+                  <View style={styles.quickActionBadge}>
+                    <Text style={styles.quickActionBadgeText}>
+                      {totalPendingCount > 9 ? '9+' : totalPendingCount}
+                    </Text>
+                  </View>
+                )}
+              </View>
               <Text style={styles.quickActionLabel}>Settings</Text>
             </View>
           </Card>
+          {isAdmin && (
+            <Card
+              style={styles.quickActionCard}
+              onPress={() => router.push('/(admin)/approvals' as Href)}
+            >
+              <View style={styles.quickActionContent}>
+                <View style={styles.iconBadgeWrap}>
+                  <Ionicons name="shield-checkmark" size={28} color={Colors.primary} />
+                  {pendingApprovalCount > 0 && (
+                    <View style={styles.quickActionBadge}>
+                      <Text style={styles.quickActionBadgeText}>
+                        {pendingApprovalCount > 9 ? '9+' : pendingApprovalCount}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={styles.quickActionLabel}>Approvals</Text>
+              </View>
+            </Card>
+          )}
           <Card
             style={styles.quickActionCard}
             onPress={() => router.push('/(app)/calendar' as Href)}
@@ -414,11 +471,13 @@ const styles = StyleSheet.create({
   // Quick Actions
   quickActionsRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: Spacing.xs,
     marginBottom: Spacing.sm,
   },
   quickActionCard: {
-    width: '30%',
+    width: '22%',
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -430,6 +489,26 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     textAlign: 'center',
     marginTop: 6,
+  },
+  iconBadgeWrap: {
+    position: 'relative',
+  },
+  quickActionBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -10,
+    backgroundColor: Colors.accent,
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+  },
+  quickActionBadgeText: {
+    color: Colors.white,
+    fontSize: 10,
+    fontFamily: Typography.fontFamily.bold,
   },
 
   // Activity feed

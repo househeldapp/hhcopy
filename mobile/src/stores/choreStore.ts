@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import { format, addDays, subDays } from 'date-fns';
-import { Chore, ChoreInstance, ChoreStatus } from '../types';
+import { Chore, ChoreInstance, ChoreStatus, AppNotification } from '../types';
 import { mockChores, mockChoreInstances } from '../mocks/chores';
+import { useNotificationStore } from './notificationStore';
+import { useProfileStore } from './profileStore';
 
 interface ChoreState {
   chores: Chore[];
@@ -72,7 +74,8 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       ),
     })),
 
-  completeChore: (instanceId, checklistCompleted, photos) =>
+  completeChore: (instanceId, checklistCompleted, photos) => {
+    const instance = get().choreInstances.find(ci => ci.id === instanceId);
     set(state => ({
       choreInstances: state.choreInstances.map(ci => {
         if (ci.id !== instanceId) return ci;
@@ -88,7 +91,28 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
           approvedAt: ci.requiresApproval ? null : new Date().toISOString(),
         };
       }),
-    })),
+    }));
+
+    // Auto-notify admins when chore goes to awaiting_approval
+    if (instance?.requiresApproval) {
+      const profiles = useProfileStore.getState().profiles;
+      const assigneeName = profiles.find(p => p.id === instance.assignedTo)?.name ?? 'Someone';
+      const admins = profiles.filter(p => p.role === 'admin');
+      const { addNotification } = useNotificationStore.getState();
+      for (const admin of admins) {
+        const notification: AppNotification = {
+          id: `n-pending-${instanceId}-${admin.id}`,
+          type: 'chore_pending',
+          title: 'Approval Needed',
+          body: `${assigneeName} completed ${instance.choreName} — approve or reject?`,
+          isRead: false,
+          createdAt: new Date().toISOString(),
+          data: { choreInstanceId: instanceId, adminId: admin.id },
+        };
+        addNotification(notification);
+      }
+    }
+  },
 
   unmarkChore: instanceId =>
     set(state => ({
