@@ -1,5 +1,13 @@
 import React, { useMemo } from 'react';
-import { View, Text, Pressable, SectionList, LayoutAnimation, StyleSheet, StatusBar } from 'react-native';
+import {
+  View,
+  Text,
+  Pressable,
+  SectionList,
+  LayoutAnimation,
+  StyleSheet,
+  StatusBar,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotificationStore } from '../../src/stores';
