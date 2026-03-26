@@ -21,7 +21,7 @@ export function StreakCard({ streak }: Props) {
           </View>
         </View>
         {streak.currentStreak > 0 && (
-          <Text style={styles.fireStreak}>🔥 {streak.currentStreak} days</Text>
+          <Text style={styles.fireStreak}>🔥 {streak.currentStreak}</Text>
         )}
       </View>
 

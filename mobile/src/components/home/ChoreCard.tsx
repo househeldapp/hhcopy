@@ -60,7 +60,7 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({ chore, profileName, onPres
             <Badge label={chore.room} variant="neutral" size="sm" />
             {/* Streak indicator */}
             {(chore.currentStreak ?? 0) > 0 && (
-              <Text style={styles.streakText}>🔥 {chore.currentStreak} days</Text>
+              <Text style={styles.streakText}>🔥 {chore.currentStreak}</Text>
             )}
           </View>
         </View>

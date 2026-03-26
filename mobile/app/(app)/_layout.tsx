@@ -29,7 +29,10 @@ export default function AppLayout() {
         },
         headerShadowVisible: false,
         headerTitle: () => (
-          <View style={styles.headerLeft}>
+          <Pressable
+            onPress={() => router.push('/profile-select' as Href)}
+            style={styles.headerLeft}
+          >
             <Avatar
               name={activeProfile?.name || '?'}
               imageUrl={activeProfile?.avatarUrl}
@@ -37,7 +40,8 @@ export default function AppLayout() {
               backgroundColor={activeProfile?.avatarColor ?? undefined}
             />
             <Text style={styles.greeting}>Hi, {activeProfile?.name || 'there'}!</Text>
-          </View>
+            <Ionicons name="swap-horizontal" size={16} color={Colors.textTertiary} />
+          </Pressable>
         ),
         headerRight: () => (
           <Pressable
