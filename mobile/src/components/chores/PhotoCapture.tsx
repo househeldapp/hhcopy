@@ -10,6 +10,7 @@ interface PhotoCaptureProps {
   onRemovePhoto: (index: number) => void;
   maxPhotos?: number;
   required?: boolean;
+  allowGallery?: boolean;
 }
 
 export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
@@ -18,6 +19,7 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
   onRemovePhoto,
   maxPhotos = 3,
   required = false,
+  allowGallery = false,
 }) => {
   const canAddMore = photos.length < maxPhotos;
 
@@ -77,13 +79,15 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
               <Ionicons name="camera" size={18} color={Colors.primary} />
               <Text style={styles.actionButtonText}>Take Photo</Text>
             </Pressable>
-            <Pressable
-              onPress={handleChooseFromGallery}
-              style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
-            >
-              <Ionicons name="images" size={18} color={Colors.primary} />
-              <Text style={styles.actionButtonText}>Choose from Gallery</Text>
-            </Pressable>
+            {allowGallery && (
+              <Pressable
+                onPress={handleChooseFromGallery}
+                style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
+              >
+                <Ionicons name="images" size={18} color={Colors.primary} />
+                <Text style={styles.actionButtonText}>Choose from Gallery</Text>
+              </Pressable>
+            )}
           </View>
         </View>
       </View>
@@ -125,13 +129,15 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
             <Ionicons name="camera" size={16} color={Colors.primary} />
             <Text style={styles.addMoreText}>Take Photo</Text>
           </Pressable>
-          <Pressable
-            onPress={handleChooseFromGallery}
-            style={({ pressed }) => [styles.addMoreButton, pressed && styles.pressed]}
-          >
-            <Ionicons name="images" size={16} color={Colors.primary} />
-            <Text style={styles.addMoreText}>Gallery</Text>
-          </Pressable>
+          {allowGallery && (
+            <Pressable
+              onPress={handleChooseFromGallery}
+              style={({ pressed }) => [styles.addMoreButton, pressed && styles.pressed]}
+            >
+              <Ionicons name="images" size={16} color={Colors.primary} />
+              <Text style={styles.addMoreText}>Gallery</Text>
+            </Pressable>
+          )}
         </View>
       ) : null}
     </View>

@@ -1,5 +1,13 @@
 import React, { useMemo } from 'react';
-import { View, Text, Pressable, SectionList, LayoutAnimation, StyleSheet } from 'react-native';
+import {
+  View,
+  Text,
+  Pressable,
+  SectionList,
+  LayoutAnimation,
+  StyleSheet,
+  StatusBar,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNotificationStore } from '../../src/stores';
@@ -113,6 +121,7 @@ export default function Notifications() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <StatusBar barStyle="dark-content" />
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Notifications</Text>
@@ -167,7 +176,7 @@ export default function Notifications() {
             icon: g.icon,
             count: g.count,
             unread: g.unread,
-            data: collapsedGroups[g.key] ? [] : g.items,
+            data: collapsedGroups[g.key] === true ? g.items : [],
           }))}
           keyExtractor={item => item.id}
           renderSectionHeader={({ section }) => {
@@ -177,7 +186,7 @@ export default function Notifications() {
               unread: number;
               key: string;
             };
-            const isCollapsed = collapsedGroups[s.key];
+            const isExpanded = collapsedGroups[s.key] === true;
             return (
               <Pressable style={styles.typeGroupHeader} onPress={() => handleToggleGroup(s.key)}>
                 <Ionicons
@@ -193,7 +202,7 @@ export default function Notifications() {
                   </View>
                 )}
                 <Ionicons
-                  name={isCollapsed ? 'chevron-forward' : 'chevron-down'}
+                  name={isExpanded ? 'chevron-down' : 'chevron-forward'}
                   size={18}
                   color={Colors.textTertiary}
                 />

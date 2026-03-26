@@ -97,7 +97,7 @@ export default function CreateChoreScreen() {
   const [category, setCategory] = useState('');
   const [customCategory, setCustomCategory] = useState('');
   const [effortLevel, setEffortLevel] = useState<1 | 2 | 3>(2);
-  const [rewardPoints, setRewardPoints] = useState(15);
+  const [rewardPoints, setRewardPoints] = useState(0);
   const [requiresPhoto, setRequiresPhoto] = useState(false);
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
   const [scheduleType, setScheduleType] = useState<ScheduleType>('recurring');

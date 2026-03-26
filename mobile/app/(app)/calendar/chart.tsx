@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
 import { ChoreChart } from '../../../src/components/calendar';
@@ -10,7 +10,7 @@ import { useCalendarStore, useChoreStore, useProfileStore } from '../../../src/s
 type GroupBy = 'child' | 'chore';
 
 const GROUP_OPTIONS: { key: GroupBy; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'child', label: 'By child', icon: 'people-outline' },
+  { key: 'child', label: 'By User', icon: 'people-outline' },
   { key: 'chore', label: 'By chore', icon: 'list-outline' },
 ];
 
@@ -41,11 +41,12 @@ export default function ChartScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
+      <StatusBar barStyle="dark-content" />
       <View style={styles.screen}>
         {/* Header */}
         <View style={styles.header}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={() => router.navigate('/(app)/calendar' as Href)}
             style={styles.backButton}
             accessibilityRole="button"
             accessibilityLabel="Go back"
