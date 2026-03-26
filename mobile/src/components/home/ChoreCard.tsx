@@ -21,11 +21,11 @@ interface StatusConfig {
 }
 
 const STATUS_CONFIG: Record<ChoreStatus, StatusConfig> = {
-  pending: { label: 'Pending', variant: 'warning' },
-  in_progress: { label: 'In Progress', variant: 'primary' },
-  awaiting_approval: { label: 'Awaiting', variant: 'warning' },
-  approved: { label: 'Approved', variant: 'success' },
-  rejected: { label: 'Rejected', variant: 'error' },
+  upcoming: { label: 'Upcoming', variant: 'neutral' },
+  incomplete: { label: 'Incomplete', variant: 'error' },
+  awaiting_approval: { label: 'Pending', variant: 'primary' },
+  approved: { label: 'Complete', variant: 'success' },
+  rejected: { label: 'Rejected', variant: 'warning' },
 };
 
 const MAX_EFFORT = 3;

@@ -117,7 +117,7 @@ const taskRowStyles = StyleSheet.create({
 
 const YesterdayRow: React.FC<{ instance: ChoreInstance }> = ({ instance }) => {
   const isCompleted = instance.status === 'approved' || instance.status === 'awaiting_approval';
-  const isMissed = instance.status === 'pending' || instance.status === 'rejected';
+  const isMissed = instance.status === 'incomplete' || instance.status === 'rejected';
 
   return (
     <View style={[yesterdayRowStyles.container, isMissed && yesterdayRowStyles.missed]}>
@@ -183,7 +183,7 @@ const StreakRow: React.FC<{ streak: StreakItem }> = ({ streak }) => (
     <Text style={streakStyles.label} numberOfLines={1}>
       {streak.label}
     </Text>
-    <Text style={streakStyles.days}>{streak.days} days</Text>
+    <Text style={streakStyles.days}>🔥 {streak.days}</Text>
   </View>
 );
 
@@ -367,7 +367,7 @@ export default function DailyOverviewScreen() {
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>🔥 3 days</Text>
+              <Text style={styles.statValue}>🔥 3</Text>
               <Text style={styles.statLabel}>Streak</Text>
             </View>
           </View>

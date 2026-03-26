@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
 import { Card, Button, Modal } from '../../../src/components/ui';
 import { EffortDots, ChecklistView, PhotoCapture } from '../../../src/components/chores';
-import { useChoreStore, useProfileStore } from '../../../src/stores';
+import { useChoreStore, useProfileStore, getDisplayStatus } from '../../../src/stores';
 import type { ChoreStatus } from '../../../src/types';
 
 // ---------------------------------------------------------------------------
@@ -81,24 +81,28 @@ interface BannerConfig {
   label: string;
 }
 
+type DisplayStatusType = ChoreStatus | 'overdue';
+
 function getBannerConfig(
-  status: ChoreStatus,
+  status: DisplayStatusType,
   xpAwarded: number,
   rejectionFeedback: string
 ): BannerConfig & { subLabel?: string } {
   switch (status) {
-    case 'pending':
-      return { bg: Colors.textTertiary, label: 'Ready to start' };
-    case 'in_progress':
-      return { bg: Colors.primary, label: 'In progress' };
+    case 'upcoming':
+      return { bg: Colors.textTertiary, label: 'Upcoming' };
+    case 'incomplete':
+      return { bg: Colors.error, label: 'Incomplete — mark complete when done' };
+    case 'overdue':
+      return { bg: Colors.error, label: 'Overdue — complete this chore ASAP' };
     case 'awaiting_approval':
-      return { bg: Colors.warning, label: 'Waiting for approval' };
+      return { bg: Colors.info, label: 'Pending approval' };
     case 'approved':
       return { bg: Colors.success, label: `Completed! +${xpAwarded} pts` };
     case 'rejected':
       return {
-        bg: Colors.error,
-        label: 'Needs redo',
+        bg: Colors.warning,
+        label: 'Rejected — needs redo',
         subLabel: rejectionFeedback || undefined,
       };
     default:
@@ -166,7 +170,6 @@ export default function ChoreDetailScreen() {
   const parentChore = useChoreStore(s =>
     instance ? s.chores.find(c => c.id === instance.choreId) : undefined
   );
-  const startChore = useChoreStore(s => s.startChore);
   const completeChore = useChoreStore(s => s.completeChore);
   const unmarkChore = useChoreStore(s => s.unmarkChore);
   const redoChore = useChoreStore(s => s.redoChore);
@@ -213,12 +216,9 @@ export default function ChoreDetailScreen() {
   }, [instance, hasChecklist, allChecklistDone, requiresPhoto, hasPhotos]);
 
   const isReadOnly = instance?.status === 'approved' || instance?.status === 'awaiting_approval';
+  const displayStatus = instance ? getDisplayStatus(instance) : 'upcoming';
 
   // ---- Handlers ----
-  const handleStart = useCallback(() => {
-    if (id) startChore(id);
-  }, [id, startChore]);
-
   const handleMarkComplete = useCallback(() => {
     if (!instance || !id) return;
     if (isComplex) {
@@ -302,7 +302,7 @@ export default function ChoreDetailScreen() {
     );
   }
 
-  const banner = getBannerConfig(instance.status, instance.xpAwarded, instance.rejectionFeedback);
+  const banner = getBannerConfig(displayStatus, instance.xpAwarded, instance.rejectionFeedback);
 
   // ---- Render ----
   return (
@@ -442,16 +442,22 @@ export default function ChoreDetailScreen() {
 
       {/* ---- Fixed Action Buttons ---- */}
       <SafeAreaView edges={['bottom']} style={styles.actionBar}>
-        {instance.status === 'pending' && (
-          <Button title="Start Chore" onPress={handleStart} fullWidth />
-        )}
-        {instance.status === 'in_progress' && (
-          <Button
-            title="Mark Complete"
-            onPress={handleMarkComplete}
-            fullWidth
-            disabled={!canComplete}
-          />
+        {instance.status === 'incomplete' && (
+          <>
+            <Button
+              title="Mark Complete"
+              onPress={handleMarkComplete}
+              fullWidth
+              disabled={!canComplete}
+            />
+            {!canComplete && (
+              <Text style={styles.hintText}>
+                {hasChecklist && !allChecklistDone
+                  ? 'Complete all checklist items to submit'
+                  : 'Photo required'}
+              </Text>
+            )}
+          </>
         )}
         {instance.status === 'awaiting_approval' && (
           <Button
@@ -461,9 +467,7 @@ export default function ChoreDetailScreen() {
             fullWidth
           />
         )}
-        {instance.status === 'rejected' && (
-          <Button title="Redo Chore" onPress={handleRedo} fullWidth />
-        )}
+        {instance.status === 'rejected' && <Button title="Redo" onPress={handleRedo} fullWidth />}
       </SafeAreaView>
 
       {/* ---- Completion Modal ---- */}
@@ -733,6 +737,13 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
+  },
+
+  hintText: {
+    ...Typography.caption,
+    color: Colors.textTertiary,
+    textAlign: 'center',
+    marginTop: 4,
   },
 
   // Empty state

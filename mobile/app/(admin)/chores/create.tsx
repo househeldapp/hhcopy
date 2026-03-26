@@ -38,18 +38,21 @@ const ROOMS = [
   'Bathroom',
   'Bedroom',
   'Living Room',
-  'Outdoor',
+  'Dining Room',
   'Garage',
+  'Yard',
   'General',
   'Custom',
 ];
 const CATEGORIES = [
   'Cleaning',
-  'Organization',
+  'Kitchen',
+  'Laundry',
   'Outdoor',
   'Pet Care',
-  'Laundry',
-  'Kitchen',
+  'Organization',
+  'Hygiene',
+  'Education',
   'General',
   'Custom',
 ];
@@ -174,6 +177,16 @@ export default function CreateChoreScreen() {
     setChecklist(prev =>
       prev.filter(item => item.id !== id).map((item, i) => ({ ...item, order: i }))
     );
+  }, []);
+
+  const moveChecklistItem = useCallback((index: number, direction: 'up' | 'down') => {
+    setChecklist(prev => {
+      const arr = [...prev];
+      const targetIndex = direction === 'up' ? index - 1 : index + 1;
+      if (targetIndex < 0 || targetIndex >= arr.length) return prev;
+      [arr[index], arr[targetIndex]] = [arr[targetIndex], arr[index]];
+      return arr.map((item, i) => ({ ...item, order: i }));
+    });
   }, []);
 
   // ---- Assignee toggle handler --------------------------------------------
@@ -335,7 +348,10 @@ export default function CreateChoreScreen() {
               {ROOMS.map(r => (
                 <Pressable
                   key={r}
-                  onPress={() => setRoom(room === r ? '' : r)}
+                  onPress={() => {
+                    setRoom(room === r ? '' : r);
+                    if (r !== 'Custom') setCustomRoom('');
+                  }}
                   style={[styles.pill, room === r && styles.pillActive]}
                 >
                   <Text style={[styles.pillText, room === r && styles.pillTextActive]}>{r}</Text>
@@ -343,13 +359,16 @@ export default function CreateChoreScreen() {
               ))}
             </View>
             {room === 'Custom' && (
-              <RNTextInput
-                style={styles.textInput}
-                placeholder="Enter custom room..."
-                placeholderTextColor={Colors.textTertiary}
-                value={customRoom}
-                onChangeText={setCustomRoom}
-              />
+              <View style={styles.textInputContainer}>
+                <RNTextInput
+                  style={styles.textInput}
+                  placeholder="Enter custom room..."
+                  placeholderTextColor={Colors.textTertiary}
+                  value={customRoom}
+                  onChangeText={setCustomRoom}
+                  autoFocus
+                />
+              </View>
             )}
           </View>
 
@@ -360,7 +379,10 @@ export default function CreateChoreScreen() {
               {CATEGORIES.map(c => (
                 <Pressable
                   key={c}
-                  onPress={() => setCategory(category === c ? '' : c)}
+                  onPress={() => {
+                    setCategory(category === c ? '' : c);
+                    if (c !== 'Custom') setCustomCategory('');
+                  }}
                   style={[styles.pill, category === c && styles.pillActive]}
                 >
                   <Text style={[styles.pillText, category === c && styles.pillTextActive]}>
@@ -370,13 +392,16 @@ export default function CreateChoreScreen() {
               ))}
             </View>
             {category === 'Custom' && (
-              <RNTextInput
-                style={styles.textInput}
-                placeholder="Enter custom category..."
-                placeholderTextColor={Colors.textTertiary}
-                value={customCategory}
-                onChangeText={setCustomCategory}
-              />
+              <View style={styles.textInputContainer}>
+                <RNTextInput
+                  style={styles.textInput}
+                  placeholder="Enter custom category..."
+                  placeholderTextColor={Colors.textTertiary}
+                  value={customCategory}
+                  onChangeText={setCustomCategory}
+                  autoFocus
+                />
+              </View>
             )}
           </View>
         </View>
@@ -472,15 +497,34 @@ export default function CreateChoreScreen() {
           {/* Checklist */}
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Checklist Steps</Text>
-            {checklist.map(item => (
+            {checklist.map((item, index) => (
               <View key={item.id} style={styles.checklistItemRow}>
+                <Text style={styles.checklistNumber}>{index + 1}</Text>
                 <RNTextInput
                   style={styles.checklistInput}
                   value={item.description}
                   onChangeText={t => updateChecklistItem(item.id, t)}
-                  placeholder={`Step ${item.order + 1}`}
+                  placeholder={`Step ${index + 1}`}
                   placeholderTextColor={Colors.textTertiary}
                 />
+                {index > 0 && (
+                  <Pressable
+                    onPress={() => moveChecklistItem(index, 'up')}
+                    style={styles.checklistReorderButton}
+                    hitSlop={4}
+                  >
+                    <Ionicons name="arrow-up" size={18} color={Colors.textSecondary} />
+                  </Pressable>
+                )}
+                {index < checklist.length - 1 && (
+                  <Pressable
+                    onPress={() => moveChecklistItem(index, 'down')}
+                    style={styles.checklistReorderButton}
+                    hitSlop={4}
+                  >
+                    <Ionicons name="arrow-down" size={18} color={Colors.textSecondary} />
+                  </Pressable>
+                )}
                 <Pressable
                   onPress={() => removeChecklistItem(item.id)}
                   style={styles.checklistDeleteButton}
@@ -947,6 +991,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
     ...Typography.body,
     color: Colors.textPrimary,
+  },
+  checklistNumber: {
+    ...Typography.caption,
+    color: Colors.textTertiary,
+    fontFamily: Typography.fontFamily.semiBold,
+    width: 20,
+    textAlign: 'center',
+  },
+  checklistReorderButton: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   checklistDeleteButton: {
     minWidth: 44,

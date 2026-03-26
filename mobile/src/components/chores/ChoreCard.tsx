@@ -6,7 +6,9 @@ import { Badge } from '../ui/Badge';
 import { Avatar } from '../ui/Avatar';
 import { EffortDots } from './EffortDots';
 import { ChoreStatusBadge } from './ChoreStatusBadge';
-import type { ChoreInstance, ChoreStatus } from '../../types';
+import { getDisplayStatus } from '../../stores/choreStore';
+import type { DisplayStatus } from '../../stores/choreStore';
+import type { ChoreInstance } from '../../types';
 
 /** Convert "HH:mm" (e.g. "18:00") to "h:mm AM/PM" (e.g. "6:00 PM"). */
 function formatDueTime(time: string): string {
@@ -47,13 +49,13 @@ interface ChoreCardProps {
   showAssignee?: boolean;
 }
 
-const STATUS_BORDER_COLORS: Record<ChoreStatus | 'overdue', string> = {
-  pending: Colors.textTertiary,
-  in_progress: Colors.primary,
-  awaiting_approval: Colors.warning,
+const STATUS_BORDER_COLORS: Record<DisplayStatus, string> = {
+  upcoming: Colors.textTertiary,
+  incomplete: Colors.error,
+  overdue: Colors.error,
+  awaiting_approval: Colors.info,
   approved: Colors.success,
-  rejected: Colors.error,
-  overdue: Colors.accent,
+  rejected: Colors.warning,
 };
 
 export const ChoreCard: React.FC<ChoreCardProps> = ({
@@ -62,7 +64,8 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
   compact = false,
   showAssignee = false,
 }) => {
-  const borderColor = STATUS_BORDER_COLORS[instance.status];
+  const displayStatus = getDisplayStatus(instance);
+  const borderColor = STATUS_BORDER_COLORS[displayStatus];
   const isApproved = instance.status === 'approved';
   const isRejected = instance.status === 'rejected';
   const dueIndicator = getDueIndicator(instance);
@@ -120,7 +123,7 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
           <View style={styles.pointsBadge}>
             <Text style={styles.pointsText}>+{instance.rewardPoints} pts</Text>
           </View>
-          <ChoreStatusBadge status={instance.status} />
+          <ChoreStatusBadge status={displayStatus} />
           {dueIndicator && (
             <View
               style={[
