@@ -7,6 +7,7 @@ export interface AllowanceConfig {
   dayOfMonth: number; // 1-28 for monthly
   autoPayout: boolean;
   perUserAmounts: Record<string, number>; // profileId → point amount
+  lastPaymentDate: string | null; // ISO date string
 }
 
 export interface AllowancePayment {
@@ -38,6 +39,7 @@ export const mockAllowanceConfig: AllowanceConfig = {
     'p-003': 50, // Emma gets 50 pts ($5.00) per week
     'p-004': 40, // Jack gets 40 pts ($4.00) per week
   },
+  lastPaymentDate: '2026-03-24T10:00:00Z',
 };
 
 export const mockPendingPayments: AllowancePayment[] = [

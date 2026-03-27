@@ -132,6 +132,7 @@ export default function Home() {
         <View style={styles.pointsRow}>
           <Ionicons name="cash" size={20} color={Colors.secondary} />
           <Text style={styles.pointsText}>{pointsBalance} pts</Text>
+          <Text style={styles.pointsDollar}>(${(pointsBalance / 10).toFixed(2)})</Text>
         </View>
 
         {/* Quick Actions Row */}
@@ -352,6 +353,11 @@ const styles = StyleSheet.create({
     ...Typography.h4,
     color: Colors.secondary,
     marginLeft: 6,
+  },
+  pointsDollar: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
+    marginLeft: 4,
   },
 
   // Overview card

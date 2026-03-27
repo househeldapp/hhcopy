@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import { EffortDots, RecurrenceConfig, SchedulePreview } from '../../../../src/components/chores';
-import { Avatar, Button, Modal, Toast } from '../../../../src/components/ui';
+import { Avatar, Button, Modal, PointStepper, Toast } from '../../../../src/components/ui';
 import type { ScheduleType, RecurrencePattern } from '../../../../src/types';
 
 // ---------------------------------------------------------------------------
@@ -543,21 +543,7 @@ export default function ChoreDetailEditScreen() {
           </View>
 
           <Text style={styles.fieldLabel}>Reward Points</Text>
-          <View style={styles.stepperRow}>
-            <Pressable
-              onPress={() => setRewardPoints(Math.max(0, rewardPoints - 5))}
-              style={styles.stepperButton}
-            >
-              <Ionicons name="remove" size={20} color={Colors.textPrimary} />
-            </Pressable>
-            <Text style={styles.stepperValue}>{rewardPoints}</Text>
-            <Pressable
-              onPress={() => setRewardPoints(rewardPoints + 5)}
-              style={styles.stepperButton}
-            >
-              <Ionicons name="add" size={20} color={Colors.textPrimary} />
-            </Pressable>
-          </View>
+          <PointStepper value={rewardPoints} onChange={setRewardPoints} />
           {rewardPoints > 0 && (
             <Text style={styles.infoText}>Chores with points auto-require approval</Text>
           )}
@@ -933,26 +919,6 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
 
-  // -- Stepper --------------------------------------------------------------
-  stepperRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  stepperButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.surfaceSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepperValue: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
-    minWidth: 48,
-    textAlign: 'center',
-  },
   infoText: {
     ...Typography.caption,
     color: Colors.info,

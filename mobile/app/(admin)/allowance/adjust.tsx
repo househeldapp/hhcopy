@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
-import { Avatar, Button, TextInput } from '../../../src/components/ui';
+import { Avatar, Button, PointStepper, TextInput } from '../../../src/components/ui';
 
 type AdjustType = 'add' | 'remove';
 
@@ -25,8 +25,6 @@ export default function ManualPointAdjustment() {
   const currentBalance = selectedProfile?.pointsBalance ?? 0;
   const delta = adjustType === 'add' ? amount : -amount;
   const newBalance = Math.max(0, currentBalance + delta);
-  const dollarValue = (amount / 10).toFixed(2);
-
   const handleConfirm = () => {
     Alert.alert(
       `${adjustType === 'add' ? 'Add' : 'Remove'} ${amount} points?`,
@@ -56,7 +54,7 @@ export default function ManualPointAdjustment() {
         <View style={{ width: 44 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.form}>
+      <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
         {/* User selector */}
         <Text style={styles.sectionTitle}>Select User</Text>
         <View style={styles.userList}>
@@ -110,21 +108,7 @@ export default function ManualPointAdjustment() {
 
         {/* Amount */}
         <Text style={styles.sectionTitle}>Amount</Text>
-        <View style={styles.stepperRow}>
-          <Pressable
-            style={styles.stepperButton}
-            onPress={() => setAmount(Math.max(1, amount - 10))}
-          >
-            <Ionicons name="remove" size={20} color={Colors.textPrimary} />
-          </Pressable>
-          <View style={styles.stepperValue}>
-            <Text style={styles.stepperValueText}>{amount} pts</Text>
-            <Text style={styles.dollarEquiv}>(= ${dollarValue})</Text>
-          </View>
-          <Pressable style={styles.stepperButton} onPress={() => setAmount(amount + 10)}>
-            <Ionicons name="add" size={20} color={Colors.textPrimary} />
-          </Pressable>
-        </View>
+        <PointStepper value={amount} onChange={setAmount} step={10} />
 
         {/* Reason */}
         <TextInput
@@ -200,24 +184,6 @@ const styles = StyleSheet.create({
   segmentRemove: { backgroundColor: Colors.error },
   segmentText: { ...Typography.buttonSmall, color: Colors.textSecondary },
   segmentTextActive: { color: Colors.white },
-  stepperRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.md,
-    marginVertical: Spacing.xs,
-  },
-  stepperButton: {
-    width: 44,
-    height: 44,
-    borderRadius: BorderRadius.circle,
-    backgroundColor: Colors.surfaceSecondary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  stepperValue: { alignItems: 'center' },
-  stepperValueText: { ...Typography.h3, color: Colors.textPrimary },
-  dollarEquiv: { ...Typography.caption, color: Colors.secondary },
   previewCard: {
     backgroundColor: Colors.surfaceSecondary,
     borderRadius: BorderRadius.md,

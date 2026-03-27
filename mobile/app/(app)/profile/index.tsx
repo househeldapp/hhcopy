@@ -99,6 +99,7 @@ export default function ProfileTab() {
             icon="cash"
             label="Points Earned"
             value={activeProfile?.pointsBalance ?? 0}
+            subtitle={`$${((activeProfile?.pointsBalance ?? 0) / 10).toFixed(2)}`}
             color={Colors.secondary}
           />
         </View>

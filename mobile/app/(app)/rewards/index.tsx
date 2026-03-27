@@ -1,5 +1,13 @@
-import { useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  StatusBar,
+  Pressable,
+  TextInput as RNTextInput,
+} from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -42,8 +50,15 @@ export default function RewardShop() {
     loadMockData();
   }, []);
 
+  const [searchQuery, setSearchQuery] = useState('');
+
   const pointsBalance = activeProfile?.pointsBalance ?? 0;
-  const rewards = getSortedFilteredRewards(pointsBalance);
+  const allRewards = getSortedFilteredRewards(pointsBalance);
+  const rewards = useMemo(() => {
+    if (!searchQuery.trim()) return allRewards;
+    const q = searchQuery.toLowerCase();
+    return allRewards.filter(r => r.name.toLowerCase().includes(q));
+  }, [allRewards, searchQuery]);
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -61,6 +76,24 @@ export default function RewardShop() {
             <Ionicons name="settings-outline" size={20} color={Colors.textSecondary} />
           </Pressable>
         )}
+      </View>
+
+      <View style={styles.searchContainer}>
+        <View style={styles.searchBar}>
+          <Ionicons name="search" size={18} color={Colors.textTertiary} />
+          <RNTextInput
+            style={styles.searchInput}
+            placeholder="Search rewards..."
+            placeholderTextColor={Colors.textTertiary}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+          {searchQuery.length > 0 && (
+            <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
+              <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
+            </Pressable>
+          )}
+        </View>
       </View>
 
       <View style={styles.controls}>
@@ -93,9 +126,11 @@ export default function RewardShop() {
 
       {rewards.length === 0 ? (
         <EmptyState
-          icon="gift-outline"
-          title="No rewards yet!"
-          message="Ask your parents to create some."
+          icon={searchQuery ? 'search-outline' : 'gift-outline'}
+          title={searchQuery ? 'No rewards found' : 'No rewards yet!'}
+          message={
+            searchQuery ? `No rewards match "${searchQuery}"` : 'Ask your parents to create some.'
+          }
         />
       ) : (
         <ScrollView contentContainerStyle={styles.grid}>
@@ -145,6 +180,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: 44,
     minWidth: 44,
+  },
+  searchContainer: {
+    paddingHorizontal: Spacing.md,
+    marginBottom: Spacing.xs,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.full,
+    height: 44,
+    paddingHorizontal: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  searchInput: {
+    flex: 1,
+    ...Typography.body,
+    color: Colors.textPrimary,
+    height: '100%',
   },
   controls: {
     paddingHorizontal: Spacing.md,
