@@ -21,15 +21,28 @@ import type { ScheduleType, RecurrencePattern, ChecklistItem } from '../../../..
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-const ROOMS = ['Kitchen', 'Bathroom', 'Bedroom', 'Living Room', 'Outdoor', 'Garage', 'General'];
+const ROOMS = [
+  'Kitchen',
+  'Bathroom',
+  'Bedroom',
+  'Living Room',
+  'Dining Room',
+  'Garage',
+  'Yard',
+  'General',
+  'Custom',
+];
 const CATEGORIES = [
   'Cleaning',
-  'Organization',
+  'Kitchen',
+  'Laundry',
   'Outdoor',
   'Pet Care',
-  'Laundry',
-  'Kitchen',
+  'Organization',
+  'Hygiene',
+  'Education',
   'General',
+  'Custom',
 ];
 
 const EFFORT_OPTIONS: {
@@ -64,7 +77,9 @@ export default function EditChoreScreen() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [room, setRoom] = useState('');
+  const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
+  const [customCategory, setCustomCategory] = useState('');
   const [effortLevel, setEffortLevel] = useState<1 | 2 | 3>(2);
   const [rewardPoints, setRewardPoints] = useState(15);
   const [requiresPhoto, setRequiresPhoto] = useState(false);
@@ -87,8 +102,18 @@ export default function EditChoreScreen() {
     if (chore && !loaded) {
       setName(chore.name);
       setDescription(chore.description);
-      setRoom(chore.room);
-      setCategory(chore.category);
+      if (ROOMS.includes(chore.room)) {
+        setRoom(chore.room);
+      } else {
+        setRoom('Custom');
+        setCustomRoom(chore.room);
+      }
+      if (CATEGORIES.includes(chore.category)) {
+        setCategory(chore.category);
+      } else {
+        setCategory('Custom');
+        setCustomCategory(chore.category);
+      }
       setEffortLevel(chore.effortLevel);
       setRewardPoints(chore.rewardPoints);
       setRequiresPhoto(chore.requiresPhoto);
@@ -134,6 +159,16 @@ export default function EditChoreScreen() {
     );
   }, []);
 
+  const moveChecklistItem = useCallback((index: number, direction: 'up' | 'down') => {
+    setChecklist(prev => {
+      const arr = [...prev];
+      const targetIndex = direction === 'up' ? index - 1 : index + 1;
+      if (targetIndex < 0 || targetIndex >= arr.length) return prev;
+      [arr[index], arr[targetIndex]] = [arr[targetIndex], arr[index]];
+      return arr.map((item, i) => ({ ...item, order: i }));
+    });
+  }, []);
+
   // ---- Validate & Save ----------------------------------------------------
   const handleSave = useCallback(() => {
     if (!name.trim()) {
@@ -169,8 +204,8 @@ export default function EditChoreScreen() {
             ? parseInt(idealInterval, 10) || 7
             : 0,
       completeByTime: scheduleType === 'one_time' ? oneTimeTime || '17:00' : completeByTime,
-      room: room || 'General',
-      category: category || 'General',
+      room: room === 'Custom' ? customRoom || 'General' : room || 'General',
+      category: category === 'Custom' ? customCategory || 'General' : category || 'General',
       checklist: checklist.filter(c => c.description.trim() !== ''),
     });
 
@@ -191,7 +226,9 @@ export default function EditChoreScreen() {
     oneTimeTime,
     idealInterval,
     room,
+    customRoom,
     category,
+    customCategory,
     checklist,
     id,
     updateChore,
@@ -287,13 +324,28 @@ export default function EditChoreScreen() {
               {ROOMS.map(r => (
                 <Pressable
                   key={r}
-                  onPress={() => setRoom(room === r ? '' : r)}
+                  onPress={() => {
+                    setRoom(room === r ? '' : r);
+                    if (r !== 'Custom') setCustomRoom('');
+                  }}
                   style={[styles.pill, room === r && styles.pillActive]}
                 >
                   <Text style={[styles.pillText, room === r && styles.pillTextActive]}>{r}</Text>
                 </Pressable>
               ))}
             </View>
+            {room === 'Custom' && (
+              <View style={styles.textInputContainer}>
+                <RNTextInput
+                  style={styles.textInput}
+                  placeholder="Enter custom room"
+                  placeholderTextColor={Colors.textTertiary}
+                  value={customRoom}
+                  onChangeText={setCustomRoom}
+                  autoFocus
+                />
+              </View>
+            )}
           </View>
 
           {/* Category */}
@@ -303,7 +355,10 @@ export default function EditChoreScreen() {
               {CATEGORIES.map(c => (
                 <Pressable
                   key={c}
-                  onPress={() => setCategory(category === c ? '' : c)}
+                  onPress={() => {
+                    setCategory(category === c ? '' : c);
+                    if (c !== 'Custom') setCustomCategory('');
+                  }}
                   style={[styles.pill, category === c && styles.pillActive]}
                 >
                   <Text style={[styles.pillText, category === c && styles.pillTextActive]}>
@@ -312,6 +367,18 @@ export default function EditChoreScreen() {
                 </Pressable>
               ))}
             </View>
+            {category === 'Custom' && (
+              <View style={styles.textInputContainer}>
+                <RNTextInput
+                  style={styles.textInput}
+                  placeholder="Enter custom category"
+                  placeholderTextColor={Colors.textTertiary}
+                  value={customCategory}
+                  onChangeText={setCustomCategory}
+                  autoFocus
+                />
+              </View>
+            )}
           </View>
         </View>
 
@@ -409,15 +476,34 @@ export default function EditChoreScreen() {
           {/* Checklist */}
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Checklist Steps</Text>
-            {checklist.map(item => (
+            {checklist.map((item, index) => (
               <View key={item.id} style={styles.checklistItemRow}>
+                <Text style={styles.checklistNumber}>{index + 1}</Text>
                 <RNTextInput
                   style={styles.checklistInput}
                   value={item.description}
                   onChangeText={t => updateChecklistItem(item.id, t)}
-                  placeholder={`Step ${item.order + 1}`}
+                  placeholder={`Step ${index + 1}`}
                   placeholderTextColor={Colors.textTertiary}
                 />
+                {index > 0 && (
+                  <Pressable
+                    onPress={() => moveChecklistItem(index, 'up')}
+                    style={styles.checklistReorderButton}
+                    hitSlop={4}
+                  >
+                    <Ionicons name="arrow-up" size={18} color={Colors.textSecondary} />
+                  </Pressable>
+                )}
+                {index < checklist.length - 1 && (
+                  <Pressable
+                    onPress={() => moveChecklistItem(index, 'down')}
+                    style={styles.checklistReorderButton}
+                    hitSlop={4}
+                  >
+                    <Ionicons name="arrow-down" size={18} color={Colors.textSecondary} />
+                  </Pressable>
+                )}
                 <Pressable
                   onPress={() => removeChecklistItem(item.id)}
                   style={styles.checklistDeleteButton}
@@ -801,6 +887,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
     ...Typography.body,
     color: Colors.textPrimary,
+  },
+  checklistNumber: {
+    ...Typography.caption,
+    color: Colors.textTertiary,
+    fontFamily: Typography.fontFamily.semiBold,
+    width: 20,
+    textAlign: 'center',
+  },
+  checklistReorderButton: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   checklistDeleteButton: {
     minWidth: 44,

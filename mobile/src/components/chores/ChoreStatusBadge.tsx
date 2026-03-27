@@ -1,12 +1,10 @@
 import React from 'react';
 import { View, Text, StyleSheet, ViewStyle, TextStyle } from 'react-native';
 import { Colors, Typography, BorderRadius } from '../../constants';
-import type { ChoreStatus } from '../../types';
-
-type ExtendedStatus = ChoreStatus | 'overdue';
+import type { DisplayStatus } from '../../stores/choreStore';
 
 interface ChoreStatusBadgeProps {
-  status: ExtendedStatus;
+  status: DisplayStatus;
 }
 
 interface StatusConfig {
@@ -14,13 +12,13 @@ interface StatusConfig {
   color: string;
 }
 
-const STATUS_MAP: Record<ExtendedStatus, StatusConfig> = {
-  pending: { label: 'Pending', color: Colors.textTertiary },
-  in_progress: { label: 'In Progress', color: Colors.primary },
-  awaiting_approval: { label: 'Pending Approval', color: Colors.warning },
-  approved: { label: 'Completed', color: Colors.success },
-  rejected: { label: 'Redo', color: Colors.error },
-  overdue: { label: 'Overdue', color: Colors.accent },
+const STATUS_MAP: Record<DisplayStatus, StatusConfig> = {
+  upcoming: { label: 'Upcoming', color: Colors.textTertiary },
+  incomplete: { label: 'Incomplete', color: Colors.error },
+  overdue: { label: 'Overdue', color: Colors.error },
+  awaiting_approval: { label: 'Pending', color: Colors.info },
+  approved: { label: 'Complete', color: Colors.success },
+  rejected: { label: 'Rejected', color: Colors.warning },
 };
 
 export const ChoreStatusBadge: React.FC<ChoreStatusBadgeProps> = ({ status }) => {
@@ -28,7 +26,8 @@ export const ChoreStatusBadge: React.FC<ChoreStatusBadgeProps> = ({ status }) =>
 
   const containerStyle: ViewStyle = {
     ...styles.container,
-    backgroundColor: `${config.color}26`, // 15% opacity (hex 26 ≈ 15%)
+    backgroundColor: `${config.color}26`,
+    ...(status === 'overdue' ? { borderWidth: 1, borderColor: config.color } : {}),
   };
 
   const textStyle: TextStyle = {

@@ -116,6 +116,41 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
       room: 'Bathroom',
       category: 'Cleaning',
     },
+    {
+      name: 'Brush Teeth',
+      suggestedEffort: 1,
+      suggestedPoints: 0,
+      room: 'Bathroom',
+      category: 'Hygiene',
+    },
+    {
+      name: 'Wash Face',
+      suggestedEffort: 1,
+      suggestedPoints: 0,
+      room: 'Bathroom',
+      category: 'Hygiene',
+    },
+    {
+      name: 'Shower',
+      suggestedEffort: 1,
+      suggestedPoints: 0,
+      room: 'Bathroom',
+      category: 'Hygiene',
+    },
+    {
+      name: 'Do Makeup',
+      suggestedEffort: 1,
+      suggestedPoints: 0,
+      room: 'Bathroom',
+      category: 'Hygiene',
+    },
+    {
+      name: 'Brush Hair',
+      suggestedEffort: 1,
+      suggestedPoints: 0,
+      room: 'Bathroom',
+      category: 'Hygiene',
+    },
   ],
   Bedroom: [
     {
@@ -173,6 +208,13 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
       suggestedPoints: 10,
       room: 'Bedroom',
       category: 'Organization',
+    },
+    {
+      name: 'Do Homework',
+      suggestedEffort: 2,
+      suggestedPoints: 0,
+      room: 'Bedroom',
+      category: 'Education',
     },
   ],
   'Living Room': [

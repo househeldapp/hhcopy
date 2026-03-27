@@ -1,7 +1,8 @@
 export { useAuthStore } from './authStore';
 export { useProfileStore } from './profileStore';
 export { useNotificationStore } from './notificationStore';
-export { useChoreStore } from './choreStore';
+export { useChoreStore, getDisplayStatus } from './choreStore';
+export type { DisplayStatus } from './choreStore';
 export { useCalendarStore } from './calendarStore';
 export { useRewardStore } from './rewardStore';
 export { useGamificationStore, BADGE_TIERS } from './gamificationStore';
