@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable, Switch } from 'react-native';
+import { addDays, addMonths, parseISO } from 'date-fns';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,7 +8,96 @@ import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
 import { Avatar, Button } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
-import { AllowancePeriod } from '../../../src/mocks/allowance';
+import {
+  AllowancePeriod,
+  AllowanceConfig as AllowanceConfigType,
+} from '../../../src/mocks/allowance';
+
+const DATE_FORMAT: Intl.DateTimeFormatOptions = {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+};
+
+function computeNextPaymentDate(lastDate: Date, period: AllowancePeriod): Date {
+  switch (period) {
+    case 'daily':
+      return addDays(lastDate, 1);
+    case 'weekly':
+      return addDays(lastDate, 7);
+    case 'monthly':
+      return addMonths(lastDate, 1);
+    default:
+      return lastDate;
+  }
+}
+
+function PaymentSchedule({
+  period,
+  config,
+}: {
+  period: AllowancePeriod;
+  config: AllowanceConfigType;
+}) {
+  const lastPayment = config.lastPaymentDate ? parseISO(config.lastPaymentDate) : null;
+  const nextPayment = lastPayment ? computeNextPaymentDate(lastPayment, period) : null;
+
+  return (
+    <View style={scheduleStyles.container}>
+      <Text style={scheduleStyles.title}>Payment Schedule</Text>
+      <View style={scheduleStyles.row}>
+        <Text style={scheduleStyles.label}>Last payment:</Text>
+        <Text style={scheduleStyles.date}>
+          {lastPayment ? lastPayment.toLocaleDateString('en-US', DATE_FORMAT) : 'None yet'}
+        </Text>
+      </View>
+      {nextPayment && (
+        <View style={scheduleStyles.row}>
+          <Text style={scheduleStyles.label}>Next payment:</Text>
+          <Text style={scheduleStyles.nextDate}>
+            {nextPayment.toLocaleDateString('en-US', DATE_FORMAT)}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const scheduleStyles = StyleSheet.create({
+  container: {
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.md,
+    marginHorizontal: Spacing.md,
+    marginTop: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  title: {
+    ...Typography.h4,
+    color: Colors.textPrimary,
+    marginBottom: 4,
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    minHeight: 28,
+  },
+  label: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+  },
+  date: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    fontFamily: Typography.fontFamily.medium,
+  },
+  nextDate: {
+    ...Typography.body,
+    color: Colors.info,
+    fontFamily: Typography.fontFamily.semiBold,
+  },
+});
 
 const PERIODS: { value: AllowancePeriod; label: string }[] = [
   { value: 'disabled', label: 'Disabled' },
@@ -43,6 +133,7 @@ export default function AllowanceConfig() {
       dayOfMonth,
       autoPayout,
       perUserAmounts: amounts,
+      lastPaymentDate: config.lastPaymentDate,
     });
     router.back();
   };
@@ -207,6 +298,9 @@ export default function AllowanceConfig() {
             </View>
           </>
         )}
+
+        {/* Payment Schedule */}
+        {period !== 'disabled' && <PaymentSchedule period={period} config={config} />}
 
         {/* Nav links */}
         <View style={styles.navLinks}>

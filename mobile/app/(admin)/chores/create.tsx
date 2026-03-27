@@ -20,7 +20,7 @@ import {
   RecurrenceConfig,
   SchedulePreview,
 } from '../../../src/components/chores';
-import { Toast } from '../../../src/components/ui';
+import { Toast, PointStepper } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import type {
   Chore,
@@ -442,31 +442,7 @@ export default function CreateChoreScreen() {
           {/* Reward Points */}
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Reward Points</Text>
-            <View style={styles.stepperRow}>
-              <Pressable
-                onPress={() => setRewardPoints(Math.max(0, rewardPoints - 5))}
-                style={styles.stepperButton}
-              >
-                <Ionicons name="remove" size={20} color={Colors.primary} />
-              </Pressable>
-              <RNTextInput
-                style={styles.pointsInput}
-                value={String(rewardPoints)}
-                onChangeText={t => {
-                  const n = parseInt(t, 10);
-                  if (!isNaN(n) && n >= 0) setRewardPoints(n);
-                  else if (t === '') setRewardPoints(0);
-                }}
-                keyboardType="number-pad"
-                selectTextOnFocus
-              />
-              <Pressable
-                onPress={() => setRewardPoints(rewardPoints + 5)}
-                style={styles.stepperButton}
-              >
-                <Ionicons name="add" size={20} color={Colors.primary} />
-              </Pressable>
-            </View>
+            <PointStepper value={rewardPoints} onChange={setRewardPoints} />
             {rewardPoints > 0 && (
               <View style={styles.infoRow}>
                 <Ionicons name="information-circle-outline" size={16} color={Colors.info} />

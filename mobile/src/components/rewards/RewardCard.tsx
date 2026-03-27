@@ -35,9 +35,10 @@ export function RewardCard({ reward, pointsBalance, limitReached, onPress }: Pro
 
       <View style={styles.costRow}>
         <Ionicons name="cash" size={14} color={Colors.secondary} />
-        <Text style={styles.cost}>{reward.pointCost} pts</Text>
+        <Text style={styles.cost}>
+          {reward.pointCost} pts (${dollarValue})
+        </Text>
       </View>
-      <Text style={styles.dollar}>(${dollarValue})</Text>
 
       {limitReached ? (
         <View style={styles.limitBadge}>
@@ -98,16 +99,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    marginBottom: Spacing.xs,
   },
   cost: {
     ...Typography.bodySmall,
     fontFamily: Typography.fontFamily.bold,
     color: Colors.secondary,
-  },
-  dollar: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
-    marginBottom: Spacing.xs,
   },
   deficitText: {
     ...Typography.caption,

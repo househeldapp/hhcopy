@@ -16,7 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
 import { useRewardStore } from '../../../src/stores';
-import { Button, TextInput } from '../../../src/components/ui';
+import { Button, PointStepper, TextInput } from '../../../src/components/ui';
 import { LimitPeriod, LimitType } from '../../../src/mocks/rewards';
 
 const LIMIT_TYPES: { value: LimitType; label: string }[] = [
@@ -79,8 +79,6 @@ export default function CreateReward() {
     ]);
   };
 
-  const dollarValue = (pointCost / 10).toFixed(2);
-
   const handleSave = () => {
     if (!name.trim()) {
       Alert.alert('Required', 'Please enter a reward name');
@@ -116,7 +114,7 @@ export default function CreateReward() {
         <View style={{ width: 60 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.form}>
+      <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
         {/* Basic Info */}
         <Text style={styles.sectionTitle}>Basic Info</Text>
         <TextInput
@@ -147,21 +145,7 @@ export default function CreateReward() {
 
         {/* Point Cost */}
         <Text style={styles.sectionTitle}>Point Cost</Text>
-        <View style={styles.stepperRow}>
-          <Pressable
-            style={styles.stepperButton}
-            onPress={() => setPointCost(Math.max(10, pointCost - 10))}
-          >
-            <Ionicons name="remove" size={20} color={Colors.textPrimary} />
-          </Pressable>
-          <View style={styles.stepperValue}>
-            <Text style={styles.stepperValueText}>{pointCost} pts</Text>
-            <Text style={styles.dollarEquiv}>= ${dollarValue}</Text>
-          </View>
-          <Pressable style={styles.stepperButton} onPress={() => setPointCost(pointCost + 10)}>
-            <Ionicons name="add" size={20} color={Colors.textPrimary} />
-          </Pressable>
-        </View>
+        <PointStepper value={pointCost} onChange={setPointCost} step={10} />
         <Text style={styles.helperText}>10 points = $1.00</Text>
 
         {/* Redemption Limits */}
@@ -342,16 +326,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  stepperValue: {
-    alignItems: 'center',
-  },
   stepperValueText: {
     ...Typography.h3,
     color: Colors.textPrimary,
-  },
-  dollarEquiv: {
-    ...Typography.caption,
-    color: Colors.secondary,
   },
   helperText: {
     ...Typography.caption,
