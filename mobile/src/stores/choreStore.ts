@@ -1,10 +1,26 @@
 import { create } from 'zustand';
-import { format, addDays, subDays } from 'date-fns';
+import { format, addDays, subDays, parseISO } from 'date-fns';
 import { Chore, ChoreInstance, ChoreStatus, AppNotification } from '../types';
 import { mockChores, mockChoreInstances } from '../mocks/chores';
 import { useNotificationStore } from './notificationStore';
 import { useProfileStore } from './profileStore';
 
+// ---------------------------------------------------------------------------
+// Display status helper (computes "overdue" from stored "incomplete")
+// ---------------------------------------------------------------------------
+export type DisplayStatus = ChoreStatus | 'overdue';
+
+export function getDisplayStatus(instance: ChoreInstance): DisplayStatus {
+  if (instance.status !== 'incomplete') return instance.status;
+  const now = new Date();
+  const dueDateTime = parseISO(`${instance.dueDate}T${instance.dueTime || '23:59'}:00`);
+  if (now > dueDateTime) return 'overdue';
+  return 'incomplete';
+}
+
+// ---------------------------------------------------------------------------
+// Store
+// ---------------------------------------------------------------------------
 interface ChoreState {
   chores: Chore[];
   choreInstances: ChoreInstance[];
@@ -17,7 +33,6 @@ interface ChoreState {
   setActiveTab: (tab: 'today' | 'upcoming' | 'completed') => void;
   setSortBy: (sort: 'all' | 'room' | 'category') => void;
   setSearchQuery: (query: string) => void;
-  startChore: (instanceId: string) => void;
   completeChore: (
     instanceId: string,
     checklistCompleted: Record<string, boolean>,
@@ -65,15 +80,6 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
 
   setSearchQuery: query => set({ searchQuery: query }),
 
-  startChore: instanceId =>
-    set(state => ({
-      choreInstances: state.choreInstances.map(ci =>
-        ci.id === instanceId
-          ? { ...ci, status: 'in_progress' as const, startedAt: new Date().toISOString() }
-          : ci
-      ),
-    })),
-
   completeChore: (instanceId, checklistCompleted, photos) => {
     const instance = get().choreInstances.find(ci => ci.id === instanceId);
     set(state => ({
@@ -117,14 +123,14 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   unmarkChore: instanceId =>
     set(state => ({
       choreInstances: state.choreInstances.map(ci =>
-        ci.id === instanceId ? { ...ci, status: 'in_progress' as const } : ci
+        ci.id === instanceId ? { ...ci, status: 'incomplete' as const } : ci
       ),
     })),
 
   redoChore: instanceId =>
     set(state => ({
       choreInstances: state.choreInstances.map(ci =>
-        ci.id === instanceId ? { ...ci, status: 'in_progress' as const, rejectionFeedback: '' } : ci
+        ci.id === instanceId ? { ...ci, status: 'incomplete' as const, rejectionFeedback: '' } : ci
       ),
     })),
 
@@ -193,7 +199,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
     set(state => {
       const chore = state.chores.find(c => c.id === choreId);
       if (!chore) return state;
-      const today = format(new Date(), 'yyyy-MM-dd');
+      const todayStr = format(new Date(), 'yyyy-MM-dd');
       const newInstance: ChoreInstance = {
         id: `ci-req-${Date.now()}`,
         choreId: chore.id,
@@ -204,9 +210,9 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
         requiresPhoto: chore.requiresPhoto,
         requiresApproval: chore.requiresApproval,
         assignedTo: profileId,
-        dueDate: today,
+        dueDate: todayStr,
         dueTime: chore.completeByTime,
-        status: 'pending',
+        status: 'incomplete',
         room: chore.room,
         category: chore.category,
         checklist: [...chore.checklist],
@@ -214,7 +220,6 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
         photos: [],
         rejectionFeedback: '',
         xpAwarded: 0,
-        startedAt: null,
         completedAt: null,
         approvedAt: null,
         currentStreak: 0,
@@ -254,9 +259,9 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   // Computed selectors
   getTodayInstances: (profileId?: string) => {
     const { choreInstances } = get();
-    const today = format(new Date(), 'yyyy-MM-dd');
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
     return choreInstances.filter(ci => {
-      if (ci.dueDate !== today) return false;
+      if (ci.dueDate !== todayStr) return false;
       if (profileId && ci.assignedTo !== profileId) return false;
       return true;
     });
@@ -264,10 +269,10 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
 
   getUpcomingInstances: (profileId?: string) => {
     const { choreInstances } = get();
-    const today = format(new Date(), 'yyyy-MM-dd');
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
     const weekFromNow = format(addDays(new Date(), 7), 'yyyy-MM-dd');
     return choreInstances.filter(ci => {
-      if (ci.dueDate <= today || ci.dueDate > weekFromNow) return false;
+      if (ci.dueDate <= todayStr || ci.dueDate > weekFromNow) return false;
       if (profileId && ci.assignedTo !== profileId) return false;
       return true;
     });

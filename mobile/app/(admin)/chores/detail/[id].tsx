@@ -22,15 +22,28 @@ import type { ScheduleType, RecurrencePattern } from '../../../../src/types';
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-const ROOMS = ['Kitchen', 'Bathroom', 'Bedroom', 'Living Room', 'Outdoor', 'Garage', 'General'];
+const ROOMS = [
+  'Kitchen',
+  'Bathroom',
+  'Bedroom',
+  'Living Room',
+  'Dining Room',
+  'Garage',
+  'Yard',
+  'General',
+  'Custom',
+];
 const CATEGORIES = [
   'Cleaning',
-  'Organization',
+  'Kitchen',
+  'Laundry',
   'Outdoor',
   'Pet Care',
-  'Laundry',
-  'Kitchen',
+  'Organization',
+  'Hygiene',
+  'Education',
   'General',
+  'Custom',
 ];
 
 const EFFORT_OPTIONS: { value: 1 | 2 | 3; label: string; color: string; defaultPts: number }[] = [
@@ -139,7 +152,9 @@ export default function ChoreDetailEditScreen() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [room, setRoom] = useState('');
+  const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
+  const [customCategory, setCustomCategory] = useState('');
   const [effortLevel, setEffortLevel] = useState<1 | 2 | 3>(2);
   const [rewardPoints, setRewardPoints] = useState(15);
   const [requiresPhoto, setRequiresPhoto] = useState(false);
@@ -168,8 +183,18 @@ export default function ChoreDetailEditScreen() {
     if (!chore) return;
     setName(chore.name);
     setDescription(chore.description);
-    setRoom(chore.room);
-    setCategory(chore.category);
+    if (ROOMS.includes(chore.room)) {
+      setRoom(chore.room);
+    } else {
+      setRoom('Custom');
+      setCustomRoom(chore.room);
+    }
+    if (CATEGORIES.includes(chore.category)) {
+      setCategory(chore.category);
+    } else {
+      setCategory('Custom');
+      setCustomCategory(chore.category);
+    }
     setEffortLevel(chore.effortLevel);
     setRewardPoints(chore.rewardPoints);
     setRequiresPhoto(chore.requiresPhoto);
@@ -206,8 +231,8 @@ export default function ChoreDetailEditScreen() {
     updateChore(chore.id, {
       name: name.trim(),
       description: description.trim(),
-      room,
-      category,
+      room: room === 'Custom' ? customRoom || 'General' : room || 'General',
+      category: category === 'Custom' ? customCategory || 'General' : category || 'General',
       effortLevel,
       rewardPoints,
       requiresPhoto,
@@ -227,7 +252,9 @@ export default function ChoreDetailEditScreen() {
     name,
     description,
     room,
+    customRoom,
     category,
+    customCategory,
     effortLevel,
     rewardPoints,
     requiresPhoto,
@@ -334,7 +361,10 @@ export default function ChoreDetailEditScreen() {
               {ROOMS.map(r => (
                 <Pressable
                   key={r}
-                  onPress={() => setRoom(room === r ? '' : r)}
+                  onPress={() => {
+                    setRoom(room === r ? '' : r);
+                    if (r !== 'Custom') setCustomRoom('');
+                  }}
                   style={[styles.pill, room === r && styles.pillActive]}
                 >
                   <Text style={[styles.pillText, room === r && styles.pillTextActive]}>{r}</Text>
@@ -342,6 +372,18 @@ export default function ChoreDetailEditScreen() {
               ))}
             </View>
           </ScrollView>
+          {room === 'Custom' && (
+            <View style={styles.customInputContainer}>
+              <RNTextInput
+                style={styles.textInput}
+                placeholder="Enter custom room"
+                placeholderTextColor={Colors.textTertiary}
+                value={customRoom}
+                onChangeText={setCustomRoom}
+                autoFocus
+              />
+            </View>
+          )}
 
           <Text style={styles.fieldLabel}>Category</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -349,7 +391,10 @@ export default function ChoreDetailEditScreen() {
               {CATEGORIES.map(c => (
                 <Pressable
                   key={c}
-                  onPress={() => setCategory(category === c ? '' : c)}
+                  onPress={() => {
+                    setCategory(category === c ? '' : c);
+                    if (c !== 'Custom') setCustomCategory('');
+                  }}
                   style={[styles.pill, category === c && styles.pillActive]}
                 >
                   <Text style={[styles.pillText, category === c && styles.pillTextActive]}>
@@ -359,6 +404,18 @@ export default function ChoreDetailEditScreen() {
               ))}
             </View>
           </ScrollView>
+          {category === 'Custom' && (
+            <View style={styles.customInputContainer}>
+              <RNTextInput
+                style={styles.textInput}
+                placeholder="Enter custom category"
+                placeholderTextColor={Colors.textTertiary}
+                value={customCategory}
+                onChangeText={setCustomCategory}
+                autoFocus
+              />
+            </View>
+          )}
         </AccordionSection>
 
         {/* ▸ Assignees */}
@@ -722,6 +779,9 @@ const styles = StyleSheet.create({
     fontFamily: Typography.fontFamily.semiBold,
     color: Colors.textSecondary,
     marginBottom: 4,
+  },
+  customInputContainer: {
+    marginTop: Spacing.xs,
   },
   textInput: {
     backgroundColor: Colors.surfaceSecondary,

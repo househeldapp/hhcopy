@@ -24,7 +24,7 @@ export interface Household {
   createdAt: string;
 }
 
-export type ChoreStatus = 'pending' | 'in_progress' | 'awaiting_approval' | 'approved' | 'rejected';
+export type ChoreStatus = 'upcoming' | 'incomplete' | 'awaiting_approval' | 'approved' | 'rejected';
 
 export interface ChoreInstancePreview {
   id: string;
@@ -184,7 +184,6 @@ export interface ChoreInstance {
   photos: string[];
   rejectionFeedback: string;
   xpAwarded: number;
-  startedAt: string | null;
   completedAt: string | null;
   approvedAt: string | null;
   currentStreak: number;
