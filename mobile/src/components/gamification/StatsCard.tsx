@@ -8,14 +8,16 @@ interface Props {
   icon: IoniconsName;
   label: string;
   value: string | number;
+  subtitle?: string;
   color?: string;
 }
 
-export function StatsCard({ icon, label, value, color = Colors.primary }: Props) {
+export function StatsCard({ icon, label, value, subtitle, color = Colors.primary }: Props) {
   return (
     <View style={styles.container}>
       <Ionicons name={icon} size={24} color={color} />
       <Text style={styles.value}>{value}</Text>
+      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       <Text style={styles.label}>{label}</Text>
     </View>
   );
@@ -34,6 +36,10 @@ const styles = StyleSheet.create({
     ...Typography.h3,
     color: Colors.textPrimary,
     marginTop: 4,
+  },
+  subtitle: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
   },
   label: {
     ...Typography.caption,

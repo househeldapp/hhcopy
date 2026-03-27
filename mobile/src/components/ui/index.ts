@@ -9,3 +9,4 @@ export { Modal } from './Modal';
 export { EmptyState } from './EmptyState';
 export { PinInput } from './PinInput';
 export { Toast } from './Toast';
+export { PointStepper } from './PointStepper';
