@@ -2,14 +2,16 @@ import { create } from 'zustand';
 import { format, addDays, subDays } from 'date-fns';
 
 interface CalendarState {
-  viewMode: 'month' | 'week' | 'day';
+  viewMode: 'month';
   selectedDate: string;
   currentMonth: { year: number; month: number };
   groupBy: 'all' | 'child' | 'chore';
   chartZoom: number;
+  selectedProfileIds: string[];
 
   // Actions
-  setViewMode: (mode: 'month' | 'week' | 'day') => void;
+  setViewMode: (mode: 'month') => void;
+  setSelectedProfileIds: (ids: string[]) => void;
   setSelectedDate: (date: string) => void;
   navigateMonth: (delta: number) => void;
   navigateWeek: (delta: number) => void;
@@ -26,8 +28,10 @@ export const useCalendarStore = create<CalendarState>(set => ({
   currentMonth: { year: now.getFullYear(), month: now.getMonth() + 1 },
   groupBy: 'all',
   chartZoom: 14,
+  selectedProfileIds: [],
 
   setViewMode: mode => set({ viewMode: mode }),
+  setSelectedProfileIds: ids => set({ selectedProfileIds: ids }),
 
   setSelectedDate: date => set({ selectedDate: date }),
 

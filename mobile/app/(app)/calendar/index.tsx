@@ -1,16 +1,15 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useCallback } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
-import { CalendarMonth, CalendarWeek, CalendarDay } from '../../../src/components/calendar';
+import { CalendarMonth } from '../../../src/components/calendar';
+import { Avatar } from '../../../src/components/ui';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../../src/stores';
 
-type ViewMode = 'month' | 'week' | 'day';
+type ViewMode = 'month';
 const BASE_VIEW_MODES: { key: ViewMode | 'chart'; label: string }[] = [
   { key: 'month', label: 'Month' },
-  { key: 'week', label: 'Week' },
-  { key: 'day', label: 'Day' },
 ];
 
 export default function CalendarScreen() {
@@ -20,8 +19,26 @@ export default function CalendarScreen() {
   const loadMockData = useChoreStore(s => s.loadMockData);
   const choreInstances = useChoreStore(s => s.choreInstances);
   const activeProfile = useProfileStore(s => s.activeProfile);
+  const profiles = useProfileStore(s => s.profiles);
+  const selectedProfileIds = useCalendarStore(s => s.selectedProfileIds);
+  const setSelectedProfileIds = useCalendarStore(s => s.setSelectedProfileIds);
 
   const isAdmin = activeProfile?.role === 'admin';
+
+  const handleToggleProfile = useCallback(
+    (profileId: string) => {
+      if (selectedProfileIds.includes(profileId)) {
+        setSelectedProfileIds(selectedProfileIds.filter(id => id !== profileId));
+      } else {
+        setSelectedProfileIds([...selectedProfileIds, profileId]);
+      }
+    },
+    [selectedProfileIds, setSelectedProfileIds]
+  );
+
+  const handleSelectAll = useCallback(() => {
+    setSelectedProfileIds([]);
+  }, [setSelectedProfileIds]);
   const viewModes = isAdmin
     ? [...BASE_VIEW_MODES, { key: 'chart' as const, label: 'Chart' }]
     : BASE_VIEW_MODES;
@@ -69,15 +86,55 @@ export default function CalendarScreen() {
           })}
         </View>
 
+        {/* Profile filter chips */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterRow}
+          contentContainerStyle={styles.filterContent}
+        >
+          <Pressable
+            onPress={handleSelectAll}
+            style={[styles.filterChip, selectedProfileIds.length === 0 && styles.filterChipActive]}
+          >
+            <Text
+              style={[
+                styles.filterChipText,
+                selectedProfileIds.length === 0 && styles.filterChipTextActive,
+              ]}
+            >
+              All
+            </Text>
+          </Pressable>
+          {profiles.map(profile => {
+            const isSelected = selectedProfileIds.includes(profile.id);
+            return (
+              <Pressable
+                key={profile.id}
+                onPress={() => handleToggleProfile(profile.id)}
+                style={[styles.filterChip, isSelected && styles.filterChipActive]}
+              >
+                <Avatar
+                  name={profile.name}
+                  size="xs"
+                  backgroundColor={profile.avatarColor ?? undefined}
+                  imageUrl={profile.avatarUrl}
+                />
+                <Text style={[styles.filterChipText, isSelected && styles.filterChipTextActive]}>
+                  {profile.name.split(' ')[0]}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
         {/* Calendar content */}
         <ScrollView
           style={styles.scrollContainer}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {viewMode === 'month' && <CalendarMonth />}
-          {viewMode === 'week' && <CalendarWeek />}
-          {viewMode === 'day' && <CalendarDay />}
+          <CalendarMonth />
         </ScrollView>
       </View>
     </SafeAreaView>
@@ -133,6 +190,37 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   segmentTextActive: {
+    color: Colors.white,
+    fontFamily: Typography.fontFamily.semiBold,
+  },
+
+  // Filter chips
+  filterRow: {
+    marginTop: Spacing.xs,
+    maxHeight: 48,
+  },
+  filterContent: {
+    paddingHorizontal: Spacing.md,
+    gap: Spacing.xs,
+  },
+  filterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
+    borderRadius: BorderRadius.full,
+    backgroundColor: Colors.surfaceSecondary,
+    minHeight: 36,
+  },
+  filterChipActive: {
+    backgroundColor: Colors.primary,
+  },
+  filterChipText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  filterChipTextActive: {
     color: Colors.white,
     fontFamily: Typography.fontFamily.semiBold,
   },

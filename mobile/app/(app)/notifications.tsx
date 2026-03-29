@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -9,8 +9,10 @@ import {
   StatusBar,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useNotificationStore } from '../../src/stores';
+import { useNotificationStore, useProfileStore } from '../../src/stores';
+import { Toast } from '../../src/components/ui';
 import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
 import { NotificationItem } from '../../src/components/notifications/NotificationItem';
 import { EmptyState } from '../../src/components/ui/EmptyState';
@@ -94,7 +96,35 @@ const TYPE_GROUPS: TypeGroup[] = [
   },
 ];
 
+function getNotificationRoute(notification: AppNotification): string | null {
+  const data = notification.data as Record<string, unknown>;
+  switch (notification.type) {
+    case 'chore_approved':
+    case 'chore_rejected':
+    case 'chore_assigned':
+    case 'chore_requested':
+      return data.choreInstanceId ? `/(app)/chores/${data.choreInstanceId}` : '/(app)/chores';
+    case 'chore_pending':
+      return '/(admin)/approvals';
+    case 'badge_earned':
+      return '/(app)/profile/badges';
+    case 'level_up':
+      return '/(app)/profile';
+    case 'reward_approved':
+    case 'reward_denied':
+      return '/(app)/rewards';
+    case 'allowance_paid':
+      return '/(admin)/allowance';
+    case 'daily_overview':
+      return '/(app)/';
+    case 'custom_alert':
+    default:
+      return null;
+  }
+}
+
 export default function Notifications() {
+  const router = useRouter();
   const notifications = useNotificationStore(s => s.notifications);
   const unreadCount = useNotificationStore(s => s.unreadCount);
   const markAsRead = useNotificationStore(s => s.markAsRead);
@@ -103,6 +133,24 @@ export default function Notifications() {
   const setViewMode = useNotificationStore(s => s.setViewMode);
   const collapsedGroups = useNotificationStore(s => s.collapsedGroups);
   const toggleGroupCollapsed = useNotificationStore(s => s.toggleGroupCollapsed);
+  const activeProfile = useProfileStore(s => s.activeProfile);
+  const [toastVisible, setToastVisible] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
+
+  const handleNotificationPress = useCallback(
+    (notification: AppNotification) => {
+      markAsRead(notification.id);
+      const route = getNotificationRoute(notification);
+      if (!route) return;
+      if (route.startsWith('/(admin)') && activeProfile?.role !== 'admin') {
+        setToastMessage('Switch to a parent profile to view this');
+        setToastVisible(true);
+        return;
+      }
+      router.push(route as Href);
+    },
+    [markAsRead, activeProfile?.role, router]
+  );
 
   const sections = useMemo(() => groupNotificationsByTime(notifications), [notifications]);
 
@@ -165,7 +213,7 @@ export default function Notifications() {
             <Text style={styles.sectionHeader}>{title}</Text>
           )}
           renderItem={({ item }) => (
-            <NotificationItem notification={item} onPress={() => markAsRead(item.id)} />
+            <NotificationItem notification={item} onPress={() => handleNotificationPress(item)} />
           )}
         />
       ) : (
@@ -210,13 +258,19 @@ export default function Notifications() {
             );
           }}
           renderItem={({ item }) => (
-            <NotificationItem notification={item} onPress={() => markAsRead(item.id)} />
+            <NotificationItem notification={item} onPress={() => handleNotificationPress(item)} />
           )}
           stickySectionHeadersEnabled={false}
         />
       )}
 
       <TutorialPopup tutorialId="notification_center" />
+      <Toast
+        message={toastMessage}
+        type="info"
+        visible={toastVisible}
+        onHide={() => setToastVisible(false)}
+      />
     </SafeAreaView>
   );
 }
