@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../../src/constants';
 import { useChoreStore } from '../../../../src/stores';
 import { RecurrenceConfig, SchedulePreview } from '../../../../src/components/chores';
-import { Toast, PointStepper } from '../../../../src/components/ui';
+import { Toast, PointStepper, DateWheelPicker } from '../../../../src/components/ui';
 import type { ScheduleType, RecurrencePattern, ChecklistItem } from '../../../../src/types';
 
 // ---------------------------------------------------------------------------
@@ -89,8 +89,13 @@ export default function EditChoreScreen() {
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [completeByTime, setCompleteByTime] = useState('23:59');
-  const [oneTimeDate, setOneTimeDate] = useState('');
   const [oneTimeTime, setOneTimeTime] = useState('');
+  const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
+  const [oneTimeTimeObj, setOneTimeTimeObj] = useState<Date>(() => {
+    const d = new Date();
+    d.setHours(17, 0, 0, 0);
+    return d;
+  });
   const [idealInterval, setIdealInterval] = useState('7');
   const [nameError, setNameError] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
@@ -541,30 +546,26 @@ export default function EditChoreScreen() {
           {/* One-Time config */}
           {scheduleType === 'one_time' && (
             <View style={styles.oneTimeConfig}>
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Date</Text>
-                <View style={styles.textInputContainer}>
-                  <RNTextInput
-                    style={styles.textInput}
-                    value={oneTimeDate}
-                    onChangeText={setOneTimeDate}
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor={Colors.textTertiary}
-                  />
-                </View>
-              </View>
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Time</Text>
-                <View style={styles.textInputContainer}>
-                  <RNTextInput
-                    style={styles.textInput}
-                    value={oneTimeTime}
-                    onChangeText={setOneTimeTime}
-                    placeholder="17:00"
-                    placeholderTextColor={Colors.textTertiary}
-                  />
-                </View>
-              </View>
+              <DateWheelPicker
+                value={oneTimeDateObj}
+                onChange={date => {
+                  setOneTimeDateObj(date);
+                }}
+                mode="date"
+                label="Date"
+                minimumDate={new Date()}
+              />
+              <DateWheelPicker
+                value={oneTimeTimeObj}
+                onChange={date => {
+                  setOneTimeTimeObj(date);
+                  const hours = date.getHours().toString().padStart(2, '0');
+                  const minutes = date.getMinutes().toString().padStart(2, '0');
+                  setOneTimeTime(`${hours}:${minutes}`);
+                }}
+                mode="time"
+                label="Time"
+              />
             </View>
           )}
 

@@ -1,12 +1,11 @@
 import { useState, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
-import { Button } from '../../../src/components/ui';
+import { Button, DateWheelPicker } from '../../../src/components/ui';
 
 type Step = 'details' | 'schedule' | 'confirm' | 'done';
 
@@ -24,8 +23,6 @@ export default function RewardDetail() {
   // Picker state for real date/time selection
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [selectedTime, setSelectedTime] = useState<Date>(new Date());
-  const [showDatePicker, setShowDatePicker] = useState(Platform.OS === 'ios');
-  const [showTimePicker, setShowTimePicker] = useState(Platform.OS === 'ios');
   const isRedeeming = useRef(false);
 
   if (!reward) {
@@ -45,28 +42,6 @@ export default function RewardDetail() {
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-
-  const handleDateChange = (_event: DateTimePickerEvent, date?: Date) => {
-    if (Platform.OS === 'android') {
-      setShowDatePicker(false);
-    }
-    if (date) {
-      setSelectedDate(date);
-      setScheduledDate(date.toISOString().split('T')[0]);
-    }
-  };
-
-  const handleTimeChange = (_event: DateTimePickerEvent, date?: Date) => {
-    if (Platform.OS === 'android') {
-      setShowTimePicker(false);
-    }
-    if (date) {
-      setSelectedTime(date);
-      const hours = date.getHours().toString().padStart(2, '0');
-      const minutes = date.getMinutes().toString().padStart(2, '0');
-      setScheduledTime(`${hours}:${minutes}`);
-    }
-  };
 
   const handleProceed = () => {
     if (!canAfford || !limitCheck.allowed) return;
@@ -156,49 +131,30 @@ export default function RewardDetail() {
       <Text style={styles.stepTitle}>When would you like this reward?</Text>
 
       {/* Date Picker */}
-      <Pressable
-        style={styles.dateInput}
-        onPress={() => {
-          if (Platform.OS === 'android') {
-            setShowDatePicker(true);
-          }
+      <DateWheelPicker
+        value={selectedDate}
+        onChange={date => {
+          setSelectedDate(date);
+          setScheduledDate(date.toISOString().split('T')[0]);
         }}
-      >
-        <Ionicons name="calendar-outline" size={20} color={Colors.textSecondary} />
-        <Text style={styles.dateText}>{scheduledDate || 'Pick a date'}</Text>
-      </Pressable>
+        mode="date"
+        label="Date"
+        minimumDate={today}
+      />
 
-      {showDatePicker && (
-        <DateTimePicker
-          value={selectedDate}
-          mode="date"
-          display={Platform.OS === 'ios' ? 'inline' : 'default'}
-          minimumDate={today}
-          onChange={handleDateChange}
-        />
-      )}
-
-      {/* Time Picker */}
-      <Pressable
-        style={styles.dateInput}
-        onPress={() => {
-          if (Platform.OS === 'android') {
-            setShowTimePicker(true);
-          }
+      <DateWheelPicker
+        value={selectedTime}
+        onChange={date => {
+          setSelectedTime(date);
+          const h = date.getHours();
+          const m = date.getMinutes().toString().padStart(2, '0');
+          const ampm = h >= 12 ? 'PM' : 'AM';
+          const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+          setScheduledTime(`${h12}:${m} ${ampm}`);
         }}
-      >
-        <Ionicons name="time-outline" size={20} color={Colors.textSecondary} />
-        <Text style={styles.dateText}>{scheduledTime || 'Pick a time'}</Text>
-      </Pressable>
-
-      {showTimePicker && (
-        <DateTimePicker
-          value={selectedTime}
-          mode="time"
-          display={Platform.OS === 'ios' ? 'inline' : 'default'}
-          onChange={handleTimeChange}
-        />
-      )}
+        mode="time"
+        label="Time"
+      />
 
       <Button title="Continue" onPress={handleProceed} disabled={!scheduledDate} fullWidth />
     </View>

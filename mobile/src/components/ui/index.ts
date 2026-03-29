@@ -10,3 +10,4 @@ export { EmptyState } from './EmptyState';
 export { PinInput } from './PinInput';
 export { Toast } from './Toast';
 export { PointStepper } from './PointStepper';
+export { DateWheelPicker } from './DateWheelPicker';
