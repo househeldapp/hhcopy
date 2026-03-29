@@ -100,9 +100,12 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
       <View style={styles.row}>
         {/* Left section */}
         <View style={styles.left}>
-          <Text style={[styles.choreName, isApproved && styles.strikethrough]} numberOfLines={1}>
-            {instance.choreName}
-          </Text>
+          <View style={styles.nameRow}>
+            {instance.icon ? <Text style={styles.choreIcon}>{instance.icon}</Text> : null}
+            <Text style={[styles.choreName, isApproved && styles.strikethrough]} numberOfLines={1}>
+              {instance.choreName}
+            </Text>
+          </View>
           <View style={styles.metaRow}>
             <EffortDots level={instance.effortLevel} />
             <Badge label={instance.room} variant="neutral" size="sm" />
@@ -177,11 +180,20 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: Spacing.sm,
   },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  choreIcon: {
+    fontSize: 20,
+  },
   choreName: {
     ...Typography.bodyLarge,
     fontFamily: Typography.fontFamily.semiBold,
     color: Colors.textPrimary,
-    marginBottom: 4,
+    flex: 1,
   },
   strikethrough: {
     textDecorationLine: 'line-through',

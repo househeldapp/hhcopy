@@ -13,7 +13,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../../src/constants';
+import {
+  Colors,
+  Typography,
+  Spacing,
+  BorderRadius,
+  Shadows,
+  CHORE_ICON_CATEGORIES,
+} from '../../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import { EffortDots, RecurrenceConfig, SchedulePreview } from '../../../../src/components/chores';
 import {
@@ -23,6 +30,7 @@ import {
   PointStepper,
   Toast,
   DateWheelPicker,
+  EmojiPicker,
 } from '../../../../src/components/ui';
 import type { ScheduleType, RecurrencePattern } from '../../../../src/types';
 
@@ -179,6 +187,8 @@ export default function ChoreDetailEditScreen() {
     return d;
   });
 
+  const [icon, setIcon] = useState<string | null>(null);
+  const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [rotationMode, setRotationMode] = useState<'same' | 'rotate'>('same');
 
   // UI state
@@ -195,6 +205,7 @@ export default function ChoreDetailEditScreen() {
   useEffect(() => {
     if (!chore) return;
     setName(chore.name);
+    setIcon(chore.icon ?? null);
     setDescription(chore.description);
     if (ROOMS.includes(chore.room)) {
       setRoom(chore.room);
@@ -243,6 +254,7 @@ export default function ChoreDetailEditScreen() {
 
     updateChore(chore.id, {
       name: name.trim(),
+      icon,
       description: description.trim(),
       room: room === 'Custom' ? customRoom || 'General' : room || 'General',
       category: category === 'Custom' ? customCategory || 'General' : category || 'General',
@@ -355,6 +367,27 @@ export default function ChoreDetailEditScreen() {
             placeholder="Chore name"
             placeholderTextColor={Colors.textTertiary}
           />
+
+          <Text style={styles.fieldLabel}>Icon</Text>
+          <View style={styles.iconRow}>
+            <Pressable onPress={() => setEmojiPickerVisible(true)} style={styles.iconSelector}>
+              {icon ? (
+                <Text style={styles.iconDisplay}>{icon}</Text>
+              ) : (
+                <Ionicons name="add-circle-outline" size={28} color={Colors.textTertiary} />
+              )}
+            </Pressable>
+            <Pressable onPress={() => setEmojiPickerVisible(true)} style={styles.iconLabelArea}>
+              <Text style={icon ? styles.iconLabelSelected : styles.iconPlaceholderText}>
+                {icon ? 'Change Icon' : 'Choose an icon'}
+              </Text>
+            </Pressable>
+            {icon && (
+              <Pressable onPress={() => setIcon(null)} hitSlop={8}>
+                <Ionicons name="close-circle" size={20} color={Colors.error} />
+              </Pressable>
+            )}
+          </View>
 
           <Text style={styles.fieldLabel}>Description</Text>
           <RNTextInput
@@ -728,6 +761,14 @@ export default function ChoreDetailEditScreen() {
         visible={toastVisible}
         onHide={() => setToastVisible(false)}
       />
+      <EmojiPicker
+        visible={emojiPickerVisible}
+        onClose={() => setEmojiPickerVisible(false)}
+        onSelect={setIcon}
+        categories={CHORE_ICON_CATEGORIES}
+        title="Choose an Icon"
+        selectedEmoji={icon ?? undefined}
+      />
     </SafeAreaView>
   );
 }
@@ -1031,6 +1072,35 @@ const styles = StyleSheet.create({
   saveButtonText: {
     ...Typography.button,
     color: Colors.white,
+  },
+
+  // -- Icon selector --------------------------------------------------------
+  iconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  iconSelector: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+  },
+  iconDisplay: {
+    fontSize: 28,
+  },
+  iconLabelArea: {
+    flex: 1,
+  },
+  iconLabelSelected: {
+    ...Typography.body,
+    color: Colors.primary,
+  },
+  iconPlaceholderText: {
+    ...Typography.body,
+    color: Colors.textTertiary,
   },
 
   // -- Assignee picker modal ------------------------------------------------

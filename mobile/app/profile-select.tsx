@@ -173,7 +173,7 @@ export default function ProfileSelect() {
   }, [selectedProfile, profileStore, navigateToApp]);
 
   const handleAddUser = useCallback(() => {
-    router.push('/(admin)' as Href);
+    router.push('/(auth)/create-profile' as Href);
   }, [router]);
 
   const handleHouseholdSettings = useCallback(() => {
