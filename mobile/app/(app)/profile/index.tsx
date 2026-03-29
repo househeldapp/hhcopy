@@ -82,18 +82,25 @@ export default function ProfileTab() {
 
         {/* Stats grid */}
         <View style={styles.statsGrid}>
-          <StatsCard icon="checkmark-done" label="Chores Completed" value={totalCompletions} />
+          <StatsCard
+            icon="checkmark-done"
+            label="Chores Completed"
+            value={totalCompletions}
+            onPress={() => router.push('/(app)/profile/leaderboard' as Href)}
+          />
           <StatsCard
             icon="flame"
             label="Current Streaks"
             value={activeStreaks.length}
             color={Colors.secondary}
+            onPress={() => router.push('/(app)/profile/streaks' as Href)}
           />
           <StatsCard
             icon="ribbon"
             label="Badges Earned"
             value={badges.length}
             color={Colors.badgeRare}
+            onPress={() => router.push('/(app)/profile/badges' as Href)}
           />
           <StatsCard
             icon="cash"
@@ -101,6 +108,7 @@ export default function ProfileTab() {
             value={activeProfile?.pointsBalance ?? 0}
             subtitle={`$${((activeProfile?.pointsBalance ?? 0) / 10).toFixed(2)}`}
             color={Colors.secondary}
+            onPress={() => router.push('/(app)/rewards' as Href)}
           />
         </View>
 

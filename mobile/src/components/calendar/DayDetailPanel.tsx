@@ -4,7 +4,7 @@ import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
-import { useChoreStore, useProfileStore } from '../../stores';
+import { useChoreStore, useProfileStore, useCalendarStore } from '../../stores';
 import { EffortDots, ChoreStatusBadge } from '../chores';
 import type { ChoreInstance } from '../../types';
 
@@ -23,8 +23,13 @@ interface DayDetailPanelProps {
 export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onClose }) => {
   const router = useRouter();
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
+  const selectedProfileIds = useCalendarStore(s => s.selectedProfileIds);
   const profiles = useProfileStore(s => s.profiles);
-  const instances = getInstancesForDate(dateString);
+  const allInstances = getInstancesForDate(dateString);
+  const instances =
+    selectedProfileIds.length > 0
+      ? allInstances.filter(ci => selectedProfileIds.includes(ci.assignedTo))
+      : allInstances;
 
   const dateObj = parseISO(dateString);
   const formattedDate = format(dateObj, 'EEEE, MMMM d, yyyy');

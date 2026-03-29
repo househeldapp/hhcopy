@@ -16,7 +16,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import { EffortDots, RecurrenceConfig, SchedulePreview } from '../../../../src/components/chores';
-import { Avatar, Button, Modal, PointStepper, Toast } from '../../../../src/components/ui';
+import {
+  Avatar,
+  Button,
+  Modal,
+  PointStepper,
+  Toast,
+  DateWheelPicker,
+} from '../../../../src/components/ui';
 import type { ScheduleType, RecurrencePattern } from '../../../../src/types';
 
 // ---------------------------------------------------------------------------
@@ -165,6 +172,12 @@ export default function ChoreDetailEditScreen() {
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [completeByTime, setCompleteByTime] = useState('11:59 PM');
+  const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
+  const [oneTimeTimeObj, setOneTimeTimeObj] = useState<Date>(() => {
+    const d = new Date();
+    d.setHours(17, 0, 0, 0);
+    return d;
+  });
 
   const [rotationMode, setRotationMode] = useState<'same' | 'rotate'>('same');
 
@@ -623,6 +636,29 @@ export default function ChoreDetailEditScreen() {
                 recurrenceInterval={recurrenceInterval}
               />
             </>
+          )}
+
+          {scheduleType === 'one_time' && (
+            <View style={{ gap: Spacing.sm }}>
+              <DateWheelPicker
+                value={oneTimeDateObj}
+                onChange={date => setOneTimeDateObj(date)}
+                mode="date"
+                label="Date"
+                minimumDate={new Date()}
+              />
+              <DateWheelPicker
+                value={oneTimeTimeObj}
+                onChange={date => {
+                  setOneTimeTimeObj(date);
+                  const hours = date.getHours().toString().padStart(2, '0');
+                  const minutes = date.getMinutes().toString().padStart(2, '0');
+                  setCompleteByTime(`${hours}:${minutes}`);
+                }}
+                mode="time"
+                label="Time"
+              />
+            </View>
           )}
 
           {scheduleType === 'on_request' && (

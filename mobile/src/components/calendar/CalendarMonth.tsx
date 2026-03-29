@@ -32,6 +32,7 @@ export const CalendarMonth: React.FC = () => {
   const navigateMonth = useCalendarStore(s => s.navigateMonth);
   const setSelectedDate = useCalendarStore(s => s.setSelectedDate);
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
+  const selectedProfileIds = useCalendarStore(s => s.selectedProfileIds);
 
   const monthDate = new Date(currentMonth.year, currentMonth.month - 1, 1);
   const monthLabel = format(monthDate, 'MMMM yyyy');
@@ -46,11 +47,13 @@ export const CalendarMonth: React.FC = () => {
     return eachDayOfInterval({ start: gridStart, end: gridEnd });
   }, [currentMonth.year, currentMonth.month]);
 
-  // Get dots for a given day
+  // Get dots for a given day (filtered by selected profiles)
   const getDotsForDate = (day: Date): string[] => {
     const dateStr = format(day, 'yyyy-MM-dd');
-    const instances = getInstancesForDate(dateStr);
-    // Collect unique profile colors
+    let instances = getInstancesForDate(dateStr);
+    if (selectedProfileIds.length > 0) {
+      instances = instances.filter(ci => selectedProfileIds.includes(ci.assignedTo));
+    }
     const seenProfiles = new Set<string>();
     const dots: string[] = [];
     for (const inst of instances) {

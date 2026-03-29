@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
 
@@ -10,16 +10,33 @@ interface Props {
   value: string | number;
   subtitle?: string;
   color?: string;
+  onPress?: () => void;
 }
 
-export function StatsCard({ icon, label, value, subtitle, color = Colors.primary }: Props) {
+export function StatsCard({
+  icon,
+  label,
+  value,
+  subtitle,
+  color = Colors.primary,
+  onPress,
+}: Props) {
   return (
-    <View style={styles.container}>
-      <Ionicons name={icon} size={24} color={color} />
-      <Text style={styles.value}>{value}</Text>
-      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-      <Text style={styles.label}>{label}</Text>
-    </View>
+    <Pressable
+      style={({ pressed }) => [styles.container, onPress && pressed && styles.pressed]}
+      onPress={onPress}
+      disabled={!onPress}
+    >
+      <View style={styles.row}>
+        <View style={styles.content}>
+          <Ionicons name={icon} size={24} color={color} />
+          <Text style={styles.value}>{value}</Text>
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+          <Text style={styles.label}>{label}</Text>
+        </View>
+        {onPress && <Ionicons name="chevron-forward" size={14} color={Colors.textTertiary} />}
+      </View>
+    </Pressable>
   );
 }
 
@@ -28,9 +45,19 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     padding: Spacing.sm,
-    alignItems: 'center',
     width: '48%',
     ...Shadows.sm,
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  content: {
+    flex: 1,
+    alignItems: 'center',
   },
   value: {
     ...Typography.h3,
