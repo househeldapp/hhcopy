@@ -21,7 +21,11 @@ export function RewardCard({ reward, pointsBalance, limitReached, onPress }: Pro
       onPress={onPress}
     >
       <View style={styles.imageContainer}>
-        <Ionicons name="gift" size={40} color={Colors.primary} />
+        {reward.icon ? (
+          <Text style={styles.rewardIcon}>{reward.icon}</Text>
+        ) : (
+          <Ionicons name="gift" size={40} color={Colors.primary} />
+        )}
         {reward.requiresScheduling && (
           <View style={styles.schedulingBadge}>
             <Ionicons name="calendar-outline" size={12} color={Colors.white} />
@@ -76,6 +80,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: Spacing.xs,
     position: 'relative',
+  },
+  rewardIcon: {
+    fontSize: 36,
   },
   schedulingBadge: {
     position: 'absolute',

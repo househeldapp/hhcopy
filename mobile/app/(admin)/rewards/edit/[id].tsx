@@ -14,9 +14,15 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../../src/constants';
+import {
+  Colors,
+  Typography,
+  Spacing,
+  BorderRadius,
+  REWARD_ICON_CATEGORIES,
+} from '../../../../src/constants';
 import { useRewardStore } from '../../../../src/stores';
-import { Button, PointStepper, TextInput } from '../../../../src/components/ui';
+import { Button, PointStepper, TextInput, EmojiPicker } from '../../../../src/components/ui';
 import { LimitPeriod, LimitType } from '../../../../src/mocks/rewards';
 
 const LIMIT_TYPES: { value: LimitType; label: string }[] = [
@@ -40,6 +46,8 @@ export default function EditReward() {
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [icon, setIcon] = useState<string | null>(null);
+  const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [pointCost, setPointCost] = useState(50);
   const [limitType, setLimitType] = useState<LimitType>('per_user');
   const [limitPeriod, setLimitPeriod] = useState<LimitPeriod>('weekly');
@@ -51,6 +59,7 @@ export default function EditReward() {
   useEffect(() => {
     if (reward) {
       setName(reward.name);
+      setIcon(reward.icon ?? null);
       setDescription(reward.description);
       setPointCost(reward.pointCost);
       setLimitType(reward.limitType);
@@ -123,6 +132,7 @@ export default function EditReward() {
     }
     updateReward(reward.id, {
       name: name.trim(),
+      icon,
       description: description.trim(),
       pointCost,
       imageUrl: imageUri,
@@ -156,6 +166,24 @@ export default function EditReward() {
           placeholder="Description"
           multiline
         />
+
+        {/* Icon */}
+        <Text style={styles.label}>Icon</Text>
+        <Pressable onPress={() => setEmojiPickerVisible(true)} style={styles.iconSelector}>
+          {icon ? (
+            <Text style={styles.iconDisplay}>{icon}</Text>
+          ) : (
+            <View style={styles.iconPlaceholder}>
+              <Ionicons name="add" size={24} color={Colors.textTertiary} />
+              <Text style={styles.iconPlaceholderText}>Choose Icon</Text>
+            </View>
+          )}
+        </Pressable>
+        {icon && (
+          <Pressable onPress={() => setIcon(null)}>
+            <Text style={styles.removeIconText}>Remove</Text>
+          </Pressable>
+        )}
 
         {/* Image picker */}
         <Pressable style={styles.imagePicker} onPress={handleImagePress}>
@@ -250,6 +278,14 @@ export default function EditReward() {
 
         <Button title="Save Changes" onPress={handleSave} fullWidth />
       </ScrollView>
+      <EmojiPicker
+        visible={emojiPickerVisible}
+        onClose={() => setEmojiPickerVisible(false)}
+        onSelect={setIcon}
+        categories={REWARD_ICON_CATEGORIES}
+        title="Choose a Reward Icon"
+        selectedEmoji={icon ?? undefined}
+      />
     </SafeAreaView>
   );
 }
@@ -266,6 +302,13 @@ const styles = StyleSheet.create({
   cancelText: { ...Typography.body, color: Colors.textSecondary },
   headerTitle: { ...Typography.h4, color: Colors.textPrimary, flex: 1, textAlign: 'center' },
   form: { padding: Spacing.md, paddingBottom: Spacing.xl },
+  label: {
+    ...Typography.bodySmall,
+    fontFamily: Typography.fontFamily.semiBold,
+    color: Colors.textPrimary,
+    marginTop: Spacing.sm,
+    marginBottom: 4,
+  },
   sectionTitle: {
     ...Typography.h4,
     color: Colors.textPrimary,
@@ -349,6 +392,31 @@ const styles = StyleSheet.create({
   },
   removeImageText: {
     ...Typography.bodySmall,
+    color: Colors.error,
+  },
+  iconSelector: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: BorderRadius.sm,
+  },
+  iconDisplay: {
+    fontSize: 32,
+  },
+  iconPlaceholder: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  iconPlaceholderText: {
+    ...Typography.caption,
+    color: Colors.textTertiary,
+  },
+  removeIconText: {
+    ...Typography.caption,
     color: Colors.error,
   },
 });

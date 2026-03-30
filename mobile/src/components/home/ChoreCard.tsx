@@ -38,9 +38,12 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({ chore, profileName, onPres
       <View style={styles.row}>
         {/* Left section */}
         <View style={styles.left}>
-          <Text style={styles.choreName} numberOfLines={1}>
-            {chore.name}
-          </Text>
+          <View style={styles.nameRow}>
+            {chore.icon ? <Text style={styles.choreIcon}>{chore.icon}</Text> : null}
+            <Text style={styles.choreName} numberOfLines={1}>
+              {chore.name}
+            </Text>
+          </View>
           <View style={styles.metaRow}>
             {/* Effort dots */}
             <View style={styles.dotsRow}>
@@ -86,10 +89,19 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: Spacing.sm,
   },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: Spacing.xs,
+  },
+  choreIcon: {
+    fontSize: 20,
+  },
   choreName: {
     ...Typography.h4,
     color: Colors.textPrimary,
-    marginBottom: Spacing.xs,
+    flex: 1,
   },
   metaRow: {
     flexDirection: 'row',
