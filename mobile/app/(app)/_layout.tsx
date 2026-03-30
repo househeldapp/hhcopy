@@ -75,12 +75,7 @@ export default function AppLayout() {
       />
       <Tabs.Screen
         name="calendar/index"
-        options={{
-          tabBarLabel: 'Calendar',
-          title: 'Calendar',
-          headerShown: false,
-          tabBarIcon: ({ color }) => <Ionicons name="calendar" size={24} color={color} />,
-        }}
+        options={{ href: null, tabBarStyle: { display: 'none' } }}
       />
       <Tabs.Screen
         name="rewards/index"
@@ -118,19 +113,44 @@ export default function AppLayout() {
         name="notifications"
         options={{
           href: null,
+          tabBarStyle: { display: 'none' },
         }}
       />
-      {/* Hide sub-routes from tab bar */}
-      <Tabs.Screen name="chores/[id]" options={{ href: null }} />
-      <Tabs.Screen name="chores/request" options={{ href: null }} />
-      <Tabs.Screen name="chores/daily-overview" options={{ href: null }} />
-      <Tabs.Screen name="calendar/chart" options={{ href: null }} />
-      <Tabs.Screen name="rewards/[id]" options={{ href: null }} />
-      <Tabs.Screen name="rewards/history" options={{ href: null }} />
-      <Tabs.Screen name="profile/badges" options={{ href: null }} />
-      <Tabs.Screen name="profile/streaks" options={{ href: null }} />
-      <Tabs.Screen name="profile/leaderboard" options={{ href: null }} />
-      <Tabs.Screen name="profile/tutorials" options={{ href: null }} />
+      {/* Sub-routes: hidden from tab bar + tab bar hidden when active */}
+      <Tabs.Screen name="chores/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen
+        name="chores/request"
+        options={{ href: null, tabBarStyle: { display: 'none' } }}
+      />
+      <Tabs.Screen
+        name="chores/daily-overview"
+        options={{ href: null, tabBarStyle: { display: 'none' } }}
+      />
+      <Tabs.Screen
+        name="calendar/chart"
+        options={{ href: null, tabBarStyle: { display: 'none' } }}
+      />
+      <Tabs.Screen name="rewards/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen
+        name="rewards/history"
+        options={{ href: null, tabBarStyle: { display: 'none' } }}
+      />
+      <Tabs.Screen
+        name="profile/badges"
+        options={{ href: null, tabBarStyle: { display: 'none' } }}
+      />
+      <Tabs.Screen
+        name="profile/streaks"
+        options={{ href: null, tabBarStyle: { display: 'none' } }}
+      />
+      <Tabs.Screen
+        name="profile/leaderboard"
+        options={{ href: null, tabBarStyle: { display: 'none' } }}
+      />
+      <Tabs.Screen
+        name="profile/tutorials"
+        options={{ href: null, tabBarStyle: { display: 'none' } }}
+      />
     </Tabs>
   );
 }

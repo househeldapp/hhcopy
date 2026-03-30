@@ -172,6 +172,9 @@ export default function Notifications() {
       <StatusBar barStyle="dark-content" />
       {/* Header */}
       <View style={styles.header}>
+        <Pressable onPress={() => router.back()} style={styles.backButton} hitSlop={8}>
+          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+        </Pressable>
         <Text style={styles.headerTitle}>Notifications</Text>
         {unreadCount > 0 && (
           <Pressable onPress={markAllRead}>
@@ -287,9 +290,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
   },
+  backButton: {
+    width: 44,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   headerTitle: {
     ...Typography.h2,
     color: Colors.textPrimary,
+    flex: 1,
   },
   markAllRead: {
     ...Typography.bodySmall,

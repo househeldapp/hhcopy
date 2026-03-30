@@ -56,6 +56,7 @@ export default function Home() {
       map[ci.assignedTo].push({
         id: ci.id,
         name: ci.choreName,
+        icon: ci.icon,
         effortLevel: ci.effortLevel,
         room: ci.room,
         status: ci.status,

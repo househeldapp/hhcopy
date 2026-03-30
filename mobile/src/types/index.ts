@@ -29,6 +29,7 @@ export type ChoreStatus = 'upcoming' | 'incomplete' | 'awaiting_approval' | 'app
 export interface ChoreInstancePreview {
   id: string;
   name: string;
+  icon?: string | null;
   effortLevel: number;
   room: string;
   status: ChoreStatus;
@@ -93,6 +94,7 @@ export interface ChoreAssignment {
 export interface Chore {
   id: string;
   name: string;
+  icon: string | null;
   description: string;
   effortLevel: 1 | 2 | 3;
   rewardPoints: number;
@@ -169,6 +171,7 @@ export interface ChoreInstance {
   choreId: string;
   choreName: string;
   choreDescription: string;
+  icon?: string | null;
   effortLevel: 1 | 2 | 3;
   rewardPoints: number;
   requiresPhoto: boolean;

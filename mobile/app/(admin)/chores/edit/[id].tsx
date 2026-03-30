@@ -12,10 +12,17 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../../src/constants';
+import {
+  Colors,
+  Typography,
+  Spacing,
+  BorderRadius,
+  Shadows,
+  CHORE_ICON_CATEGORIES,
+} from '../../../../src/constants';
 import { useChoreStore } from '../../../../src/stores';
 import { RecurrenceConfig, SchedulePreview } from '../../../../src/components/chores';
-import { Toast, PointStepper, DateWheelPicker } from '../../../../src/components/ui';
+import { Toast, PointStepper, DateWheelPicker, EmojiPicker } from '../../../../src/components/ui';
 import type { ScheduleType, RecurrencePattern, ChecklistItem } from '../../../../src/types';
 
 // ---------------------------------------------------------------------------
@@ -97,6 +104,8 @@ export default function EditChoreScreen() {
     return d;
   });
   const [idealInterval, setIdealInterval] = useState('7');
+  const [icon, setIcon] = useState<string | null>(null);
+  const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [nameError, setNameError] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
@@ -106,6 +115,7 @@ export default function EditChoreScreen() {
   useEffect(() => {
     if (chore && !loaded) {
       setName(chore.name);
+      setIcon(chore.icon ?? null);
       setDescription(chore.description);
       if (ROOMS.includes(chore.room)) {
         setRoom(chore.room);
@@ -188,6 +198,7 @@ export default function EditChoreScreen() {
 
     updateChore(id, {
       name: name.trim(),
+      icon,
       description: description.trim(),
       effortLevel,
       rewardPoints,
@@ -303,6 +314,30 @@ export default function EditChoreScreen() {
               />
             </View>
             {nameError ? <Text style={styles.errorText}>{nameError}</Text> : null}
+          </View>
+
+          {/* Icon */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Icon</Text>
+            <View style={styles.iconRow}>
+              <Pressable onPress={() => setEmojiPickerVisible(true)} style={styles.iconSelector}>
+                {icon ? (
+                  <Text style={styles.iconDisplay}>{icon}</Text>
+                ) : (
+                  <Ionicons name="add-circle-outline" size={28} color={Colors.textTertiary} />
+                )}
+              </Pressable>
+              <Pressable onPress={() => setEmojiPickerVisible(true)} style={styles.iconLabelArea}>
+                <Text style={icon ? styles.iconLabelSelected : styles.iconPlaceholderText}>
+                  {icon ? 'Change Icon' : 'Choose an icon'}
+                </Text>
+              </Pressable>
+              {icon && (
+                <Pressable onPress={() => setIcon(null)} hitSlop={8}>
+                  <Ionicons name="close-circle" size={20} color={Colors.error} />
+                </Pressable>
+              )}
+            </View>
           </View>
 
           {/* Description */}
@@ -620,6 +655,14 @@ export default function EditChoreScreen() {
         visible={toastVisible}
         onHide={() => setToastVisible(false)}
       />
+      <EmojiPicker
+        visible={emojiPickerVisible}
+        onClose={() => setEmojiPickerVisible(false)}
+        onSelect={setIcon}
+        categories={CHORE_ICON_CATEGORIES}
+        title="Choose an Icon"
+        selectedEmoji={icon ?? undefined}
+      />
     </SafeAreaView>
   );
 }
@@ -929,6 +972,35 @@ const styles = StyleSheet.create({
   },
   onRequestConfig: {
     gap: Spacing.sm,
+  },
+
+  // -- Icon selector --------------------------------------------------------
+  iconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  iconSelector: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+  },
+  iconDisplay: {
+    fontSize: 28,
+  },
+  iconLabelArea: {
+    flex: 1,
+  },
+  iconLabelSelected: {
+    ...Typography.body,
+    color: Colors.primary,
+  },
+  iconPlaceholderText: {
+    ...Typography.body,
+    color: Colors.textTertiary,
   },
 
   // -- Save button ----------------------------------------------------------

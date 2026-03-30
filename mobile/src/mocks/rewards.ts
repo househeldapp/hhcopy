@@ -5,6 +5,7 @@ export type RedemptionStatus = 'pending' | 'approved' | 'denied' | 'fulfilled';
 export interface Reward {
   id: string;
   name: string;
+  icon: string | null;
   description: string;
   pointCost: number;
   imageUrl: string | null;
@@ -35,6 +36,7 @@ export const mockRewards: Reward[] = [
   {
     id: 'rw-001',
     name: 'Movie Night',
+    icon: '🎬',
     description: 'Pick any movie for family movie night this weekend!',
     pointCost: 100,
     imageUrl: null,
@@ -49,6 +51,7 @@ export const mockRewards: Reward[] = [
   {
     id: 'rw-002',
     name: 'Extra Screen Time (30 min)',
+    icon: '📱',
     description: 'Get an extra 30 minutes of screen time today',
     pointCost: 50,
     imageUrl: null,
@@ -63,6 +66,7 @@ export const mockRewards: Reward[] = [
   {
     id: 'rw-003',
     name: 'Ice Cream Trip',
+    icon: '🍦',
     description: 'A trip to the ice cream shop — pick any flavor!',
     pointCost: 200,
     imageUrl: null,
@@ -77,6 +81,7 @@ export const mockRewards: Reward[] = [
   {
     id: 'rw-004',
     name: 'New Book',
+    icon: '📖',
     description: 'Choose any book under $15 from the bookstore',
     pointCost: 150,
     imageUrl: null,
@@ -91,6 +96,7 @@ export const mockRewards: Reward[] = [
   {
     id: 'rw-005',
     name: 'Stay Up Late (1 hour)',
+    icon: '🌙',
     description: 'Stay up one hour past bedtime on a weekend night',
     pointCost: 75,
     imageUrl: null,
@@ -105,6 +111,7 @@ export const mockRewards: Reward[] = [
   {
     id: 'rw-006',
     name: 'Skip One Chore',
+    icon: null,
     description: 'Skip any one assigned chore (not a high-effort one)',
     pointCost: 300,
     imageUrl: null,
