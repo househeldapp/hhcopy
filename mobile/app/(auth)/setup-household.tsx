@@ -18,8 +18,8 @@ export default function SetupHousehold() {
   const nameError =
     attempted && householdName.trim().length === 0 ? 'Household name is required' : undefined;
 
-  const pinLengthValid = pin.length >= 4 && pin.length <= 6;
-  const pinError = attempted && !pinLengthValid ? 'PIN must be 4-6 digits' : undefined;
+  const pinLengthValid = pin.length === 4;
+  const pinError = attempted && !pinLengthValid ? 'PIN must be 4 digits' : undefined;
 
   const pinMismatch = attempted && pin.length > 0 && confirmPin.length > 0 && pin !== confirmPin;
 
@@ -27,7 +27,7 @@ export default function SetupHousehold() {
     setAttempted(true);
 
     const isNameValid = householdName.trim().length > 0;
-    const isPinValid = pin.length >= 4 && pin.length <= 6;
+    const isPinValid = pin.length === 4;
     const isPinMatch = pin === confirmPin;
 
     if (isNameValid && isPinValid && isPinMatch) {
@@ -76,19 +76,26 @@ export default function SetupHousehold() {
             <Text style={styles.subheading}>Set Master PIN</Text>
             <Text style={styles.explanation}>This PIN protects parent-only settings</Text>
             <View style={styles.pinWrapper}>
-              <PinInput length={4} onComplete={value => setPin(value)} error={pinError} />
+              <PinInput onComplete={value => setPin(value)} error={pinError} />
             </View>
-            <Text style={styles.pinHint}>PIN must be 4-6 digits</Text>
+            <Text style={styles.pinHint}>PIN must be 4 digits</Text>
           </View>
 
           {/* Confirm PIN section */}
           <View style={styles.confirmSection}>
             <Text style={styles.subheading}>Confirm Master PIN</Text>
             <View style={styles.pinWrapper}>
-              <PinInput length={4} onComplete={value => setConfirmPin(value)} />
+              <PinInput onComplete={value => setConfirmPin(value)} />
             </View>
             {pinMismatch ? <Text style={styles.mismatchError}>PINs do not match</Text> : null}
           </View>
+
+          {/* Master PIN explanation */}
+          <Text style={styles.masterPinExplanation}>
+            This is your household&apos;s master PIN. It protects admin settings and can unlock any
+            profile. Each family member can also set their own personal PIN in their profile
+            settings.
+          </Text>
 
           {/* Continue button */}
           <View style={styles.buttonWrapper}>
@@ -164,6 +171,12 @@ const styles = StyleSheet.create({
   mismatchError: {
     ...Typography.bodySmall,
     color: Colors.error,
+    textAlign: 'center',
+  },
+  masterPinExplanation: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
+    marginTop: Spacing.sm,
     textAlign: 'center',
   },
   buttonWrapper: {

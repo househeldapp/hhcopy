@@ -12,19 +12,25 @@ export default function AdminLayout() {
   const [error, setError] = useState<string | undefined>(undefined);
   const errorCounter = useRef(0);
   const router = useRouter();
-  const { household } = useProfileStore();
+  const { activeProfile, validateMasterPin, validateProfilePin } = useProfileStore();
 
   const handlePinComplete = (pin: string) => {
-    const masterPin = household?.masterPin ?? '1234';
-    if (pin === masterPin) {
+    // Accept master PIN
+    if (validateMasterPin(pin)) {
       setError(undefined);
       setIsUnlocked(true);
-    } else {
-      // Increment counter to ensure a unique error string each time,
-      // so that PinInput's useEffect re-triggers even for repeated errors.
-      errorCounter.current += 1;
-      setError(`Incorrect PIN. Try again.`);
+      return;
     }
+    // Accept active profile's personal PIN (if admin)
+    if (activeProfile?.role === 'admin' && activeProfile.hasPinSet) {
+      if (validateProfilePin(activeProfile.id, pin)) {
+        setError(undefined);
+        setIsUnlocked(true);
+        return;
+      }
+    }
+    errorCounter.current += 1;
+    setError('Incorrect PIN');
   };
 
   if (!isUnlocked) {
@@ -35,12 +41,7 @@ export default function AdminLayout() {
             <Ionicons name="lock-closed" size={48} color={Colors.primary} />
             <Text style={styles.heading}>Enter Master PIN</Text>
             <View style={styles.pinArea}>
-              <PinInput
-                key={errorCounter.current}
-                length={4}
-                onComplete={handlePinComplete}
-                error={error}
-              />
+              <PinInput key={errorCounter.current} onComplete={handlePinComplete} error={error} />
             </View>
             <Pressable onPress={() => router.back()}>
               <Text style={styles.cancelText}>Cancel</Text>

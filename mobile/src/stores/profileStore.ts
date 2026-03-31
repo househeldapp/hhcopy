@@ -16,9 +16,14 @@ interface ProfileState {
   updatePointsBalance: (profileId: string, delta: number) => void;
   updateXp: (profileId: string, amount: number) => void;
   setNotificationPermission: (profileId: string, granted: boolean) => void;
+  setProfilePin: (profileId: string, pin: string) => void;
+  removeProfilePin: (profileId: string) => void;
+  validateProfilePin: (profileId: string, pin: string) => boolean;
+  validateMasterPin: (pin: string) => boolean;
+  changeMasterPin: (newPin: string) => void;
 }
 
-export const useProfileStore = create<ProfileState>((set, _get) => ({
+export const useProfileStore = create<ProfileState>((set, get) => ({
   profiles: [],
   activeProfile: null,
   household: null,
@@ -84,4 +89,40 @@ export const useProfileStore = create<ProfileState>((set, _get) => ({
           : state.activeProfile;
       return { profiles, activeProfile };
     }),
+  setProfilePin: (profileId, pin) =>
+    set(state => {
+      const updates = { pin, hasPinSet: true };
+      const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updates } : p));
+      const activeProfile =
+        state.activeProfile?.id === profileId
+          ? { ...state.activeProfile, ...updates }
+          : state.activeProfile;
+      return { profiles, activeProfile };
+    }),
+  removeProfilePin: profileId =>
+    set(state => {
+      const updates = { pin: null, hasPinSet: false };
+      const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updates } : p));
+      const activeProfile =
+        state.activeProfile?.id === profileId
+          ? { ...state.activeProfile, ...updates }
+          : state.activeProfile;
+      return { profiles, activeProfile };
+    }),
+  validateProfilePin: (profileId, pin) => {
+    const { profiles, household } = get();
+    const profile = profiles.find(p => p.id === profileId);
+    if (!profile) return false;
+    if (profile.pin === pin) return true;
+    if (household?.masterPin === pin) return true;
+    return false;
+  },
+  validateMasterPin: pin => {
+    const { household } = get();
+    return household?.masterPin === pin;
+  },
+  changeMasterPin: newPin =>
+    set(state => ({
+      household: state.household ? { ...state.household, masterPin: newPin } : state.household,
+    })),
 }));

@@ -1,11 +1,11 @@
-import { useEffect } from 'react';
-import { ScrollView, View, Text, StyleSheet } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ScrollView, View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../src/constants';
 import { useProfileStore, useChoreStore, useRewardStore } from '../../src/stores';
-import { Card, Button } from '../../src/components/ui';
+import { Card, Button, PinInput, Toast } from '../../src/components/ui';
 
 import type { Href } from 'expo-router';
 
@@ -30,7 +30,13 @@ const ADMIN_SECTIONS: AdminSection[] = [
 
 export default function AdminHome() {
   const router = useRouter();
-  const { household } = useProfileStore();
+  const { household, changeMasterPin, validateMasterPin } = useProfileStore();
+  const [changePinStep, setChangePinStep] = useState<'idle' | 'current' | 'new' | 'confirm'>(
+    'idle'
+  );
+  const [newPin, setNewPin] = useState('');
+  const [pinError, setPinError] = useState<string | undefined>(undefined);
+  const [toastVisible, setToastVisible] = useState(false);
   const choreInstances = useChoreStore(s => s.choreInstances);
   const loadChores = useChoreStore(s => s.loadMockData);
   const redemptions = useRewardStore(s => s.redemptions);
@@ -112,6 +118,62 @@ export default function AdminHome() {
           ))}
         </View>
 
+        {/* Change Master PIN */}
+        {changePinStep === 'idle' ? (
+          <Pressable style={styles.changePinRow} onPress={() => setChangePinStep('current')}>
+            <Ionicons name="key" size={20} color={Colors.primary} />
+            <Text style={styles.changePinText}>Change Master PIN</Text>
+            <Ionicons name="chevron-forward" size={16} color={Colors.textTertiary} />
+          </Pressable>
+        ) : (
+          <View style={styles.changePinSection}>
+            <Text style={styles.changePinHeading}>
+              {changePinStep === 'current'
+                ? 'Enter current master PIN'
+                : changePinStep === 'new'
+                  ? 'Enter new PIN'
+                  : 'Confirm new PIN'}
+            </Text>
+            <PinInput
+              key={`pin-${changePinStep}`}
+              onComplete={pin => {
+                if (changePinStep === 'current') {
+                  if (validateMasterPin(pin)) {
+                    setPinError(undefined);
+                    setChangePinStep('new');
+                  } else {
+                    setPinError('Incorrect PIN');
+                  }
+                } else if (changePinStep === 'new') {
+                  setNewPin(pin);
+                  setPinError(undefined);
+                  setChangePinStep('confirm');
+                } else if (changePinStep === 'confirm') {
+                  if (pin === newPin) {
+                    changeMasterPin(pin);
+                    setChangePinStep('idle');
+                    setNewPin('');
+                    setPinError(undefined);
+                    setToastVisible(true);
+                  } else {
+                    setPinError('PINs do not match');
+                  }
+                }
+              }}
+              error={pinError}
+            />
+            <Pressable
+              onPress={() => {
+                setChangePinStep('idle');
+                setNewPin('');
+                setPinError(undefined);
+              }}
+            >
+              <Text style={styles.changePinCancel}>Cancel</Text>
+            </Pressable>
+          </View>
+        )}
+
         <View style={styles.backButtonWrapper}>
           <Button
             title="Back to App"
@@ -121,6 +183,12 @@ export default function AdminHome() {
           />
         </View>
       </ScrollView>
+      <Toast
+        message="Master PIN updated"
+        type="success"
+        visible={toastVisible}
+        onHide={() => setToastVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -166,6 +234,35 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     fontFamily: Typography.fontFamily.semiBold,
     textAlign: 'center',
+    marginTop: Spacing.xs,
+  },
+  changePinRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    marginTop: Spacing.md,
+    minHeight: 44,
+  },
+  changePinText: {
+    ...Typography.body,
+    color: Colors.primary,
+    flex: 1,
+  },
+  changePinSection: {
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    marginTop: Spacing.md,
+    gap: Spacing.sm,
+  },
+  changePinHeading: {
+    ...Typography.h4,
+    color: Colors.textPrimary,
+  },
+  changePinCancel: {
+    ...Typography.body,
+    color: Colors.textTertiary,
     marginTop: Spacing.xs,
   },
   backButtonWrapper: {

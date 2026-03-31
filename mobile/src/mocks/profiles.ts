@@ -20,6 +20,8 @@ export const mockProfiles = [
     coppaConsentGiven: false,
     notificationsEnabled: true,
     hasSeenNotificationPrompt: true,
+    pin: '5678',
+    hasPinSet: true,
   },
   {
     id: 'p-002',
@@ -35,6 +37,8 @@ export const mockProfiles = [
     coppaConsentGiven: false,
     notificationsEnabled: true,
     hasSeenNotificationPrompt: true,
+    pin: null,
+    hasPinSet: false,
   },
   {
     id: 'p-003',
@@ -50,6 +54,8 @@ export const mockProfiles = [
     coppaConsentGiven: true,
     notificationsEnabled: false,
     hasSeenNotificationPrompt: false,
+    pin: '1111',
+    hasPinSet: true,
   },
   {
     id: 'p-004',
@@ -65,5 +71,7 @@ export const mockProfiles = [
     coppaConsentGiven: false,
     notificationsEnabled: true,
     hasSeenNotificationPrompt: true,
+    pin: null,
+    hasPinSet: false,
   },
 ];
