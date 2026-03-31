@@ -3,23 +3,24 @@ import { View, Text, Pressable, StyleSheet, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
 
-type PinLength = 4 | 5 | 6;
+const PIN_LENGTH = 4;
 
 interface PinInputProps {
-  length?: PinLength;
   onComplete: (pin: string) => void;
   error?: string;
 }
 
 const KEY_SIZE = 64;
 
-export const PinInput: React.FC<PinInputProps> = ({ length = 4, onComplete, error }) => {
+export const PinInput: React.FC<PinInputProps> = ({ onComplete, error }) => {
   const [pin, setPin] = useState('');
   const shakeAnim = useRef(new Animated.Value(0)).current;
+  const hasError = useRef(false);
 
   // Shake animation when error changes
   useEffect(() => {
     if (error) {
+      hasError.current = true;
       Animated.sequence([
         Animated.timing(shakeAnim, {
           toValue: 10,
@@ -54,23 +55,28 @@ export const PinInput: React.FC<PinInputProps> = ({ length = 4, onComplete, erro
 
   const handleKeyPress = useCallback(
     (digit: string) => {
-      if (pin.length >= length) return;
+      if (pin.length >= PIN_LENGTH) return;
       const newPin = pin + digit;
       setPin(newPin);
-      if (newPin.length === length) {
+      if (newPin.length === PIN_LENGTH) {
         onComplete(newPin);
       }
     },
-    [pin, length, onComplete]
+    [pin, onComplete]
   );
 
   const handleBackspace = useCallback(() => {
-    setPin(prev => prev.slice(0, -1));
+    if (hasError.current) {
+      setPin('');
+      hasError.current = false;
+    } else {
+      setPin(prev => prev.slice(0, -1));
+    }
   }, []);
 
   const renderDots = () => {
     const dots = [];
-    for (let i = 0; i < length; i++) {
+    for (let i = 0; i < PIN_LENGTH; i++) {
       dots.push(
         <View
           key={i}

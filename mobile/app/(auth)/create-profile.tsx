@@ -10,13 +10,14 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
-import { Button, TextInput } from '../../src/components/ui';
+import { Button, TextInput, PinInput } from '../../src/components/ui';
 import { useProfileStore } from '../../src/stores';
 import { Profile, Role } from '../../src/types';
 
@@ -137,6 +138,9 @@ export default function CreateProfile() {
   };
 
   const [role, setRole] = useState<Role>('admin');
+  const [pinEnabled, setPinEnabled] = useState(false);
+  const [profilePin, setProfilePin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
   const [coppaConsent, setCoppaConsent] = useState(false);
   const [addedProfiles, setAddedProfiles] = useState<Profile[]>([]);
   const [showSuccess, setShowSuccess] = useState(false);
@@ -154,6 +158,17 @@ export default function CreateProfile() {
 
   const dobError = attempted && !parsedDate ? 'Please enter a valid date (MM/DD/YYYY)' : undefined;
 
+  const pinMismatch =
+    attempted &&
+    pinEnabled &&
+    profilePin.length === 4 &&
+    confirmPin.length === 4 &&
+    profilePin !== confirmPin;
+  const pinLengthError =
+    attempted && pinEnabled && (profilePin.length !== 4 || confirmPin.length !== 4)
+      ? 'PIN must be 4 digits'
+      : undefined;
+
   const coppaError =
     attempted && under13 && !coppaConsent
       ? 'Parental consent is required for users under 13'
@@ -166,8 +181,9 @@ export default function CreateProfile() {
     const isAvatarValid = hasAvatar;
     const isDobValid = parsedDate !== null;
     const isCoppaValid = !under13 || coppaConsent;
+    const isPinValid = !pinEnabled || (profilePin.length === 4 && profilePin === confirmPin);
 
-    if (isNameValid && isAvatarValid && isDobValid && isCoppaValid) {
+    if (isNameValid && isAvatarValid && isDobValid && isCoppaValid && isPinValid) {
       const profile: Profile = {
         id: `p-new-${Date.now()}`,
         name: name.trim(),
@@ -183,6 +199,8 @@ export default function CreateProfile() {
         coppaConsentGiven: coppaConsent,
         notificationsEnabled: false,
         hasSeenNotificationPrompt: false,
+        pin: pinEnabled && profilePin.length === 4 ? profilePin : null,
+        hasPinSet: pinEnabled && profilePin.length === 4,
       };
 
       addProfile(profile);
@@ -198,6 +216,9 @@ export default function CreateProfile() {
     setAvatarImageUri(null);
     setDobText('');
     setRole('admin');
+    setPinEnabled(false);
+    setProfilePin('');
+    setConfirmPin('');
     setCoppaConsent(false);
     setAttempted(false);
     setShowSuccess(false);
@@ -410,6 +431,34 @@ export default function CreateProfile() {
             </View>
           ) : null}
 
+          {/* Optional profile PIN */}
+          <View style={styles.pinSection}>
+            <View style={styles.pinToggleRow}>
+              <Text style={styles.pinToggleLabel}>Protect this profile with a PIN</Text>
+              <Switch
+                value={pinEnabled}
+                onValueChange={setPinEnabled}
+                trackColor={{ false: Colors.border, true: Colors.primary }}
+                thumbColor={Colors.white}
+              />
+            </View>
+            {pinEnabled ? (
+              <View style={styles.pinInputsWrapper}>
+                <Text style={styles.pinSubLabel}>Enter PIN</Text>
+                <PinInput onComplete={value => setProfilePin(value)} error={pinLengthError} />
+                <Text style={styles.pinSubLabel}>Confirm PIN</Text>
+                <PinInput onComplete={value => setConfirmPin(value)} />
+                {pinMismatch ? (
+                  <Text style={styles.pinMismatchError}>PINs do not match</Text>
+                ) : null}
+                <Text style={styles.pinExplanation}>
+                  This PIN will be required to log into this profile. The household master PIN can
+                  also be used.
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
           {/* Add Member button */}
           <View style={styles.buttonWrapper}>
             <Button title="Add Member" onPress={handleAddMember} variant="primary" fullWidth />
@@ -584,6 +633,39 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textPrimary,
     flex: 1,
+  },
+  // PIN section
+  pinSection: {
+    marginTop: Spacing.md,
+  },
+  pinToggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  pinToggleLabel: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+  pinInputsWrapper: {
+    marginTop: Spacing.sm,
+  },
+  pinSubLabel: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.xs,
+  },
+  pinMismatchError: {
+    ...Typography.bodySmall,
+    color: Colors.error,
+    textAlign: 'center',
+  },
+  pinExplanation: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
+    marginTop: Spacing.sm,
+    textAlign: 'center',
   },
   // Errors
   errorText: {

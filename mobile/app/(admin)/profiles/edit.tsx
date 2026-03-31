@@ -18,7 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
 import { useProfileStore } from '../../../src/stores';
-import { Button, TextInput } from '../../../src/components/ui';
+import { Button, TextInput, PinInput, Toast } from '../../../src/components/ui';
 import { Role } from '../../../src/types';
 
 const AVATAR_COLORS = [
@@ -52,6 +52,11 @@ export default function EditProfile() {
   const [avatarImageUri, setAvatarImageUri] = useState<string | null>(null);
   const [selectedAvatarColor, setSelectedAvatarColor] = useState<string | null>(null);
   const [dateOfBirth, setDateOfBirth] = useState('');
+  const [pinAction, setPinAction] = useState<'idle' | 'verify' | 'new' | 'confirm'>('idle');
+  const [newPinValue, setNewPinValue] = useState('');
+  const [pinError, setPinError] = useState<string | undefined>(undefined);
+  const [pinToastVisible, setPinToastVisible] = useState(false);
+  const [pinToastMessage, setPinToastMessage] = useState('');
 
   useEffect(() => {
     if (profile) {
@@ -295,6 +300,105 @@ export default function EditProfile() {
             </View>
           </View>
 
+          {/* PIN Protection */}
+          <View style={styles.sectionGap}>
+            <Text style={styles.fieldLabel}>PIN Protection</Text>
+            {pinAction === 'idle' ? (
+              <View style={styles.pinStatusRow}>
+                <Text style={styles.pinStatusText}>{profile.hasPinSet ? 'ON ✓' : 'OFF'}</Text>
+                {profile.hasPinSet ? (
+                  <View style={styles.pinActions}>
+                    <Pressable
+                      onPress={() => {
+                        setPinAction('verify');
+                        setNewPinValue('change');
+                        setPinError(undefined);
+                      }}
+                    >
+                      <Text style={styles.pinActionText}>Change PIN</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setPinAction('verify');
+                        setNewPinValue('remove');
+                        setPinError(undefined);
+                      }}
+                    >
+                      <Text style={styles.pinRemoveText}>Remove PIN</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <Pressable
+                    onPress={() => {
+                      setPinAction('new');
+                      setPinError(undefined);
+                    }}
+                  >
+                    <Text style={styles.pinActionText}>Set a PIN</Text>
+                  </Pressable>
+                )}
+              </View>
+            ) : (
+              <View style={styles.pinFlowSection}>
+                <Text style={styles.pinFlowHeading}>
+                  {pinAction === 'verify'
+                    ? 'Enter current PIN (or master PIN)'
+                    : pinAction === 'new'
+                      ? 'Enter new PIN'
+                      : 'Confirm new PIN'}
+                </Text>
+                <PinInput
+                  key={`pin-${pinAction}`}
+                  onComplete={pin => {
+                    if (pinAction === 'verify') {
+                      if (
+                        useProfileStore.getState().validateProfilePin(profile.id, pin) ||
+                        useProfileStore.getState().validateMasterPin(pin)
+                      ) {
+                        setPinError(undefined);
+                        if (newPinValue === 'remove') {
+                          useProfileStore.getState().removeProfilePin(profile.id);
+                          setPinAction('idle');
+                          setPinToastMessage('PIN removed');
+                          setPinToastVisible(true);
+                        } else {
+                          setNewPinValue('');
+                          setPinAction('new');
+                        }
+                      } else {
+                        setPinError('Incorrect PIN');
+                      }
+                    } else if (pinAction === 'new') {
+                      setNewPinValue(pin);
+                      setPinError(undefined);
+                      setPinAction('confirm');
+                    } else if (pinAction === 'confirm') {
+                      if (pin === newPinValue) {
+                        useProfileStore.getState().setProfilePin(profile.id, pin);
+                        setPinAction('idle');
+                        setNewPinValue('');
+                        setPinToastMessage('PIN updated');
+                        setPinToastVisible(true);
+                      } else {
+                        setPinError('PINs do not match');
+                      }
+                    }
+                  }}
+                  error={pinError}
+                />
+                <Pressable
+                  onPress={() => {
+                    setPinAction('idle');
+                    setNewPinValue('');
+                    setPinError(undefined);
+                  }}
+                >
+                  <Text style={styles.pinCancelText}>Cancel</Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+
           {/* Save button */}
           <View style={styles.buttonWrapper}>
             <Button title="Save Changes" onPress={handleSave} variant="primary" fullWidth />
@@ -309,6 +413,12 @@ export default function EditProfile() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      <Toast
+        message={pinToastMessage}
+        type="success"
+        visible={pinToastVisible}
+        onHide={() => setPinToastVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -480,5 +590,41 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.error,
     fontFamily: Typography.fontFamily.semiBold,
+  },
+  pinStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 44,
+  },
+  pinStatusText: {
+    ...Typography.body,
+    fontFamily: Typography.fontFamily.semiBold,
+    color: Colors.textPrimary,
+  },
+  pinActions: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+  },
+  pinActionText: {
+    ...Typography.body,
+    color: Colors.primary,
+  },
+  pinRemoveText: {
+    ...Typography.body,
+    color: Colors.error,
+  },
+  pinFlowSection: {
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.sm,
+  },
+  pinFlowHeading: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
+  },
+  pinCancelText: {
+    ...Typography.body,
+    color: Colors.textTertiary,
   },
 });
