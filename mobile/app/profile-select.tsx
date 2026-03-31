@@ -5,9 +5,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Modal as RNModal, Alert } from 'react-native';
 import { Colors, Typography, Spacing, BorderRadius } from '../src/constants';
 import { useAuthStore, useProfileStore, useNotificationStore } from '../src/stores';
 import { PushPermissionPrompt } from '../src/components/notifications/PushPermissionPrompt';
+import { PinInput, Avatar } from '../src/components/ui';
 import type { Profile } from '../src/types';
 
 const CARD_GAP = Spacing.sm;
@@ -75,6 +77,12 @@ function ProfileCard({ profile, onPress }: { profile: Profile; onPress: () => vo
               <Text style={styles.levelText}>Lv {profile.currentLevel}</Text>
             </View>
           )}
+          {/* Lock icon — profiles with PIN */}
+          {profile.hasPinSet && (
+            <View style={styles.lockIcon}>
+              <Ionicons name="lock-closed" size={12} color={Colors.primary} />
+            </View>
+          )}
         </View>
 
         {/* Name */}
@@ -132,6 +140,11 @@ export default function ProfileSelect() {
 
   const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
+  const [showPinModal, setShowPinModal] = useState(false);
+  const [pinProfile, setPinProfile] = useState<Profile | null>(null);
+  const [pinError, setPinError] = useState<string | undefined>(undefined);
+  const [showForgotPin, setShowForgotPin] = useState(false);
+  const pinErrorCounter = useRef(0);
 
   useEffect(() => {
     profileStore.loadMockData();
@@ -142,10 +155,14 @@ export default function ProfileSelect() {
     router.replace('/(app)' as Href);
   }, [router]);
 
-  const handleProfilePress = useCallback(
+  const enterProfile = useCallback(
     (profile: Profile) => {
       profileStore.setActiveProfile(profile);
       setSelectedProfile(profile);
+      setShowPinModal(false);
+      setPinProfile(null);
+      setPinError(undefined);
+      setShowForgotPin(false);
 
       if (!profile.hasSeenNotificationPrompt) {
         setShowNotificationPrompt(true);
@@ -155,6 +172,72 @@ export default function ProfileSelect() {
     },
     [profileStore, router]
   );
+
+  const handleProfilePress = useCallback(
+    (profile: Profile) => {
+      if (profile.hasPinSet) {
+        setPinProfile(profile);
+        setPinError(undefined);
+        setShowForgotPin(false);
+        setShowPinModal(true);
+      } else {
+        enterProfile(profile);
+      }
+    },
+    [enterProfile]
+  );
+
+  const handlePinComplete = useCallback(
+    (pin: string) => {
+      if (!pinProfile) return;
+      if (profileStore.validateProfilePin(pinProfile.id, pin)) {
+        enterProfile(pinProfile);
+      } else {
+        pinErrorCounter.current += 1;
+        setPinError('Incorrect PIN');
+      }
+    },
+    [pinProfile, profileStore, enterProfile]
+  );
+
+  const handleForgotPin = useCallback(() => {
+    setShowForgotPin(true);
+    setPinError(undefined);
+  }, []);
+
+  const handleMasterPinComplete = useCallback(
+    (pin: string) => {
+      if (!pinProfile) return;
+      if (profileStore.validateMasterPin(pin)) {
+        Alert.alert('Reset PIN?', 'Would you like to set a new PIN for this profile?', [
+          {
+            text: 'No',
+            onPress: () => {
+              profileStore.removeProfilePin(pinProfile.id);
+              enterProfile({ ...pinProfile, pin: null, hasPinSet: false });
+            },
+          },
+          {
+            text: 'Yes',
+            onPress: () => {
+              enterProfile(pinProfile);
+            },
+          },
+        ]);
+      } else {
+        pinErrorCounter.current += 1;
+        setPinError('Incorrect master PIN');
+      }
+    },
+    [pinProfile, profileStore, enterProfile]
+  );
+
+  const handleCancelPin = useCallback(() => {
+    setShowPinModal(false);
+    setPinProfile(null);
+    setPinError(undefined);
+    setShowForgotPin(false);
+  }, []);
 
   const handleEnableNotifications = useCallback(() => {
     if (selectedProfile) {
@@ -252,6 +335,48 @@ export default function ProfileSelect() {
         </ScrollView>
       </SafeAreaView>
 
+      {/* PIN Entry Modal */}
+      <RNModal
+        visible={showPinModal}
+        transparent
+        animationType="fade"
+        onRequestClose={handleCancelPin}
+      >
+        <View style={styles.pinOverlay}>
+          <View style={styles.pinCard}>
+            {pinProfile && (
+              <View style={styles.pinProfileHeader}>
+                <Avatar
+                  name={pinProfile.name}
+                  size="lg"
+                  backgroundColor={pinProfile.avatarColor ?? undefined}
+                  imageUrl={pinProfile.avatarUrl}
+                />
+                <Text style={styles.pinProfileName}>{pinProfile.name}</Text>
+              </View>
+            )}
+            <Text style={styles.pinHeading}>
+              {showForgotPin ? 'Enter Household Master PIN' : 'Enter PIN'}
+            </Text>
+            <PinInput
+              key={`pin-${pinErrorCounter.current}-${showForgotPin ? 'master' : 'profile'}`}
+              onComplete={showForgotPin ? handleMasterPinComplete : handlePinComplete}
+              error={pinError}
+            />
+            <View style={styles.pinLinks}>
+              {!showForgotPin && (
+                <Pressable onPress={handleForgotPin} hitSlop={8}>
+                  <Text style={styles.pinForgotText}>Forgot PIN?</Text>
+                </Pressable>
+              )}
+              <Pressable onPress={handleCancelPin} hitSlop={8}>
+                <Text style={styles.pinCancelText}>Cancel</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </RNModal>
+
       {/* Notification Prompt Modal */}
       <PushPermissionPrompt
         visible={showNotificationPrompt}
@@ -263,6 +388,50 @@ export default function ProfileSelect() {
 }
 
 const styles = StyleSheet.create({
+  // PIN Modal
+  pinOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.md,
+  },
+  pinCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.lg,
+    width: '100%',
+    maxWidth: 340,
+    alignItems: 'center',
+  },
+  pinProfileHeader: {
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  pinProfileName: {
+    ...Typography.h3,
+    color: Colors.textPrimary,
+    marginTop: Spacing.xs,
+  },
+  pinHeading: {
+    ...Typography.h4,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.md,
+  },
+  pinLinks: {
+    marginTop: Spacing.md,
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  pinForgotText: {
+    ...Typography.body,
+    color: Colors.primary,
+  },
+  pinCancelText: {
+    ...Typography.body,
+    color: Colors.textTertiary,
+  },
+
   gradient: {
     flex: 1,
   },
@@ -337,6 +506,8 @@ const styles = StyleSheet.create({
     borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: Colors.white,
   },
   avatarContrast: {
     borderWidth: 2.5,
@@ -359,6 +530,19 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     minWidth: 32,
     alignItems: 'center',
+    borderWidth: 2,
+    borderColor: Colors.white,
+  },
+  lockIcon: {
+    position: 'absolute',
+    bottom: -2,
+    left: -4,
+    backgroundColor: Colors.white,
+    borderRadius: 10,
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   levelText: {
     ...Typography.caption,

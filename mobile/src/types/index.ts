@@ -15,6 +15,8 @@ export interface Profile {
   coppaConsentGiven: boolean;
   notificationsEnabled: boolean;
   hasSeenNotificationPrompt?: boolean;
+  pin: string | null;
+  hasPinSet: boolean;
 }
 
 export interface Household {
