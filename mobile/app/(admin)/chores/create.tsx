@@ -97,7 +97,7 @@ export default function CreateChoreScreen() {
     if (profiles.length === 0) loadProfileData();
   }, [profiles.length, loadProfileData]);
 
-  const memberProfiles = profiles.filter(p => p.role === 'member');
+  const assignableProfiles = profiles;
 
   // ---- Form state ----------------------------------------------------------
   const [name, setName] = useState('');
@@ -114,6 +114,8 @@ export default function CreateChoreScreen() {
   const [recurrencePattern, setRecurrencePattern] = useState<RecurrencePattern>('weekly');
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
+  const [monthlyOrdinal, setMonthlyOrdinal] = useState(1);
+  const [monthlyDayOfWeek, setMonthlyDayOfWeek] = useState(1);
   const [completeByTime, setCompleteByTime] = useState('23:59');
   const [oneTimeTime, setOneTimeTime] = useState('');
   const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
@@ -243,7 +245,7 @@ export default function CreateChoreScreen() {
       recurrenceDays: scheduleType === 'recurring' ? recurrenceDays : [],
       monthlyRules:
         scheduleType === 'recurring' && recurrencePattern === 'monthly'
-          ? [{ days_of_month: recurrenceDays }]
+          ? [{ ordinal: monthlyOrdinal, dayOfWeek: monthlyDayOfWeek }]
           : [],
       recurrenceInterval:
         scheduleType === 'recurring'
@@ -277,6 +279,8 @@ export default function CreateChoreScreen() {
     recurrencePattern,
     recurrenceInterval,
     recurrenceDays,
+    monthlyOrdinal,
+    monthlyDayOfWeek,
     completeByTime,
     oneTimeTime,
     idealInterval,
@@ -592,10 +596,14 @@ export default function CreateChoreScreen() {
               recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
               recurrenceDays={recurrenceDays}
               completeByTime={completeByTime}
+              monthlyOrdinal={monthlyOrdinal}
+              monthlyDayOfWeek={monthlyDayOfWeek}
               onChangePattern={p => setRecurrencePattern(p as RecurrencePattern)}
               onChangeInterval={setRecurrenceInterval}
               onChangeDays={setRecurrenceDays}
               onChangeTime={setCompleteByTime}
+              onChangeMonthlyOrdinal={setMonthlyOrdinal}
+              onChangeMonthlyDayOfWeek={setMonthlyDayOfWeek}
             />
           )}
 
@@ -657,6 +665,8 @@ export default function CreateChoreScreen() {
               recurrencePattern={recurrencePattern}
               recurrenceDays={recurrenceDays}
               recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
+              monthlyOrdinal={monthlyOrdinal}
+              monthlyDayOfWeek={monthlyDayOfWeek}
             />
           )}
         </View>
@@ -665,11 +675,11 @@ export default function CreateChoreScreen() {
         <View style={styles.formSection}>
           <Text style={styles.sectionTitle}>Assign To</Text>
 
-          {memberProfiles.length === 0 ? (
+          {assignableProfiles.length === 0 ? (
             <Text style={styles.emptyAssigneesText}>No household members found</Text>
           ) : (
             <View style={styles.assigneeListContainer}>
-              {memberProfiles.map(p => {
+              {assignableProfiles.map(p => {
                 const isSelected = selectedAssignees.includes(p.id);
                 return (
                   <Pressable
@@ -690,6 +700,61 @@ export default function CreateChoreScreen() {
                       color={isSelected ? Colors.primary : Colors.textTertiary}
                     />
                   </Pressable>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Reorder selected assignees */}
+          {selectedAssignees.length >= 2 && (
+            <View style={styles.assigneeOrderSection}>
+              <Text style={styles.fieldLabel}>Rotation Order</Text>
+              {selectedAssignees.map((id, index) => {
+                const p = assignableProfiles.find(pr => pr.id === id);
+                if (!p) return null;
+                return (
+                  <View key={id} style={styles.assigneeOrderRow}>
+                    <Avatar
+                      name={p.name}
+                      size="sm"
+                      backgroundColor={p.avatarColor}
+                      imageUrl={p.avatarUrl}
+                    />
+                    <Text style={styles.assigneeOrderName}>{p.name}</Text>
+                    {index > 0 && (
+                      <Pressable
+                        onPress={() => {
+                          const arr = [...selectedAssignees];
+                          [arr[index - 1], arr[index]] = [arr[index], arr[index - 1]];
+                          setSelectedAssignees(arr);
+                        }}
+                        style={styles.assigneeReorderBtn}
+                        hitSlop={4}
+                      >
+                        <Ionicons name="arrow-up" size={18} color={Colors.textSecondary} />
+                      </Pressable>
+                    )}
+                    {index < selectedAssignees.length - 1 && (
+                      <Pressable
+                        onPress={() => {
+                          const arr = [...selectedAssignees];
+                          [arr[index], arr[index + 1]] = [arr[index + 1], arr[index]];
+                          setSelectedAssignees(arr);
+                        }}
+                        style={styles.assigneeReorderBtn}
+                        hitSlop={4}
+                      >
+                        <Ionicons name="arrow-down" size={18} color={Colors.textSecondary} />
+                      </Pressable>
+                    )}
+                    <Pressable
+                      onPress={() => toggleAssignee(id)}
+                      style={styles.assigneeReorderBtn}
+                      hitSlop={4}
+                    >
+                      <Ionicons name="close-circle" size={18} color={Colors.error} />
+                    </Pressable>
+                  </View>
                 );
               })}
             </View>
@@ -1093,6 +1158,28 @@ const styles = StyleSheet.create({
   },
   assigneeCheckRowActive: {
     backgroundColor: `${Colors.primary}10`,
+  },
+  assigneeOrderSection: {
+    marginTop: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  assigneeOrderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.xs,
+  },
+  assigneeOrderName: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+  assigneeReorderBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   assigneeCheckName: {
     ...Typography.body,

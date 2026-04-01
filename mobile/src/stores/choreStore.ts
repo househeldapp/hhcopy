@@ -82,11 +82,15 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
 
   completeChore: (instanceId, checklistCompleted, photos) => {
     const instance = get().choreInstances.find(ci => ci.id === instanceId);
+    const activeProfile = useProfileStore.getState().activeProfile;
+    const isAdmin = activeProfile?.role === 'admin';
     set(state => ({
       choreInstances: state.choreInstances.map(ci => {
         if (ci.id !== instanceId) return ci;
-        const newStatus: ChoreStatus = ci.requiresApproval ? 'awaiting_approval' : 'approved';
-        const xpAwarded = ci.requiresApproval ? 0 : ci.rewardPoints;
+        // Admin completing a chore auto-approves (skip awaiting_approval)
+        const skipApproval = isAdmin || !ci.requiresApproval;
+        const newStatus: ChoreStatus = skipApproval ? 'approved' : 'awaiting_approval';
+        const xpAwarded = skipApproval ? ci.rewardPoints : 0;
         return {
           ...ci,
           status: newStatus,
@@ -94,10 +98,15 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
           photos,
           completedAt: new Date().toISOString(),
           xpAwarded,
-          approvedAt: ci.requiresApproval ? null : new Date().toISOString(),
+          approvedAt: skipApproval ? new Date().toISOString() : null,
         };
       }),
     }));
+
+    // Award XP immediately if admin auto-approved
+    if (isAdmin && instance) {
+      useProfileStore.getState().updateXp(instance.assignedTo, instance.rewardPoints);
+    }
 
     // Auto-notify admins when chore goes to awaiting_approval
     if (instance?.requiresApproval) {
@@ -134,7 +143,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       ),
     })),
 
-  approveChore: instanceId =>
+  approveChore: instanceId => {
     set(state => ({
       choreInstances: state.choreInstances.map(ci =>
         ci.id === instanceId
@@ -146,16 +155,28 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
             }
           : ci
       ),
-    })),
+    }));
+    // Award +5 XP to the approving parent
+    const activeProfile = useProfileStore.getState().activeProfile;
+    if (activeProfile) {
+      useProfileStore.getState().updateXp(activeProfile.id, 5);
+    }
+  },
 
-  rejectChore: (instanceId, feedback) =>
+  rejectChore: (instanceId, feedback) => {
     set(state => ({
       choreInstances: state.choreInstances.map(ci =>
         ci.id === instanceId
           ? { ...ci, status: 'rejected' as const, rejectionFeedback: feedback }
           : ci
       ),
-    })),
+    }));
+    // Award +5 XP to the rejecting parent
+    const activeProfile = useProfileStore.getState().activeProfile;
+    if (activeProfile) {
+      useProfileStore.getState().updateXp(activeProfile.id, 5);
+    }
+  },
 
   createChore: chore => set(state => ({ chores: [...state.chores, chore] })),
 

@@ -13,8 +13,8 @@ export const mockProfiles = [
     avatarUrl: null,
     avatarColor: '#eb2563', // accent
     dateOfBirth: '1988-03-15',
-    totalXp: 0,
-    currentLevel: 1,
+    totalXp: 200,
+    currentLevel: 2,
     pointsBalance: 0,
     isActive: true,
     coppaConsentGiven: false,
@@ -30,8 +30,8 @@ export const mockProfiles = [
     avatarUrl: null,
     avatarColor: '#2563EB', // primary
     dateOfBirth: '1986-07-22',
-    totalXp: 0,
-    currentLevel: 1,
+    totalXp: 150,
+    currentLevel: 2,
     pointsBalance: 0,
     isActive: true,
     coppaConsentGiven: false,

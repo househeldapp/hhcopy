@@ -1,45 +1,79 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
 
 interface MonthlyDayPickerProps {
-  selectedDays: number[];
-  onToggleDay: (day: number) => void;
+  ordinal: number;
+  dayOfWeek: number;
+  onChangeOrdinal: (n: number) => void;
+  onChangeDayOfWeek: (d: number) => void;
 }
 
-const DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
-const COLUMNS = 7;
+const ORDINALS = [
+  { value: 1, label: '1st' },
+  { value: 2, label: '2nd' },
+  { value: 3, label: '3rd' },
+  { value: 4, label: '4th' },
+];
+
+const DAYS_OF_WEEK = [
+  { value: 0, label: 'Sun' },
+  { value: 1, label: 'Mon' },
+  { value: 2, label: 'Tue' },
+  { value: 3, label: 'Wed' },
+  { value: 4, label: 'Thu' },
+  { value: 5, label: 'Fri' },
+  { value: 6, label: 'Sat' },
+];
+
+const ORDINAL_LABELS = ['1st', '2nd', '3rd', '4th'];
+const DAY_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export const MonthlyDayPicker: React.FC<MonthlyDayPickerProps> = ({
-  selectedDays,
-  onToggleDay,
+  ordinal,
+  dayOfWeek,
+  onChangeOrdinal,
+  onChangeDayOfWeek,
 }) => {
-  const rows: number[][] = [];
-  for (let i = 0; i < DAYS.length; i += COLUMNS) {
-    rows.push(DAYS.slice(i, i + COLUMNS));
-  }
+  const preview = `${ORDINAL_LABELS[ordinal - 1]} ${DAY_LABELS[dayOfWeek]} of every month`;
 
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>Days of Month</Text>
-      <View style={styles.grid}>
-        {rows.map((row, rowIndex) => (
-          <View key={rowIndex} style={styles.row}>
-            {row.map(day => {
-              const isSelected = selectedDays.includes(day);
-              return (
-                <Pressable
-                  key={day}
-                  onPress={() => onToggleDay(day)}
-                  style={[styles.dayCell, isSelected && styles.dayCellSelected]}
-                >
-                  <Text style={[styles.dayText, isSelected && styles.dayTextSelected]}>{day}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ))}
+      <Text style={styles.label}>Week</Text>
+      <View style={styles.row}>
+        {ORDINALS.map(o => {
+          const isActive = ordinal === o.value;
+          return (
+            <Pressable
+              key={o.value}
+              onPress={() => onChangeOrdinal(o.value)}
+              style={[styles.chip, isActive && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, isActive && styles.chipTextActive]}>{o.label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
+
+      <Text style={styles.label}>Day</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <View style={styles.row}>
+          {DAYS_OF_WEEK.map(d => {
+            const isActive = dayOfWeek === d.value;
+            return (
+              <Pressable
+                key={d.value}
+                onPress={() => onChangeDayOfWeek(d.value)}
+                style={[styles.chip, isActive && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, isActive && styles.chipTextActive]}>{d.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </ScrollView>
+
+      <Text style={styles.preview}>{preview}</Text>
     </View>
   );
 };
@@ -52,31 +86,34 @@ const styles = StyleSheet.create({
     ...Typography.bodySmall,
     color: Colors.textSecondary,
   },
-  grid: {
-    gap: 6,
-  },
   row: {
     flexDirection: 'row',
     gap: 6,
   },
-  dayCell: {
-    width: 40,
+  chip: {
+    paddingHorizontal: Spacing.sm,
     height: 40,
     borderRadius: BorderRadius.sm,
     backgroundColor: Colors.surfaceSecondary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dayCellSelected: {
+  chipActive: {
     backgroundColor: Colors.primary,
   },
-  dayText: {
+  chipText: {
     ...Typography.bodySmall,
     fontFamily: Typography.fontFamily.medium,
     color: Colors.textSecondary,
   },
-  dayTextSelected: {
+  chipTextActive: {
     color: Colors.white,
     fontFamily: Typography.fontFamily.semiBold,
+  },
+  preview: {
+    ...Typography.bodySmall,
+    color: Colors.textTertiary,
+    fontStyle: 'italic',
+    marginTop: 4,
   },
 });

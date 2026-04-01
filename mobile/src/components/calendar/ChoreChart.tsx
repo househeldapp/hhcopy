@@ -59,27 +59,6 @@ function getInitials(name: string): string {
 // Sub-components
 // ---------------------------------------------------------------------------
 
-/** Renders effort dots (1-3) for a chore. */
-function EffortIndicator({ level }: { level: number }) {
-  return (
-    <View style={effortStyles.container}>
-      {[1, 2, 3].map(i => (
-        <View
-          key={i}
-          style={[effortStyles.dot, i <= level ? effortStyles.dotFilled : effortStyles.dotEmpty]}
-        />
-      ))}
-    </View>
-  );
-}
-
-const effortStyles = StyleSheet.create({
-  container: { flexDirection: 'row', gap: 2 },
-  dot: { width: 5, height: 5, borderRadius: 3 },
-  dotFilled: { backgroundColor: Colors.primary },
-  dotEmpty: { backgroundColor: Colors.border },
-});
-
 /** A small inline avatar circle. */
 function MiniAvatar({ name, profileId }: { name: string; profileId: string }) {
   const color = getProfileColor(profileId);
@@ -365,7 +344,6 @@ export function ChoreChart() {
                     <Text style={styles.sectionHeaderText} numberOfLines={1}>
                       {chore.name}
                     </Text>
-                    <EffortIndicator level={chore.effortLevel} />
                     <Ionicons
                       name={isExpanded ? 'chevron-down' : 'chevron-forward'}
                       size={14}
