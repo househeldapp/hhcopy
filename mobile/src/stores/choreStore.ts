@@ -106,6 +106,19 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
     // Award XP immediately if admin auto-approved
     if (isAdmin && instance) {
       useProfileStore.getState().updateXp(instance.assignedTo, instance.rewardPoints);
+
+      // Self-notification confirming auto-approval
+      const { addNotification } = useNotificationStore.getState();
+      const notification: AppNotification = {
+        id: `n-auto-${instanceId}-${Date.now()}`,
+        type: 'chore_approved',
+        title: 'Chore Complete!',
+        body: `You completed ${instance.choreName}! +${instance.rewardPoints} XP`,
+        isRead: false,
+        createdAt: new Date().toISOString(),
+        data: { choreInstanceId: instanceId },
+      };
+      addNotification(notification);
     }
 
     // Auto-notify admins when chore goes to awaiting_approval

@@ -108,6 +108,7 @@ export interface Chore {
   recurrenceDays: number[];
   monthlyRules: MonthlyRule[];
   recurrenceInterval: number;
+  biWeeklyWeek: 1 | 2;
   completeByTime: string;
   room: string;
   category: string;
