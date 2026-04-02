@@ -195,39 +195,41 @@ export function CalendarWeekView() {
                   const isComplete = isApproved || isAwaiting;
 
                   return (
-                    <Pressable
-                      key={ci.id}
-                      style={styles.choreCard}
-                      onPress={() => handleChorePress(ci.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${ci.choreName}, ${ci.status}`}
-                    >
-                      {/* Left: icon */}
-                      <View style={styles.choreIconContainer}>
-                        {ci.icon ? (
-                          <Text style={styles.choreIconEmoji}>{ci.icon}</Text>
-                        ) : (
-                          <Ionicons
-                            name="checkbox-outline"
-                            size={22}
-                            color={Colors.textSecondary}
-                          />
-                        )}
-                      </View>
+                    <View key={ci.id} style={styles.choreCard}>
+                      {/* Tappable area for navigation (icon + name) */}
+                      <Pressable
+                        style={styles.choreCardTappable}
+                        onPress={() => handleChorePress(ci.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${ci.choreName}, ${ci.status}`}
+                      >
+                        {/* Left: icon */}
+                        <View style={styles.choreIconContainer}>
+                          {ci.icon ? (
+                            <Text style={styles.choreIconEmoji}>{ci.icon}</Text>
+                          ) : (
+                            <Ionicons
+                              name="checkbox-outline"
+                              size={22}
+                              color={Colors.textSecondary}
+                            />
+                          )}
+                        </View>
 
-                      {/* Center: name + subtitle */}
-                      <View style={styles.choreInfo}>
-                        <Text style={styles.choreName} numberOfLines={1}>
-                          {ci.choreName}
-                        </Text>
-                        {subtitle ? (
-                          <Text style={styles.choreSubtitle} numberOfLines={1}>
-                            {subtitle}
+                        {/* Center: name + subtitle */}
+                        <View style={styles.choreInfo}>
+                          <Text style={styles.choreName} numberOfLines={1}>
+                            {ci.choreName}
                           </Text>
-                        ) : null}
-                      </View>
+                          {subtitle ? (
+                            <Text style={styles.choreSubtitle} numberOfLines={1}>
+                              {subtitle}
+                            </Text>
+                          ) : null}
+                        </View>
+                      </Pressable>
 
-                      {/* Right: points + completion circle */}
+                      {/* Right: points + completion circle (separate tap zone) */}
                       <View style={styles.choreRight}>
                         <View style={styles.pointsRow}>
                           <Ionicons name="star" size={12} color={Colors.secondary} />
@@ -239,8 +241,7 @@ export function CalendarWeekView() {
                             isApproved && styles.completionCircleApproved,
                             isAwaiting && styles.completionCircleAwaiting,
                           ]}
-                          onPress={e => {
-                            e.stopPropagation();
+                          onPress={() => {
                             if (!isComplete) handleQuickComplete(ci.id);
                           }}
                           accessibilityRole="checkbox"
@@ -261,7 +262,7 @@ export function CalendarWeekView() {
                           )}
                         </Pressable>
                       </View>
-                    </Pressable>
+                    </View>
                   );
                 })}
               </View>
@@ -414,7 +415,13 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.md,
     borderWidth: 1,
     borderColor: Colors.border,
-    paddingHorizontal: Spacing.sm,
+    paddingRight: Spacing.sm,
+  },
+  choreCardTappable: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: Spacing.sm,
     paddingVertical: 10,
     marginBottom: 8,
     gap: Spacing.xs,
