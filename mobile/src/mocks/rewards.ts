@@ -7,7 +7,8 @@ export interface Reward {
   name: string;
   icon: string | null;
   description: string;
-  pointCost: number;
+  assignedUsers: string[]; // profile IDs; empty = everyone
+  userPricing: Record<string, number>; // profileId → price, or '__all__' → price
   imageUrl: string | null;
   limitType: LimitType;
   limitPeriod: LimitPeriod;
@@ -38,7 +39,8 @@ export const mockRewards: Reward[] = [
     name: 'Movie Night',
     icon: '🎬',
     description: 'Pick any movie for family movie night this weekend!',
-    pointCost: 100,
+    assignedUsers: [],
+    userPricing: { '__all__': 100 },
     imageUrl: null,
     limitType: 'per_user',
     limitPeriod: 'weekly',
@@ -53,7 +55,8 @@ export const mockRewards: Reward[] = [
     name: 'Extra Screen Time (30 min)',
     icon: '📱',
     description: 'Get an extra 30 minutes of screen time today',
-    pointCost: 50,
+    assignedUsers: ['p-003', 'p-004'],
+    userPricing: { 'p-003': 50, 'p-004': 30 },
     imageUrl: null,
     limitType: 'per_user',
     limitPeriod: 'daily',
@@ -68,7 +71,8 @@ export const mockRewards: Reward[] = [
     name: 'Ice Cream Trip',
     icon: '🍦',
     description: 'A trip to the ice cream shop — pick any flavor!',
-    pointCost: 200,
+    assignedUsers: [],
+    userPricing: { '__all__': 200 },
     imageUrl: null,
     limitType: 'per_household',
     limitPeriod: 'weekly',
@@ -83,7 +87,8 @@ export const mockRewards: Reward[] = [
     name: 'New Book',
     icon: '📖',
     description: 'Choose any book under $15 from the bookstore',
-    pointCost: 150,
+    assignedUsers: [],
+    userPricing: { '__all__': 150 },
     imageUrl: null,
     limitType: 'per_user',
     limitPeriod: 'monthly',
@@ -98,7 +103,8 @@ export const mockRewards: Reward[] = [
     name: 'Stay Up Late (1 hour)',
     icon: '🌙',
     description: 'Stay up one hour past bedtime on a weekend night',
-    pointCost: 75,
+    assignedUsers: [],
+    userPricing: { '__all__': 75 },
     imageUrl: null,
     limitType: 'per_user',
     limitPeriod: 'weekly',
@@ -113,7 +119,8 @@ export const mockRewards: Reward[] = [
     name: 'Skip One Chore',
     icon: null,
     description: 'Skip any one assigned chore (not a high-effort one)',
-    pointCost: 300,
+    assignedUsers: [],
+    userPricing: { '__all__': 300 },
     imageUrl: null,
     limitType: 'per_user',
     limitPeriod: 'monthly',
