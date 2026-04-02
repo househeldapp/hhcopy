@@ -8,12 +8,16 @@ interface RecurrenceConfigProps {
   scheduleType: 'recurring' | 'one_time' | 'on_request';
   recurrencePattern: 'daily' | 'weekly' | 'bi_weekly' | 'monthly';
   recurrenceInterval: number;
-  recurrenceDays: number[]; // 0=Sun..6=Sat for weekly; 1-28 for monthly
+  recurrenceDays: number[]; // 0=Sun..6=Sat for weekly
   completeByTime: string;
+  monthlyOrdinal: number;
+  monthlyDayOfWeek: number;
   onChangePattern: (p: string) => void;
   onChangeInterval: (n: number) => void;
   onChangeDays: (days: number[]) => void;
   onChangeTime: (time: string) => void;
+  onChangeMonthlyOrdinal: (n: number) => void;
+  onChangeMonthlyDayOfWeek: (d: number) => void;
 }
 
 const PATTERN_OPTIONS: { value: string; label: string }[] = [
@@ -31,10 +35,14 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
   recurrenceInterval,
   recurrenceDays,
   completeByTime,
+  monthlyOrdinal,
+  monthlyDayOfWeek,
   onChangePattern,
   onChangeInterval,
   onChangeDays,
   onChangeTime,
+  onChangeMonthlyOrdinal,
+  onChangeMonthlyDayOfWeek,
 }) => {
   if (scheduleType !== 'recurring') return null;
 
@@ -43,14 +51,6 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
       onChangeDays(recurrenceDays.filter(d => d !== dayIndex));
     } else {
       onChangeDays([...recurrenceDays, dayIndex].sort((a, b) => a - b));
-    }
-  };
-
-  const toggleMonthDay = (day: number) => {
-    if (recurrenceDays.includes(day)) {
-      onChangeDays(recurrenceDays.filter(d => d !== day));
-    } else {
-      onChangeDays([...recurrenceDays, day].sort((a, b) => a - b));
     }
   };
 
@@ -171,7 +171,12 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
       {/* Monthly: MonthlyDayPicker */}
       {recurrencePattern === 'monthly' && (
         <View style={styles.section}>
-          <MonthlyDayPicker selectedDays={recurrenceDays} onToggleDay={toggleMonthDay} />
+          <MonthlyDayPicker
+            ordinal={monthlyOrdinal}
+            dayOfWeek={monthlyDayOfWeek}
+            onChangeOrdinal={onChangeMonthlyOrdinal}
+            onChangeDayOfWeek={onChangeMonthlyDayOfWeek}
+          />
         </View>
       )}
 

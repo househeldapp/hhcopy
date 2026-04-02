@@ -95,6 +95,8 @@ export default function EditChoreScreen() {
   const [recurrencePattern, setRecurrencePattern] = useState<RecurrencePattern>('weekly');
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
+  const [monthlyOrdinal, setMonthlyOrdinal] = useState(1);
+  const [monthlyDayOfWeek, setMonthlyDayOfWeek] = useState(1);
   const [completeByTime, setCompleteByTime] = useState('23:59');
   const [oneTimeTime, setOneTimeTime] = useState('');
   const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
@@ -137,6 +139,10 @@ export default function EditChoreScreen() {
       setRecurrencePattern(chore.recurrencePattern ?? 'weekly');
       setRecurrenceInterval(chore.recurrenceInterval);
       setRecurrenceDays([...chore.recurrenceDays]);
+      if (chore.monthlyRules.length > 0) {
+        setMonthlyOrdinal(chore.monthlyRules[0].ordinal);
+        setMonthlyDayOfWeek(chore.monthlyRules[0].dayOfWeek);
+      }
       setCompleteByTime(chore.completeByTime);
       if (chore.scheduleType === 'on_request') {
         setIdealInterval(String(chore.recurrenceInterval || 7));
@@ -209,7 +215,7 @@ export default function EditChoreScreen() {
       recurrenceDays: scheduleType === 'recurring' ? recurrenceDays : [],
       monthlyRules:
         scheduleType === 'recurring' && recurrencePattern === 'monthly'
-          ? [{ days_of_month: recurrenceDays }]
+          ? [{ ordinal: monthlyOrdinal, dayOfWeek: monthlyDayOfWeek }]
           : [],
       recurrenceInterval:
         scheduleType === 'recurring'
@@ -238,6 +244,8 @@ export default function EditChoreScreen() {
     recurrencePattern,
     recurrenceInterval,
     recurrenceDays,
+    monthlyOrdinal,
+    monthlyDayOfWeek,
     completeByTime,
     oneTimeTime,
     idealInterval,
@@ -571,10 +579,14 @@ export default function EditChoreScreen() {
               recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
               recurrenceDays={recurrenceDays}
               completeByTime={completeByTime}
+              monthlyOrdinal={monthlyOrdinal}
+              monthlyDayOfWeek={monthlyDayOfWeek}
               onChangePattern={p => setRecurrencePattern(p as RecurrencePattern)}
               onChangeInterval={setRecurrenceInterval}
               onChangeDays={setRecurrenceDays}
               onChangeTime={setCompleteByTime}
+              onChangeMonthlyOrdinal={setMonthlyOrdinal}
+              onChangeMonthlyDayOfWeek={setMonthlyDayOfWeek}
             />
           )}
 
@@ -636,6 +648,8 @@ export default function EditChoreScreen() {
               recurrencePattern={recurrencePattern}
               recurrenceDays={recurrenceDays}
               recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
+              monthlyOrdinal={monthlyOrdinal}
+              monthlyDayOfWeek={monthlyDayOfWeek}
             />
           )}
         </View>

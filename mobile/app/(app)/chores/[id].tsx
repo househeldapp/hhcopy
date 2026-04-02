@@ -39,9 +39,10 @@ function getScheduleDescription(chore: {
   recurrencePattern: string | null;
   recurrenceInterval: number;
   recurrenceDays: number[];
-  monthlyRules: { days_of_month: number[] }[];
+  monthlyRules: { ordinal: number; dayOfWeek: number }[];
 }): string {
   const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const ORDINALS = ['1st', '2nd', '3rd', '4th'];
   switch (chore.scheduleType) {
     case 'recurring': {
       if (chore.recurrencePattern === 'daily') {
@@ -55,11 +56,11 @@ function getScheduleDescription(chore: {
         return `${prefix} on ${days || 'no days set'}`;
       }
       if (chore.recurrencePattern === 'monthly') {
-        const monthDays =
-          chore.monthlyRules.length > 0
-            ? chore.monthlyRules[0].days_of_month.join(', ')
-            : chore.recurrenceDays.join(', ');
-        return `Monthly on day ${monthDays || 'none'}`;
+        if (chore.monthlyRules.length > 0) {
+          const rule = chore.monthlyRules[0];
+          return `Monthly on ${ORDINALS[rule.ordinal - 1]} ${WEEKDAYS[rule.dayOfWeek]}`;
+        }
+        return 'Monthly';
       }
       return 'Recurring';
     }
@@ -529,7 +530,11 @@ export default function ChoreDetailScreen() {
           {/* Modal actions */}
           <View style={styles.modalActions}>
             <Button
-              title={instance.requiresApproval ? 'Submit for Approval' : 'Mark Complete'}
+              title={
+                instance.requiresApproval && activeProfile?.role !== 'admin'
+                  ? 'Submit for Approval'
+                  : 'Mark Complete'
+              }
               onPress={handleSubmitCompletion}
               fullWidth
               disabled={!canComplete}
