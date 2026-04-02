@@ -48,6 +48,8 @@ const FloatingXP: React.FC<{ points: number; onDone: () => void }> = ({ points, 
   );
 };
 
+const EFFORT_LABELS: Record<number, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
+
 export default function ApprovalsScreen() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<Tab>('chores');
@@ -58,6 +60,11 @@ export default function ApprovalsScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const [floatingXp, setFloatingXp] = useState<{ id: string; points: number } | null>(null);
   const [photoModalUri, setPhotoModalUri] = useState<string | null>(null);
+
+  // Chore detail popup state
+  const [selectedChore, setSelectedChore] = useState<(typeof choreInstances)[0] | null>(null);
+  const [choreRejectMode, setChoreRejectMode] = useState(false);
+  const [choreRejectFeedback, setChoreRejectFeedback] = useState('');
 
   const choreInstances = useChoreStore(s => s.choreInstances);
   const approveChore = useChoreStore(s => s.approveChore);
@@ -140,6 +147,14 @@ export default function ApprovalsScreen() {
     }
   };
 
+  const formatDateTime = (dateStr: string, timeStr: string) => {
+    try {
+      return format(parseISO(`${dateStr}T${timeStr || '23:59'}:00`), 'MMM d, h:mm a');
+    } catch {
+      return `${dateStr} ${timeStr}`;
+    }
+  };
+
   const getChecklistProgress = (ci: (typeof choreInstances)[0]) => {
     if (!ci.checklist || ci.checklist.length === 0) return null;
     const total = ci.checklist.length;
@@ -156,6 +171,29 @@ export default function ApprovalsScreen() {
       ))}
     </View>
   );
+
+  const handleChoreApproveFromPopup = () => {
+    if (!selectedChore) return;
+    handleApproveChore(selectedChore.id);
+    setSelectedChore(null);
+    setChoreRejectMode(false);
+    setChoreRejectFeedback('');
+  };
+
+  const handleChoreRejectFromPopup = () => {
+    if (!selectedChore) return;
+    rejectChore(selectedChore.id, choreRejectFeedback);
+    setSelectedChore(null);
+    setChoreRejectMode(false);
+    setChoreRejectFeedback('');
+    showToast('Chore rejected');
+  };
+
+  const closeChorePopup = () => {
+    setSelectedChore(null);
+    setChoreRejectMode(false);
+    setChoreRejectFeedback('');
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -199,67 +237,32 @@ export default function ApprovalsScreen() {
           ) : (
             pendingChores.map(ci => {
               const profile = getProfile(ci.assignedTo);
-              const checklistProgress = getChecklistProgress(ci);
               return (
-                <View key={ci.id} style={styles.card}>
-                  <View style={styles.cardHeader}>
-                    <Avatar
-                      name={profile?.name ?? '?'}
-                      size="sm"
-                      backgroundColor={profile?.avatarColor ?? undefined}
-                    />
-                    <Text style={styles.cardAssignee}>{profile?.name ?? 'Unknown'}</Text>
-                  </View>
-                  <Text style={styles.cardTitle}>{ci.choreName}</Text>
-                  <View style={styles.cardMeta}>
-                    <Text style={styles.cardMetaText}>Completed {formatTime(ci.completedAt)}</Text>
-                    {renderEffortDots(ci.effortLevel)}
-                    <Text style={styles.cardPoints}>+{ci.rewardPoints} pts</Text>
-                  </View>
-
-                  {/* Checklist progress */}
-                  {checklistProgress && (
-                    <View style={styles.checklistRow}>
-                      <Ionicons name="list" size={14} color={Colors.textSecondary} />
-                      <Text style={styles.checklistText}>
-                        Checklist: {checklistProgress.completed}/{checklistProgress.total}
-                      </Text>
-                    </View>
-                  )}
-
-                  {/* Photo thumbnails */}
-                  {ci.photos && ci.photos.length > 0 && (
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      style={styles.photoRow}
-                    >
-                      {ci.photos.map((uri, idx) => (
-                        <Pressable key={idx} onPress={() => setPhotoModalUri(uri)}>
-                          <Image source={{ uri }} style={styles.photoThumb} />
-                        </Pressable>
-                      ))}
-                    </ScrollView>
-                  )}
-
-                  <View style={styles.cardActionsWrapper}>
-                    <View style={styles.cardActions}>
-                      <Button
-                        title="Approve"
-                        onPress={() => handleApproveChore(ci.id)}
-                        variant="primary"
-                      />
-                      <Button
-                        title="Reject"
-                        onPress={() => handleOpenReject(ci.id, 'chores')}
-                        variant="secondary"
-                      />
-                    </View>
-                    {floatingXp && floatingXp.id === ci.id && (
-                      <FloatingXP points={floatingXp.points} onDone={() => setFloatingXp(null)} />
+                <Pressable
+                  key={ci.id}
+                  style={styles.listRow}
+                  onPress={() => {
+                    setSelectedChore(ci);
+                    setChoreRejectMode(false);
+                  }}
+                >
+                  <View style={styles.listRowIcon}>
+                    {ci.icon ? (
+                      <Text style={styles.listRowEmoji}>{ci.icon}</Text>
+                    ) : (
+                      <Ionicons name="checkbox-outline" size={22} color={Colors.textSecondary} />
                     )}
                   </View>
-                </View>
+                  <View style={styles.listRowInfo}>
+                    <Text style={styles.listRowTitle} numberOfLines={1}>
+                      {ci.choreName}
+                    </Text>
+                    <Text style={styles.listRowSub} numberOfLines={1}>
+                      {profile?.name ?? 'Unknown'} · {formatTime(ci.completedAt)}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
+                </Pressable>
               );
             })
           )
@@ -303,6 +306,172 @@ export default function ApprovalsScreen() {
           })
         )}
       </ScrollView>
+
+      {/* Chore Detail Popup */}
+      {selectedChore &&
+        (() => {
+          const ci = selectedChore;
+          const profile = getProfile(ci.assignedTo);
+          const checklistProgress = getChecklistProgress(ci);
+          const dollarValue = (ci.rewardPoints * 0.01).toFixed(2);
+          return (
+            <RNModal visible transparent animationType="slide" onRequestClose={closeChorePopup}>
+              <View style={styles.popupOverlay}>
+                <View style={styles.popupContainer}>
+                  {/* Popup header */}
+                  <View style={styles.popupHeader}>
+                    <Text style={styles.popupTitle} numberOfLines={1}>
+                      {ci.choreName}
+                    </Text>
+                    <Pressable onPress={closeChorePopup} style={styles.popupCloseBtn}>
+                      <Ionicons name="close" size={22} color={Colors.textSecondary} />
+                    </Pressable>
+                  </View>
+
+                  <ScrollView showsVerticalScrollIndicator={false}>
+                    {/* Large emoji */}
+                    <View style={styles.popupEmojiWrapper}>
+                      {ci.icon ? (
+                        <Text style={styles.popupEmoji}>{ci.icon}</Text>
+                      ) : (
+                        <Ionicons name="checkbox-outline" size={48} color={Colors.textSecondary} />
+                      )}
+                    </View>
+
+                    {/* Detail rows */}
+                    <View style={styles.detailRow}>
+                      <Text style={styles.detailLabel}>Completed by</Text>
+                      <View style={styles.detailValueRow}>
+                        <Avatar
+                          name={profile?.name ?? '?'}
+                          size="xs"
+                          backgroundColor={profile?.avatarColor ?? undefined}
+                        />
+                        <Text style={styles.detailValue}>{profile?.name ?? 'Unknown'}</Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.detailRow}>
+                      <Text style={styles.detailLabel}>Submitted</Text>
+                      <Text style={styles.detailValue}>{formatTime(ci.completedAt)}</Text>
+                    </View>
+
+                    <View style={styles.detailRow}>
+                      <Text style={styles.detailLabel}>Due</Text>
+                      <Text style={styles.detailValue}>
+                        {formatDateTime(ci.dueDate, ci.dueTime)}
+                      </Text>
+                    </View>
+
+                    <View style={styles.detailRow}>
+                      <Text style={styles.detailLabel}>Effort</Text>
+                      <View style={styles.detailValueRow}>
+                        {renderEffortDots(ci.effortLevel)}
+                        <Text style={styles.detailValue}>{EFFORT_LABELS[ci.effortLevel]}</Text>
+                      </View>
+                    </View>
+
+                    <View style={[styles.detailRow, styles.detailRowLast]}>
+                      <Text style={styles.detailLabel}>Reward Points</Text>
+                      <Text style={styles.detailValue}>
+                        {ci.rewardPoints} pts (${dollarValue})
+                      </Text>
+                    </View>
+
+                    {/* Checklist progress */}
+                    {checklistProgress && (
+                      <View style={styles.popupChecklistRow}>
+                        <Ionicons
+                          name={
+                            checklistProgress.completed === checklistProgress.total
+                              ? 'checkmark-circle'
+                              : 'warning-outline'
+                          }
+                          size={16}
+                          color={
+                            checklistProgress.completed === checklistProgress.total
+                              ? Colors.success
+                              : Colors.warning
+                          }
+                        />
+                        <Text style={styles.popupChecklistText}>
+                          {checklistProgress.completed}/{checklistProgress.total} items completed
+                        </Text>
+                      </View>
+                    )}
+
+                    {/* Photo thumbnails */}
+                    {ci.photos && ci.photos.length > 0 && (
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        style={styles.photoRow}
+                      >
+                        {ci.photos.map((uri, idx) => (
+                          <Pressable
+                            key={idx}
+                            onPress={() => {
+                              closeChorePopup();
+                              setPhotoModalUri(uri);
+                            }}
+                          >
+                            <Image source={{ uri }} style={styles.photoThumb} />
+                          </Pressable>
+                        ))}
+                      </ScrollView>
+                    )}
+
+                    {/* XP info */}
+                    <View style={styles.popupXpRow}>
+                      <Ionicons name="star" size={16} color={Colors.secondary} />
+                      <Text style={styles.popupXpText}>+{ci.rewardPoints} XP on approval</Text>
+                    </View>
+
+                    {/* Action buttons */}
+                    {choreRejectMode ? (
+                      <View style={styles.rejectModeContainer}>
+                        <TextInput
+                          label=""
+                          value={choreRejectFeedback}
+                          onChangeText={setChoreRejectFeedback}
+                          placeholder="Reason for rejection (optional)..."
+                          multiline
+                        />
+                        <Pressable
+                          style={styles.submitRejectionButton}
+                          onPress={handleChoreRejectFromPopup}
+                        >
+                          <Text style={styles.actionButtonText}>Submit Rejection</Text>
+                        </Pressable>
+                        <Pressable
+                          style={styles.cancelLink}
+                          onPress={() => setChoreRejectMode(false)}
+                        >
+                          <Text style={styles.cancelLinkText}>Cancel</Text>
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <View style={styles.popupActions}>
+                        <Pressable
+                          style={styles.rejectButton}
+                          onPress={() => setChoreRejectMode(true)}
+                        >
+                          <Text style={styles.actionButtonText}>Reject</Text>
+                        </Pressable>
+                        <Pressable
+                          style={styles.approveButton}
+                          onPress={handleChoreApproveFromPopup}
+                        >
+                          <Text style={styles.actionButtonText}>Approve</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                  </ScrollView>
+                </View>
+              </View>
+            </RNModal>
+          );
+        })()}
 
       {/* Photo Full-Screen Modal */}
       <RNModal
@@ -410,6 +579,43 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     paddingBottom: Spacing.lg,
   },
+
+  // List rows (chore tab)
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.sm,
+    marginBottom: Spacing.xs,
+    ...Shadows.sm,
+  },
+  listRowIcon: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: Spacing.xs,
+  },
+  listRowEmoji: {
+    fontSize: 22,
+  },
+  listRowInfo: {
+    flex: 1,
+    marginRight: Spacing.xs,
+  },
+  listRowTitle: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    fontFamily: Typography.fontFamily.semiBold,
+  },
+  listRowSub: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+
+  // Rewards tab — keep existing card styles
   card: {
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.lg,
@@ -526,5 +732,138 @@ const styles = StyleSheet.create({
   photoFull: {
     width: '90%',
     height: '70%',
+  },
+
+  // Chore detail popup
+  popupOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  popupContainer: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: BorderRadius.lg,
+    borderTopRightRadius: BorderRadius.lg,
+    maxHeight: '85%',
+    padding: Spacing.md,
+  },
+  popupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.sm,
+  },
+  popupTitle: {
+    ...Typography.h3,
+    color: Colors.textPrimary,
+    flex: 1,
+    marginRight: Spacing.xs,
+  },
+  popupCloseBtn: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  popupEmojiWrapper: {
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  popupEmoji: {
+    fontSize: 48,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.xs,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+  },
+  detailRowLast: {
+    borderBottomWidth: 0,
+    marginBottom: Spacing.sm,
+  },
+  detailLabel: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
+  },
+  detailValue: {
+    ...Typography.bodySmall,
+    color: Colors.textPrimary,
+    fontFamily: Typography.fontFamily.medium,
+  },
+  detailValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  popupChecklistRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: Spacing.xs,
+    marginBottom: Spacing.xs,
+  },
+  popupChecklistText: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
+  },
+  popupXpRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: Spacing.xs,
+    marginBottom: Spacing.md,
+  },
+  popupXpText: {
+    ...Typography.bodySmall,
+    color: Colors.secondary,
+    fontFamily: Typography.fontFamily.semiBold,
+  },
+  popupActions: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  rejectButton: {
+    flex: 1,
+    height: 48,
+    backgroundColor: Colors.error,
+    borderRadius: BorderRadius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  approveButton: {
+    flex: 1,
+    height: 48,
+    backgroundColor: Colors.success,
+    borderRadius: BorderRadius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionButtonText: {
+    ...Typography.button,
+    color: Colors.white,
+  },
+  rejectModeContainer: {
+    marginBottom: Spacing.sm,
+  },
+  submitRejectionButton: {
+    height: 48,
+    backgroundColor: Colors.error,
+    borderRadius: BorderRadius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: Spacing.sm,
+  },
+  cancelLink: {
+    alignItems: 'center',
+    paddingVertical: Spacing.xs,
+    marginTop: 4,
+  },
+  cancelLinkText: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
   },
 });
