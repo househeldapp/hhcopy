@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
-import { Avatar, Button, Modal, Toast, EmptyState } from '../../../src/components/ui';
+import { Avatar, Toast, EmptyState } from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
 
 type Tab = 'chores' | 'rewards';
@@ -53,9 +53,6 @@ const EFFORT_LABELS: Record<number, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard
 export default function ApprovalsScreen() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<Tab>('chores');
-  const [rejectModalVisible, setRejectModalVisible] = useState(false);
-  const [rejectTarget, setRejectTarget] = useState<{ id: string; type: Tab } | null>(null);
-  const [rejectFeedback, setRejectFeedback] = useState('');
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [floatingXp, setFloatingXp] = useState<{ id: string; points: number } | null>(null);
@@ -66,6 +63,11 @@ export default function ApprovalsScreen() {
   const [choreRejectMode, setChoreRejectMode] = useState(false);
   const [choreRejectFeedback, setChoreRejectFeedback] = useState('');
 
+  // Reward detail popup state
+  const [selectedReward, setSelectedReward] = useState<(typeof redemptions)[0] | null>(null);
+  const [rewardDenyMode, setRewardDenyMode] = useState(false);
+  const [denyFeedback, setDenyFeedback] = useState('');
+
   const choreInstances = useChoreStore(s => s.choreInstances);
   const approveChore = useChoreStore(s => s.approveChore);
   const rejectChore = useChoreStore(s => s.rejectChore);
@@ -74,6 +76,8 @@ export default function ApprovalsScreen() {
   const approveRedemption = useRewardStore(s => s.approveRedemption);
   const denyRedemption = useRewardStore(s => s.denyRedemption);
   const loadRewards = useRewardStore(s => s.loadMockData);
+  const rewards = useRewardStore(s => s.rewards);
+  const checkLimit = useRewardStore(s => s.checkLimit);
   const profiles = useProfileStore(s => s.profiles);
   const updateXp = useProfileStore(s => s.updateXp);
   const loadProfiles = useProfileStore(s => s.loadMockData);
@@ -117,25 +121,6 @@ export default function ApprovalsScreen() {
   const handleApproveRedemption = (redemptionId: string) => {
     approveRedemption(redemptionId);
     showToast('Reward approved!');
-  };
-
-  const handleOpenReject = (id: string, type: Tab) => {
-    setRejectTarget({ id, type });
-    setRejectFeedback('');
-    setRejectModalVisible(true);
-  };
-
-  const handleConfirmReject = () => {
-    if (!rejectTarget) return;
-    if (rejectTarget.type === 'chores') {
-      rejectChore(rejectTarget.id, rejectFeedback);
-    } else {
-      denyRedemption(rejectTarget.id, rejectFeedback);
-    }
-    setRejectModalVisible(false);
-    const wasReward = rejectTarget.type === 'rewards';
-    setRejectTarget(null);
-    showToast(wasReward ? 'Reward denied. Points refunded.' : 'Chore rejected. +5 XP for review');
   };
 
   const formatTime = (iso: string | null) => {
@@ -276,32 +261,29 @@ export default function ApprovalsScreen() {
           pendingRedemptions.map(rd => {
             const profile = getProfile(rd.profileId);
             return (
-              <View key={rd.id} style={styles.card}>
-                <View style={styles.cardHeader}>
-                  <Avatar
-                    name={profile?.name ?? '?'}
-                    size="sm"
-                    backgroundColor={profile?.avatarColor ?? undefined}
-                  />
-                  <Text style={styles.cardAssignee}>{profile?.name ?? 'Unknown'}</Text>
+              <Pressable
+                key={rd.id}
+                style={styles.listRow}
+                onPress={() => {
+                  setSelectedReward(rd);
+                  setRewardDenyMode(false);
+                  setDenyFeedback('');
+                }}
+              >
+                <View style={styles.listRowIcon}>
+                  <Ionicons name="gift" size={22} color={Colors.primary} />
                 </View>
-                <Text style={styles.cardTitle}>{rd.rewardName}</Text>
-                <Text style={styles.cardPoints}>{rd.pointsSpent} pts spent</Text>
-                <View style={styles.cardActionsWrapper}>
-                  <View style={styles.cardActions}>
-                    <Button
-                      title="Approve"
-                      onPress={() => handleApproveRedemption(rd.id)}
-                      variant="primary"
-                    />
-                    <Button
-                      title="Reject"
-                      onPress={() => handleOpenReject(rd.id, 'rewards')}
-                      variant="secondary"
-                    />
-                  </View>
+                <View style={styles.listRowInfo}>
+                  <Text style={styles.listRowTitle} numberOfLines={1}>
+                    {rd.rewardName}
+                  </Text>
+                  <Text style={styles.listRowSub} numberOfLines={1}>
+                    {profile?.name ?? 'Unknown'} {'\u00B7'} {rd.pointsSpent} pts {'\u00B7'}{' '}
+                    {formatTime(rd.createdAt)}
+                  </Text>
                 </View>
-              </View>
+                <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
+              </Pressable>
             );
           })
         )}
@@ -473,6 +455,141 @@ export default function ApprovalsScreen() {
           );
         })()}
 
+      {/* Reward Detail Popup */}
+      {selectedReward &&
+        (() => {
+          const rd = selectedReward;
+          const profile = getProfile(rd.profileId);
+          const reward = rewards.find(r => r.id === rd.rewardId);
+          const limitInfo = reward ? checkLimit(reward.id, rd.profileId) : null;
+          const dollarValue = (rd.pointsSpent * 0.01).toFixed(2);
+
+          const closeRewardPopup = () => {
+            setSelectedReward(null);
+            setRewardDenyMode(false);
+            setDenyFeedback('');
+          };
+
+          const handleRewardApprove = () => {
+            handleApproveRedemption(rd.id);
+            closeRewardPopup();
+          };
+
+          const handleRewardDenySubmit = () => {
+            denyRedemption(rd.id, denyFeedback);
+            closeRewardPopup();
+            showToast('Reward denied. Points refunded.');
+          };
+
+          return (
+            <RNModal visible transparent animationType="slide" onRequestClose={closeRewardPopup}>
+              <View style={styles.popupOverlay}>
+                <View style={styles.popupContainer}>
+                  {/* Popup header */}
+                  <View style={styles.popupHeader}>
+                    <Text style={styles.popupTitle} numberOfLines={1}>
+                      {rd.rewardName}
+                    </Text>
+                    <Pressable onPress={closeRewardPopup} style={styles.popupCloseBtn}>
+                      <Ionicons name="close" size={22} color={Colors.textSecondary} />
+                    </Pressable>
+                  </View>
+
+                  <ScrollView showsVerticalScrollIndicator={false}>
+                    {/* Large emoji / icon */}
+                    <View style={styles.popupEmojiWrapper}>
+                      {reward?.icon ? (
+                        <Text style={styles.popupEmoji}>{reward.icon}</Text>
+                      ) : (
+                        <Ionicons name="gift" size={48} color={Colors.primary} />
+                      )}
+                    </View>
+
+                    {/* Detail rows */}
+                    <View style={styles.detailRow}>
+                      <Text style={styles.detailLabel}>Redeemed by</Text>
+                      <View style={styles.detailValueRow}>
+                        <Avatar
+                          name={profile?.name ?? '?'}
+                          size="xs"
+                          backgroundColor={profile?.avatarColor ?? undefined}
+                        />
+                        <Text style={styles.detailValue}>{profile?.name ?? 'Unknown'}</Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.detailRow}>
+                      <Text style={styles.detailLabel}>Cost</Text>
+                      <Text style={styles.detailValue}>
+                        {rd.pointsSpent} pts (${dollarValue})
+                      </Text>
+                    </View>
+
+                    <View style={styles.detailRow}>
+                      <Text style={styles.detailLabel}>Purchase Date</Text>
+                      <Text style={styles.detailValue}>{formatTime(rd.createdAt)}</Text>
+                    </View>
+
+                    <View style={styles.detailRow}>
+                      <Text style={styles.detailLabel}>Scheduled For</Text>
+                      <Text style={styles.detailValue}>
+                        {rd.scheduledDate
+                          ? formatDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
+                          : 'Immediate'}
+                      </Text>
+                    </View>
+
+                    {limitInfo && (
+                      <View style={[styles.detailRow, styles.detailRowLast]}>
+                        <Text style={styles.detailLabel}>Limit</Text>
+                        <Text style={styles.detailValue}>{limitInfo.message}</Text>
+                      </View>
+                    )}
+                    {!limitInfo && <View style={styles.detailRowLast} />}
+
+                    {/* Action buttons */}
+                    {rewardDenyMode ? (
+                      <View style={styles.rejectModeContainer}>
+                        <TextInput
+                          label=""
+                          value={denyFeedback}
+                          onChangeText={setDenyFeedback}
+                          placeholder="Reason for denial (optional)..."
+                          multiline
+                        />
+                        <Pressable
+                          style={styles.submitRejectionButton}
+                          onPress={handleRewardDenySubmit}
+                        >
+                          <Text style={styles.actionButtonText}>Submit Denial</Text>
+                        </Pressable>
+                        <Pressable
+                          style={styles.cancelLink}
+                          onPress={() => setRewardDenyMode(false)}
+                        >
+                          <Text style={styles.cancelLinkText}>Cancel</Text>
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <View style={styles.popupActions}>
+                        <Pressable
+                          style={styles.rejectButton}
+                          onPress={() => setRewardDenyMode(true)}
+                        >
+                          <Text style={styles.actionButtonText}>Deny</Text>
+                        </Pressable>
+                        <Pressable style={styles.approveButton} onPress={handleRewardApprove}>
+                          <Text style={styles.actionButtonText}>Approve</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                  </ScrollView>
+                </View>
+              </View>
+            </RNModal>
+          );
+        })()}
+
       {/* Photo Full-Screen Modal */}
       <RNModal
         visible={photoModalUri !== null}
@@ -492,29 +609,6 @@ export default function ApprovalsScreen() {
           )}
         </View>
       </RNModal>
-
-      {/* Reject Modal */}
-      <Modal
-        visible={rejectModalVisible}
-        onClose={() => setRejectModalVisible(false)}
-        title="Rejection Feedback"
-      >
-        <TextInput
-          label="Reason (optional)"
-          value={rejectFeedback}
-          onChangeText={setRejectFeedback}
-          placeholder="Why was this rejected?"
-          multiline
-        />
-        <View style={styles.modalActions}>
-          <Button
-            title="Confirm Reject"
-            onPress={handleConfirmReject}
-            variant="primary"
-            fullWidth
-          />
-        </View>
-      </Modal>
 
       <Toast
         message={toastMessage}
