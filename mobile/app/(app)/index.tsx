@@ -37,11 +37,14 @@ export default function Home() {
   // Yesterday's Recap data
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
   const getStreaksForProfile = useGamificationStore(s => s.getStreaksForProfile);
+  const familyStreak = useGamificationStore(s => s.familyStreak);
+  const loadGamificationData = useGamificationStore(s => s.loadMockData);
 
   // Ensure choreStore has data
   useEffect(() => {
     if (choreInstances.length === 0) loadChoreData();
-  }, [choreInstances.length, loadChoreData]);
+    loadGamificationData();
+  }, [choreInstances.length, loadChoreData, loadGamificationData]);
 
   // Get ALL today's chores (no profileId filter)
   const todayChores = useMemo(() => {
@@ -206,7 +209,14 @@ export default function Home() {
               denominator={totalCount}
             />
             <View style={styles.overviewText}>
-              <Text style={styles.overviewTitle}>Today&apos;s Tasks</Text>
+              <View style={styles.overviewTitleRow}>
+                <Text style={styles.overviewTitle}>Today&apos;s Tasks</Text>
+                {familyStreak.currentStreak > 0 && (
+                  <Text style={styles.streakBadge}>
+                    {'\uD83D\uDD25'} {familyStreak.currentStreak}
+                  </Text>
+                )}
+              </View>
               <Text style={styles.overviewSubtitle}>
                 {completedCount} of {totalCount} complete
               </Text>
@@ -287,6 +297,26 @@ export default function Home() {
             {recapExpanded && (
               <>
                 <View style={styles.recapDivider} />
+                {familyStreak.streakBrokenBy && familyStreak.streakBrokenBy.length > 0 && (
+                  <View style={styles.streakMessage}>
+                    <Text style={styles.streakBrokenText}>
+                      {'\uD83D\uDD25\u274C'}{' '}
+                      {familyStreak.streakBrokenBy.length === 1
+                        ? familyStreak.streakBrokenBy[0]
+                        : familyStreak.streakBrokenBy.slice(0, -1).join(', ') +
+                          ' and ' +
+                          familyStreak.streakBrokenBy[familyStreak.streakBrokenBy.length - 1]}{' '}
+                      broke the family streak
+                    </Text>
+                  </View>
+                )}
+                {!familyStreak.streakBrokenBy && familyStreak.currentStreak > 0 && (
+                  <View style={styles.streakMessage}>
+                    <Text style={styles.streakContinueText}>
+                      {'\uD83D\uDD25'} Family streak continues! Day {familyStreak.currentStreak}
+                    </Text>
+                  </View>
+                )}
                 <Text style={styles.recapStat}>
                   Completed: {yesterdayRecap.completed.length}/{yesterdayRecap.all.length} chores
                 </Text>
@@ -374,9 +404,19 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: Spacing.md,
   },
+  overviewTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   overviewTitle: {
     ...Typography.h3,
     color: Colors.white,
+  },
+  streakBadge: {
+    ...Typography.bodySmall,
+    fontFamily: Typography.fontFamily.bold,
+    color: Colors.secondary,
   },
   overviewSubtitle: {
     ...Typography.bodyLarge,
@@ -473,6 +513,21 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textPrimary,
     flex: 1,
+  },
+  streakMessage: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    marginBottom: Spacing.xs,
+  },
+  streakBrokenText: {
+    ...Typography.bodySmall,
+    color: Colors.error,
+    fontFamily: Typography.fontFamily.semiBold,
+  },
+  streakContinueText: {
+    ...Typography.bodySmall,
+    color: Colors.success,
+    fontFamily: Typography.fontFamily.semiBold,
   },
 
   // Quick Actions
