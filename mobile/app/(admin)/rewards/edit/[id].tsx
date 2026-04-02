@@ -572,10 +572,12 @@ const styles = StyleSheet.create({
     color: Colors.error,
   },
   iconSelector: {
-    width: 48,
-    height: 48,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: Spacing.sm,
+    minHeight: 48,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -587,9 +589,10 @@ const styles = StyleSheet.create({
   iconPlaceholder: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.xs,
   },
   iconPlaceholderText: {
-    ...Typography.caption,
+    ...Typography.body,
     color: Colors.textTertiary,
   },
   removeIconText: {

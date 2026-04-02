@@ -80,7 +80,12 @@ export const useRewardStore = create<RewardState>((set, get) => ({
   weeklyResetDay: 1,
   monthlyResetDay: 1,
 
-  loadMockData: () => set({ rewards: mockRewards, redemptions: mockRedemptions }),
+  loadMockData: () => {
+    const { rewards } = get();
+    if (rewards.length === 0) {
+      set({ rewards: mockRewards, redemptions: mockRedemptions });
+    }
+  },
 
   setSortBy: sortBy => set({ sortBy }),
   setFilterBy: filterBy => set({ filterBy }),
