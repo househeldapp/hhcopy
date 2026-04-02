@@ -21,8 +21,8 @@ import {
   BorderRadius,
   REWARD_ICON_CATEGORIES,
 } from '../../../src/constants';
-import { useRewardStore } from '../../../src/stores';
-import { Button, PointStepper, TextInput, EmojiPicker } from '../../../src/components/ui';
+import { useProfileStore, useRewardStore } from '../../../src/stores';
+import { Button, PointStepper, TextInput, EmojiPicker, Avatar } from '../../../src/components/ui';
 import { LimitPeriod, LimitType } from '../../../src/mocks/rewards';
 
 const LIMIT_TYPES: { value: LimitType; label: string }[] = [
@@ -38,9 +38,18 @@ const LIMIT_PERIODS: { value: LimitPeriod; label: string }[] = [
   { value: 'unlimited', label: 'Unlimited' },
 ];
 
+const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHLY_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
+
 export default function CreateReward() {
   const router = useRouter();
   const { createReward } = useRewardStore();
+  const profiles = useProfileStore(s => s.profiles);
+  const members = profiles.filter(p => p.role === 'member');
+  const weeklyResetDay = useRewardStore(s => s.weeklyResetDay);
+  const monthlyResetDay = useRewardStore(s => s.monthlyResetDay);
+  const storeSetWeeklyResetDay = useRewardStore(s => s.setWeeklyResetDay);
+  const storeSetMonthlyResetDay = useRewardStore(s => s.setMonthlyResetDay);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -53,6 +62,28 @@ export default function CreateReward() {
   const [requiresScheduling, setRequiresScheduling] = useState(true);
   const [requiresApproval, setRequiresApproval] = useState(false);
   const [imageUri, setImageUri] = useState<string | null>(null);
+
+  // Per-user pricing state
+  const [allUsers, setAllUsers] = useState(true);
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [perUserPrices, setPerUserPrices] = useState<Record<string, number>>({});
+
+  const toggleUserSelected = (userId: string) => {
+    setSelectedUserIds(prev => {
+      if (prev.includes(userId)) {
+        return prev.filter(id => id !== userId);
+      }
+      // Initialize price when selecting
+      if (!perUserPrices[userId]) {
+        setPerUserPrices(pp => ({ ...pp, [userId]: 50 }));
+      }
+      return [...prev, userId];
+    });
+  };
+
+  const setUserPrice = (userId: string, value: number) => {
+    setPerUserPrices(pp => ({ ...pp, [userId]: value }));
+  };
 
   const pickImage = (source: 'camera' | 'library') => async () => {
     try {
@@ -92,15 +123,24 @@ export default function CreateReward() {
       Alert.alert('Required', 'Please enter a reward name');
       return;
     }
-    if (pointCost <= 0) {
+    if (allUsers && pointCost <= 0) {
       Alert.alert('Required', 'Point cost must be greater than 0');
       return;
     }
+    if (!allUsers && selectedUserIds.length === 0) {
+      Alert.alert('Required', 'Select at least one member or enable "All Users"');
+      return;
+    }
+
+    const assignedUsers = allUsers ? [] : selectedUserIds;
+    const userPricing = allUsers ? { __all__: pointCost } : perUserPrices;
+
     createReward({
       name: name.trim(),
       icon,
       description: description.trim(),
-      pointCost,
+      assignedUsers,
+      userPricing,
       imageUrl: imageUri,
       limitType,
       limitPeriod,
@@ -170,10 +210,65 @@ export default function CreateReward() {
           )}
         </Pressable>
 
-        {/* Point Cost */}
+        {/* Point Cost / Per-User Pricing */}
         <Text style={styles.sectionTitle}>Point Cost</Text>
-        <PointStepper value={pointCost} onChange={setPointCost} step={10} />
-        <Text style={styles.helperText}>10 points = $1.00</Text>
+
+        <View style={styles.toggleRow}>
+          <View style={styles.toggleInfo}>
+            <Text style={styles.toggleLabel}>All Users</Text>
+            <Text style={styles.toggleHelper}>Apply the same price to everyone</Text>
+          </View>
+          <Switch
+            value={allUsers}
+            onValueChange={v => {
+              setAllUsers(v);
+              if (v) setSelectedUserIds([]);
+            }}
+            trackColor={{ true: Colors.primary }}
+          />
+        </View>
+
+        {allUsers ? (
+          <>
+            <PointStepper value={pointCost} onChange={setPointCost} step={10} />
+            <Text style={styles.helperText}>10 points = $1.00</Text>
+          </>
+        ) : (
+          <>
+            <Text style={styles.label}>Select members and set their price</Text>
+            {members.map(member => {
+              const isSelected = selectedUserIds.includes(member.id);
+              return (
+                <View key={member.id} style={styles.memberRow}>
+                  <Pressable
+                    style={styles.memberCheckRow}
+                    onPress={() => toggleUserSelected(member.id)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: isSelected }}
+                  >
+                    <View style={[styles.checkbox, isSelected && styles.checkboxSelected]}>
+                      {isSelected && <Ionicons name="checkmark" size={14} color={Colors.white} />}
+                    </View>
+                    <Avatar name={member.name} imageUrl={member.avatarUrl} size="sm" />
+                    <Text style={styles.memberName}>{member.name}</Text>
+                  </Pressable>
+                  {isSelected && (
+                    <View style={styles.memberPriceStepper}>
+                      <PointStepper
+                        value={perUserPrices[member.id] ?? 50}
+                        onChange={v => setUserPrice(member.id, v)}
+                        step={10}
+                      />
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+            {members.length === 0 && (
+              <Text style={styles.helperText}>No members found in this household.</Text>
+            )}
+          </>
+        )}
 
         {/* Redemption Limits */}
         <Text style={styles.sectionTitle}>Redemption Limits</Text>
@@ -237,6 +332,58 @@ export default function CreateReward() {
                     ? 'month'
                     : 'year'}
             </Text>
+          </>
+        )}
+
+        {/* Reset Day Picker */}
+        {limitPeriod === 'weekly' && (
+          <>
+            <Text style={styles.label}>Weekly Reset Day</Text>
+            <View style={styles.dayRow}>
+              {DAYS_OF_WEEK.map((day, index) => {
+                const isActive = weeklyResetDay === index;
+                return (
+                  <Pressable
+                    key={day}
+                    style={[styles.dayChip, isActive && styles.dayChipActive]}
+                    onPress={() => storeSetWeeklyResetDay(index)}
+                  >
+                    <Text style={[styles.dayChipText, isActive && styles.dayChipTextActive]}>
+                      {day}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.helperText}>All weekly rewards share this reset day</Text>
+          </>
+        )}
+
+        {limitPeriod === 'monthly' && (
+          <>
+            <Text style={styles.label}>Monthly Reset Day</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.monthlyDayScroll}
+              contentContainerStyle={styles.monthlyDayContent}
+            >
+              {MONTHLY_DAYS.map(day => {
+                const isActive = monthlyResetDay === day;
+                return (
+                  <Pressable
+                    key={day}
+                    style={[styles.monthlyChip, isActive && styles.dayChipActive]}
+                    onPress={() => storeSetMonthlyResetDay(day)}
+                  >
+                    <Text style={[styles.dayChipText, isActive && styles.dayChipTextActive]}>
+                      {day}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <Text style={styles.helperText}>All monthly rewards share this reset day</Text>
           </>
         )}
 
@@ -446,5 +593,82 @@ const styles = StyleSheet.create({
   removeIconText: {
     ...Typography.caption,
     color: Colors.error,
+  },
+  // Member pricing
+  memberRow: {
+    marginBottom: Spacing.xs,
+  },
+  memberCheckRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    minHeight: 44,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 2,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surface,
+  },
+  checkboxSelected: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  memberName: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+  memberPriceStepper: {
+    marginLeft: Spacing.xl,
+    marginBottom: Spacing.xs,
+  },
+  // Reset day pickers
+  dayRow: {
+    flexDirection: 'row',
+    gap: 6,
+    flexWrap: 'wrap',
+    marginVertical: Spacing.xs,
+  },
+  dayChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: BorderRadius.sm,
+    backgroundColor: Colors.surfaceSecondary,
+    minWidth: 42,
+    alignItems: 'center',
+    minHeight: 36,
+    justifyContent: 'center',
+  },
+  dayChipActive: {
+    backgroundColor: Colors.primary,
+  },
+  dayChipText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    fontFamily: Typography.fontFamily.semiBold,
+  },
+  dayChipTextActive: {
+    color: Colors.white,
+  },
+  monthlyDayScroll: {
+    marginVertical: Spacing.xs,
+  },
+  monthlyDayContent: {
+    gap: 6,
+    paddingVertical: 2,
+  },
+  monthlyChip: {
+    width: 38,
+    height: 38,
+    borderRadius: BorderRadius.sm,
+    backgroundColor: Colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
