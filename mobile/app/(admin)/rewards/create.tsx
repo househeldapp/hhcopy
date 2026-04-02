@@ -75,7 +75,7 @@ export default function CreateReward() {
       }
       // Initialize price when selecting
       if (!perUserPrices[userId]) {
-        setPerUserPrices(pp => ({ ...pp, [userId]: 50 }));
+        setPerUserPrices(pp => ({ ...pp, [userId]: 0 }));
       }
       return [...prev, userId];
     });

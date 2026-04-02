@@ -122,7 +122,7 @@ export default function EditReward() {
         return prev.filter(uid => uid !== userId);
       }
       if (!perUserPrices[userId]) {
-        setPerUserPrices(pp => ({ ...pp, [userId]: 50 }));
+        setPerUserPrices(pp => ({ ...pp, [userId]: 0 }));
       }
       return [...prev, userId];
     });
