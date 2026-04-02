@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { format, addDays, subDays } from 'date-fns';
 
 interface CalendarState {
-  viewMode: 'month';
+  viewMode: 'month' | 'week';
   selectedDate: string;
   currentMonth: { year: number; month: number };
   groupBy: 'all' | 'child' | 'chore';
@@ -10,7 +10,7 @@ interface CalendarState {
   selectedProfileIds: string[];
 
   // Actions
-  setViewMode: (mode: 'month') => void;
+  setViewMode: (mode: 'month' | 'week') => void;
   setSelectedProfileIds: (ids: string[]) => void;
   setSelectedDate: (date: string) => void;
   navigateMonth: (delta: number) => void;

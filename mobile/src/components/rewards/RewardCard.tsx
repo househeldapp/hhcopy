@@ -2,6 +2,8 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
 import { Reward } from '../../mocks/rewards';
+import { getRewardPrice } from '../../stores/rewardStore';
+import { useProfileStore } from '../../stores';
 
 interface Props {
   reward: Reward;
@@ -11,9 +13,11 @@ interface Props {
 }
 
 export function RewardCard({ reward, pointsBalance, limitReached, onPress }: Props) {
-  const canAfford = pointsBalance >= reward.pointCost;
-  const deficit = reward.pointCost - pointsBalance;
-  const dollarValue = (reward.pointCost / 10).toFixed(2);
+  const activeProfile = useProfileStore(s => s.activeProfile);
+  const price = getRewardPrice(reward, activeProfile?.id ?? '');
+  const canAfford = pointsBalance >= price;
+  const deficit = price - pointsBalance;
+  const dollarValue = (price / 10).toFixed(2);
 
   return (
     <Pressable
@@ -40,7 +44,7 @@ export function RewardCard({ reward, pointsBalance, limitReached, onPress }: Pro
       <View style={styles.costRow}>
         <Ionicons name="cash" size={14} color={Colors.secondary} />
         <Text style={styles.cost}>
-          {reward.pointCost} pts (${dollarValue})
+          {price} pts (${dollarValue})
         </Text>
       </View>
 

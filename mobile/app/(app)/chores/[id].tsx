@@ -5,6 +5,7 @@ import {
   ScrollView,
   Pressable,
   StyleSheet,
+  StatusBar,
   TextInput as RNTextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -308,6 +309,7 @@ export default function ChoreDetailScreen() {
   // ---- Render ----
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
+      <StatusBar barStyle="dark-content" />
       {/* ---- Header ---- */}
       <View style={styles.headerRow}>
         <Pressable

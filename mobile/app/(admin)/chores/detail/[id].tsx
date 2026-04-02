@@ -7,6 +7,7 @@ import {
   Switch,
   TextInput as RNTextInput,
   StyleSheet,
+  StatusBar,
   Alert,
   ViewStyle,
 } from 'react-native';
@@ -155,6 +156,7 @@ export default function ChoreDetailEditScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const chores = useChoreStore(s => s.chores);
+  const choreInstances = useChoreStore(s => s.choreInstances);
   const updateChore = useChoreStore(s => s.updateChore);
   const deleteChore = useChoreStore(s => s.deleteChore);
   const toggleAssignment = useChoreStore(s => s.toggleAssignment);
@@ -246,7 +248,44 @@ export default function ChoreDetailEditScreen() {
     if (rewardPoints > 0) setRequiresApproval(true);
   }, [rewardPoints]);
 
-  const assignedProfiles = profiles.filter(p => chore?.assignments.some(a => a.profileId === p.id));
+  // Sort assignedProfiles by rotation order
+  const assignedProfiles = chore
+    ? ([...chore.assignments]
+        .sort((a, b) => a.rotationOrder - b.rotationOrder)
+        .map(a => profiles.find(p => p.id === a.profileId))
+        .filter(Boolean) as typeof profiles)
+    : [];
+
+  const hasActiveInstances = choreInstances.some(
+    ci => ci.choreId === id && (ci.status === 'incomplete' || ci.status === 'upcoming')
+  );
+
+  const swapAssignees = useCallback(
+    (index: number, direction: 'up' | 'down') => {
+      if (!chore) return;
+      const performSwap = () => {
+        const sorted = [...chore.assignments].sort((a, b) => a.rotationOrder - b.rotationOrder);
+        const target = direction === 'up' ? index - 1 : index + 1;
+        [sorted[index], sorted[target]] = [sorted[target], sorted[index]];
+        const reordered = sorted.map((a, i) => ({ ...a, rotationOrder: i }));
+        updateChore(chore.id, { assignments: reordered });
+      };
+
+      if (hasActiveInstances) {
+        Alert.alert(
+          'Reorder Assignees',
+          'Reordering assignees will reset the rotation order for this chore. Are you sure?',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Reorder', onPress: performSwap },
+          ]
+        );
+      } else {
+        performSwap();
+      }
+    },
+    [chore, hasActiveInstances, updateChore]
+  );
 
   // -- Handlers -------------------------------------------------------------
   const handleSave = useCallback(() => {
@@ -341,6 +380,7 @@ export default function ChoreDetailEditScreen() {
   // =========================================================================
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      <StatusBar barStyle="dark-content" />
       {/* Header */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.headerButton} hitSlop={8}>
@@ -477,7 +517,7 @@ export default function ChoreDetailEditScreen() {
         >
           {assignedProfiles.length > 0 ? (
             <View style={styles.assigneeList}>
-              {assignedProfiles.map(p => (
+              {assignedProfiles.map((p, index) => (
                 <View key={p.id} style={styles.assigneeRow}>
                   <Avatar
                     name={p.name}
@@ -486,7 +526,24 @@ export default function ChoreDetailEditScreen() {
                     imageUrl={p.avatarUrl}
                   />
                   <Text style={styles.assigneeName}>{p.name}</Text>
-                  <Text style={styles.assigneeRole}>{p.role}</Text>
+                  {assignedProfiles.length >= 2 && index > 0 && (
+                    <Pressable
+                      onPress={() => swapAssignees(index, 'up')}
+                      style={styles.reorderArrowBtn}
+                      hitSlop={8}
+                    >
+                      <Ionicons name="chevron-up" size={22} color={Colors.primary} />
+                    </Pressable>
+                  )}
+                  {assignedProfiles.length >= 2 && index < assignedProfiles.length - 1 && (
+                    <Pressable
+                      onPress={() => swapAssignees(index, 'down')}
+                      style={styles.reorderArrowBtn}
+                      hitSlop={8}
+                    >
+                      <Ionicons name="chevron-down" size={22} color={Colors.primary} />
+                    </Pressable>
+                  )}
                 </View>
               ))}
             </View>
@@ -914,6 +971,14 @@ const styles = StyleSheet.create({
   assigneeRole: {
     ...Typography.caption,
     color: Colors.textTertiary,
+  },
+  reorderArrowBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: BorderRadius.sm,
+    backgroundColor: Colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyAssignees: {
     ...Typography.bodySmall,

@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
+import { getRewardPrice } from '../../../src/stores/rewardStore';
 import { Button, DateWheelPicker } from '../../../src/components/ui';
 
 type Step = 'details' | 'schedule' | 'confirm' | 'done';
@@ -34,11 +35,12 @@ export default function RewardDetail() {
   }
 
   const pointsBalance = activeProfile?.pointsBalance ?? 0;
-  const canAfford = pointsBalance >= reward.pointCost;
-  const deficit = reward.pointCost - pointsBalance;
+  const price = getRewardPrice(reward, activeProfile?.id ?? '');
+  const canAfford = pointsBalance >= price;
+  const deficit = price - pointsBalance;
   const limitCheck = checkLimit(reward.id, activeProfile?.id ?? '');
-  const dollarValue = (reward.pointCost / 10).toFixed(2);
-  const balanceAfter = pointsBalance - reward.pointCost;
+  const dollarValue = (price / 10).toFixed(2);
+  const balanceAfter = pointsBalance - price;
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -80,7 +82,7 @@ export default function RewardDetail() {
 
         <View style={styles.costSection}>
           <Ionicons name="cash" size={20} color={Colors.secondary} />
-          <Text style={styles.costText}>{reward.pointCost} pts</Text>
+          <Text style={styles.costText}>{price} pts</Text>
           <Text style={styles.costDollar}>(${dollarValue})</Text>
         </View>
 
@@ -170,7 +172,7 @@ export default function RewardDetail() {
 
         <Text style={styles.summaryLabel}>Cost</Text>
         <Text style={styles.summaryValue}>
-          {reward.pointCost} pts (${dollarValue})
+          {price} pts (${dollarValue})
         </Text>
 
         {scheduledDate && (

@@ -1,10 +1,20 @@
-import { useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable, Alert } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  StatusBar,
+  Pressable,
+  Alert,
+  TextInput as RNTextInput,
+} from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useRewardStore } from '../../../src/stores';
+import { getRewardPrice } from '../../../src/stores/rewardStore';
 import { EmptyState } from '../../../src/components/ui';
 import { Reward } from '../../../src/mocks/rewards';
 
@@ -15,6 +25,13 @@ export default function ManageRewards() {
   useEffect(() => {
     loadMockData();
   }, []);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const filteredRewards = useMemo(() => {
+    if (!searchQuery.trim()) return rewards;
+    const q = searchQuery.toLowerCase();
+    return rewards.filter(r => r.name.toLowerCase().includes(q));
+  }, [rewards, searchQuery]);
 
   const handleDelete = (reward: Reward) => {
     Alert.alert('Delete Reward', `Delete "${reward.name}"?`, [
@@ -39,15 +56,35 @@ export default function ManageRewards() {
         </Pressable>
       </View>
 
-      {rewards.length === 0 ? (
+      <View style={styles.searchContainer}>
+        <View style={styles.searchBar}>
+          <Ionicons name="search" size={18} color={Colors.textTertiary} />
+          <RNTextInput
+            style={styles.searchInput}
+            placeholder="Search rewards..."
+            placeholderTextColor={Colors.textTertiary}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+          {searchQuery.length > 0 && (
+            <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
+              <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      {filteredRewards.length === 0 ? (
         <EmptyState
-          icon="gift-outline"
-          title="No rewards created yet"
-          message="Tap + to create your first reward!"
+          icon={searchQuery ? 'search-outline' : 'gift-outline'}
+          title={searchQuery ? 'No rewards found' : 'No rewards created yet'}
+          message={
+            searchQuery ? `No rewards match "${searchQuery}"` : 'Tap + to create your first reward!'
+          }
         />
       ) : (
         <ScrollView contentContainerStyle={styles.list}>
-          {rewards.map(reward => (
+          {filteredRewards.map(reward => (
             <Pressable
               key={reward.id}
               style={styles.rewardItem}
@@ -59,7 +96,10 @@ export default function ManageRewards() {
               <View style={styles.rewardInfo}>
                 <Text style={styles.rewardName}>{reward.name}</Text>
                 <Text style={styles.rewardMeta}>
-                  {reward.pointCost} pts &middot;{' '}
+                  {reward.assignedUsers.length > 0
+                    ? 'Varies by user'
+                    : `${getRewardPrice(reward, '__all__')} pts`}{' '}
+                  &middot;{' '}
                   {reward.limitCount === 0
                     ? 'Unlimited'
                     : `${reward.limitCount}/${reward.limitPeriod}`}
@@ -121,6 +161,25 @@ const styles = StyleSheet.create({
     height: 44,
     justifyContent: 'center',
     alignItems: 'flex-end',
+  },
+  searchContainer: {
+    paddingHorizontal: Spacing.md,
+    marginBottom: Spacing.xs,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.full,
+    height: 44,
+    paddingHorizontal: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  searchInput: {
+    flex: 1,
+    ...Typography.body,
+    color: Colors.textPrimary,
+    height: '100%',
   },
   list: {
     padding: Spacing.md,

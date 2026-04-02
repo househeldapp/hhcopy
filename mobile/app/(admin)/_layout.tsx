@@ -71,6 +71,8 @@ export default function AdminLayout() {
       <Stack.Screen name="allowance/index" />
       <Stack.Screen name="allowance/distribute" />
       <Stack.Screen name="allowance/adjust" />
+      <Stack.Screen name="allowance/settings" />
+      <Stack.Screen name="allowance/history/[profileId]" />
       <Stack.Screen name="rewards/index" />
       <Stack.Screen name="rewards/create" />
       <Stack.Screen name="rewards/edit/[id]" />
