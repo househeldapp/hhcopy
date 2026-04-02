@@ -4,14 +4,25 @@ import {
   BadgeAward,
   ChoreStreak,
   LeaderboardEntry,
+  FamilyStreak,
   BADGE_TIERS,
   mockEmmaChoreProgress,
   mockEmmaBadges,
   mockEmmaStreaks,
   mockLeaderboard,
+  mockFamilyStreak,
 } from '../mocks/gamification';
 
 type LeaderboardSort = 'xp' | 'level' | 'completions';
+type LeaderboardPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'allTime';
+
+const PERIOD_MULTIPLIERS: Record<LeaderboardPeriod, number> = {
+  daily: 0.05,
+  weekly: 0.15,
+  monthly: 0.35,
+  yearly: 0.8,
+  allTime: 1.0,
+};
 
 interface LevelInfo {
   level: number;
@@ -28,8 +39,11 @@ interface GamificationState {
   streaks: Record<string, ChoreStreak[]>;
   leaderboard: LeaderboardEntry[];
   leaderboardSort: LeaderboardSort;
+  leaderboardPeriod: LeaderboardPeriod;
+  familyStreak: FamilyStreak;
   loadMockData: () => void;
   setLeaderboardSort: (sort: LeaderboardSort) => void;
+  setLeaderboardPeriod: (period: LeaderboardPeriod) => void;
   getBadgesForProfile: (profileId: string) => BadgeAward[];
   getProgressForProfile: (profileId: string) => ChoreProgress[];
   getStreaksForProfile: (profileId: string) => ChoreStreak[];
@@ -55,6 +69,13 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
   streaks: {},
   leaderboard: [],
   leaderboardSort: 'xp',
+  leaderboardPeriod: 'allTime',
+  familyStreak: {
+    currentStreak: 0,
+    longestStreak: 0,
+    lastCompleteDate: null,
+    streakBrokenBy: null,
+  },
 
   loadMockData: () =>
     set({
@@ -62,9 +83,11 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
       badges: { 'p-003': mockEmmaBadges },
       streaks: { 'p-003': mockEmmaStreaks },
       leaderboard: mockLeaderboard,
+      familyStreak: mockFamilyStreak,
     }),
 
   setLeaderboardSort: leaderboardSort => set({ leaderboardSort }),
+  setLeaderboardPeriod: leaderboardPeriod => set({ leaderboardPeriod }),
 
   getBadgesForProfile: profileId => get().badges[profileId] || [],
   getProgressForProfile: profileId => get().choreProgress[profileId] || [],
@@ -89,20 +112,25 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
   },
 
   getSortedLeaderboard: () => {
-    const { leaderboard, leaderboardSort } = get();
-    const sorted = [...leaderboard];
+    const { leaderboard, leaderboardSort, leaderboardPeriod } = get();
+    const multiplier = PERIOD_MULTIPLIERS[leaderboardPeriod];
+    const adjusted = leaderboard.map(e => ({
+      ...e,
+      totalXp: Math.round(e.totalXp * multiplier),
+      totalCompletions: Math.round(e.totalCompletions * multiplier),
+    }));
     switch (leaderboardSort) {
       case 'xp':
-        sorted.sort((a, b) => b.totalXp - a.totalXp);
+        adjusted.sort((a, b) => b.totalXp - a.totalXp);
         break;
       case 'level':
-        sorted.sort((a, b) => b.currentLevel - a.currentLevel || b.totalXp - a.totalXp);
+        adjusted.sort((a, b) => b.currentLevel - a.currentLevel || b.totalXp - a.totalXp);
         break;
       case 'completions':
-        sorted.sort((a, b) => b.totalCompletions - a.totalCompletions);
+        adjusted.sort((a, b) => b.totalCompletions - a.totalCompletions);
         break;
     }
-    return sorted;
+    return adjusted;
   },
 }));
 
