@@ -10,20 +10,22 @@ import {
   NativeScrollEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { format, addDays, eachDayOfInterval, isToday } from 'date-fns';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
 import type { ChoreInstance } from '../../types';
+import type { Href } from 'expo-router';
 
 // ---------------------------------------------------------------------------
 // Profile color map
 // ---------------------------------------------------------------------------
 
 const PROFILE_COLORS: Record<string, string> = {
-  'p-001': '#ec4899',
-  'p-002': '#2563EB',
-  'p-003': '#f59e0b',
-  'p-004': '#22c55e',
+  'p-001': Colors.accent,
+  'p-002': Colors.primary,
+  'p-003': Colors.warning,
+  'p-004': Colors.success,
 };
 
 // ---------------------------------------------------------------------------
@@ -141,6 +143,7 @@ const dotStyles = StyleSheet.create({
 // ---------------------------------------------------------------------------
 
 export function ChoreChart() {
+  const router = useRouter();
   const chartZoom = useCalendarStore(s => s.chartZoom);
   const groupBy = useCalendarStore(s => s.groupBy);
   const selectedDate = useCalendarStore(s => s.selectedDate);
@@ -307,7 +310,7 @@ export function ChoreChart() {
                       accessibilityLabel={`${profile.name}, ${isExpanded ? 'collapse' : 'expand'}`}
                     >
                       <MiniAvatar name={profile.name} profileId={profile.id} />
-                      <Text style={styles.sectionHeaderText} numberOfLines={1}>
+                      <Text style={styles.sectionHeaderText} numberOfLines={1} ellipsizeMode="tail">
                         {profile.name}
                       </Text>
                       <Ionicons
@@ -320,11 +323,15 @@ export function ChoreChart() {
                     {/* Chore rows under this profile */}
                     {isExpanded &&
                       assignedChores.map(chore => (
-                        <View key={chore.id} style={styles.subRow}>
-                          <Text style={styles.subRowText} numberOfLines={1}>
+                        <Pressable
+                          key={chore.id}
+                          style={styles.subRow}
+                          onPress={() => router.push(`/(app)/chores/${chore.id}` as Href)}
+                        >
+                          <Text style={styles.subRowText} numberOfLines={1} ellipsizeMode="tail">
                             {chore.name}
                           </Text>
-                        </View>
+                        </Pressable>
                       ))}
                   </React.Fragment>
                 );
@@ -341,7 +348,7 @@ export function ChoreChart() {
                     accessibilityRole="button"
                     accessibilityLabel={`${chore.name}, ${isExpanded ? 'collapse' : 'expand'}`}
                   >
-                    <Text style={styles.sectionHeaderText} numberOfLines={1}>
+                    <Text style={styles.sectionHeaderText} numberOfLines={1} ellipsizeMode="tail">
                       {chore.name}
                     </Text>
                     <Ionicons
@@ -356,7 +363,7 @@ export function ChoreChart() {
                     assignedProfiles.map(p => (
                       <View key={p.id} style={styles.subRow}>
                         <MiniAvatar name={p.name} profileId={p.id} />
-                        <Text style={styles.subRowText} numberOfLines={1}>
+                        <Text style={styles.subRowText} numberOfLines={1} ellipsizeMode="tail">
                           {p.name}
                         </Text>
                       </View>

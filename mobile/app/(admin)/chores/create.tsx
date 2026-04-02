@@ -7,6 +7,7 @@ import {
   Switch,
   TextInput as RNTextInput,
   StyleSheet,
+  StatusBar,
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -116,6 +117,7 @@ export default function CreateChoreScreen() {
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [monthlyOrdinal, setMonthlyOrdinal] = useState(1);
   const [monthlyDayOfWeek, setMonthlyDayOfWeek] = useState(1);
+  const [biWeeklyWeek, setBiWeeklyWeek] = useState<1 | 2>(1);
   const [completeByTime, setCompleteByTime] = useState('23:59');
   const [oneTimeTime, setOneTimeTime] = useState('');
   const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
@@ -255,6 +257,7 @@ export default function CreateChoreScreen() {
           : scheduleType === 'on_request'
             ? parseInt(idealInterval, 10) || 7
             : 0,
+      biWeeklyWeek: recurrencePattern === 'bi_weekly' ? biWeeklyWeek : 1,
       completeByTime: scheduleType === 'one_time' ? oneTimeTime || '17:00' : completeByTime,
       room: room === 'Custom' ? customRoom || 'General' : room || 'General',
       category: category === 'Custom' ? customCategory || 'General' : category || 'General',
@@ -281,6 +284,7 @@ export default function CreateChoreScreen() {
     recurrenceDays,
     monthlyOrdinal,
     monthlyDayOfWeek,
+    biWeeklyWeek,
     completeByTime,
     oneTimeTime,
     idealInterval,
@@ -300,6 +304,7 @@ export default function CreateChoreScreen() {
   // =========================================================================
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      <StatusBar barStyle="dark-content" />
       {/* Header */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.headerButton} hitSlop={8}>
@@ -604,6 +609,8 @@ export default function CreateChoreScreen() {
               onChangeTime={setCompleteByTime}
               onChangeMonthlyOrdinal={setMonthlyOrdinal}
               onChangeMonthlyDayOfWeek={setMonthlyDayOfWeek}
+              biWeeklyWeek={biWeeklyWeek}
+              onChangeBiWeeklyWeek={setBiWeeklyWeek}
             />
           )}
 
@@ -667,6 +674,7 @@ export default function CreateChoreScreen() {
               recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
               monthlyOrdinal={monthlyOrdinal}
               monthlyDayOfWeek={monthlyDayOfWeek}
+              biWeeklyWeek={biWeeklyWeek}
             />
           )}
         </View>

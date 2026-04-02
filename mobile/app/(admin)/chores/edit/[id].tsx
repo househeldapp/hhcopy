@@ -7,6 +7,8 @@ import {
   Switch,
   TextInput as RNTextInput,
   StyleSheet,
+  StatusBar,
+  Alert,
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,10 +22,21 @@ import {
   Shadows,
   CHORE_ICON_CATEGORIES,
 } from '../../../../src/constants';
-import { useChoreStore } from '../../../../src/stores';
+import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import { RecurrenceConfig, SchedulePreview } from '../../../../src/components/chores';
-import { Toast, PointStepper, DateWheelPicker, EmojiPicker } from '../../../../src/components/ui';
-import type { ScheduleType, RecurrencePattern, ChecklistItem } from '../../../../src/types';
+import {
+  Toast,
+  PointStepper,
+  DateWheelPicker,
+  EmojiPicker,
+  Avatar,
+} from '../../../../src/components/ui';
+import type {
+  ScheduleType,
+  RecurrencePattern,
+  ChecklistItem,
+  ChoreAssignment,
+} from '../../../../src/types';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -76,9 +89,16 @@ export default function EditChoreScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const chores = useChoreStore(s => s.chores);
+  const choreInstances = useChoreStore(s => s.choreInstances);
   const updateChore = useChoreStore(s => s.updateChore);
+  const profiles = useProfileStore(s => s.profiles);
 
   const chore = chores.find(c => c.id === id);
+
+  // Check if this chore has active instances (for rotation warning)
+  const hasActiveInstances = choreInstances.some(
+    ci => ci.choreId === id && (ci.status === 'incomplete' || ci.status === 'upcoming')
+  );
 
   // ---- Form state ----------------------------------------------------------
   const [name, setName] = useState('');
@@ -97,6 +117,7 @@ export default function EditChoreScreen() {
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [monthlyOrdinal, setMonthlyOrdinal] = useState(1);
   const [monthlyDayOfWeek, setMonthlyDayOfWeek] = useState(1);
+  const [biWeeklyWeek, setBiWeeklyWeek] = useState<1 | 2>(1);
   const [completeByTime, setCompleteByTime] = useState('23:59');
   const [oneTimeTime, setOneTimeTime] = useState('');
   const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
@@ -111,6 +132,8 @@ export default function EditChoreScreen() {
   const [nameError, setNameError] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [selectedAssignees, setSelectedAssignees] = useState<string[]>([]);
+  const [rotationMode, setRotationMode] = useState<'same' | 'rotate'>('same');
   const [loaded, setLoaded] = useState(false);
 
   // ---- Pre-fill from existing chore ----------------------------------------
@@ -143,10 +166,16 @@ export default function EditChoreScreen() {
         setMonthlyOrdinal(chore.monthlyRules[0].ordinal);
         setMonthlyDayOfWeek(chore.monthlyRules[0].dayOfWeek);
       }
+      setBiWeeklyWeek(chore.biWeeklyWeek ?? 1);
       setCompleteByTime(chore.completeByTime);
       if (chore.scheduleType === 'on_request') {
         setIdealInterval(String(chore.recurrenceInterval || 7));
       }
+      // Pre-populate assignees
+      const sorted = [...chore.assignments].sort((a, b) => a.rotationOrder - b.rotationOrder);
+      setSelectedAssignees(sorted.map(a => a.profileId));
+      const hasRotation = chore.assignments.some(a => a.rotationOrder > 0);
+      setRotationMode(hasRotation ? 'rotate' : 'same');
       setLoaded(true);
     }
   }, [chore, loaded]);
@@ -190,6 +219,41 @@ export default function EditChoreScreen() {
     });
   }, []);
 
+  // ---- Assignee toggle handler --------------------------------------------
+  const toggleAssignee = useCallback((profileId: string) => {
+    setSelectedAssignees(prev =>
+      prev.includes(profileId) ? prev.filter(pid => pid !== profileId) : [...prev, profileId]
+    );
+  }, []);
+
+  // ---- Reorder with rotation warning (edit screen has active instances) ----
+  const swapAssignees = useCallback(
+    (index: number, direction: 'up' | 'down') => {
+      const performSwap = () => {
+        setSelectedAssignees(prev => {
+          const arr = [...prev];
+          const target = direction === 'up' ? index - 1 : index + 1;
+          [arr[index], arr[target]] = [arr[target], arr[index]];
+          return arr;
+        });
+      };
+
+      if (hasActiveInstances) {
+        Alert.alert(
+          'Reorder Assignees',
+          'Reordering assignees will reset the rotation order for this chore. Are you sure?',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Reorder', onPress: performSwap },
+          ]
+        );
+      } else {
+        performSwap();
+      }
+    },
+    [hasActiveInstances]
+  );
+
   // ---- Validate & Save ----------------------------------------------------
   const handleSave = useCallback(() => {
     if (!name.trim()) {
@@ -201,6 +265,14 @@ export default function EditChoreScreen() {
     if (!id) return;
 
     const requiresApproval = rewardPoints > 0;
+
+    // Build assignments from selected assignees
+    const assignments: ChoreAssignment[] = selectedAssignees.map((profileId, index) => ({
+      profileId,
+      rotationOrder: rotationMode === 'rotate' ? index : 0,
+      timesAssigned: chore?.assignments.find(a => a.profileId === profileId)?.timesAssigned ?? 0,
+      lastAssigned: chore?.assignments.find(a => a.profileId === profileId)?.lastAssigned ?? null,
+    }));
 
     updateChore(id, {
       name: name.trim(),
@@ -225,10 +297,12 @@ export default function EditChoreScreen() {
           : scheduleType === 'on_request'
             ? parseInt(idealInterval, 10) || 7
             : 0,
+      biWeeklyWeek: recurrencePattern === 'bi_weekly' ? biWeeklyWeek : 1,
       completeByTime: scheduleType === 'one_time' ? oneTimeTime || '17:00' : completeByTime,
       room: room === 'Custom' ? customRoom || 'General' : room || 'General',
       category: category === 'Custom' ? customCategory || 'General' : category || 'General',
       checklist: checklist.filter(c => c.description.trim() !== ''),
+      assignments,
     });
 
     setToastMessage('Chore updated successfully!');
@@ -246,6 +320,7 @@ export default function EditChoreScreen() {
     recurrenceDays,
     monthlyOrdinal,
     monthlyDayOfWeek,
+    biWeeklyWeek,
     completeByTime,
     oneTimeTime,
     idealInterval,
@@ -254,6 +329,9 @@ export default function EditChoreScreen() {
     category,
     customCategory,
     checklist,
+    selectedAssignees,
+    rotationMode,
+    chore,
     id,
     updateChore,
     router,
@@ -285,6 +363,7 @@ export default function EditChoreScreen() {
   // =========================================================================
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      <StatusBar barStyle="dark-content" />
       {/* Header */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.headerButton} hitSlop={8}>
@@ -587,6 +666,8 @@ export default function EditChoreScreen() {
               onChangeTime={setCompleteByTime}
               onChangeMonthlyOrdinal={setMonthlyOrdinal}
               onChangeMonthlyDayOfWeek={setMonthlyDayOfWeek}
+              biWeeklyWeek={biWeeklyWeek}
+              onChangeBiWeeklyWeek={setBiWeeklyWeek}
             />
           )}
 
@@ -650,7 +731,149 @@ export default function EditChoreScreen() {
               recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
               monthlyOrdinal={monthlyOrdinal}
               monthlyDayOfWeek={monthlyDayOfWeek}
+              biWeeklyWeek={biWeeklyWeek}
             />
+          )}
+        </View>
+
+        {/* ---- Section 5: Assign To ---- */}
+        <View style={styles.formSection}>
+          <Text style={styles.sectionTitle}>Assign To</Text>
+
+          {profiles.length === 0 ? (
+            <Text style={styles.emptyAssigneesText}>No household members found</Text>
+          ) : (
+            <View style={styles.assigneeListContainer}>
+              {profiles.map(p => {
+                const isSelected = selectedAssignees.includes(p.id);
+                return (
+                  <Pressable
+                    key={p.id}
+                    onPress={() => toggleAssignee(p.id)}
+                    style={[styles.assigneeCheckRow, isSelected && styles.assigneeCheckRowActive]}
+                  >
+                    <Avatar
+                      name={p.name}
+                      size="sm"
+                      backgroundColor={p.avatarColor}
+                      imageUrl={p.avatarUrl}
+                    />
+                    <Text style={styles.assigneeCheckName}>{p.name}</Text>
+                    <Ionicons
+                      name={isSelected ? 'checkbox' : 'square-outline'}
+                      size={24}
+                      color={isSelected ? Colors.primary : Colors.textTertiary}
+                    />
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Reorder selected assignees */}
+          {selectedAssignees.length >= 2 && (
+            <View style={styles.assigneeOrderSection}>
+              <Text style={styles.fieldLabel}>Rotation Order</Text>
+              {selectedAssignees.map((aid, index) => {
+                const p = profiles.find(pr => pr.id === aid);
+                if (!p) return null;
+                return (
+                  <View key={aid} style={styles.assigneeOrderRow}>
+                    <Avatar
+                      name={p.name}
+                      size="sm"
+                      backgroundColor={p.avatarColor}
+                      imageUrl={p.avatarUrl}
+                    />
+                    <Text style={styles.assigneeOrderName}>{p.name}</Text>
+                    {index > 0 && (
+                      <Pressable
+                        onPress={() => swapAssignees(index, 'up')}
+                        style={styles.reorderArrowBtn}
+                        hitSlop={8}
+                      >
+                        <Ionicons name="chevron-up" size={22} color={Colors.primary} />
+                      </Pressable>
+                    )}
+                    {index < selectedAssignees.length - 1 && (
+                      <Pressable
+                        onPress={() => swapAssignees(index, 'down')}
+                        style={styles.reorderArrowBtn}
+                        hitSlop={8}
+                      >
+                        <Ionicons name="chevron-down" size={22} color={Colors.primary} />
+                      </Pressable>
+                    )}
+                    <Pressable
+                      onPress={() => toggleAssignee(aid)}
+                      style={styles.reorderArrowBtn}
+                      hitSlop={8}
+                    >
+                      <Ionicons name="close-circle" size={20} color={Colors.error} />
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Same Schedule / Rotate toggle */}
+          {selectedAssignees.length >= 2 && (
+            <View style={styles.rotationContainer}>
+              <Text style={styles.fieldLabel}>Assignment Mode</Text>
+              <View style={styles.rotationSegmentedControl}>
+                <Pressable
+                  onPress={() => setRotationMode('same')}
+                  style={[
+                    styles.rotationSegmentButton,
+                    rotationMode === 'same' && styles.rotationSegmentButtonActive,
+                  ]}
+                >
+                  <Ionicons
+                    name="people-outline"
+                    size={16}
+                    color={rotationMode === 'same' ? Colors.primary : Colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.rotationSegmentText,
+                      rotationMode === 'same' && styles.rotationSegmentTextActive,
+                    ]}
+                  >
+                    Same Schedule
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setRotationMode('rotate')}
+                  style={[
+                    styles.rotationSegmentButton,
+                    rotationMode === 'rotate' && styles.rotationSegmentButtonActive,
+                  ]}
+                >
+                  <Ionicons
+                    name="swap-horizontal-outline"
+                    size={16}
+                    color={rotationMode === 'rotate' ? Colors.primary : Colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.rotationSegmentText,
+                      rotationMode === 'rotate' && styles.rotationSegmentTextActive,
+                    ]}
+                  >
+                    Rotate
+                  </Text>
+                </Pressable>
+              </View>
+              <View style={styles.infoRow}>
+                <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
+                <Text style={styles.infoText}>
+                  {rotationMode === 'same'
+                    ? 'All selected members will be assigned every time.'
+                    : 'Members take turns in order each cycle.'}
+                </Text>
+              </View>
+            </View>
           )}
         </View>
 
@@ -986,6 +1209,97 @@ const styles = StyleSheet.create({
   },
   onRequestConfig: {
     gap: Spacing.sm,
+  },
+
+  // -- Assignee selection ---------------------------------------------------
+  assigneeListContainer: {
+    gap: Spacing.xs,
+  },
+  assigneeCheckRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    minHeight: 52,
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.xs,
+    borderRadius: BorderRadius.sm,
+  },
+  assigneeCheckRowActive: {
+    backgroundColor: `${Colors.primary}10`,
+  },
+  assigneeOrderSection: {
+    marginTop: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  assigneeOrderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.xs,
+  },
+  assigneeOrderName: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+  assigneeReorderBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reorderArrowBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: BorderRadius.sm,
+    backgroundColor: Colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  assigneeCheckName: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+  emptyAssigneesText: {
+    ...Typography.bodySmall,
+    color: Colors.textTertiary,
+    fontStyle: 'italic',
+    paddingVertical: Spacing.xs,
+  },
+
+  // -- Rotation mode toggle ------------------------------------------------
+  rotationContainer: {
+    gap: 6,
+    marginTop: Spacing.xs,
+  },
+  rotationSegmentedControl: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+    padding: 4,
+  },
+  rotationSegmentButton: {
+    flex: 1,
+    height: 44,
+    borderRadius: BorderRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 6,
+  },
+  rotationSegmentButtonActive: {
+    backgroundColor: Colors.surface,
+    ...Shadows.sm,
+  } as ViewStyle,
+  rotationSegmentText: {
+    ...Typography.buttonSmall,
+    color: Colors.textSecondary,
+  },
+  rotationSegmentTextActive: {
+    color: Colors.primary,
+    fontFamily: Typography.fontFamily.semiBold,
   },
 
   // -- Icon selector --------------------------------------------------------
