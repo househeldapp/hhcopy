@@ -515,7 +515,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   streakMessage: {
-    paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
     marginBottom: Spacing.xs,
   },
