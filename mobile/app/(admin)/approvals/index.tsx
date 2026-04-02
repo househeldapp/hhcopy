@@ -497,7 +497,9 @@ export default function ApprovalsScreen() {
 
                     <View style={styles.detailRow}>
                       <Text style={styles.detailLabel}>Purchase Date</Text>
-                      <Text style={styles.detailValue}>{formatTime(rd.createdAt)}</Text>
+                      <Text style={styles.detailValue}>
+                        {rd.createdAt ? format(parseISO(rd.createdAt), 'MMM d, yyyy h:mm a') : ''}
+                      </Text>
                     </View>
 
                     <View style={styles.detailRow}>
