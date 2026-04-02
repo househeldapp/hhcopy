@@ -182,21 +182,25 @@ export default function CreateReward() {
 
         {/* Icon */}
         <Text style={styles.label}>Icon</Text>
-        <Pressable onPress={() => setEmojiPickerVisible(true)} style={styles.iconSelector}>
-          {icon ? (
-            <Text style={styles.iconDisplay}>{icon}</Text>
-          ) : (
-            <View style={styles.iconPlaceholder}>
-              <Ionicons name="add" size={24} color={Colors.textTertiary} />
-              <Text style={styles.iconPlaceholderText}>Choose Icon</Text>
-            </View>
-          )}
-        </Pressable>
-        {icon && (
-          <Pressable onPress={() => setIcon(null)}>
-            <Text style={styles.removeIconText}>Remove</Text>
+        <View style={styles.iconRow}>
+          <Pressable onPress={() => setEmojiPickerVisible(true)} style={styles.iconSelector}>
+            {icon ? (
+              <Text style={styles.iconDisplay}>{icon}</Text>
+            ) : (
+              <Ionicons name="add-circle-outline" size={28} color={Colors.textTertiary} />
+            )}
           </Pressable>
-        )}
+          <Pressable onPress={() => setEmojiPickerVisible(true)} style={styles.iconLabelArea}>
+            <Text style={icon ? styles.iconLabelSelected : styles.iconPlaceholderText}>
+              {icon ? 'Change Icon' : 'Choose an icon'}
+            </Text>
+          </Pressable>
+          {icon && (
+            <Pressable onPress={() => setIcon(null)} hitSlop={8}>
+              <Ionicons name="close-circle" size={20} color={Colors.error} />
+            </Pressable>
+          )}
+        </View>
 
         {/* Image picker */}
         <Pressable style={styles.imagePicker} onPress={handleImagePress}>
@@ -569,33 +573,32 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     marginBottom: Spacing.md,
   },
-  iconSelector: {
+  iconRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    minHeight: 48,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.sm,
+  },
+  iconSelector: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
   },
   iconDisplay: {
-    fontSize: 32,
+    fontSize: 28,
   },
-  iconPlaceholder: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
+  iconLabelArea: {
+    flex: 1,
+  },
+  iconLabelSelected: {
+    ...Typography.body,
+    color: Colors.primary,
   },
   iconPlaceholderText: {
     ...Typography.body,
     color: Colors.textTertiary,
-  },
-  removeIconText: {
-    ...Typography.caption,
-    color: Colors.error,
   },
   // Member pricing
   memberRow: {
