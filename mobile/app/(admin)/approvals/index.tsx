@@ -1,11 +1,10 @@
-import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
   Pressable,
   ScrollView,
   Image,
-  Animated,
   Modal as RNModal,
   StyleSheet,
   StatusBar,
@@ -21,33 +20,6 @@ import { TextInput } from '../../../src/components/ui/TextInput';
 
 type Tab = 'chores' | 'rewards';
 
-// Floating XP animation component
-const FloatingXP: React.FC<{ points: number; onDone: () => void }> = ({ points, onDone }) => {
-  const opacity = useRef(new Animated.Value(1)).current;
-  const translateY = useRef(new Animated.Value(0)).current;
-
-  React.useEffect(() => {
-    Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: 0,
-        duration: 1200,
-        useNativeDriver: true,
-      }),
-      Animated.timing(translateY, {
-        toValue: -60,
-        duration: 1200,
-        useNativeDriver: true,
-      }),
-    ]).start(() => onDone());
-  }, []);
-
-  return (
-    <Animated.Text style={[styles.floatingXp, { opacity, transform: [{ translateY }] }]}>
-      +{points} XP
-    </Animated.Text>
-  );
-};
-
 const EFFORT_LABELS: Record<number, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
 
 export default function ApprovalsScreen() {
@@ -55,7 +27,6 @@ export default function ApprovalsScreen() {
   const [activeTab, setActiveTab] = useState<Tab>('chores');
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
-  const [floatingXp, setFloatingXp] = useState<{ id: string; points: number } | null>(null);
   const [photoModalUri, setPhotoModalUri] = useState<string | null>(null);
 
   // Chore detail popup state
@@ -109,7 +80,6 @@ export default function ApprovalsScreen() {
     (instanceId: string) => {
       const instance = choreInstances.find(ci => ci.id === instanceId);
       if (instance) {
-        setFloatingXp({ id: instanceId, points: instance.rewardPoints });
         approveChore(instanceId);
         updateXp(instance.assignedTo, instance.rewardPoints);
       }
@@ -776,14 +746,6 @@ const styles = StyleSheet.create({
   cardActions: {
     flexDirection: 'row',
     gap: Spacing.sm,
-  },
-  floatingXp: {
-    position: 'absolute',
-    top: -20,
-    right: 0,
-    ...Typography.h4,
-    color: Colors.success,
-    fontFamily: Typography.fontFamily.bold,
   },
   effortRow: {
     flexDirection: 'row',

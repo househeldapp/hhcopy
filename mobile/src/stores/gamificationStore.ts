@@ -17,7 +17,11 @@ type LeaderboardSort = 'xp' | 'level' | 'completions';
 type LeaderboardPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'allTime';
 
 const PERIOD_MULTIPLIERS: Record<LeaderboardPeriod, number> = {
-  daily: 0.05, weekly: 0.15, monthly: 0.35, yearly: 0.80, allTime: 1.0,
+  daily: 0.05,
+  weekly: 0.15,
+  monthly: 0.35,
+  yearly: 0.8,
+  allTime: 1.0,
 };
 
 interface LevelInfo {
@@ -66,7 +70,12 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
   leaderboard: [],
   leaderboardSort: 'xp',
   leaderboardPeriod: 'allTime',
-  familyStreak: { currentStreak: 0, longestStreak: 0, lastCompleteDate: null, streakBrokenBy: null },
+  familyStreak: {
+    currentStreak: 0,
+    longestStreak: 0,
+    lastCompleteDate: null,
+    streakBrokenBy: null,
+  },
 
   loadMockData: () =>
     set({
