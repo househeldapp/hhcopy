@@ -3,13 +3,14 @@ import { View, Text, Pressable, ScrollView, StyleSheet, StatusBar } from 'react-
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
-import { CalendarMonth } from '../../../src/components/calendar';
+import { CalendarMonth, CalendarWeekView } from '../../../src/components/calendar';
 import { Avatar } from '../../../src/components/ui';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../../src/stores';
 
-type ViewMode = 'month';
+type ViewMode = 'month' | 'week';
 const BASE_VIEW_MODES: { key: ViewMode | 'chart'; label: string }[] = [
-  { key: 'month', label: 'Month' },
+  { key: 'month' as const, label: 'Month' },
+  { key: 'week' as const, label: 'Week' },
 ];
 
 export default function CalendarScreen() {
@@ -134,7 +135,8 @@ export default function CalendarScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <CalendarMonth />
+          {viewMode === 'month' && <CalendarMonth />}
+          {viewMode === 'week' && <CalendarWeekView />}
         </ScrollView>
       </View>
     </SafeAreaView>
