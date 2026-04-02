@@ -3,10 +3,12 @@ import {
   AllowanceConfig,
   AllowancePayment,
   PointAdjustment,
+  PointTransaction,
   mockAllowanceConfig,
   mockPendingPayments,
   mockPaymentHistory,
   mockPointAdjustments,
+  mockTransactions,
 } from '../mocks/allowance';
 import { useProfileStore } from './profileStore';
 
@@ -15,11 +17,13 @@ interface AllowanceState {
   pendingPayments: AllowancePayment[];
   paymentHistory: AllowancePayment[];
   adjustments: PointAdjustment[];
+  transactions: PointTransaction[];
   loadMockData: () => void;
   updateConfig: (config: AllowanceConfig) => void;
   payUser: (paymentId: string) => void;
   declineUser: (paymentId: string) => void;
   adjustPoints: (profileId: string, profileName: string, amount: number, reason: string) => void;
+  getTransactionsForProfile: (profileId: string) => PointTransaction[];
 }
 
 export const useAllowanceStore = create<AllowanceState>((set, get) => ({
@@ -27,6 +31,7 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
   pendingPayments: [],
   paymentHistory: [],
   adjustments: [],
+  transactions: [],
 
   loadMockData: () =>
     set({
@@ -34,6 +39,7 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
       pendingPayments: mockPendingPayments,
       paymentHistory: mockPaymentHistory,
       adjustments: mockPointAdjustments,
+      transactions: mockTransactions,
     }),
 
   updateConfig: config => set({ config }),
@@ -85,5 +91,11 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
     set(state => ({
       adjustments: [adjustment, ...state.adjustments],
     }));
+  },
+
+  getTransactionsForProfile: (profileId: string) => {
+    return get()
+      .transactions.filter(t => t.profileId === profileId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   },
 }));
