@@ -41,7 +41,7 @@ export function CalendarWeekView() {
   const navigateWeek = useCalendarStore(s => s.navigateWeek);
   const setSelectedDate = useCalendarStore(s => s.setSelectedDate);
   const selectedProfileIds = useCalendarStore(s => s.selectedProfileIds);
-  const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
+  const choreInstances = useChoreStore(s => s.choreInstances);
   const completeChore = useChoreStore(s => s.completeChore);
   const profiles = useProfileStore(s => s.profiles);
 
@@ -60,12 +60,12 @@ export function CalendarWeekView() {
   }, [weekDays]);
 
   const dayInstances = useMemo(() => {
-    let instances = getInstancesForDate(selectedDate);
+    let instances = choreInstances.filter(ci => ci.dueDate === selectedDate);
     if (selectedProfileIds.length > 0) {
       instances = instances.filter(ci => selectedProfileIds.includes(ci.assignedTo));
     }
     return instances;
-  }, [selectedDate, getInstancesForDate, selectedProfileIds]);
+  }, [selectedDate, choreInstances, selectedProfileIds]);
 
   const grouped = useMemo(() => {
     const groups: Record<TimeGroup, ChoreInstance[]> = {
