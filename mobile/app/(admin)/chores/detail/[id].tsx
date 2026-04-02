@@ -179,6 +179,8 @@ export default function ChoreDetailEditScreen() {
   const [recurrencePattern, setRecurrencePattern] = useState<RecurrencePattern>('weekly');
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
+  const [monthlyOrdinal, setMonthlyOrdinal] = useState(1);
+  const [monthlyDayOfWeek, setMonthlyDayOfWeek] = useState(1);
   const [completeByTime, setCompleteByTime] = useState('11:59 PM');
   const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
   const [oneTimeTimeObj, setOneTimeTimeObj] = useState<Date>(() => {
@@ -228,6 +230,10 @@ export default function ChoreDetailEditScreen() {
     setRecurrencePattern(chore.recurrencePattern ?? 'weekly');
     setRecurrenceInterval(chore.recurrenceInterval);
     setRecurrenceDays(chore.recurrenceDays);
+    if (chore.monthlyRules.length > 0) {
+      setMonthlyOrdinal(chore.monthlyRules[0].ordinal);
+      setMonthlyDayOfWeek(chore.monthlyRules[0].dayOfWeek);
+    }
     setCompleteByTime(chore.completeByTime);
     // Detect rotation mode from existing assignments
     const hasRotation =
@@ -657,16 +663,22 @@ export default function ChoreDetailEditScreen() {
                 recurrenceInterval={recurrenceInterval}
                 recurrenceDays={recurrenceDays}
                 completeByTime={completeByTime}
+                monthlyOrdinal={monthlyOrdinal}
+                monthlyDayOfWeek={monthlyDayOfWeek}
                 onChangePattern={p => setRecurrencePattern(p as RecurrencePattern)}
                 onChangeInterval={setRecurrenceInterval}
                 onChangeDays={setRecurrenceDays}
                 onChangeTime={setCompleteByTime}
+                onChangeMonthlyOrdinal={setMonthlyOrdinal}
+                onChangeMonthlyDayOfWeek={setMonthlyDayOfWeek}
               />
               <SchedulePreview
                 scheduleType={scheduleType}
                 recurrencePattern={recurrencePattern}
                 recurrenceDays={recurrenceDays}
                 recurrenceInterval={recurrenceInterval}
+                monthlyOrdinal={monthlyOrdinal}
+                monthlyDayOfWeek={monthlyDayOfWeek}
               />
             </>
           )}
@@ -720,31 +732,29 @@ export default function ChoreDetailEditScreen() {
         title="Select Assignees"
       >
         <View style={styles.pickerList}>
-          {profiles
-            .filter(p => p.role === 'member')
-            .map(p => {
-              const assigned = chore.assignments.some(a => a.profileId === p.id);
-              return (
-                <Pressable
-                  key={p.id}
-                  onPress={() => handleToggleAssignee(p.id)}
-                  style={styles.pickerRow}
-                >
-                  <Avatar
-                    name={p.name}
-                    size="sm"
-                    backgroundColor={p.avatarColor}
-                    imageUrl={p.avatarUrl}
-                  />
-                  <Text style={styles.pickerName}>{p.name}</Text>
-                  <Ionicons
-                    name={assigned ? 'checkbox' : 'square-outline'}
-                    size={24}
-                    color={assigned ? Colors.primary : Colors.textTertiary}
-                  />
-                </Pressable>
-              );
-            })}
+          {profiles.map(p => {
+            const assigned = chore.assignments.some(a => a.profileId === p.id);
+            return (
+              <Pressable
+                key={p.id}
+                onPress={() => handleToggleAssignee(p.id)}
+                style={styles.pickerRow}
+              >
+                <Avatar
+                  name={p.name}
+                  size="sm"
+                  backgroundColor={p.avatarColor}
+                  imageUrl={p.avatarUrl}
+                />
+                <Text style={styles.pickerName}>{p.name}</Text>
+                <Ionicons
+                  name={assigned ? 'checkbox' : 'square-outline'}
+                  size={24}
+                  color={assigned ? Colors.primary : Colors.textTertiary}
+                />
+              </Pressable>
+            );
+          })}
         </View>
         <Button
           title="Done"

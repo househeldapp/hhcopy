@@ -8,15 +8,30 @@ interface SchedulePreviewProps {
   recurrencePattern: string | null;
   recurrenceDays: number[];
   recurrenceInterval: number;
+  monthlyOrdinal?: number;
+  monthlyDayOfWeek?: number;
 }
 
 const PREVIEW_DAYS = 14;
+
+/**
+ * Determine whether a given date is the Nth occurrence of a specific
+ * day-of-week within its month (e.g. "2nd Tuesday").
+ */
+function isNthDayOfWeekInMonth(date: Date, ordinal: number, dow: number): boolean {
+  if (getDay(date) !== dow) return false;
+  const dayOfMonth = getDate(date);
+  const weekIndex = Math.ceil(dayOfMonth / 7);
+  return weekIndex === ordinal;
+}
 
 export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
   scheduleType,
   recurrencePattern,
   recurrenceDays,
   recurrenceInterval,
+  monthlyOrdinal = 1,
+  monthlyDayOfWeek = 1,
 }) => {
   const days = useMemo(() => {
     const today = new Date();
@@ -25,7 +40,6 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
     for (let i = 0; i < PREVIEW_DAYS; i++) {
       const d = addDays(today, i);
       const dayOfWeek = getDay(d); // 0=Sun..6=Sat
-      const dayOfMonth = getDate(d);
 
       let isScheduled = false;
 
@@ -40,7 +54,7 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
             isScheduled = recurrenceDays.includes(dayOfWeek);
             break;
           case 'monthly':
-            isScheduled = recurrenceDays.includes(dayOfMonth);
+            isScheduled = isNthDayOfWeekInMonth(d, monthlyOrdinal, monthlyDayOfWeek);
             break;
         }
       }
@@ -53,7 +67,14 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
       });
     }
     return result;
-  }, [scheduleType, recurrencePattern, recurrenceDays, recurrenceInterval]);
+  }, [
+    scheduleType,
+    recurrencePattern,
+    recurrenceDays,
+    recurrenceInterval,
+    monthlyOrdinal,
+    monthlyDayOfWeek,
+  ]);
 
   if (scheduleType !== 'recurring') return null;
 

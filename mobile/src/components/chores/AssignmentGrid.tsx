@@ -54,11 +54,13 @@ function getScheduleSummary(chore: Chore): string {
         return `${prefix}: ${days || 'No days set'}`;
       }
       if (chore.recurrencePattern === 'monthly') {
-        const monthDays =
-          chore.monthlyRules.length > 0
-            ? chore.monthlyRules[0].days_of_month.join(', ')
-            : chore.recurrenceDays.join(', ');
-        return `Monthly: day ${monthDays || 'none'}`;
+        if (chore.monthlyRules.length > 0) {
+          const ORDINALS = ['1st', '2nd', '3rd', '4th'];
+          const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+          const rule = chore.monthlyRules[0];
+          return `Monthly: ${ORDINALS[rule.ordinal - 1]} ${DAYS[rule.dayOfWeek]}`;
+        }
+        return 'Monthly';
       }
       return 'Recurring';
     }

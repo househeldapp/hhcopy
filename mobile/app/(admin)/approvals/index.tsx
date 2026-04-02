@@ -101,7 +101,7 @@ export default function ApprovalsScreen() {
         approveChore(instanceId);
         updateXp(instance.assignedTo, instance.rewardPoints);
       }
-      showToast('Chore approved!');
+      showToast('Chore approved! +5 XP for review');
     },
     [choreInstances, approveChore, updateXp]
   );
@@ -127,7 +127,7 @@ export default function ApprovalsScreen() {
     setRejectModalVisible(false);
     const wasReward = rejectTarget.type === 'rewards';
     setRejectTarget(null);
-    showToast(wasReward ? 'Reward denied. Points refunded.' : 'Chore rejected.');
+    showToast(wasReward ? 'Reward denied. Points refunded.' : 'Chore rejected. +5 XP for review');
   };
 
   const formatTime = (iso: string | null) => {
@@ -282,17 +282,19 @@ export default function ApprovalsScreen() {
                 </View>
                 <Text style={styles.cardTitle}>{rd.rewardName}</Text>
                 <Text style={styles.cardPoints}>{rd.pointsSpent} pts spent</Text>
-                <View style={styles.cardActions}>
-                  <Button
-                    title="Approve"
-                    onPress={() => handleApproveRedemption(rd.id)}
-                    variant="primary"
-                  />
-                  <Button
-                    title="Reject"
-                    onPress={() => handleOpenReject(rd.id, 'rewards')}
-                    variant="secondary"
-                  />
+                <View style={styles.cardActionsWrapper}>
+                  <View style={styles.cardActions}>
+                    <Button
+                      title="Approve"
+                      onPress={() => handleApproveRedemption(rd.id)}
+                      variant="primary"
+                    />
+                    <Button
+                      title="Reject"
+                      onPress={() => handleOpenReject(rd.id, 'rewards')}
+                      variant="secondary"
+                    />
+                  </View>
                 </View>
               </View>
             );
@@ -307,7 +309,8 @@ export default function ApprovalsScreen() {
         animationType="fade"
         onRequestClose={() => setPhotoModalUri(null)}
       >
-        <Pressable style={styles.photoOverlay} onPress={() => setPhotoModalUri(null)}>
+        <View style={styles.photoOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setPhotoModalUri(null)} />
           <Pressable style={styles.photoCloseButton} onPress={() => setPhotoModalUri(null)}>
             <View style={styles.photoCloseCircle}>
               <Ionicons name="close" size={24} color={Colors.white} />
@@ -316,7 +319,7 @@ export default function ApprovalsScreen() {
           {photoModalUri && (
             <Image source={{ uri: photoModalUri }} style={styles.photoFull} resizeMode="contain" />
           )}
-        </Pressable>
+        </View>
       </RNModal>
 
       {/* Reject Modal */}
@@ -466,6 +469,7 @@ const styles = StyleSheet.create({
   },
   cardActionsWrapper: {
     position: 'relative',
+    marginTop: Spacing.md,
   },
   cardActions: {
     flexDirection: 'row',
