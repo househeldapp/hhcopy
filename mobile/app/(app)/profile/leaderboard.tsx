@@ -8,6 +8,15 @@ import { LeaderboardPodium } from '../../../src/components/gamification/Leaderbo
 import { LeaderboardRow } from '../../../src/components/gamification/LeaderboardRow';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 
+type PeriodOption = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'allTime';
+const PERIOD_OPTIONS: { value: PeriodOption; label: string }[] = [
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'yearly', label: 'Yearly' },
+  { value: 'allTime', label: 'All Time' },
+];
+
 type SortOption = 'xp' | 'level' | 'completions';
 
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
@@ -28,7 +37,13 @@ const METRIC_MAP: Record<
 export default function Leaderboard() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const { leaderboardSort, setLeaderboardSort, getSortedLeaderboard } = useGamificationStore();
+  const {
+    leaderboardSort,
+    setLeaderboardSort,
+    getSortedLeaderboard,
+    leaderboardPeriod,
+    setLeaderboardPeriod,
+  } = useGamificationStore();
 
   const sorted = getSortedLeaderboard();
   const metric = METRIC_MAP[leaderboardSort];
@@ -64,6 +79,34 @@ export default function Leaderboard() {
             </Text>
           </Pressable>
         ))}
+      </View>
+
+      <View style={styles.periodRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.periodScrollContent}
+        >
+          {PERIOD_OPTIONS.map(opt => (
+            <Pressable
+              key={opt.value}
+              style={[
+                styles.periodPill,
+                leaderboardPeriod === opt.value && styles.periodPillActive,
+              ]}
+              onPress={() => setLeaderboardPeriod(opt.value)}
+            >
+              <Text
+                style={[
+                  styles.periodPillText,
+                  leaderboardPeriod === opt.value && styles.periodPillTextActive,
+                ]}
+              >
+                {opt.label}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -146,4 +189,17 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     marginBottom: Spacing.xs,
   },
+  periodRow: { paddingHorizontal: Spacing.md, marginBottom: Spacing.sm },
+  periodScrollContent: { gap: 8 },
+  periodPill: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: BorderRadius.full,
+    backgroundColor: Colors.surfaceSecondary,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  periodPillActive: { backgroundColor: Colors.primary },
+  periodPillText: { ...Typography.bodySmall, color: Colors.textSecondary },
+  periodPillTextActive: { color: Colors.white },
 });
