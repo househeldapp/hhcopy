@@ -239,7 +239,8 @@ export function CalendarWeekView() {
                             isApproved && styles.completionCircleApproved,
                             isAwaiting && styles.completionCircleAwaiting,
                           ]}
-                          onPress={() => {
+                          onPress={e => {
+                            e.stopPropagation();
                             if (!isComplete) handleQuickComplete(ci.id);
                           }}
                           accessibilityRole="checkbox"
@@ -250,7 +251,7 @@ export function CalendarWeekView() {
                                 ? 'Awaiting approval'
                                 : 'Mark complete'
                           }
-                          hitSlop={8}
+                          hitSlop={12}
                         >
                           {isApproved && (
                             <Ionicons name="checkmark" size={14} color={Colors.white} />
