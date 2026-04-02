@@ -183,7 +183,11 @@ export const useRewardStore = create<RewardState>((set, get) => ({
       return { allowed: true, remaining: Infinity, message: 'Unlimited' };
     }
 
-    const periodStart = getPeriodStart(reward.limitPeriod, get().weeklyResetDay, get().monthlyResetDay);
+    const periodStart = getPeriodStart(
+      reward.limitPeriod,
+      get().weeklyResetDay,
+      get().monthlyResetDay
+    );
 
     const relevantRedemptions = redemptions.filter(r => {
       if (r.rewardId !== rewardId) return false;

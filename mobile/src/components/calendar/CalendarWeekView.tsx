@@ -2,7 +2,7 @@ import React, { useMemo, useCallback } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
-import { format, addDays, startOfWeek, isToday, isSameDay, parseISO } from 'date-fns';
+import { format, addDays, startOfWeek, isToday, isSameDay } from 'date-fns';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
 import type { ChoreInstance } from '../../types';
@@ -44,7 +44,6 @@ export function CalendarWeekView() {
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
   const completeChore = useChoreStore(s => s.completeChore);
   const profiles = useProfileStore(s => s.profiles);
-  const chores = useChoreStore(s => s.chores);
 
   const selected = useMemo(() => new Date(selectedDate + 'T00:00:00'), [selectedDate]);
   const weekStart = useMemo(() => startOfWeek(selected, { weekStartsOn: 0 }), [selected]);
