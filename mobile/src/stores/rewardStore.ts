@@ -8,6 +8,10 @@ import {
 } from '../mocks/rewards';
 import { useProfileStore } from './profileStore';
 
+export function getRewardPrice(reward: Reward, profileId: string): number {
+  return reward.userPricing[profileId] ?? reward.userPricing['__all__'] ?? 0;
+}
+
 type SortBy = 'lowest' | 'highest' | 'newest';
 type FilterBy = 'all' | 'available' | 'unavailable';
 
@@ -16,9 +20,13 @@ interface RewardState {
   redemptions: Redemption[];
   sortBy: SortBy;
   filterBy: FilterBy;
+  weeklyResetDay: number; // 0-6, default 1 (Monday)
+  monthlyResetDay: number; // 1-28, default 1
   loadMockData: () => void;
   setSortBy: (sort: SortBy) => void;
   setFilterBy: (filter: FilterBy) => void;
+  setWeeklyResetDay: (day: number) => void;
+  setMonthlyResetDay: (day: number) => void;
   createReward: (reward: Omit<Reward, 'id' | 'createdAt'>) => void;
   updateReward: (id: string, updates: Partial<Reward>) => void;
   deleteReward: (id: string) => void;
@@ -40,19 +48,23 @@ interface RewardState {
   getSortedFilteredRewards: (pointsBalance: number) => Reward[];
 }
 
-function getPeriodStart(period: string): Date {
+function getPeriodStart(period: string, weeklyResetDay: number, monthlyResetDay: number): Date {
   const now = new Date();
   switch (period) {
     case 'daily':
       return new Date(now.getFullYear(), now.getMonth(), now.getDate());
     case 'weekly': {
-      const day = now.getDay();
-      const diff = day === 0 ? 6 : day - 1; // Monday = 0
-      const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff);
-      return monday;
+      const day = now.getDay(); // 0=Sun
+      const diff = (day - weeklyResetDay + 7) % 7;
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff);
     }
-    case 'monthly':
-      return new Date(now.getFullYear(), now.getMonth(), 1);
+    case 'monthly': {
+      const d = now.getDate();
+      if (d >= monthlyResetDay) {
+        return new Date(now.getFullYear(), now.getMonth(), monthlyResetDay);
+      }
+      return new Date(now.getFullYear(), now.getMonth() - 1, monthlyResetDay);
+    }
     case 'yearly':
       return new Date(now.getFullYear(), 0, 1);
     default:
@@ -65,11 +77,20 @@ export const useRewardStore = create<RewardState>((set, get) => ({
   redemptions: [],
   sortBy: 'lowest',
   filterBy: 'all',
+  weeklyResetDay: 1,
+  monthlyResetDay: 1,
 
-  loadMockData: () => set({ rewards: mockRewards, redemptions: mockRedemptions }),
+  loadMockData: () => {
+    const { rewards } = get();
+    if (rewards.length === 0) {
+      set({ rewards: mockRewards, redemptions: mockRedemptions });
+    }
+  },
 
   setSortBy: sortBy => set({ sortBy }),
   setFilterBy: filterBy => set({ filterBy }),
+  setWeeklyResetDay: day => set({ weeklyResetDay: day }),
+  setMonthlyResetDay: day => set({ monthlyResetDay: day }),
 
   createReward: reward =>
     set(state => ({
@@ -102,13 +123,13 @@ export const useRewardStore = create<RewardState>((set, get) => ({
     const { rewards } = get();
     const reward = rewards.find(r => r.id === rewardId);
     if (!reward) return;
-
+    const price = getRewardPrice(reward, profileId);
     const redemption: Redemption = {
       id: `rd-${Date.now()}`,
       rewardId,
       rewardName: reward.name,
       profileId,
-      pointsSpent: reward.pointCost,
+      pointsSpent: price,
       status: reward.requiresApproval ? 'pending' : ('approved' as RedemptionStatus),
       scheduledDate: scheduledDate || null,
       scheduledTime: scheduledTime || null,
@@ -118,7 +139,7 @@ export const useRewardStore = create<RewardState>((set, get) => ({
     };
 
     set(state => ({ redemptions: [...state.redemptions, redemption] }));
-    useProfileStore.getState().updatePointsBalance(profileId, -reward.pointCost);
+    useProfileStore.getState().updatePointsBalance(profileId, -price);
   },
 
   approveRedemption: redemptionId =>
@@ -154,7 +175,10 @@ export const useRewardStore = create<RewardState>((set, get) => ({
 
   canAfford: (rewardId, pointsBalance) => {
     const reward = get().rewards.find(r => r.id === rewardId);
-    return reward ? pointsBalance >= reward.pointCost : false;
+    if (!reward) return false;
+    const activeProfile = useProfileStore.getState().activeProfile;
+    const price = getRewardPrice(reward, activeProfile?.id ?? '');
+    return pointsBalance >= price;
   },
 
   checkLimit: (rewardId, profileId) => {
@@ -164,7 +188,11 @@ export const useRewardStore = create<RewardState>((set, get) => ({
       return { allowed: true, remaining: Infinity, message: 'Unlimited' };
     }
 
-    const periodStart = getPeriodStart(reward.limitPeriod);
+    const periodStart = getPeriodStart(
+      reward.limitPeriod,
+      get().weeklyResetDay,
+      get().monthlyResetDay
+    );
 
     const relevantRedemptions = redemptions.filter(r => {
       if (r.rewardId !== rewardId) return false;
@@ -201,21 +229,27 @@ export const useRewardStore = create<RewardState>((set, get) => ({
 
   getSortedFilteredRewards: pointsBalance => {
     const { rewards, sortBy, filterBy } = get();
+    const activeProfile = useProfileStore.getState().activeProfile;
+    const profileId = activeProfile?.id ?? '';
 
-    let filtered = rewards.filter(r => r.isActive);
+    let filtered = rewards.filter(r => {
+      if (!r.isActive) return false;
+      if (r.assignedUsers.length > 0 && !r.assignedUsers.includes(profileId)) return false;
+      return true;
+    });
 
     if (filterBy === 'available') {
-      filtered = filtered.filter(r => pointsBalance >= r.pointCost);
+      filtered = filtered.filter(r => pointsBalance >= getRewardPrice(r, profileId));
     } else if (filterBy === 'unavailable') {
-      filtered = filtered.filter(r => pointsBalance < r.pointCost);
+      filtered = filtered.filter(r => pointsBalance < getRewardPrice(r, profileId));
     }
 
     switch (sortBy) {
       case 'lowest':
-        filtered.sort((a, b) => a.pointCost - b.pointCost);
+        filtered.sort((a, b) => getRewardPrice(a, profileId) - getRewardPrice(b, profileId));
         break;
       case 'highest':
-        filtered.sort((a, b) => b.pointCost - a.pointCost);
+        filtered.sort((a, b) => getRewardPrice(b, profileId) - getRewardPrice(a, profileId));
         break;
       case 'newest':
         filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());

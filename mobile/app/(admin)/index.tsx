@@ -4,7 +4,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../src/constants';
-import { useProfileStore, useChoreStore, useRewardStore } from '../../src/stores';
+import {
+  useProfileStore,
+  useChoreStore,
+  useRewardStore,
+  useAllowanceStore,
+} from '../../src/stores';
 import { Card, Button, PinInput, Toast } from '../../src/components/ui';
 
 import type { Href } from 'expo-router';
@@ -22,7 +27,7 @@ const ADMIN_SECTIONS: AdminSection[] = [
   { title: 'Manage Chores', icon: 'list', sprint: 'M2' },
   { title: 'Assign Chores', icon: 'person-add', sprint: 'M2' },
   { title: 'Manage Rewards', icon: 'gift', sprint: 'M3' },
-  { title: 'Allowance', icon: 'wallet', sprint: 'M3' },
+  { title: 'Points & Allowance', icon: 'wallet', sprint: 'M3' },
   { title: 'Approvals', icon: 'checkmark-circle', sprint: 'M4' },
   { title: 'Send Notification', icon: 'notifications', sprint: 'M4' },
   { title: 'Subscription', icon: 'card', sprint: 'M4' },
@@ -41,6 +46,7 @@ export default function AdminHome() {
   const loadChores = useChoreStore(s => s.loadMockData);
   const redemptions = useRewardStore(s => s.redemptions);
   const loadRewards = useRewardStore(s => s.loadMockData);
+  const allowancePendingCount = useAllowanceStore(s => s.pendingPayments.length);
 
   useEffect(() => {
     if (choreInstances.length === 0) loadChores();
@@ -68,7 +74,7 @@ export default function AdminHome() {
       router.push('/(admin)/rewards' as Href);
       return;
     }
-    if (item.title === 'Allowance') {
+    if (item.title === 'Points & Allowance') {
       router.push('/(admin)/allowance' as Href);
       return;
     }
@@ -108,6 +114,13 @@ export default function AdminHome() {
                     <View style={styles.pendingBadge}>
                       <Text style={styles.pendingBadgeText}>
                         {pendingCount > 9 ? '9+' : pendingCount}
+                      </Text>
+                    </View>
+                  )}
+                  {item.title === 'Points & Allowance' && allowancePendingCount > 0 && (
+                    <View style={styles.allowanceBadge}>
+                      <Text style={styles.pendingBadgeText}>
+                        {allowancePendingCount > 9 ? '9+' : allowancePendingCount}
                       </Text>
                     </View>
                   )}
@@ -276,6 +289,18 @@ const styles = StyleSheet.create({
     top: -4,
     right: -8,
     backgroundColor: Colors.error,
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+  },
+  allowanceBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -8,
+    backgroundColor: Colors.accent,
     borderRadius: 10,
     minWidth: 18,
     height: 18,

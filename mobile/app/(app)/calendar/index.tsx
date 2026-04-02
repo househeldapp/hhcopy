@@ -2,14 +2,16 @@ import React, { useEffect, useCallback } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
-import { CalendarMonth } from '../../../src/components/calendar';
+import { CalendarMonth, CalendarWeekView } from '../../../src/components/calendar';
 import { Avatar } from '../../../src/components/ui';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../../src/stores';
 
-type ViewMode = 'month';
+type ViewMode = 'month' | 'week';
 const BASE_VIEW_MODES: { key: ViewMode | 'chart'; label: string }[] = [
-  { key: 'month', label: 'Month' },
+  { key: 'month' as const, label: 'Month' },
+  { key: 'week' as const, label: 'Week' },
 ];
 
 export default function CalendarScreen() {
@@ -56,8 +58,15 @@ export default function CalendarScreen() {
       <View style={styles.screen}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Chore Calendar</Text>
-          <Text style={styles.subtitle}>View your upcoming chores</Text>
+          <View style={styles.headerRow}>
+            <Pressable onPress={() => router.back()} style={styles.backButton} hitSlop={8}>
+              <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.title}>Chore Calendar</Text>
+              <Text style={styles.subtitle}>View your upcoming chores</Text>
+            </View>
+          </View>
         </View>
 
         {/* View mode segmented control */}
@@ -134,7 +143,8 @@ export default function CalendarScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <CalendarMonth />
+          {viewMode === 'month' && <CalendarMonth />}
+          {viewMode === 'week' && <CalendarWeekView />}
         </ScrollView>
       </View>
     </SafeAreaView>
@@ -154,6 +164,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.sm,
     paddingBottom: Spacing.xs,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  backButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     ...Typography.h2,

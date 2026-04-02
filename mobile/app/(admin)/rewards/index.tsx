@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useRewardStore } from '../../../src/stores';
+import { getRewardPrice } from '../../../src/stores/rewardStore';
 import { EmptyState } from '../../../src/components/ui';
 import { Reward } from '../../../src/mocks/rewards';
 
@@ -95,7 +96,10 @@ export default function ManageRewards() {
               <View style={styles.rewardInfo}>
                 <Text style={styles.rewardName}>{reward.name}</Text>
                 <Text style={styles.rewardMeta}>
-                  {reward.pointCost} pts &middot;{' '}
+                  {reward.assignedUsers.length > 0
+                    ? 'Varies by user'
+                    : `${getRewardPrice(reward, '__all__')} pts`}{' '}
+                  &middot;{' '}
                   {reward.limitCount === 0
                     ? 'Unlimited'
                     : `${reward.limitCount}/${reward.limitPeriod}`}

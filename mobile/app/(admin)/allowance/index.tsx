@@ -1,30 +1,20 @@
-import { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable, Switch } from 'react-native';
-import { addDays, addMonths, parseISO } from 'date-fns';
+import { useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { format, parseISO, addDays, addWeeks, addMonths } from 'date-fns';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useProfileStore, useAllowanceStore } from '../../../src/stores';
-import { Avatar, Button } from '../../../src/components/ui';
-import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
-import {
-  AllowancePeriod,
-  AllowanceConfig as AllowanceConfigType,
-} from '../../../src/mocks/allowance';
-
-const DATE_FORMAT: Intl.DateTimeFormatOptions = {
-  weekday: 'long',
-  month: 'long',
-  day: 'numeric',
-};
+import { useAllowanceStore, useProfileStore } from '../../../src/stores';
+import { Avatar } from '../../../src/components/ui';
+import { AllowancePeriod } from '../../../src/mocks/allowance';
 
 function computeNextPaymentDate(lastDate: Date, period: AllowancePeriod): Date {
   switch (period) {
     case 'daily':
       return addDays(lastDate, 1);
     case 'weekly':
-      return addDays(lastDate, 7);
+      return addWeeks(lastDate, 1);
     case 'monthly':
       return addMonths(lastDate, 1);
     default:
@@ -32,297 +22,168 @@ function computeNextPaymentDate(lastDate: Date, period: AllowancePeriod): Date {
   }
 }
 
-function PaymentSchedule({
-  period,
-  config,
-}: {
-  period: AllowancePeriod;
-  config: AllowanceConfigType;
-}) {
-  const lastPayment = config.lastPaymentDate ? parseISO(config.lastPaymentDate) : null;
-  const nextPayment = lastPayment ? computeNextPaymentDate(lastPayment, period) : null;
-
-  return (
-    <View style={scheduleStyles.container}>
-      <Text style={scheduleStyles.title}>Payment Schedule</Text>
-      <View style={scheduleStyles.row}>
-        <Text style={scheduleStyles.label}>Last payment:</Text>
-        <Text style={scheduleStyles.date}>
-          {lastPayment ? lastPayment.toLocaleDateString('en-US', DATE_FORMAT) : 'None yet'}
-        </Text>
-      </View>
-      {nextPayment && (
-        <View style={scheduleStyles.row}>
-          <Text style={scheduleStyles.label}>Next payment:</Text>
-          <Text style={scheduleStyles.nextDate}>
-            {nextPayment.toLocaleDateString('en-US', DATE_FORMAT)}
-          </Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
-const scheduleStyles = StyleSheet.create({
-  container: {
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    marginHorizontal: Spacing.md,
-    marginTop: Spacing.sm,
-    gap: Spacing.xs,
-  },
-  title: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-    marginBottom: 4,
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    minHeight: 28,
-  },
-  label: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-  },
-  date: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.medium,
-  },
-  nextDate: {
-    ...Typography.body,
-    color: Colors.info,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-});
-
-const PERIODS: { value: AllowancePeriod; label: string }[] = [
-  { value: 'disabled', label: 'Disabled' },
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'monthly', label: 'Monthly' },
-];
-
-const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-export default function AllowanceConfig() {
+export default function AllowanceLandingScreen() {
   const router = useRouter();
   const profiles = useProfileStore(s => s.profiles);
-  const { config, updateConfig, loadMockData, pendingPayments } = useAllowanceStore();
+  const { config, pendingPayments, loadMockData, payUser, declineUser } = useAllowanceStore();
 
   useEffect(() => {
     loadMockData();
-  }, []);
-
-  const [period, setPeriod] = useState(config.period);
-  const [dayOfWeek, setDayOfWeek] = useState(config.dayOfWeek);
-  const [dayOfMonth, setDayOfMonth] = useState(config.dayOfMonth);
-  const [autoPayout, setAutoPayout] = useState(config.autoPayout);
-  const [amounts, setAmounts] = useState<Record<string, number>>(config.perUserAmounts);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const members = profiles.filter(p => p.role === 'member');
-  const hasPending = pendingPayments.some(p => p.status === 'pending');
 
-  const handleSave = () => {
-    updateConfig({
-      period,
-      dayOfWeek,
-      dayOfMonth,
-      autoPayout,
-      perUserAmounts: amounts,
-      lastPaymentDate: config.lastPaymentDate,
-    });
-    router.back();
-  };
+  const lastPayment = config.lastPaymentDate ? parseISO(config.lastPaymentDate) : null;
+  const nextPayment =
+    lastPayment && config.period !== 'disabled'
+      ? computeNextPaymentDate(lastPayment, config.period)
+      : null;
 
-  const updateAmount = (profileId: string, delta: number) => {
-    setAmounts(prev => ({
-      ...prev,
-      [profileId]: Math.max(0, (prev[profileId] ?? 0) + delta),
-    }));
-  };
+  const periodLabel =
+    config.period === 'disabled'
+      ? 'Disabled'
+      : config.period.charAt(0).toUpperCase() + config.period.slice(1);
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar barStyle="dark-content" />
+
+      {/* Header */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </Pressable>
-        <Text style={styles.headerTitle}>Allowance Settings</Text>
+        <Text style={styles.headerTitle}>Points & Allowance</Text>
         <View style={{ width: 44 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.form}>
-        {/* Pending distribution link */}
-        {hasPending && (
-          <Pressable
-            style={styles.pendingBanner}
-            onPress={() => router.push('/(admin)/allowance/distribute' as Href)}
-          >
-            <Ionicons name="alert-circle" size={20} color={Colors.warning} />
-            <Text style={styles.pendingText}>Pending Distribution — Tap to review</Text>
-            <Ionicons name="chevron-forward" size={16} color={Colors.warning} />
-          </Pressable>
-        )}
-
-        {/* Period selector */}
-        <Text style={styles.sectionTitle}>Distribution Period</Text>
-        <View style={styles.segmentedControl}>
-          {PERIODS.map(opt => (
-            <Pressable
-              key={opt.value}
-              style={[styles.segment, period === opt.value && styles.segmentActive]}
-              onPress={() => setPeriod(opt.value)}
-            >
-              <Text style={[styles.segmentText, period === opt.value && styles.segmentTextActive]}>
-                {opt.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {period === 'disabled' && (
-          <View style={styles.infoBox}>
-            <Ionicons name="information-circle" size={20} color={Colors.info} />
-            <Text style={styles.infoText}>
-              Allowance is currently disabled. Points are only earned through chores.
-            </Text>
-          </View>
-        )}
-
-        {period === 'weekly' && (
-          <>
-            <Text style={styles.label}>Distribute on:</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dayRow}>
-              {DAYS_OF_WEEK.map((day, idx) => (
-                <Pressable
-                  key={day}
-                  style={[styles.dayPill, dayOfWeek === idx && styles.dayPillActive]}
-                  onPress={() => setDayOfWeek(idx)}
-                >
-                  <Text style={[styles.dayPillText, dayOfWeek === idx && styles.dayPillTextActive]}>
-                    {day.slice(0, 3)}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          </>
-        )}
-
-        {period === 'monthly' && (
-          <>
-            <Text style={styles.label}>Distribute on day:</Text>
-            <View style={styles.stepperRow}>
-              <Pressable
-                style={styles.stepperButton}
-                onPress={() => setDayOfMonth(Math.max(1, dayOfMonth - 1))}
-              >
-                <Ionicons name="remove" size={20} color={Colors.textPrimary} />
-              </Pressable>
-              <Text style={styles.stepperValueText}>{dayOfMonth}</Text>
-              <Pressable
-                style={styles.stepperButton}
-                onPress={() => setDayOfMonth(Math.min(28, dayOfMonth + 1))}
-              >
-                <Ionicons name="add" size={20} color={Colors.textPrimary} />
-              </Pressable>
-            </View>
-          </>
-        )}
-
-        {period !== 'disabled' && (
-          <>
-            {/* Auto-payout */}
-            <View style={styles.toggleRow}>
-              <View style={styles.toggleInfo}>
-                <Text style={styles.toggleLabel}>Auto-payout</Text>
-                <Text style={styles.toggleHelper}>
-                  {autoPayout
-                    ? 'Automatic — points distributed automatically on schedule'
-                    : "Manual — you'll be notified to approve each distribution"}
-                </Text>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        {/* Pending Payments */}
+        <View style={styles.section}>
+          <View style={styles.sectionTitleRow}>
+            <Text style={styles.sectionTitle}>Pending Payments</Text>
+            {pendingPayments.length > 0 && (
+              <View style={styles.countBadge}>
+                <Text style={styles.countBadgeText}>{pendingPayments.length}</Text>
               </View>
-              <Switch
-                value={autoPayout}
-                onValueChange={setAutoPayout}
-                trackColor={{ true: Colors.primary }}
-              />
-            </View>
+            )}
+          </View>
 
-            {/* Per-user amounts */}
-            <Text style={styles.sectionTitle}>Per-User Amounts</Text>
-            {members.map(member => {
-              const amount = amounts[member.id] ?? 0;
-              const dollarValue = (amount / 10).toFixed(2);
+          {pendingPayments.length === 0 ? (
+            <Text style={styles.emptyText}>No pending payments</Text>
+          ) : (
+            pendingPayments.map(payment => {
+              const profile = profiles.find(p => p.id === payment.profileId);
               return (
-                <View key={member.id} style={styles.userRow}>
+                <View key={payment.id} style={styles.paymentRow}>
                   <Avatar
-                    name={member.name}
-                    imageUrl={member.avatarUrl}
+                    name={payment.profileName}
+                    imageUrl={profile?.avatarUrl}
                     size="sm"
-                    backgroundColor={member.avatarColor ?? undefined}
+                    backgroundColor={profile?.avatarColor ?? undefined}
                   />
-                  <Text style={styles.userName}>{member.name}</Text>
-                  <View style={styles.amountControl}>
+                  <View style={styles.paymentInfo}>
+                    <Text style={styles.paymentName}>{payment.profileName}</Text>
+                    <Text style={styles.paymentAmount}>{payment.amount} pts</Text>
+                  </View>
+                  <View style={styles.paymentActions}>
                     <Pressable
-                      style={styles.miniStepper}
-                      onPress={() => updateAmount(member.id, -10)}
+                      style={[styles.actionButton, styles.payButton]}
+                      onPress={() => payUser(payment.id)}
                     >
-                      <Ionicons name="remove" size={16} color={Colors.textPrimary} />
+                      <Text style={styles.payButtonText}>Pay</Text>
                     </Pressable>
-                    <View style={styles.amountDisplay}>
-                      <Text style={styles.amountText}>{amount} pts</Text>
-                      <Text style={styles.amountDollar}>(= ${dollarValue})</Text>
-                    </View>
                     <Pressable
-                      style={styles.miniStepper}
-                      onPress={() => updateAmount(member.id, 10)}
+                      style={[styles.actionButton, styles.declineButton]}
+                      onPress={() => declineUser(payment.id)}
                     >
-                      <Ionicons name="add" size={16} color={Colors.textPrimary} />
+                      <Text style={styles.declineButtonText}>Decline</Text>
                     </Pressable>
                   </View>
                 </View>
               );
-            })}
-
-            {/* Info box */}
-            <View style={styles.infoBox}>
-              <Text style={styles.infoText}>
-                Allowance works alongside chore reward points. Children earn points from both
-                sources.
-              </Text>
-            </View>
-          </>
-        )}
+            })
+          )}
+        </View>
 
         {/* Payment Schedule */}
-        {period !== 'disabled' && <PaymentSchedule period={period} config={config} />}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Payment Schedule</Text>
+          <View style={styles.card}>
+            <View style={styles.scheduleRow}>
+              <Text style={styles.scheduleLabel}>Last Payment</Text>
+              <Text style={styles.scheduleValue}>
+                {lastPayment ? format(lastPayment, 'MMM d, yyyy') : 'None yet'}
+              </Text>
+            </View>
+            <View style={styles.scheduleDivider} />
+            <View style={styles.scheduleRow}>
+              <Text style={styles.scheduleLabel}>Next Payment</Text>
+              <Text
+                style={[styles.scheduleValue, nextPayment ? styles.scheduleValueHighlight : null]}
+              >
+                {nextPayment ? format(nextPayment, 'MMM d, yyyy') : '—'}
+              </Text>
+            </View>
+            <View style={styles.scheduleDivider} />
+            <View style={styles.scheduleRow}>
+              <Text style={styles.scheduleLabel}>Period</Text>
+              <Text style={styles.scheduleValue}>{periodLabel}</Text>
+            </View>
+          </View>
+        </View>
 
-        {/* Nav links */}
-        <View style={styles.navLinks}>
+        {/* Navigation Cards */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Manage</Text>
           <Pressable
-            style={styles.navLink}
-            onPress={() => router.push('/(admin)/allowance/distribute' as Href)}
-          >
-            <Text style={styles.navLinkText}>Manage Distribution</Text>
-            <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
-          </Pressable>
-          <Pressable
-            style={styles.navLink}
+            style={styles.navCard}
             onPress={() => router.push('/(admin)/allowance/adjust' as Href)}
           >
-            <Text style={styles.navLinkText}>Adjust Points</Text>
-            <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
+            <View style={styles.navCardIcon}>
+              <Ionicons name="options" size={22} color={Colors.primary} />
+            </View>
+            <Text style={styles.navCardText}>Adjust Points</Text>
+            <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
+          </Pressable>
+          <Pressable
+            style={styles.navCard}
+            onPress={() => router.push('/(admin)/allowance/settings' as Href)}
+          >
+            <View style={styles.navCardIcon}>
+              <Ionicons name="settings-outline" size={22} color={Colors.primary} />
+            </View>
+            <Text style={styles.navCardText}>Allowance Settings</Text>
+            <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
           </Pressable>
         </View>
 
-        <Button title="Save Settings" onPress={handleSave} fullWidth />
+        {/* Payment History per member */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Payment History</Text>
+          {members.length === 0 ? (
+            <Text style={styles.emptyText}>No members yet</Text>
+          ) : (
+            members.map(member => (
+              <Pressable
+                key={member.id}
+                style={styles.memberHistoryRow}
+                onPress={() => router.push(`/(admin)/allowance/history/${member.id}` as Href)}
+              >
+                <Avatar
+                  name={member.name}
+                  imageUrl={member.avatarUrl}
+                  size="sm"
+                  backgroundColor={member.avatarColor ?? undefined}
+                />
+                <Text style={styles.memberHistoryName}>{member.name}</Text>
+                <Text style={styles.viewHistoryText}>View History</Text>
+                <Ionicons name="chevron-forward" size={16} color={Colors.textTertiary} />
+              </Pressable>
+            ))
+          )}
+        </View>
       </ScrollView>
-      <TutorialPopup tutorialId="allowance_view" />
     </SafeAreaView>
   );
 }
@@ -337,97 +198,41 @@ const styles = StyleSheet.create({
   },
   backButton: { width: 44, height: 44, justifyContent: 'center' },
   headerTitle: { ...Typography.h4, color: Colors.textPrimary, flex: 1, textAlign: 'center' },
-  form: { padding: Spacing.md, paddingBottom: Spacing.xl },
-  pendingBanner: {
+  scrollContent: { padding: Spacing.md, paddingBottom: Spacing.xl },
+  section: { marginBottom: Spacing.lg },
+  sectionTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: Colors.warningLight,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.sm,
-    marginBottom: Spacing.md,
-  },
-  pendingText: {
-    ...Typography.bodySmall,
-    color: Colors.warning,
-    fontFamily: Typography.fontFamily.semiBold,
-    flex: 1,
+    marginBottom: Spacing.sm,
+    gap: Spacing.xs,
   },
   sectionTitle: {
     ...Typography.h4,
     color: Colors.textPrimary,
-    marginTop: Spacing.md,
-    marginBottom: Spacing.xs,
+    marginBottom: Spacing.sm,
   },
-  label: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textSecondary,
-    marginTop: Spacing.sm,
-    marginBottom: 4,
-  },
-  segmentedControl: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surfaceSecondary,
-    borderRadius: BorderRadius.md,
-    padding: 2,
-  },
-  segment: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: BorderRadius.md - 2,
-    alignItems: 'center',
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  segmentActive: { backgroundColor: Colors.primary },
-  segmentText: { ...Typography.caption, color: Colors.textSecondary },
-  segmentTextActive: { color: Colors.white, fontFamily: Typography.fontFamily.semiBold },
-  dayRow: { flexDirection: 'row', marginVertical: Spacing.xs },
-  dayPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.surfaceSecondary,
-    marginRight: 8,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  dayPillActive: { backgroundColor: Colors.primary },
-  dayPillText: { ...Typography.bodySmall, color: Colors.textSecondary },
-  dayPillTextActive: { color: Colors.white },
-  stepperRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.md,
-    marginVertical: Spacing.xs,
-  },
-  stepperButton: {
-    width: 44,
-    height: 44,
+  countBadge: {
+    backgroundColor: Colors.accent,
     borderRadius: BorderRadius.circle,
-    backgroundColor: Colors.surfaceSecondary,
+    minWidth: 20,
+    height: 20,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: 6,
+    marginBottom: Spacing.sm,
   },
-  stepperValueText: { ...Typography.h3, color: Colors.textPrimary },
-  toggleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: Spacing.xs,
-    minHeight: 52,
-    marginTop: Spacing.sm,
+  countBadgeText: {
+    color: Colors.white,
+    fontSize: 11,
+    fontFamily: Typography.fontFamily.bold,
   },
-  toggleInfo: { flex: 1, marginRight: Spacing.sm },
-  toggleLabel: {
+  emptyText: {
     ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
+    color: Colors.textTertiary,
+    textAlign: 'center',
+    paddingVertical: Spacing.md,
   },
-  toggleHelper: { ...Typography.caption, color: Colors.textTertiary },
-  userRow: {
+  paymentRow: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surface,
@@ -436,51 +241,124 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
     ...Shadows.sm,
   },
-  userName: {
+  paymentInfo: {
+    flex: 1,
+    marginLeft: Spacing.sm,
+  },
+  paymentName: {
+    ...Typography.body,
+    fontFamily: Typography.fontFamily.semiBold,
+    color: Colors.textPrimary,
+  },
+  paymentAmount: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  paymentActions: {
+    flexDirection: 'row',
+    gap: Spacing.xs,
+  },
+  actionButton: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
+    borderRadius: BorderRadius.sm,
+    minHeight: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  payButton: {
+    backgroundColor: Colors.success,
+  },
+  payButtonText: {
+    ...Typography.bodySmall,
+    color: Colors.white,
+    fontFamily: Typography.fontFamily.semiBold,
+  },
+  declineButton: {
+    backgroundColor: Colors.errorLight,
+  },
+  declineButtonText: {
+    ...Typography.bodySmall,
+    color: Colors.error,
+    fontFamily: Typography.fontFamily.semiBold,
+  },
+  card: {
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.md,
+    ...Shadows.sm,
+  },
+  scheduleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: Spacing.xs,
+    minHeight: 36,
+  },
+  scheduleDivider: {
+    height: 1,
+    backgroundColor: Colors.border,
+  },
+  scheduleLabel: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+  },
+  scheduleValue: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    fontFamily: Typography.fontFamily.medium,
+  },
+  scheduleValueHighlight: {
+    color: Colors.info,
+    fontFamily: Typography.fontFamily.semiBold,
+  },
+  navCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.xs,
+    ...Shadows.sm,
+    minHeight: 56,
+  },
+  navCardIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: BorderRadius.md,
+    backgroundColor: Colors.surfaceSecondary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: Spacing.sm,
+  },
+  navCardText: {
     ...Typography.body,
     fontFamily: Typography.fontFamily.semiBold,
     color: Colors.textPrimary,
     flex: 1,
-    marginLeft: Spacing.xs,
   },
-  amountControl: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  miniStepper: {
-    width: 32,
-    height: 32,
-    borderRadius: BorderRadius.circle,
-    backgroundColor: Colors.surfaceSecondary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  amountDisplay: { alignItems: 'center', minWidth: 60 },
-  amountText: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.bold,
-    color: Colors.textPrimary,
-  },
-  amountDollar: { ...Typography.caption, color: Colors.secondary },
-  infoBox: {
+  memberHistoryRow: {
     flexDirection: 'row',
-    gap: 8,
-    backgroundColor: Colors.surfaceSecondary,
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     padding: Spacing.sm,
-    marginTop: Spacing.sm,
+    marginBottom: Spacing.xs,
+    ...Shadows.sm,
+    minHeight: 52,
   },
-  infoText: { ...Typography.bodySmall, color: Colors.textSecondary, flex: 1 },
-  navLinks: { marginTop: Spacing.md, marginBottom: Spacing.md },
-  navLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    minHeight: 44,
-  },
-  navLinkText: {
+  memberHistoryName: {
     ...Typography.body,
-    color: Colors.primary,
     fontFamily: Typography.fontFamily.semiBold,
+    color: Colors.textPrimary,
+    flex: 1,
+    marginLeft: Spacing.sm,
+  },
+  viewHistoryText: {
+    ...Typography.bodySmall,
+    color: Colors.primary,
+    fontFamily: Typography.fontFamily.medium,
+    marginRight: 4,
   },
 });
