@@ -235,3 +235,17 @@ export const mockLeaderboard: LeaderboardEntry[] = [
     pointsBalance: 0,
   },
 ];
+
+export interface FamilyStreak {
+  currentStreak: number;
+  longestStreak: number;
+  lastCompleteDate: string | null;
+  streakBrokenBy: string[] | null;
+}
+
+export const mockFamilyStreak: FamilyStreak = {
+  currentStreak: 12,
+  longestStreak: 18,
+  lastCompleteDate: '2026-03-31',
+  streakBrokenBy: null,
+};
