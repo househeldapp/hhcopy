@@ -630,7 +630,6 @@ export default function ChoreDetailEditScreen() {
                   key={opt.value}
                   onPress={() => {
                     setEffortLevel(opt.value);
-                    setRewardPoints(opt.defaultPts);
                   }}
                   style={[
                     styles.effortOption,

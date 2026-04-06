@@ -9,12 +9,15 @@ import type { Chore, Profile } from '../../types';
 // ---------------------------------------------------------------------------
 // Props
 // ---------------------------------------------------------------------------
+export type AssignmentState = 'assigned' | 'new' | 'removed' | 'unselected';
+
 export interface AssignmentGridProps {
   chores: Chore[];
   profiles: Profile[];
   onToggleAssignment: (choreId: string, profileId: string) => void;
   showTimesAssigned?: boolean; // for Request Only tab
   onExpandChore?: (choreId: string) => void;
+  originalAssignments?: Record<string, string[]>; // choreId -> original profileIds
 }
 
 // ---------------------------------------------------------------------------
@@ -82,6 +85,7 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
   onToggleAssignment,
   showTimesAssigned = false,
   onExpandChore,
+  originalAssignments,
 }) => {
   const [expandedChoreId, setExpandedChoreId] = useState<string | null>(null);
 
@@ -101,6 +105,23 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
     const assignment = chore.assignments.find(a => a.profileId === profileId);
     return assignment?.timesAssigned ?? 0;
   }, []);
+
+  const getAssignmentState = useCallback(
+    (chore: Chore, profileId: string): AssignmentState => {
+      if (!originalAssignments) {
+        return isAssigned(chore, profileId) ? 'assigned' : 'unselected';
+      }
+      const originals = originalAssignments[chore.id] ?? [];
+      const wasOriginal = originals.includes(profileId);
+      const currentlyAssigned = isAssigned(chore, profileId);
+
+      if (wasOriginal && currentlyAssigned) return 'assigned';
+      if (!wasOriginal && currentlyAssigned) return 'new';
+      if (wasOriginal && !currentlyAssigned) return 'removed';
+      return 'unselected';
+    },
+    [originalAssignments, isAssigned]
+  );
 
   if (chores.length === 0) {
     return (
@@ -155,6 +176,21 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
       );
     }
 
+    const state = getAssignmentState(chore, profile.id);
+    const stateStyleMap: Record<AssignmentState, ViewStyle | undefined> = {
+      assigned: styles.checkCircleAssigned,
+      new: styles.checkCircleNew,
+      removed: styles.checkCircleRemoved,
+      unselected: undefined,
+    };
+    const stateLabelMap: Record<AssignmentState, string> = {
+      assigned: 'Assigned',
+      new: 'New',
+      removed: 'Will Remove',
+      unselected: '',
+    };
+    const showLabel = originalAssignments && state !== 'unselected';
+
     return (
       <Pressable
         key={`${chore.id}-${profile.id}`}
@@ -162,9 +198,12 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
         style={({ pressed }) => [styles.gridCell, pressed && styles.gridCellPressed]}
         accessibilityLabel={`${assigned ? 'Unassign' : 'Assign'} ${chore.name} ${assigned ? 'from' : 'to'} ${profile.name}`}
       >
-        <View style={[styles.checkCircle, assigned && styles.checkCircleActive]}>
-          {assigned && <Ionicons name="checkmark" size={18} color={Colors.white} />}
+        <View style={[styles.checkCircle, stateStyleMap[state]]}>
+          {state === 'assigned' && <Ionicons name="checkmark" size={18} color={Colors.white} />}
+          {state === 'new' && <Ionicons name="add" size={18} color={Colors.primary} />}
+          {state === 'removed' && <Ionicons name="remove" size={18} color={Colors.error} />}
         </View>
+        {showLabel && <Text style={styles.assignStateLabel}>{stateLabelMap[state]}</Text>}
       </Pressable>
     );
   };
@@ -379,6 +418,26 @@ const styles = StyleSheet.create({
   checkCircleActive: {
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
+  },
+  checkCircleAssigned: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  checkCircleNew: {
+    backgroundColor: Colors.surface,
+    borderColor: Colors.primary,
+    borderStyle: 'dashed' as const,
+  },
+  checkCircleRemoved: {
+    backgroundColor: Colors.errorLight,
+    borderColor: Colors.error,
+    opacity: 0.6,
+  },
+  assignStateLabel: {
+    ...Typography.caption,
+    fontSize: 8,
+    color: Colors.textTertiary,
+    marginTop: 2,
   },
 
   // -- Count badge (Request Only tab) ----------------------------------------

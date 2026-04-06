@@ -5,6 +5,7 @@ import { Colors, Typography, BorderRadius } from '../../constants';
 interface DateCellProps {
   date: number;
   isToday?: boolean;
+  isSelected?: boolean;
   isCurrentMonth?: boolean;
   dots: string[];
   onPress: () => void;
@@ -15,6 +16,7 @@ const MAX_VISIBLE_DOTS = 3;
 export const DateCell: React.FC<DateCellProps> = ({
   date,
   isToday = false,
+  isSelected = false,
   isCurrentMonth = true,
   dots,
   onPress,
@@ -25,15 +27,22 @@ export const DateCell: React.FC<DateCellProps> = ({
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.cell, isToday && styles.cellToday]}
+      style={[
+        styles.cell,
+        isSelected && styles.cellSelected,
+        isToday && styles.cellToday,
+        isToday && isSelected && styles.cellTodaySelected,
+      ]}
       accessibilityRole="button"
-      accessibilityLabel={`Day ${date}${isToday ? ', today' : ''}${dots.length > 0 ? `, ${dots.length} chores` : ''}`}
+      accessibilityLabel={`Day ${date}${isToday ? ', today' : ''}${isSelected ? ', selected' : ''}${dots.length > 0 ? `, ${dots.length} chores` : ''}`}
     >
       <Text
         style={[
           styles.dateText,
+          isSelected && styles.dateTextSelected,
           isToday && styles.dateTextToday,
-          !isCurrentMonth && styles.dateTextMuted,
+          isToday && isSelected && styles.dateTextTodaySelected,
+          !isCurrentMonth && !isSelected && styles.dateTextMuted,
         ]}
       >
         {date}
@@ -60,19 +69,35 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
     borderRadius: BorderRadius.sm,
   },
+  cellSelected: {
+    backgroundColor: `${Colors.primaryDark}15`,
+    borderWidth: 2,
+    borderColor: Colors.primaryDark,
+  },
   cellToday: {
     borderWidth: 2,
     borderColor: Colors.primary,
     backgroundColor: `${Colors.primary}0D`,
+  },
+  cellTodaySelected: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
   },
   dateText: {
     ...Typography.bodySmall,
     fontFamily: Typography.fontFamily.medium,
     color: Colors.textPrimary,
   },
+  dateTextSelected: {
+    color: Colors.primaryDark,
+    fontFamily: Typography.fontFamily.bold,
+  },
   dateTextToday: {
     color: Colors.primary,
     fontFamily: Typography.fontFamily.bold,
+  },
+  dateTextTodaySelected: {
+    color: Colors.white,
   },
   dateTextMuted: {
     color: Colors.textTertiary,

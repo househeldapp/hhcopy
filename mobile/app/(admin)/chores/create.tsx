@@ -117,7 +117,6 @@ export default function CreateChoreScreen() {
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [monthlyOrdinal, setMonthlyOrdinal] = useState(1);
   const [monthlyDayOfWeek, setMonthlyDayOfWeek] = useState(1);
-  const [biWeeklyWeek, setBiWeeklyWeek] = useState<1 | 2>(1);
   const [completeByTime, setCompleteByTime] = useState('23:59');
   const [oneTimeTime, setOneTimeTime] = useState('');
   const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
@@ -154,12 +153,14 @@ export default function CreateChoreScreen() {
   const handleSuggestionSelect = useCallback(
     (template: {
       name: string;
+      icon: string;
       effort: 1 | 2 | 3;
       points: number;
       room: string;
       category: string;
     }) => {
       setName(template.name);
+      setIcon(template.icon);
       setEffortLevel(template.effort);
       setRewardPoints(template.points);
       setRoom(template.room);
@@ -171,8 +172,6 @@ export default function CreateChoreScreen() {
   // ---- Effort change handler -----------------------------------------------
   const handleEffortChange = useCallback((level: 1 | 2 | 3) => {
     setEffortLevel(level);
-    const opt = EFFORT_OPTIONS.find(o => o.value === level);
-    if (opt) setRewardPoints(opt.defaultPts);
   }, []);
 
   // ---- Checklist handlers --------------------------------------------------
@@ -257,7 +256,6 @@ export default function CreateChoreScreen() {
           : scheduleType === 'on_request'
             ? parseInt(idealInterval, 10) || 7
             : 0,
-      biWeeklyWeek: recurrencePattern === 'bi_weekly' ? biWeeklyWeek : 1,
       completeByTime: scheduleType === 'one_time' ? oneTimeTime || '17:00' : completeByTime,
       room: room === 'Custom' ? customRoom || 'General' : room || 'General',
       category: category === 'Custom' ? customCategory || 'General' : category || 'General',
@@ -284,7 +282,6 @@ export default function CreateChoreScreen() {
     recurrenceDays,
     monthlyOrdinal,
     monthlyDayOfWeek,
-    biWeeklyWeek,
     completeByTime,
     oneTimeTime,
     idealInterval,
@@ -609,8 +606,6 @@ export default function CreateChoreScreen() {
               onChangeTime={setCompleteByTime}
               onChangeMonthlyOrdinal={setMonthlyOrdinal}
               onChangeMonthlyDayOfWeek={setMonthlyDayOfWeek}
-              biWeeklyWeek={biWeeklyWeek}
-              onChangeBiWeeklyWeek={setBiWeeklyWeek}
             />
           )}
 
@@ -674,7 +669,6 @@ export default function CreateChoreScreen() {
               recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
               monthlyOrdinal={monthlyOrdinal}
               monthlyDayOfWeek={monthlyDayOfWeek}
-              biWeeklyWeek={biWeeklyWeek}
             />
           )}
         </View>

@@ -139,7 +139,7 @@ export default function Home() {
           <Text style={styles.pointsDollar}>(${(pointsBalance / 10).toFixed(2)})</Text>
         </View>
 
-        {/* Quick Actions Row */}
+        {/* Quick Actions Row — 3 buttons */}
         <View style={styles.quickActionsRow}>
           <Card style={styles.quickActionCard} onPress={() => router.push('/(admin)' as Href)}>
             <View style={styles.quickActionContent}>
@@ -156,26 +156,6 @@ export default function Home() {
               <Text style={styles.quickActionLabel}>Settings</Text>
             </View>
           </Card>
-          {isAdmin && (
-            <Card
-              style={styles.quickActionCard}
-              onPress={() => router.push('/(admin)/approvals' as Href)}
-            >
-              <View style={styles.quickActionContent}>
-                <View style={styles.iconBadgeWrap}>
-                  <Ionicons name="shield-checkmark" size={28} color={Colors.primary} />
-                  {pendingApprovalCount > 0 && (
-                    <View style={styles.quickActionBadge}>
-                      <Text style={styles.quickActionBadgeText}>
-                        {pendingApprovalCount > 9 ? '9+' : pendingApprovalCount}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={styles.quickActionLabel}>Approvals</Text>
-              </View>
-            </Card>
-          )}
           <Card
             style={styles.quickActionCard}
             onPress={() => router.push('/(app)/calendar' as Href)}
@@ -195,6 +175,26 @@ export default function Home() {
             </View>
           </Card>
         </View>
+
+        {/* Full-width Approvals button — admin only */}
+        {isAdmin && (
+          <Pressable
+            onPress={() => router.push('/(admin)/approvals' as Href)}
+            style={styles.approvalsButton}
+          >
+            <View style={styles.approvalsContent}>
+              <Ionicons name="shield-checkmark" size={24} color={Colors.white} />
+              <Text style={styles.approvalsButtonText}>Approvals</Text>
+            </View>
+            {pendingApprovalCount > 0 && (
+              <View style={styles.approvalsBadge}>
+                <Text style={styles.approvalsBadgeText}>
+                  {pendingApprovalCount > 9 ? '9+' : pendingApprovalCount}
+                </Text>
+              </View>
+            )}
+          </Pressable>
+        )}
 
         {/* Today's Overview Card */}
         <Card style={styles.overviewCard}>
@@ -333,16 +333,30 @@ export default function Home() {
 
                 <View style={styles.recapDivider} />
 
-                {yesterdayRecap.all.map(ci => (
-                  <View key={ci.id} style={styles.recapChoreRow}>
-                    <Ionicons
-                      name={ci.status === 'approved' ? 'checkmark-circle' : 'close-circle'}
-                      size={18}
-                      color={ci.status === 'approved' ? Colors.success : Colors.error}
-                    />
-                    <Text style={styles.recapChoreName}>{ci.choreName}</Text>
-                  </View>
-                ))}
+                {yesterdayRecap.all.map(ci => {
+                  const assignee = profiles.find(p => p.id === ci.assignedTo);
+                  const xpText = ci.xpAwarded > 0 ? `+${ci.xpAwarded} XP` : null;
+                  const ptsText = ci.rewardPoints > 0 ? `${ci.rewardPoints} pts` : null;
+                  const rewardLabel = [xpText, ptsText].filter(Boolean).join(', ');
+                  return (
+                    <View key={ci.id} style={styles.recapChoreRow}>
+                      <Ionicons
+                        name={ci.status === 'approved' ? 'checkmark-circle' : 'close-circle'}
+                        size={18}
+                        color={ci.status === 'approved' ? Colors.success : Colors.error}
+                      />
+                      <View style={styles.recapChoreInfo}>
+                        <Text style={styles.recapChoreName}>
+                          {ci.choreName}
+                          {assignee ? ` - ${assignee.name}` : ''}
+                        </Text>
+                        {ci.status === 'approved' && rewardLabel ? (
+                          <Text style={styles.recapRewardText}>{rewardLabel}</Text>
+                        ) : null}
+                      </View>
+                    </View>
+                  );
+                })}
               </>
             )}
           </View>
@@ -509,10 +523,16 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 4,
   },
+  recapChoreInfo: {
+    flex: 1,
+  },
   recapChoreName: {
     ...Typography.body,
     color: Colors.textPrimary,
-    flex: 1,
+  },
+  recapRewardText: {
+    ...Typography.caption,
+    color: Colors.primary,
   },
   streakMessage: {
     paddingVertical: Spacing.xs,
@@ -569,6 +589,43 @@ const styles = StyleSheet.create({
   quickActionBadgeText: {
     color: Colors.white,
     fontSize: 10,
+    fontFamily: Typography.fontFamily.bold,
+  },
+
+  // Full-width Approvals button
+  approvalsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.primary,
+    borderRadius: BorderRadius.md,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    marginBottom: Spacing.sm,
+    minHeight: 48,
+  },
+  approvalsContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  approvalsButtonText: {
+    ...Typography.button,
+    color: Colors.white,
+  },
+  approvalsBadge: {
+    backgroundColor: Colors.accent,
+    borderRadius: 12,
+    minWidth: 24,
+    height: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    marginLeft: Spacing.xs,
+  },
+  approvalsBadgeText: {
+    color: Colors.white,
+    fontSize: 12,
     fontFamily: Typography.fontFamily.bold,
   },
 

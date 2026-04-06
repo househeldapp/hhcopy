@@ -37,8 +37,8 @@ export const mockProfiles = [
     coppaConsentGiven: false,
     notificationsEnabled: true,
     hasSeenNotificationPrompt: true,
-    pin: null,
-    hasPinSet: false,
+    pin: '2345',
+    hasPinSet: true,
   },
   {
     id: 'p-003',

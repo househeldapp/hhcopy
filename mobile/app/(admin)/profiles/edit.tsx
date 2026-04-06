@@ -317,15 +317,17 @@ export default function EditProfile() {
                     >
                       <Text style={styles.pinActionText}>Change PIN</Text>
                     </Pressable>
-                    <Pressable
-                      onPress={() => {
-                        setPinAction('verify');
-                        setNewPinValue('remove');
-                        setPinError(undefined);
-                      }}
-                    >
-                      <Text style={styles.pinRemoveText}>Remove PIN</Text>
-                    </Pressable>
+                    {profile.role !== 'admin' && (
+                      <Pressable
+                        onPress={() => {
+                          setPinAction('verify');
+                          setNewPinValue('remove');
+                          setPinError(undefined);
+                        }}
+                      >
+                        <Text style={styles.pinRemoveText}>Remove PIN</Text>
+                      </Pressable>
+                    )}
                   </View>
                 ) : (
                   <Pressable

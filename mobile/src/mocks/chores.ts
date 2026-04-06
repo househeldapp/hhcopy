@@ -22,7 +22,7 @@ export const mockChores: Chore[] = [
     recurrenceDays: [0, 3],
     monthlyRules: [],
     recurrenceInterval: 1,
-    biWeeklyWeek: 1,
+
     completeByTime: '18:00',
     room: 'Kitchen',
     category: 'Cleaning',
@@ -54,7 +54,7 @@ export const mockChores: Chore[] = [
     recurrenceDays: [],
     monthlyRules: [],
     recurrenceInterval: 1,
-    biWeeklyWeek: 1,
+
     completeByTime: '09:00',
     room: 'Bedroom',
     category: 'General',
@@ -80,7 +80,7 @@ export const mockChores: Chore[] = [
     recurrenceDays: [1, 4],
     monthlyRules: [],
     recurrenceInterval: 1,
-    biWeeklyWeek: 1,
+
     completeByTime: '20:00',
     room: 'General',
     category: 'General',
@@ -107,7 +107,7 @@ export const mockChores: Chore[] = [
     recurrenceDays: [5],
     monthlyRules: [],
     recurrenceInterval: 1,
-    biWeeklyWeek: 1,
+
     completeByTime: '17:00',
     room: 'Living Room',
     category: 'Cleaning',
@@ -134,7 +134,7 @@ export const mockChores: Chore[] = [
     recurrenceDays: [6],
     monthlyRules: [],
     recurrenceInterval: 2,
-    biWeeklyWeek: 1,
+
     completeByTime: '17:00',
     room: 'General',
     category: 'Laundry',
@@ -157,7 +157,7 @@ export const mockChores: Chore[] = [
     recurrenceDays: [],
     monthlyRules: [{ ordinal: 1, dayOfWeek: 1 }],
     recurrenceInterval: 1,
-    biWeeklyWeek: 1,
+
     completeByTime: '16:00',
     room: 'Bathroom',
     category: 'Cleaning',
@@ -189,7 +189,7 @@ export const mockChores: Chore[] = [
     recurrenceDays: [],
     monthlyRules: [],
     recurrenceInterval: 14,
-    biWeeklyWeek: 1,
+
     completeByTime: '17:00',
     room: 'Outdoor',
     category: 'Outdoor',
@@ -212,7 +212,7 @@ export const mockChores: Chore[] = [
     recurrenceDays: [],
     monthlyRules: [],
     recurrenceInterval: 7,
-    biWeeklyWeek: 1,
+
     completeByTime: '17:00',
     room: 'Bathroom',
     category: 'Cleaning',
@@ -235,7 +235,7 @@ export const mockChores: Chore[] = [
     recurrenceDays: [],
     monthlyRules: [],
     recurrenceInterval: 0,
-    biWeeklyWeek: 1,
+
     completeByTime: '17:00',
     room: 'Garage',
     category: 'Organization',

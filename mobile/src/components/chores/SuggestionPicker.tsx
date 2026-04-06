@@ -9,6 +9,7 @@ import { Modal } from '../ui';
 interface SuggestionPickerProps {
   onSelect: (template: {
     name: string;
+    icon: string;
     effort: 1 | 2 | 3;
     points: number;
     room: string;
@@ -29,6 +30,7 @@ export const SuggestionPicker: React.FC<SuggestionPickerProps> = ({ onSelect }) 
   const handleSelect = (template: ChoreTemplate) => {
     onSelect({
       name: template.name,
+      icon: template.icon,
       effort: template.suggestedEffort,
       points: template.suggestedPoints,
       room: template.room,

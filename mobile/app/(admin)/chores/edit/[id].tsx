@@ -117,7 +117,6 @@ export default function EditChoreScreen() {
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [monthlyOrdinal, setMonthlyOrdinal] = useState(1);
   const [monthlyDayOfWeek, setMonthlyDayOfWeek] = useState(1);
-  const [biWeeklyWeek, setBiWeeklyWeek] = useState<1 | 2>(1);
   const [completeByTime, setCompleteByTime] = useState('23:59');
   const [oneTimeTime, setOneTimeTime] = useState('');
   const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
@@ -166,7 +165,6 @@ export default function EditChoreScreen() {
         setMonthlyOrdinal(chore.monthlyRules[0].ordinal);
         setMonthlyDayOfWeek(chore.monthlyRules[0].dayOfWeek);
       }
-      setBiWeeklyWeek(chore.biWeeklyWeek ?? 1);
       setCompleteByTime(chore.completeByTime);
       if (chore.scheduleType === 'on_request') {
         setIdealInterval(String(chore.recurrenceInterval || 7));
@@ -179,13 +177,6 @@ export default function EditChoreScreen() {
       setLoaded(true);
     }
   }, [chore, loaded]);
-
-  // ---- Effort change handler -----------------------------------------------
-  const handleEffortChange = useCallback((level: 1 | 2 | 3) => {
-    setEffortLevel(level);
-    const opt = EFFORT_OPTIONS.find(o => o.value === level);
-    if (opt) setRewardPoints(opt.defaultPts);
-  }, []);
 
   // ---- Checklist handlers --------------------------------------------------
   const addChecklistItem = useCallback(() => {
@@ -297,7 +288,6 @@ export default function EditChoreScreen() {
           : scheduleType === 'on_request'
             ? parseInt(idealInterval, 10) || 7
             : 0,
-      biWeeklyWeek: recurrencePattern === 'bi_weekly' ? biWeeklyWeek : 1,
       completeByTime: scheduleType === 'one_time' ? oneTimeTime || '17:00' : completeByTime,
       room: room === 'Custom' ? customRoom || 'General' : room || 'General',
       category: category === 'Custom' ? customCategory || 'General' : category || 'General',
@@ -320,7 +310,6 @@ export default function EditChoreScreen() {
     recurrenceDays,
     monthlyOrdinal,
     monthlyDayOfWeek,
-    biWeeklyWeek,
     completeByTime,
     oneTimeTime,
     idealInterval,
@@ -520,7 +509,7 @@ export default function EditChoreScreen() {
               {EFFORT_OPTIONS.map(opt => (
                 <Pressable
                   key={opt.value}
-                  onPress={() => handleEffortChange(opt.value)}
+                  onPress={() => setEffortLevel(opt.value)}
                   style={[
                     styles.effortButton,
                     effortLevel === opt.value && {
@@ -666,8 +655,6 @@ export default function EditChoreScreen() {
               onChangeTime={setCompleteByTime}
               onChangeMonthlyOrdinal={setMonthlyOrdinal}
               onChangeMonthlyDayOfWeek={setMonthlyDayOfWeek}
-              biWeeklyWeek={biWeeklyWeek}
-              onChangeBiWeeklyWeek={setBiWeeklyWeek}
             />
           )}
 
@@ -731,7 +718,6 @@ export default function EditChoreScreen() {
               recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
               monthlyOrdinal={monthlyOrdinal}
               monthlyDayOfWeek={monthlyDayOfWeek}
-              biWeeklyWeek={biWeeklyWeek}
             />
           )}
         </View>

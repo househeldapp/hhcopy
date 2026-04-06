@@ -118,6 +118,7 @@ export const CalendarMonth: React.FC = () => {
               key={di}
               date={getDate(day)}
               isToday={isSameDay(day, today)}
+              isSelected={selectedDate === format(day, 'yyyy-MM-dd')}
               isCurrentMonth={isSameMonth(day, monthDate)}
               dots={getDotsForDate(day)}
               onPress={() => handleDayPress(day)}
