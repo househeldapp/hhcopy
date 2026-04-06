@@ -158,14 +158,15 @@ export default function CreateProfile() {
 
   const dobError = attempted && !parsedDate ? 'Please enter a valid date (MM/DD/YYYY)' : undefined;
 
+  const pinRequired = pinEnabled || role === 'admin';
   const pinMismatch =
     attempted &&
-    pinEnabled &&
+    pinRequired &&
     profilePin.length === 4 &&
     confirmPin.length === 4 &&
     profilePin !== confirmPin;
   const pinLengthError =
-    attempted && pinEnabled && (profilePin.length !== 4 || confirmPin.length !== 4)
+    attempted && pinRequired && (profilePin.length !== 4 || confirmPin.length !== 4)
       ? 'PIN must be 4 digits'
       : undefined;
 
@@ -181,7 +182,8 @@ export default function CreateProfile() {
     const isAvatarValid = hasAvatar;
     const isDobValid = parsedDate !== null;
     const isCoppaValid = !under13 || coppaConsent;
-    const isPinValid = !pinEnabled || (profilePin.length === 4 && profilePin === confirmPin);
+    const pinRequired = pinEnabled || role === 'admin';
+    const isPinValid = !pinRequired || (profilePin.length === 4 && profilePin === confirmPin);
 
     if (isNameValid && isAvatarValid && isDobValid && isCoppaValid && isPinValid) {
       const profile: Profile = {
@@ -199,8 +201,8 @@ export default function CreateProfile() {
         coppaConsentGiven: coppaConsent,
         notificationsEnabled: false,
         hasSeenNotificationPrompt: false,
-        pin: pinEnabled && profilePin.length === 4 ? profilePin : null,
-        hasPinSet: pinEnabled && profilePin.length === 4,
+        pin: pinRequired && profilePin.length === 4 ? profilePin : null,
+        hasPinSet: pinRequired && profilePin.length === 4,
       };
 
       addProfile(profile);
@@ -431,18 +433,25 @@ export default function CreateProfile() {
             </View>
           ) : null}
 
-          {/* Optional profile PIN */}
+          {/* Profile PIN — required for parents, optional for children */}
           <View style={styles.pinSection}>
             <View style={styles.pinToggleRow}>
               <Text style={styles.pinToggleLabel}>Protect this profile with a PIN</Text>
               <Switch
-                value={pinEnabled}
-                onValueChange={setPinEnabled}
+                value={pinEnabled || role === 'admin'}
+                onValueChange={val => {
+                  if (role === 'admin') return; // admins must have PIN
+                  setPinEnabled(val);
+                }}
+                disabled={role === 'admin'}
                 trackColor={{ false: Colors.border, true: Colors.primary }}
                 thumbColor={Colors.white}
               />
             </View>
-            {pinEnabled ? (
+            {role === 'admin' && (
+              <Text style={styles.pinRequiredNote}>Parent accounts require a PIN</Text>
+            )}
+            {pinEnabled || role === 'admin' ? (
               <View style={styles.pinInputsWrapper}>
                 <Text style={styles.pinSubLabel}>Enter PIN</Text>
                 <PinInput onComplete={value => setProfilePin(value)} error={pinLengthError} />
@@ -660,6 +669,12 @@ const styles = StyleSheet.create({
     ...Typography.bodySmall,
     color: Colors.error,
     textAlign: 'center',
+  },
+  pinRequiredNote: {
+    ...Typography.bodySmall,
+    color: Colors.warning,
+    fontFamily: Typography.fontFamily.semiBold,
+    marginTop: 4,
   },
   pinExplanation: {
     ...Typography.bodySmall,

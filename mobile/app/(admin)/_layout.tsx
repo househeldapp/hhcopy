@@ -8,11 +8,14 @@ import { useProfileStore } from '../../src/stores';
 import { PinInput } from '../../src/components/ui';
 
 export default function AdminLayout() {
-  const [isUnlocked, setIsUnlocked] = useState(false);
-  const [error, setError] = useState<string | undefined>(undefined);
-  const errorCounter = useRef(0);
   const router = useRouter();
   const { activeProfile, validateMasterPin, validateProfilePin } = useProfileStore();
+
+  // Admin profiles skip the PIN gate entirely
+  const isAdminProfile = activeProfile?.role === 'admin';
+  const [isUnlocked, setIsUnlocked] = useState(isAdminProfile ?? false);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const errorCounter = useRef(0);
 
   const handlePinComplete = (pin: string) => {
     // Accept master PIN

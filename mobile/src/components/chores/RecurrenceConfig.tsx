@@ -12,14 +12,12 @@ interface RecurrenceConfigProps {
   completeByTime: string;
   monthlyOrdinal: number;
   monthlyDayOfWeek: number;
-  biWeeklyWeek?: 1 | 2;
   onChangePattern: (p: string) => void;
   onChangeInterval: (n: number) => void;
   onChangeDays: (days: number[]) => void;
   onChangeTime: (time: string) => void;
   onChangeMonthlyOrdinal: (n: number) => void;
   onChangeMonthlyDayOfWeek: (d: number) => void;
-  onChangeBiWeeklyWeek?: (w: 1 | 2) => void;
 }
 
 const PATTERN_OPTIONS: { value: string; label: string }[] = [
@@ -45,8 +43,6 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
   onChangeTime,
   onChangeMonthlyOrdinal,
   onChangeMonthlyDayOfWeek,
-  biWeeklyWeek = 1,
-  onChangeBiWeeklyWeek,
 }) => {
   if (scheduleType !== 'recurring') return null;
 
@@ -149,30 +145,7 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
             </>
           )}
           {recurrencePattern === 'bi_weekly' && (
-            <View style={{ gap: 6 }}>
-              <Text style={styles.infoText}>Repeats every 2 weeks</Text>
-              <Text style={[styles.label, { marginTop: Spacing.xs }]}>Starting Week</Text>
-              <View style={styles.weekdayRow}>
-                {([1, 2] as const).map(week => {
-                  const isActive = biWeeklyWeek === week;
-                  return (
-                    <Pressable
-                      key={week}
-                      onPress={() => onChangeBiWeeklyWeek?.(week)}
-                      style={[
-                        styles.weekdayButton,
-                        isActive && styles.weekdayButtonSelected,
-                        { flex: 1 },
-                      ]}
-                    >
-                      <Text style={[styles.weekdayText, isActive && styles.weekdayTextSelected]}>
-                        Week {week}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
+            <Text style={styles.infoText}>Repeats every 2 weeks</Text>
           )}
 
           <Text style={[styles.label, { marginTop: Spacing.sm }]}>On days</Text>

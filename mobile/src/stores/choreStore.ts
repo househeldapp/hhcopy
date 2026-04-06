@@ -105,20 +105,43 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
 
     // Award XP immediately if admin auto-approved
     if (isAdmin && instance) {
+      // XP goes to the assignee (the child), not the admin
       useProfileStore.getState().updateXp(instance.assignedTo, instance.rewardPoints);
 
-      // Self-notification confirming auto-approval
+      const isCompletingForOther = activeProfile?.id !== instance.assignedTo;
+      if (isCompletingForOther) {
+        // +5 XP reviewer bonus to the admin
+        useProfileStore.getState().updateXp(activeProfile!.id, 5);
+      }
+
+      const profiles = useProfileStore.getState().profiles;
+      const assigneeName = profiles.find(p => p.id === instance.assignedTo)?.name ?? 'Someone';
+      const adminName = activeProfile?.name ?? 'Parent';
+
       const { addNotification } = useNotificationStore.getState();
-      const notification: AppNotification = {
-        id: `n-auto-${instanceId}-${Date.now()}`,
-        type: 'chore_approved',
-        title: 'Chore Complete!',
-        body: `You completed ${instance.choreName}! +${instance.rewardPoints} XP`,
-        isRead: false,
-        createdAt: new Date().toISOString(),
-        data: { choreInstanceId: instanceId },
-      };
-      addNotification(notification);
+      if (isCompletingForOther) {
+        const notification: AppNotification = {
+          id: `n-auto-${instanceId}-${Date.now()}`,
+          type: 'chore_approved',
+          title: 'Chore Completed!',
+          body: `${adminName} completed ${instance.choreName} for ${assigneeName}. +${instance.rewardPoints} XP to ${assigneeName}`,
+          isRead: false,
+          createdAt: new Date().toISOString(),
+          data: { choreInstanceId: instanceId },
+        };
+        addNotification(notification);
+      } else {
+        const notification: AppNotification = {
+          id: `n-auto-${instanceId}-${Date.now()}`,
+          type: 'chore_approved',
+          title: 'Chore Complete!',
+          body: `You completed ${instance.choreName}! +${instance.rewardPoints} XP`,
+          isRead: false,
+          createdAt: new Date().toISOString(),
+          data: { choreInstanceId: instanceId },
+        };
+        addNotification(notification);
+      }
     }
 
     // Auto-notify admins when chore goes to awaiting_approval

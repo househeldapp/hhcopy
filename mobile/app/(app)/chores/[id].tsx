@@ -210,12 +210,19 @@ export default function ChoreDetailScreen() {
 
   const hasPhotos = (instance?.photos.length ?? 0) > 0;
 
+  // Admin can complete any chore; members can only complete their own
+  const canActOnChore = useMemo(() => {
+    if (!instance || !activeProfile) return false;
+    if (isAdmin) return true;
+    return activeProfile.id === instance.assignedTo;
+  }, [instance, activeProfile, isAdmin]);
+
   const canComplete = useMemo(() => {
-    if (!instance) return false;
+    if (!instance || !canActOnChore) return false;
     if (hasChecklist && !allChecklistDone) return false;
     if (requiresPhoto && !hasPhotos) return false;
     return true;
-  }, [instance, hasChecklist, allChecklistDone, requiresPhoto, hasPhotos]);
+  }, [instance, canActOnChore, hasChecklist, allChecklistDone, requiresPhoto, hasPhotos]);
 
   const isReadOnly = instance?.status === 'approved' || instance?.status === 'awaiting_approval';
   const displayStatus = instance ? getDisplayStatus(instance) : 'upcoming';
@@ -445,10 +452,14 @@ export default function ChoreDetailScreen() {
 
       {/* ---- Fixed Action Buttons ---- */}
       <SafeAreaView edges={['bottom']} style={styles.actionBar}>
-        {instance.status === 'incomplete' && (
+        {instance.status === 'incomplete' && canActOnChore && (
           <>
             <Button
-              title="Mark Complete"
+              title={
+                isAdmin && activeProfile?.id !== instance.assignedTo
+                  ? `Complete for ${assigneeName}`
+                  : 'Mark Complete'
+              }
               onPress={handleMarkComplete}
               fullWidth
               disabled={!canComplete}

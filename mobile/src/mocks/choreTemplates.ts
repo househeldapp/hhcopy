@@ -1,6 +1,7 @@
 // src/mocks/choreTemplates.ts
 export type ChoreTemplate = {
   name: string;
+  icon: string;
   suggestedEffort: 1 | 2 | 3;
   suggestedPoints: number;
   room: string;
@@ -11,6 +12,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
   Kitchen: [
     {
       name: 'Wash Dishes',
+      icon: '🍽️',
       suggestedEffort: 2,
       suggestedPoints: 15,
       room: 'Kitchen',
@@ -18,6 +20,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Clean Counters',
+      icon: '🧽',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Kitchen',
@@ -25,6 +28,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Sweep Kitchen Floor',
+      icon: '🧹',
       suggestedEffort: 2,
       suggestedPoints: 10,
       room: 'Kitchen',
@@ -32,6 +36,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Take Out Trash',
+      icon: '🗑️',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Kitchen',
@@ -39,6 +44,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Load Dishwasher',
+      icon: '🍽️',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Kitchen',
@@ -46,6 +52,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Unload Dishwasher',
+      icon: '🍽️',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Kitchen',
@@ -53,6 +60,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Wipe Table',
+      icon: '🧽',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Kitchen',
@@ -60,6 +68,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Set Table',
+      icon: '🍽️',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Kitchen',
@@ -67,6 +76,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Clear Table',
+      icon: '🍽️',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Kitchen',
@@ -76,6 +86,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
   Bathroom: [
     {
       name: 'Clean Toilet',
+      icon: '🚽',
       suggestedEffort: 2,
       suggestedPoints: 15,
       room: 'Bathroom',
@@ -83,6 +94,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Wipe Counters',
+      icon: '🧽',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Bathroom',
@@ -90,6 +102,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Sweep Bathroom Floor',
+      icon: '🧹',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Bathroom',
@@ -97,6 +110,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Clean Mirror',
+      icon: '🪞',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Bathroom',
@@ -104,6 +118,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Organize Toiletries',
+      icon: '🧴',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Bathroom',
@@ -111,6 +126,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Clean Bathtub',
+      icon: '🛁',
       suggestedEffort: 3,
       suggestedPoints: 25,
       room: 'Bathroom',
@@ -118,6 +134,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Brush Teeth',
+      icon: '🪥',
       suggestedEffort: 1,
       suggestedPoints: 0,
       room: 'Bathroom',
@@ -125,6 +142,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Wash Face',
+      icon: '🧴',
       suggestedEffort: 1,
       suggestedPoints: 0,
       room: 'Bathroom',
@@ -132,6 +150,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Shower',
+      icon: '🚿',
       suggestedEffort: 1,
       suggestedPoints: 0,
       room: 'Bathroom',
@@ -139,6 +158,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Do Makeup',
+      icon: '💄',
       suggestedEffort: 1,
       suggestedPoints: 0,
       room: 'Bathroom',
@@ -146,6 +166,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Brush Hair',
+      icon: '💇',
       suggestedEffort: 1,
       suggestedPoints: 0,
       room: 'Bathroom',
@@ -155,6 +176,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
   Bedroom: [
     {
       name: 'Make Bed',
+      icon: '🛏️',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Bedroom',
@@ -162,6 +184,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Tidy Up Toys',
+      icon: '🧹',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Bedroom',
@@ -169,6 +192,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Organize Desk',
+      icon: '🗂️',
       suggestedEffort: 2,
       suggestedPoints: 10,
       room: 'Bedroom',
@@ -176,6 +200,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Put Away Clothes',
+      icon: '👕',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Bedroom',
@@ -183,6 +208,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Vacuum Floor',
+      icon: '🧹',
       suggestedEffort: 2,
       suggestedPoints: 15,
       room: 'Bedroom',
@@ -190,6 +216,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Change Sheets',
+      icon: '🛏️',
       suggestedEffort: 2,
       suggestedPoints: 15,
       room: 'Bedroom',
@@ -197,6 +224,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Dust Surfaces',
+      icon: '🧹',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Bedroom',
@@ -204,6 +232,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Organize Bookshelf',
+      icon: '📚',
       suggestedEffort: 2,
       suggestedPoints: 10,
       room: 'Bedroom',
@@ -211,6 +240,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Do Homework',
+      icon: '📚',
       suggestedEffort: 2,
       suggestedPoints: 0,
       room: 'Bedroom',
@@ -220,6 +250,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
   'Living Room': [
     {
       name: 'Vacuum Living Room',
+      icon: '🧹',
       suggestedEffort: 3,
       suggestedPoints: 30,
       room: 'Living Room',
@@ -227,6 +258,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Dust Surfaces',
+      icon: '🧹',
       suggestedEffort: 2,
       suggestedPoints: 10,
       room: 'Living Room',
@@ -234,6 +266,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Tidy Couch Cushions',
+      icon: '🛋️',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Living Room',
@@ -241,6 +274,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Clean Windows',
+      icon: '🪟',
       suggestedEffort: 3,
       suggestedPoints: 25,
       room: 'Living Room',
@@ -248,6 +282,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Organize Bookshelf',
+      icon: '📚',
       suggestedEffort: 2,
       suggestedPoints: 10,
       room: 'Living Room',
@@ -257,6 +292,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
   Outdoor: [
     {
       name: 'Water Plants',
+      icon: '🌱',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Outdoor',
@@ -264,6 +300,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Rake Leaves',
+      icon: '🍂',
       suggestedEffort: 3,
       suggestedPoints: 25,
       room: 'Outdoor',
@@ -271,6 +308,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Take Out Recycling',
+      icon: '♻️',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'Outdoor',
@@ -278,6 +316,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Sweep Porch',
+      icon: '🧹',
       suggestedEffort: 2,
       suggestedPoints: 10,
       room: 'Outdoor',
@@ -285,6 +324,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Wash Car',
+      icon: '🚗',
       suggestedEffort: 3,
       suggestedPoints: 30,
       room: 'Outdoor',
@@ -294,6 +334,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
   General: [
     {
       name: 'Fold Laundry',
+      icon: '👕',
       suggestedEffort: 2,
       suggestedPoints: 15,
       room: 'General',
@@ -301,6 +342,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Sort Mail',
+      icon: '📬',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'General',
@@ -308,6 +350,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Feed Pet',
+      icon: '🐾',
       suggestedEffort: 1,
       suggestedPoints: 5,
       room: 'General',
@@ -315,6 +358,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Walk Dog',
+      icon: '🐕',
       suggestedEffort: 2,
       suggestedPoints: 15,
       room: 'General',
