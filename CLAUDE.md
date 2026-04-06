@@ -35,6 +35,8 @@ Use conventional commits format:
 git commit.** Before committing, always verify `git config user.name` and
 `git config user.email` are set to the developer's identity, not Claude's.
 Check with `git log --format='%an <%ae>' -1` and match previous commits.
+**Do NOT add `Co-Authored-By` trailers** — Claude Code should not appear
+as author or co-author anywhere on GitHub.
 
 ### PR Rules
 - PRs to `develop`: can be created by Claude Code, merged by developer

@@ -10,7 +10,6 @@ interface SchedulePreviewProps {
   recurrenceInterval: number;
   monthlyOrdinal?: number;
   monthlyDayOfWeek?: number;
-  biWeeklyWeek?: 1 | 2;
 }
 
 const PREVIEW_DAYS = 14;
@@ -33,7 +32,6 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
   recurrenceInterval,
   monthlyOrdinal = 1,
   monthlyDayOfWeek = 1,
-  biWeeklyWeek = 1,
 }) => {
   const days = useMemo(() => {
     const today = new Date();
@@ -76,7 +74,6 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
     recurrenceInterval,
     monthlyOrdinal,
     monthlyDayOfWeek,
-    biWeeklyWeek,
   ]);
 
   if (scheduleType !== 'recurring') return null;
@@ -87,7 +84,7 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
 
   const biWeeklyDescription =
     recurrencePattern === 'bi_weekly' && recurrenceDays.length > 0
-      ? `Every other ${recurrenceDays.map(d => DAY_NAMES[d]).join(', ')} (Week ${biWeeklyWeek})`
+      ? `Every other ${recurrenceDays.map(d => DAY_NAMES[d]).join(', ')}`
       : null;
 
   return (

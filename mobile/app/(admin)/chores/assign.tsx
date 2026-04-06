@@ -73,6 +73,15 @@ export default function AssignChoresScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
+  // Track original assignments for visual state distinction
+  const [originalAssignments] = useState<Record<string, string[]>>(() => {
+    const map: Record<string, string[]> = {};
+    for (const chore of chores) {
+      map[chore.id] = chore.assignments.map(a => a.profileId);
+    }
+    return map;
+  });
+
   // Ensure store has data
   useEffect(() => {
     if (chores.length === 0) loadChoreData();
@@ -198,6 +207,7 @@ export default function AssignChoresScreen() {
           profiles={profiles}
           onToggleAssignment={handleToggleAssignment}
           showTimesAssigned={activeTab === 'request_only'}
+          originalAssignments={originalAssignments}
         />
       </View>
 
