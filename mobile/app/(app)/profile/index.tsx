@@ -1,11 +1,11 @@
-import { useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
+import { useEffect, useState, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable, Alert } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useGamificationStore } from '../../../src/stores';
-import { Avatar, Badge } from '../../../src/components/ui';
+import { Avatar, Badge, PinInput, Modal } from '../../../src/components/ui';
 import { LevelProgress } from '../../../src/components/gamification/LevelProgress';
 import { StatsCard } from '../../../src/components/gamification/StatsCard';
 import { PointsBalanceBar } from '../../../src/components/rewards/PointsBalanceBar';
@@ -36,6 +36,53 @@ export default function ProfileTab() {
   useEffect(() => {
     loadMockData();
   }, []);
+
+  const profileStore = useProfileStore();
+  const [pinModalVisible, setPinModalVisible] = useState(false);
+  const [pinStep, setPinStep] = useState<'current' | 'new' | 'confirm'>('current');
+  const [newPinVal, setNewPinVal] = useState('');
+  const [pinError, setPinError] = useState<string | undefined>(undefined);
+  const pinAttempt = useState(0);
+
+  const hasPin = activeProfile?.hasPinSet ?? false;
+
+  const handleOpenChangePin = useCallback(() => {
+    setPinStep(hasPin ? 'current' : 'new');
+    setPinError(undefined);
+    setNewPinVal('');
+    setPinModalVisible(true);
+  }, [hasPin]);
+
+  const handlePinStepComplete = useCallback(
+    (pin: string) => {
+      if (!activeProfile) return;
+      if (pinStep === 'current') {
+        if (profileStore.validateProfilePin(activeProfile.id, pin)) {
+          setPinStep('new');
+          setPinError(undefined);
+        } else {
+          pinAttempt[1](prev => prev + 1);
+          setPinError('Incorrect PIN');
+        }
+      } else if (pinStep === 'new') {
+        setNewPinVal(pin);
+        setPinStep('confirm');
+        setPinError(undefined);
+      } else if (pinStep === 'confirm') {
+        if (pin === newPinVal) {
+          profileStore.setProfilePin(activeProfile.id, pin);
+          setPinModalVisible(false);
+          Alert.alert('PIN Updated', 'Your PIN has been changed successfully.');
+        } else {
+          pinAttempt[1](prev => prev + 1);
+          setPinError('PINs do not match');
+          setPinStep('new');
+          setNewPinVal('');
+        }
+      }
+    },
+    [activeProfile, pinStep, newPinVal, profileStore, pinAttempt]
+  );
 
   const totalXp = activeProfile?.totalXp ?? 0;
   const levelInfo = getLevelInfo(totalXp);
@@ -127,8 +174,41 @@ export default function ProfileTab() {
               <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
             </Pressable>
           ))}
+
+          {/* Change PIN */}
+          <Pressable style={styles.navCard} onPress={handleOpenChangePin}>
+            <View style={styles.navLeft}>
+              <Text style={styles.navEmoji}>🔒</Text>
+              <Text style={styles.navLabel}>{hasPin ? 'Change PIN' : 'Set a PIN'}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
+          </Pressable>
         </View>
       </ScrollView>
+
+      {/* Change PIN Modal */}
+      <Modal
+        visible={pinModalVisible}
+        onClose={() => setPinModalVisible(false)}
+        title={
+          pinStep === 'current'
+            ? 'Enter Current PIN'
+            : pinStep === 'new'
+              ? 'Enter New PIN'
+              : 'Confirm New PIN'
+        }
+      >
+        <View style={styles.pinModalContent}>
+          <PinInput
+            key={`pin-${pinStep}-${pinAttempt[0]}`}
+            onComplete={handlePinStepComplete}
+            error={pinError}
+          />
+          <Pressable onPress={() => setPinModalVisible(false)} style={styles.pinCancelButton}>
+            <Text style={styles.pinCancelText}>Cancel</Text>
+          </Pressable>
+        </View>
+      </Modal>
       <TutorialPopup tutorialId="profile_stats" />
     </SafeAreaView>
   );
@@ -210,5 +290,18 @@ const styles = StyleSheet.create({
     ...Typography.body,
     fontFamily: Typography.fontFamily.semiBold,
     color: Colors.textPrimary,
+  },
+  pinModalContent: {
+    alignItems: 'center',
+    paddingTop: Spacing.sm,
+  },
+  pinCancelButton: {
+    marginTop: Spacing.md,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  pinCancelText: {
+    ...Typography.body,
+    color: Colors.textTertiary,
   },
 });

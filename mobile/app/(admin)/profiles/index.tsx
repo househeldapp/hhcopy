@@ -42,7 +42,7 @@ export default function ManageProfiles() {
           message="Tap + to add your first family member!"
         />
       ) : (
-        <ScrollView contentContainerStyle={styles.list}>
+        <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
           {profiles.map(profile => (
             <Pressable
               key={profile.id}

@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
-import { Button, DateWheelPicker } from '../../../src/components/ui';
+import { Button, DateWheelPicker, CalendarDatePicker } from '../../../src/components/ui';
 
 type Step = 'details' | 'schedule' | 'confirm' | 'done';
 
@@ -72,7 +72,11 @@ export default function RewardDetail() {
     <>
       <View style={styles.imageSection}>
         <View style={styles.imagePlaceholder}>
-          <Ionicons name="gift" size={64} color={Colors.primary} />
+          {reward.icon ? (
+            <Text style={{ fontSize: 64 }}>{reward.icon}</Text>
+          ) : (
+            <Ionicons name="gift" size={64} color={Colors.primary} />
+          )}
         </View>
       </View>
 
@@ -133,13 +137,12 @@ export default function RewardDetail() {
       <Text style={styles.stepTitle}>When would you like this reward?</Text>
 
       {/* Date Picker */}
-      <DateWheelPicker
+      <CalendarDatePicker
         value={selectedDate}
         onChange={date => {
           setSelectedDate(date);
           setScheduledDate(date.toISOString().split('T')[0]);
         }}
-        mode="date"
         label="Date"
         minimumDate={today}
       />

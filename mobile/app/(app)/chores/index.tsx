@@ -8,11 +8,12 @@ import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constant
 import { EmptyState } from '../../../src/components/ui';
 import { ChoreCard } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
+import { getDisplayStatus, type DisplayStatus } from '../../../src/stores/choreStore';
 
 import type { ChoreInstance } from '../../../src/types';
 
 type SubTab = 'today' | 'upcoming' | 'completed';
-type SortMode = 'all' | 'room' | 'category';
+type SortMode = 'status' | 'room' | 'category' | 'all';
 
 // ---------------------------------------------------------------------------
 // Progress Bar
@@ -102,9 +103,10 @@ const segStyles = StyleSheet.create({
 // Sort Pills
 // ---------------------------------------------------------------------------
 const SORT_OPTIONS: { key: SortMode; label: string }[] = [
-  { key: 'all', label: 'All' },
+  { key: 'status', label: 'By Status' },
   { key: 'room', label: 'By Room' },
   { key: 'category', label: 'By Category' },
+  { key: 'all', label: 'All' },
 ];
 
 const SortPills: React.FC<{
@@ -174,6 +176,42 @@ function groupBy(instances: ChoreInstance[], key: 'room' | 'category') {
     .map(([title, data]) => ({ title, data }));
 }
 
+const STATUS_ORDER: DisplayStatus[] = [
+  'overdue',
+  'incomplete',
+  'upcoming',
+  'awaiting_approval',
+  'rejected',
+  'approved',
+];
+
+const STATUS_LABELS: Record<DisplayStatus, string> = {
+  overdue: 'Overdue',
+  incomplete: 'Incomplete',
+  upcoming: 'Upcoming',
+  awaiting_approval: 'Pending',
+  rejected: 'Rejected',
+  approved: 'Complete',
+};
+
+function groupByStatus(instances: ChoreInstance[]) {
+  const map = new Map<DisplayStatus, ChoreInstance[]>();
+  for (const inst of instances) {
+    const ds = getDisplayStatus(inst);
+    if (!map.has(ds)) map.set(ds, []);
+    map.get(ds)!.push(inst);
+  }
+  // Sort groups by status order, within groups by dueDate+dueTime
+  return STATUS_ORDER.filter(s => map.has(s)).map(s => {
+    const data = map.get(s)!.sort((a, b) => {
+      const da = `${a.dueDate}T${a.dueTime}`;
+      const db = `${b.dueDate}T${b.dueTime}`;
+      return da.localeCompare(db);
+    });
+    return { title: `${STATUS_LABELS[s]} (${data.length})`, data };
+  });
+}
+
 function groupByDate(instances: ChoreInstance[]) {
   const map = new Map<string, ChoreInstance[]>();
   for (const inst of instances) {
@@ -223,7 +261,7 @@ export default function MyChoresScreen() {
   const getCompletedInstances = useChoreStore(s => s.getCompletedInstances);
 
   const isAdmin = activeProfile?.role === 'admin';
-  const profileFilter = isAdmin ? undefined : activeProfile?.id;
+  const profileFilter = activeProfile?.id;
 
   useEffect(() => {
     loadMockData();
@@ -259,7 +297,7 @@ export default function MyChoresScreen() {
         <EmptyState
           icon="calendar-outline"
           title="No chores scheduled today"
-          message="Enjoy your free day or pick up an on-request chore!"
+          message="Enjoy your free day!"
         />
       );
     }
@@ -277,8 +315,11 @@ export default function MyChoresScreen() {
       );
     }
 
-    if (sortBy === 'room' || sortBy === 'category') {
-      const sections = groupBy(todayInstances, sortBy === 'room' ? 'room' : 'category');
+    if (sortBy === 'status' || sortBy === 'room' || sortBy === 'category') {
+      const sections =
+        sortBy === 'status'
+          ? groupByStatus(todayInstances)
+          : groupBy(todayInstances, sortBy === 'room' ? 'room' : 'category');
       return (
         <View>
           {/* Progress summary */}

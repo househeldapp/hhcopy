@@ -259,6 +259,7 @@ const styles = StyleSheet.create({
   },
   continueWrapper: {
     marginTop: Spacing.lg,
+    alignSelf: 'stretch',
   },
 
   // Browser chrome

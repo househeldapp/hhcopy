@@ -57,20 +57,33 @@ function getScheduleSummary(chore: Chore): string {
         return `${prefix}: ${days || 'No days set'}`;
       }
       if (chore.recurrencePattern === 'monthly') {
+        const days = chore.monthlyDays ?? [1];
+        const fmt = (d: number) => {
+          const s =
+            d === 1 || d === 21
+              ? 'st'
+              : d === 2 || d === 22
+                ? 'nd'
+                : d === 3 || d === 23
+                  ? 'rd'
+                  : 'th';
+          return `${d}${s}`;
+        };
+        return `Monthly: ${days.map(fmt).join(', ')} of every month`;
+      }
+      if (chore.recurrencePattern === 'custom') {
         if (chore.monthlyRules.length > 0) {
           const ORDINALS = ['1st', '2nd', '3rd', '4th'];
           const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
           const rule = chore.monthlyRules[0];
-          return `Monthly: ${ORDINALS[rule.ordinal - 1]} ${DAYS[rule.dayOfWeek]}`;
+          return `Custom: ${ORDINALS[rule.ordinal - 1]} ${DAYS[rule.dayOfWeek]}`;
         }
-        return 'Monthly';
+        return 'Custom';
       }
       return 'Recurring';
     }
     case 'one_time':
-      return 'One-time';
-    case 'on_request':
-      return `On request (every ~${chore.recurrenceInterval} days)`;
+      return 'One-Time';
     default:
       return '';
   }

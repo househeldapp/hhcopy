@@ -6,3 +6,5 @@ export { Shadows } from './shadows';
 export { CHORE_ICON_CATEGORIES } from './choreIcons';
 export { REWARD_ICON_CATEGORIES } from './rewardIcons';
 export type { IconCategory } from './choreIcons';
+export { rewardTemplates } from './rewardTemplates';
+export type { RewardTemplate } from './rewardTemplates';

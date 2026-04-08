@@ -152,7 +152,7 @@ export default function SubscriptionScreen() {
         <View style={styles.backButton} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {renderStatusCard()}
 
         {/* Navigation links */}

@@ -27,13 +27,15 @@ export const Modal: React.FC<ModalProps> = ({ visible, onClose, title, children 
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <View style={styles.overlay}>
+        {/* Backdrop — sibling so it doesn't steal touches from card children */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.centered}
           pointerEvents="box-none"
         >
-          <Pressable style={styles.card} onPress={() => {}}>
+          <View style={styles.card}>
             {/* Header */}
             <View style={styles.header}>
               {title ? (
@@ -56,16 +58,16 @@ export const Modal: React.FC<ModalProps> = ({ visible, onClose, title, children 
 
             {/* Content */}
             <View style={styles.content}>{children}</View>
-          </Pressable>
+          </View>
         </KeyboardAvoidingView>
-      </Pressable>
+      </View>
     </RNModal>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
+  overlay: {
+    flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
   },
   centered: {

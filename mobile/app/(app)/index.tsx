@@ -29,6 +29,7 @@ export default function Home() {
 
   const redemptions = useRewardStore(s => s.redemptions);
   const pendingPayments = useAllowanceStore(s => s.pendingPayments);
+  const loadAllowanceData = useAllowanceStore(s => s.loadMockData);
 
   // Track collapsed sections by profileId
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
@@ -44,7 +45,8 @@ export default function Home() {
   useEffect(() => {
     if (choreInstances.length === 0) loadChoreData();
     loadGamificationData();
-  }, [choreInstances.length, loadChoreData, loadGamificationData]);
+    loadAllowanceData();
+  }, [choreInstances.length, loadChoreData, loadGamificationData, loadAllowanceData]);
 
   // Get ALL today's chores (no profileId filter)
   const todayChores = useMemo(() => {
@@ -82,7 +84,8 @@ export default function Home() {
     if (all.length === 0) return null;
 
     const completed = all.filter(ci => ci.status === 'approved');
-    const pointsEarned = all.reduce((sum, ci) => sum + (ci.xpAwarded ?? 0), 0);
+    const pointsEarned = completed.reduce((sum, ci) => sum + (ci.rewardPoints ?? 0), 0);
+    const xpEarned = completed.reduce((sum, ci) => sum + (ci.xpAwarded ?? 0), 0);
     const rate = completed.length / all.length;
 
     let message: string;
@@ -94,7 +97,7 @@ export default function Home() {
     const streaks = getStreaksForProfile(activeProfile?.id ?? '');
     const activeStreakCount = streaks.filter(s => s.currentStreak > 0).length;
 
-    return { all, completed, pointsEarned, activeStreakCount, message };
+    return { all, completed, pointsEarned, xpEarned, activeStreakCount, message };
   }, [
     getInstancesForDate,
     getStreaksForProfile,
@@ -139,7 +142,7 @@ export default function Home() {
           <Text style={styles.pointsDollar}>(${(pointsBalance / 10).toFixed(2)})</Text>
         </View>
 
-        {/* Quick Actions Row — 3 buttons */}
+        {/* Quick Actions Row — 2 buttons */}
         <View style={styles.quickActionsRow}>
           <Card style={styles.quickActionCard} onPress={() => router.push('/(admin)' as Href)}>
             <View style={styles.quickActionContent}>
@@ -163,15 +166,6 @@ export default function Home() {
             <View style={styles.quickActionContent}>
               <Ionicons name="calendar" size={28} color={Colors.primary} />
               <Text style={styles.quickActionLabel}>Calendar</Text>
-            </View>
-          </Card>
-          <Card
-            style={styles.quickActionCard}
-            onPress={() => router.push('/(app)/chores/request' as Href)}
-          >
-            <View style={styles.quickActionContent}>
-              <Ionicons name="document-text" size={28} color={Colors.primary} />
-              <Text style={styles.quickActionLabel}>Request</Text>
             </View>
           </Card>
         </View>
@@ -262,19 +256,26 @@ export default function Home() {
                   {userChores.length === 0 ? (
                     <Text style={styles.noChoresText}>No chores due today</Text>
                   ) : (
-                    userChores.map(chore => (
-                      <ChoreCard
-                        key={chore.id}
-                        chore={chore}
-                        profileName={profile.name}
-                        onPress={() =>
-                          router.push({
-                            pathname: '/(app)/chores/[id]',
-                            params: { id: chore.id },
-                          } as Href)
-                        }
-                      />
-                    ))
+                    userChores.map(chore => {
+                      const isOwnChore = chore.assignedTo === activeProfile?.id;
+                      const canTap = isAdmin || isOwnChore;
+                      return (
+                        <ChoreCard
+                          key={chore.id}
+                          chore={chore}
+                          profileName={profile.name}
+                          onPress={
+                            canTap
+                              ? () =>
+                                  router.push({
+                                    pathname: '/(app)/chores/[id]',
+                                    params: { id: chore.id },
+                                  } as Href)
+                              : undefined
+                          }
+                        />
+                      );
+                    })
                   )}
                 </View>
               )}
@@ -322,6 +323,9 @@ export default function Home() {
                 </Text>
                 <Text style={[styles.recapStat, { color: Colors.secondary }]}>
                   Points earned: {yesterdayRecap.pointsEarned} pts
+                </Text>
+                <Text style={[styles.recapStat, { color: Colors.accent }]}>
+                  XP earned: {yesterdayRecap.xpEarned} XP
                 </Text>
                 {yesterdayRecap.activeStreakCount > 0 && (
                   <Text style={[styles.recapStat, { color: Colors.secondary }]}>
@@ -557,8 +561,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   quickActionCard: {
-    width: '22%',
-    flexGrow: 1,
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },

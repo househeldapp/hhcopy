@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -46,6 +46,17 @@ export default function AdminLayout() {
             <View style={styles.pinArea}>
               <PinInput key={errorCounter.current} onComplete={handlePinComplete} error={error} />
             </View>
+            <Pressable
+              onPress={() =>
+                Alert.alert(
+                  'Master PIN Recovery',
+                  'An email with your master PIN will be sent to the account email. This feature will be available once connected to the server.',
+                  [{ text: 'OK' }]
+                )
+              }
+            >
+              <Text style={styles.forgotText}>Forgot Master PIN?</Text>
+            </Pressable>
             <Pressable onPress={() => router.back()}>
               <Text style={styles.cancelText}>Cancel</Text>
             </Pressable>
@@ -108,9 +119,14 @@ const styles = StyleSheet.create({
   pinArea: {
     marginTop: Spacing.md,
   },
+  forgotText: {
+    ...Typography.body,
+    color: Colors.primary,
+    marginTop: Spacing.md,
+  },
   cancelText: {
     ...Typography.body,
     color: Colors.textSecondary,
-    marginTop: Spacing.md,
+    marginTop: Spacing.sm,
   },
 });

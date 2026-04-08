@@ -33,7 +33,7 @@ import {
   DateWheelPicker,
   EmojiPicker,
 } from '../../../../src/components/ui';
-import type { ScheduleType, RecurrencePattern } from '../../../../src/types';
+import type { ScheduleType, RecurrencePattern, MonthlyRule } from '../../../../src/types';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -181,8 +181,8 @@ export default function ChoreDetailEditScreen() {
   const [recurrencePattern, setRecurrencePattern] = useState<RecurrencePattern>('weekly');
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
-  const [monthlyOrdinal, setMonthlyOrdinal] = useState(1);
-  const [monthlyDayOfWeek, setMonthlyDayOfWeek] = useState(1);
+  const [monthlyDays, setMonthlyDays] = useState<number[]>([1]);
+  const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([{ ordinal: 1, dayOfWeek: 1 }]);
   const [completeByTime, setCompleteByTime] = useState('11:59 PM');
   const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
   const [oneTimeTimeObj, setOneTimeTimeObj] = useState<Date>(() => {
@@ -232,10 +232,10 @@ export default function ChoreDetailEditScreen() {
     setRecurrencePattern(chore.recurrencePattern ?? 'weekly');
     setRecurrenceInterval(chore.recurrenceInterval);
     setRecurrenceDays(chore.recurrenceDays);
-    if (chore.monthlyRules.length > 0) {
-      setMonthlyOrdinal(chore.monthlyRules[0].ordinal);
-      setMonthlyDayOfWeek(chore.monthlyRules[0].dayOfWeek);
-    }
+    setMonthlyDays(chore.monthlyDays?.length ? [...chore.monthlyDays] : [1]);
+    setMonthlyRules(
+      chore.monthlyRules.length > 0 ? chore.monthlyRules : [{ ordinal: 1, dayOfWeek: 1 }]
+    );
     setCompleteByTime(chore.completeByTime);
     // Detect rotation mode from existing assignments
     const hasRotation =
@@ -312,6 +312,8 @@ export default function ChoreDetailEditScreen() {
       recurrencePattern: scheduleType === 'recurring' ? recurrencePattern : null,
       recurrenceInterval,
       recurrenceDays,
+      monthlyDays: recurrencePattern === 'monthly' ? monthlyDays : [1],
+      monthlyRules: recurrencePattern === 'custom' ? monthlyRules : [],
       completeByTime,
       assignments: updatedAssignments,
     });
@@ -334,6 +336,8 @@ export default function ChoreDetailEditScreen() {
     recurrencePattern,
     recurrenceInterval,
     recurrenceDays,
+    monthlyDays,
+    monthlyRules,
     completeByTime,
     rotationMode,
     updateChore,
@@ -688,11 +692,10 @@ export default function ChoreDetailEditScreen() {
         {/* ▸ Schedule */}
         <AccordionSection title="Schedule">
           <View style={styles.scheduleTypeRow}>
-            {(['recurring', 'one_time', 'on_request'] as ScheduleType[]).map(st => {
+            {(['recurring', 'one_time'] as ScheduleType[]).map(st => {
               const labels: Record<ScheduleType, string> = {
                 recurring: 'Recurring',
                 one_time: 'One-Time',
-                on_request: 'On-Request',
               };
               const isSelected = scheduleType === st;
               return (
@@ -719,22 +722,22 @@ export default function ChoreDetailEditScreen() {
                 recurrenceInterval={recurrenceInterval}
                 recurrenceDays={recurrenceDays}
                 completeByTime={completeByTime}
-                monthlyOrdinal={monthlyOrdinal}
-                monthlyDayOfWeek={monthlyDayOfWeek}
+                monthlyDays={monthlyDays}
+                monthlyRules={monthlyRules}
                 onChangePattern={p => setRecurrencePattern(p as RecurrencePattern)}
                 onChangeInterval={setRecurrenceInterval}
                 onChangeDays={setRecurrenceDays}
                 onChangeTime={setCompleteByTime}
-                onChangeMonthlyOrdinal={setMonthlyOrdinal}
-                onChangeMonthlyDayOfWeek={setMonthlyDayOfWeek}
+                onChangeMonthlyDays={setMonthlyDays}
+                onChangeMonthlyRules={setMonthlyRules}
               />
               <SchedulePreview
                 scheduleType={scheduleType}
                 recurrencePattern={recurrencePattern}
                 recurrenceDays={recurrenceDays}
                 recurrenceInterval={recurrenceInterval}
-                monthlyOrdinal={monthlyOrdinal}
-                monthlyDayOfWeek={monthlyDayOfWeek}
+                monthlyDays={monthlyDays}
+                monthlyRules={monthlyRules}
               />
             </>
           )}
@@ -759,15 +762,6 @@ export default function ChoreDetailEditScreen() {
                 mode="time"
                 label="Time"
               />
-            </View>
-          )}
-
-          {scheduleType === 'on_request' && (
-            <View style={styles.onRequestNote}>
-              <Ionicons name="information-circle-outline" size={18} color={Colors.info} />
-              <Text style={styles.onRequestNoteText}>
-                This chore will appear in the Request Chores list.
-              </Text>
             </View>
           )}
         </AccordionSection>
@@ -1114,21 +1108,6 @@ const styles = StyleSheet.create({
   scheduleTypeTextActive: {
     color: Colors.primary,
     fontFamily: Typography.fontFamily.semiBold,
-  },
-
-  // -- On-request note ------------------------------------------------------
-  onRequestNote: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    backgroundColor: `${Colors.info}10`,
-    borderRadius: BorderRadius.sm,
-    padding: Spacing.sm,
-  },
-  onRequestNoteText: {
-    ...Typography.bodySmall,
-    color: Colors.info,
-    flex: 1,
   },
 
   // -- Save button ----------------------------------------------------------

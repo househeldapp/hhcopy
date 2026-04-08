@@ -17,7 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
-import { Button, TextInput, PinInput } from '../../src/components/ui';
+import { Button, TextInput, PinInput, DateWheelPicker } from '../../src/components/ui';
 import { useProfileStore } from '../../src/stores';
 import { Profile, Role } from '../../src/types';
 
@@ -88,21 +88,11 @@ export default function CreateProfile() {
   const [selectedAvatarIndex, setSelectedAvatarIndex] = useState<number | null>(null);
   const [avatarImageUri, setAvatarImageUri] = useState<string | null>(null);
   const [dobText, setDobText] = useState('');
-
-  const handleDobChange = (text: string) => {
-    // Strip non-digits
-    const digits = text.replace(/\D/g, '');
-    // Auto-format as MM/DD/YYYY
-    let formatted = '';
-    if (digits.length <= 2) {
-      formatted = digits;
-    } else if (digits.length <= 4) {
-      formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
-    } else {
-      formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)}`;
-    }
-    setDobText(formatted);
-  };
+  const [dobDate, setDobDate] = useState<Date>(() => {
+    const d = new Date();
+    d.setFullYear(d.getFullYear() - 10);
+    return d;
+  });
 
   const pickImage = (source: 'camera' | 'library') => async () => {
     try {
@@ -359,14 +349,19 @@ export default function CreateProfile() {
 
           {/* Date of Birth */}
           <View style={styles.sectionGap}>
-            <TextInput
+            <DateWheelPicker
               label="Date of Birth"
-              value={dobText}
-              onChangeText={handleDobChange}
-              placeholder="MM/DD/YYYY"
-              keyboardType="number-pad"
-              error={dobError}
+              value={dobDate}
+              onChange={(date: Date) => {
+                setDobDate(date);
+                const mm = String(date.getMonth() + 1).padStart(2, '0');
+                const dd = String(date.getDate()).padStart(2, '0');
+                const yyyy = date.getFullYear();
+                setDobText(`${mm}/${dd}/${yyyy}`);
+              }}
+              mode="date"
             />
+            {dobError ? <Text style={styles.errorText}>{dobError}</Text> : null}
           </View>
 
           {/* Role selector */}
