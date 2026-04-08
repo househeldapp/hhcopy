@@ -87,11 +87,16 @@ export function CalendarWeekView() {
     [completeChore]
   );
 
+  const activeProfile = useProfileStore(s => s.activeProfile);
+  const isAdmin = activeProfile?.role === 'admin';
+
   const handleChorePress = useCallback(
-    (instanceId: string) => {
+    (instanceId: string, assignedTo: string) => {
+      const isOwn = assignedTo === activeProfile?.id;
+      if (!isAdmin && !isOwn) return;
       router.push(`/(app)/chores/${instanceId}` as Href);
     },
-    [router]
+    [router, activeProfile?.id, isAdmin]
   );
 
   const getAssigneeName = (profileId: string) => {
@@ -199,7 +204,7 @@ export function CalendarWeekView() {
                       {/* Tappable area for navigation (icon + name) */}
                       <Pressable
                         style={styles.choreCardTappable}
-                        onPress={() => handleChorePress(ci.id)}
+                        onPress={() => handleChorePress(ci.id, ci.assignedTo)}
                         accessibilityRole="button"
                         accessibilityLabel={`${ci.choreName}, ${ci.status}`}
                       >
@@ -229,12 +234,8 @@ export function CalendarWeekView() {
                         </View>
                       </Pressable>
 
-                      {/* Right: points + completion circle (separate tap zone) */}
+                      {/* Right: completion circle (separate tap zone) */}
                       <View style={styles.choreRight}>
-                        <View style={styles.pointsRow}>
-                          <Ionicons name="star" size={12} color={Colors.secondary} />
-                          <Text style={styles.pointsText}>{ci.rewardPoints}</Text>
-                        </View>
                         <Pressable
                           style={[
                             styles.completionCircle,

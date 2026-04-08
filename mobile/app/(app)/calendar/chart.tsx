@@ -18,9 +18,6 @@ export default function ChartScreen() {
   const router = useRouter();
   const groupBy = useCalendarStore(s => s.groupBy);
   const setGroupBy = useCalendarStore(s => s.setGroupBy);
-  const chartZoom = useCalendarStore(s => s.chartZoom);
-  const zoomIn = useCalendarStore(s => s.zoomIn);
-  const zoomOut = useCalendarStore(s => s.zoomOut);
   const loadChores = useChoreStore(s => s.loadMockData);
   const choreInstances = useChoreStore(s => s.choreInstances);
   const loadProfiles = useProfileStore(s => s.loadMockData);
@@ -57,9 +54,8 @@ export default function ChartScreen() {
           <Text style={styles.title}>Chore Chart</Text>
         </View>
 
-        {/* Controls row: group toggle + zoom */}
+        {/* Controls row: group toggle */}
         <View style={styles.controlsRow}>
-          {/* Group toggle */}
           <View style={styles.groupToggle}>
             {GROUP_OPTIONS.map(opt => {
               const isActive = activeGroup === opt.key;
@@ -82,37 +78,6 @@ export default function ChartScreen() {
                 </Pressable>
               );
             })}
-          </View>
-
-          {/* Zoom controls */}
-          <View style={styles.zoomControls}>
-            <Pressable
-              onPress={zoomIn}
-              style={[styles.zoomButton, chartZoom <= 7 && styles.zoomButtonDisabled]}
-              disabled={chartZoom <= 7}
-              accessibilityRole="button"
-              accessibilityLabel="Zoom in"
-            >
-              <Ionicons
-                name="remove"
-                size={18}
-                color={chartZoom <= 7 ? Colors.textTertiary : Colors.textPrimary}
-              />
-            </Pressable>
-            <Text style={styles.zoomLabel}>{chartZoom}d</Text>
-            <Pressable
-              onPress={zoomOut}
-              style={[styles.zoomButton, chartZoom >= 30 && styles.zoomButtonDisabled]}
-              disabled={chartZoom >= 30}
-              accessibilityRole="button"
-              accessibilityLabel="Zoom out"
-            >
-              <Ionicons
-                name="add"
-                size={18}
-                color={chartZoom >= 30 ? Colors.textTertiary : Colors.textPrimary}
-              />
-            </Pressable>
           </View>
         </View>
 
@@ -191,34 +156,6 @@ const styles = StyleSheet.create({
   groupPillTextActive: {
     color: Colors.white,
     fontFamily: Typography.fontFamily.semiBold,
-  },
-
-  // Zoom
-  zoomControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surfaceSecondary,
-    borderRadius: BorderRadius.full,
-    paddingHorizontal: 2,
-    paddingVertical: 2,
-  },
-  zoomButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-  },
-  zoomButtonDisabled: {
-    opacity: 0.4,
-  },
-  zoomLabel: {
-    ...Typography.caption,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-    minWidth: 28,
-    textAlign: 'center',
   },
 
   // Chart

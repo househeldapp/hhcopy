@@ -47,10 +47,12 @@ export default function AdminHome() {
   const redemptions = useRewardStore(s => s.redemptions);
   const loadRewards = useRewardStore(s => s.loadMockData);
   const allowancePendingCount = useAllowanceStore(s => s.pendingPayments.length);
+  const loadAllowance = useAllowanceStore(s => s.loadMockData);
 
   useEffect(() => {
     if (choreInstances.length === 0) loadChores();
     if (redemptions.length === 0) loadRewards();
+    loadAllowance();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pendingCount =

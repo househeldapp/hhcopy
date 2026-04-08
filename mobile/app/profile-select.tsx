@@ -144,6 +144,10 @@ export default function ProfileSelect() {
   const [pinProfile, setPinProfile] = useState<Profile | null>(null);
   const [pinError, setPinError] = useState<string | undefined>(undefined);
   const [showForgotPin, setShowForgotPin] = useState(false);
+  const [showSetNewPin, setShowSetNewPin] = useState(false);
+  const [newPinValue, setNewPinValue] = useState('');
+  const [showConfirmNewPin, setShowConfirmNewPin] = useState(false);
+  const [confirmPinError, setConfirmPinError] = useState<string | undefined>(undefined);
   const pinErrorCounter = useRef(0);
 
   useEffect(() => {
@@ -209,27 +213,44 @@ export default function ProfileSelect() {
     (pin: string) => {
       if (!pinProfile) return;
       if (profileStore.validateMasterPin(pin)) {
-        Alert.alert('Reset PIN?', 'Would you like to set a new PIN for this profile?', [
-          {
-            text: 'No',
-            onPress: () => {
-              profileStore.removeProfilePin(pinProfile.id);
-              enterProfile({ ...pinProfile, pin: null, hasPinSet: false });
-            },
-          },
-          {
-            text: 'Yes',
-            onPress: () => {
-              enterProfile(pinProfile);
-            },
-          },
-        ]);
+        // Show "Set Your New PIN" step
+        setShowForgotPin(false);
+        setShowSetNewPin(true);
+        setNewPinValue('');
+        setShowConfirmNewPin(false);
+        setConfirmPinError(undefined);
+        setPinError(undefined);
       } else {
         pinErrorCounter.current += 1;
         setPinError('Incorrect master PIN');
       }
     },
-    [pinProfile, profileStore, enterProfile]
+    [pinProfile, profileStore]
+  );
+
+  const handleNewPinComplete = useCallback((pin: string) => {
+    setNewPinValue(pin);
+    setShowConfirmNewPin(true);
+    setConfirmPinError(undefined);
+  }, []);
+
+  const handleConfirmNewPinComplete = useCallback(
+    (pin: string) => {
+      if (!pinProfile) return;
+      if (pin === newPinValue) {
+        profileStore.setProfilePin(pinProfile.id, pin);
+        const updated = { ...pinProfile, pin, hasPinSet: true };
+        setShowSetNewPin(false);
+        setShowConfirmNewPin(false);
+        enterProfile(updated);
+      } else {
+        pinErrorCounter.current += 1;
+        setConfirmPinError('PINs do not match');
+        setShowConfirmNewPin(false);
+        setNewPinValue('');
+      }
+    },
+    [pinProfile, newPinValue, profileStore, enterProfile]
   );
 
   const handleCancelPin = useCallback(() => {
@@ -237,6 +258,10 @@ export default function ProfileSelect() {
     setPinProfile(null);
     setPinError(undefined);
     setShowForgotPin(false);
+    setShowSetNewPin(false);
+    setShowConfirmNewPin(false);
+    setNewPinValue('');
+    setConfirmPinError(undefined);
   }, []);
 
   const handleEnableNotifications = useCallback(() => {
@@ -356,17 +381,45 @@ export default function ProfileSelect() {
               </View>
             )}
             <Text style={styles.pinHeading}>
-              {showForgotPin ? 'Enter Household Master PIN' : 'Enter PIN'}
+              {showSetNewPin
+                ? showConfirmNewPin
+                  ? 'Confirm Your New PIN'
+                  : 'Set Your New PIN'
+                : showForgotPin
+                  ? 'Enter Household Master PIN'
+                  : 'Enter PIN'}
             </Text>
-            <PinInput
-              key={`pin-${pinErrorCounter.current}-${showForgotPin ? 'master' : 'profile'}`}
-              onComplete={showForgotPin ? handleMasterPinComplete : handlePinComplete}
-              error={pinError}
-            />
+            {showSetNewPin ? (
+              <PinInput
+                key={`newpin-${pinErrorCounter.current}-${showConfirmNewPin ? 'confirm' : 'set'}`}
+                onComplete={showConfirmNewPin ? handleConfirmNewPinComplete : handleNewPinComplete}
+                error={confirmPinError}
+              />
+            ) : (
+              <PinInput
+                key={`pin-${pinErrorCounter.current}-${showForgotPin ? 'master' : 'profile'}`}
+                onComplete={showForgotPin ? handleMasterPinComplete : handlePinComplete}
+                error={pinError}
+              />
+            )}
             <View style={styles.pinLinks}>
-              {!showForgotPin && (
+              {!showForgotPin && !showSetNewPin && (
                 <Pressable onPress={handleForgotPin} hitSlop={8}>
                   <Text style={styles.pinForgotText}>Forgot PIN?</Text>
+                </Pressable>
+              )}
+              {showForgotPin && (
+                <Pressable
+                  onPress={() => {
+                    Alert.alert(
+                      'Master PIN Recovery',
+                      'An email with your master PIN will be sent to the account email. This feature will be available once connected to the server.',
+                      [{ text: 'OK' }]
+                    );
+                  }}
+                  hitSlop={8}
+                >
+                  <Text style={styles.pinForgotText}>Forgot Master PIN?</Text>
                 </Pressable>
               )}
               <Pressable onPress={handleCancelPin} hitSlop={8}>

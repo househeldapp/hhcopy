@@ -1,10 +1,18 @@
-import React from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
+import React, { useState, useCallback } from 'react';
+import {
+  View,
+  Text,
+  Pressable,
+  StyleSheet,
+  ScrollView,
+  Modal as RNModal,
+} from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useChoreStore, useProfileStore, useCalendarStore } from '../../stores';
+import { getDisplayStatus, type DisplayStatus } from '../../stores/choreStore';
 import { EffortDots, ChoreStatusBadge } from '../chores';
 import type { ChoreInstance } from '../../types';
 
@@ -15,6 +23,72 @@ const PROFILE_COLORS: Record<string, string> = {
   'p-004': '#22c55e',
 };
 
+// ---------------------------------------------------------------------------
+// Status circle color mapping
+// ---------------------------------------------------------------------------
+
+function getStatusCircleStyle(
+  displayStatus: DisplayStatus
+): { backgroundColor?: string; borderColor: string; filled: boolean } {
+  switch (displayStatus) {
+    case 'overdue':
+      return { backgroundColor: Colors.error, borderColor: Colors.error, filled: true };
+    case 'awaiting_approval':
+      return { backgroundColor: Colors.info, borderColor: Colors.info, filled: true };
+    case 'approved':
+      return { backgroundColor: Colors.success, borderColor: Colors.success, filled: true };
+    case 'rejected':
+      return { backgroundColor: Colors.warning, borderColor: Colors.warning, filled: true };
+    case 'incomplete':
+    case 'upcoming':
+    default:
+      return { borderColor: Colors.border, filled: false };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Action options builder
+// ---------------------------------------------------------------------------
+
+interface ActionOption {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  action: 'view' | 'complete' | 'markIncomplete' | 'cancel';
+  color?: string;
+}
+
+function getActionsForStatus(displayStatus: DisplayStatus): ActionOption[] {
+  switch (displayStatus) {
+    case 'incomplete':
+    case 'overdue':
+      return [
+        { label: 'View Chore Details', icon: 'eye-outline', action: 'view' },
+        { label: 'Mark as Complete', icon: 'checkmark-circle-outline', action: 'complete', color: Colors.success },
+      ];
+    case 'awaiting_approval':
+      return [
+        { label: 'View Chore Details', icon: 'eye-outline', action: 'view' },
+        { label: 'Mark as Incomplete', icon: 'arrow-undo-outline', action: 'markIncomplete', color: Colors.warning },
+      ];
+    case 'approved':
+      return [
+        { label: 'View Chore Details', icon: 'eye-outline', action: 'view' },
+        { label: 'Mark as Incomplete', icon: 'arrow-undo-outline', action: 'markIncomplete', color: Colors.warning },
+      ];
+    case 'rejected':
+      return [
+        { label: 'View Chore Details', icon: 'eye-outline', action: 'view' },
+        { label: 'Mark as Complete', icon: 'checkmark-circle-outline', action: 'complete', color: Colors.success },
+      ];
+    default:
+      return [{ label: 'View Chore Details', icon: 'eye-outline', action: 'view' }];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// DayDetailPanel
+// ---------------------------------------------------------------------------
+
 interface DayDetailPanelProps {
   dateString: string;
   onClose?: () => void;
@@ -23,6 +97,8 @@ interface DayDetailPanelProps {
 export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onClose }) => {
   const router = useRouter();
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
+  const completeChore = useChoreStore(s => s.completeChore);
+  const markIncomplete = useChoreStore(s => s.markIncomplete);
   const selectedProfileIds = useCalendarStore(s => s.selectedProfileIds);
   const profiles = useProfileStore(s => s.profiles);
   const allInstances = getInstancesForDate(dateString);
@@ -30,6 +106,8 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
     selectedProfileIds.length > 0
       ? allInstances.filter(ci => selectedProfileIds.includes(ci.assignedTo))
       : allInstances;
+
+  const [actionSheetInstance, setActionSheetInstance] = useState<ChoreInstance | null>(null);
 
   const dateObj = parseISO(dateString);
   const formattedDate = format(dateObj, 'EEEE, MMMM d, yyyy');
@@ -44,9 +122,35 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
     return `${display}:${m} ${ampm}`;
   };
 
-  const handleChorePress = (instance: ChoreInstance) => {
-    router.push(`/(app)/chores/${instance.id}` as Href);
-  };
+  const handleChorePress = useCallback((instance: ChoreInstance) => {
+    setActionSheetInstance(instance);
+  }, []);
+
+  const handleAction = useCallback(
+    (action: ActionOption['action']) => {
+      if (!actionSheetInstance) return;
+      const inst = actionSheetInstance;
+      setActionSheetInstance(null);
+
+      switch (action) {
+        case 'view':
+          router.push(`/(app)/chores/${inst.id}` as Href);
+          break;
+        case 'complete':
+          completeChore(inst.id, {}, []);
+          break;
+        case 'markIncomplete':
+          markIncomplete(inst.id);
+          break;
+        case 'cancel':
+          break;
+      }
+    },
+    [actionSheetInstance, router, completeChore, markIncomplete]
+  );
+
+  const displayStatus = actionSheetInstance ? getDisplayStatus(actionSheetInstance) : 'incomplete';
+  const actionOptions = actionSheetInstance ? getActionsForStatus(displayStatus) : [];
 
   return (
     <View style={styles.container}>
@@ -75,6 +179,8 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
           {instances.map(instance => {
             const profile = getProfile(instance.assignedTo);
             const profileColor = PROFILE_COLORS[instance.assignedTo] || Colors.textTertiary;
+            const instDisplayStatus = getDisplayStatus(instance);
+            const circleStyle = getStatusCircleStyle(instDisplayStatus);
 
             return (
               <Pressable
@@ -84,6 +190,16 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
                 accessibilityRole="button"
                 accessibilityLabel={`${instance.choreName}, ${instance.status}`}
               >
+                {/* Status circle indicator */}
+                <View style={styles.statusCircleCol}>
+                  <View
+                    style={[
+                      styles.statusCircle,
+                      { borderColor: circleStyle.borderColor },
+                      circleStyle.filled && { backgroundColor: circleStyle.backgroundColor },
+                    ]}
+                  />
+                </View>
                 <View style={styles.choreTimeCol}>
                   <Text style={styles.choreTime}>{formatTime(instance.dueTime)}</Text>
                 </View>
@@ -109,6 +225,55 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
           })}
         </ScrollView>
       )}
+
+      {/* Action Sheet Modal */}
+      <RNModal
+        visible={actionSheetInstance !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setActionSheetInstance(null)}
+        statusBarTranslucent
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setActionSheetInstance(null)}>
+          <View style={styles.actionSheet} onStartShouldSetResponder={() => true}>
+            {actionSheetInstance && (
+              <Text style={styles.actionSheetTitle} numberOfLines={1}>
+                {actionSheetInstance.icon ? `${actionSheetInstance.icon} ` : ''}{actionSheetInstance.choreName}
+              </Text>
+            )}
+            {actionOptions.map(option => (
+              <Pressable
+                key={option.action}
+                style={styles.actionOption}
+                onPress={() => handleAction(option.action)}
+                accessibilityRole="button"
+              >
+                <Ionicons
+                  name={option.icon}
+                  size={20}
+                  color={option.color ?? Colors.textPrimary}
+                />
+                <Text
+                  style={[
+                    styles.actionOptionText,
+                    option.color ? { color: option.color } : undefined,
+                  ]}
+                >
+                  {option.label}
+                </Text>
+              </Pressable>
+            ))}
+            <View style={styles.actionDivider} />
+            <Pressable
+              style={styles.actionOption}
+              onPress={() => handleAction('cancel')}
+              accessibilityRole="button"
+            >
+              <Text style={styles.cancelText}>Cancel</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </RNModal>
     </View>
   );
 };
@@ -154,13 +319,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: Spacing.xs,
-    paddingLeft: Spacing.sm,
+    paddingLeft: Spacing.xs,
     paddingRight: Spacing.xs,
     borderLeftWidth: 3,
     borderRadius: BorderRadius.sm,
     backgroundColor: Colors.surfaceSecondary,
     marginBottom: Spacing.xs,
     minHeight: 56,
+  },
+  statusCircleCol: {
+    width: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 4,
+  },
+  statusCircle: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 2,
   },
   choreTimeCol: {
     width: 58,
@@ -204,5 +381,48 @@ const styles = StyleSheet.create({
     color: Colors.white,
     fontSize: 12,
     fontFamily: Typography.fontFamily.bold,
+  },
+
+  // Action Sheet Modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
+  },
+  actionSheet: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: BorderRadius.lg,
+    borderTopRightRadius: BorderRadius.lg,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xl,
+    paddingHorizontal: Spacing.md,
+  },
+  actionSheetTitle: {
+    ...Typography.h4,
+    color: Colors.textPrimary,
+    textAlign: 'center',
+    marginBottom: Spacing.sm,
+  },
+  actionOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.sm,
+    minHeight: 48,
+  },
+  actionOptionText: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+  },
+  actionDivider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginVertical: Spacing.xs,
+  },
+  cancelText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    flex: 1,
   },
 });

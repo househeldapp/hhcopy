@@ -1,19 +1,19 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  StyleSheet,
-  Dimensions,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
-} from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { format, addDays, eachDayOfInterval, isToday } from 'date-fns';
+import {
+  format,
+  addDays,
+  subDays,
+  eachDayOfInterval,
+  isToday,
+  isBefore,
+  startOfDay,
+} from 'date-fns';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
+import { EffortDots } from '../chores/EffortDots';
 import type { ChoreInstance } from '../../types';
 import type { Href } from 'expo-router';
 
@@ -32,13 +32,13 @@ const PROFILE_COLORS: Record<string, string> = {
 // Constants
 // ---------------------------------------------------------------------------
 
-const LEFT_COL_WIDTH = 120;
 const ROW_HEIGHT = 44;
 const HEADER_ROW_HEIGHT = 44;
 const DATE_HEADER_HEIGHT = 48;
 const DOT_SIZE = 22;
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const DAYS_BEFORE = 30;
+const DAYS_AFTER = 30;
+const NAME_COL_WIDTH = 140;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -93,17 +93,18 @@ const avatarStyles = StyleSheet.create({
 interface DotCellProps {
   instance: ChoreInstance | undefined;
   cellWidth: number;
+  isPast: boolean;
 }
 
-function DotCell({ instance, cellWidth }: DotCellProps) {
+function DotCell({ instance, cellWidth, isPast }: DotCellProps) {
   if (!instance) {
-    return <View style={[dotStyles.cell, { width: cellWidth }]} />;
+    return <View style={[dotStyles.cell, { width: cellWidth }, isPast && dotStyles.cellPast]} />;
   }
 
   const isCompleted = instance.status === 'approved' || instance.status === 'awaiting_approval';
 
   return (
-    <View style={[dotStyles.cell, { width: cellWidth }]}>
+    <View style={[dotStyles.cell, { width: cellWidth }, isPast && dotStyles.cellPast]}>
       {isCompleted ? (
         <View style={[dotStyles.filledDot, { backgroundColor: Colors.success }]}>
           <Ionicons name="checkmark" size={12} color={Colors.white} />
@@ -120,6 +121,9 @@ const dotStyles = StyleSheet.create({
     height: ROW_HEIGHT,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  cellPast: {
+    opacity: 0.6,
   },
   emptyDot: {
     width: DOT_SIZE,
@@ -144,9 +148,7 @@ const dotStyles = StyleSheet.create({
 
 export function ChoreChart() {
   const router = useRouter();
-  const chartZoom = useCalendarStore(s => s.chartZoom);
   const groupBy = useCalendarStore(s => s.groupBy);
-  const selectedDate = useCalendarStore(s => s.selectedDate);
   const chores = useChoreStore(s => s.chores);
   const choreInstances = useChoreStore(s => s.choreInstances);
   const profiles = useProfileStore(s => s.profiles);
@@ -158,25 +160,35 @@ export function ChoreChart() {
   const headerScrollRef = useRef<ScrollView>(null);
   const bodyScrollRef = useRef<ScrollView>(null);
 
-  // Date range
-  const startDate = useMemo(() => {
-    const d = new Date(selectedDate + 'T00:00:00');
-    return d;
-  }, [selectedDate]);
+  // Date range: 30 days before + 30 days after today
+  const today = useMemo(() => startOfDay(new Date()), []);
+  const totalDays = DAYS_BEFORE + DAYS_AFTER + 1;
 
   const days = useMemo(
     () =>
       eachDayOfInterval({
-        start: startDate,
-        end: addDays(startDate, chartZoom - 1),
+        start: subDays(today, DAYS_BEFORE),
+        end: addDays(today, DAYS_AFTER),
       }),
-    [startDate, chartZoom]
+    [today]
   );
 
-  // Cell width based on zoom
-  const gridWidth = SCREEN_WIDTH - LEFT_COL_WIDTH;
-  const cellWidth = Math.max(gridWidth / chartZoom, 32);
-  const totalGridWidth = cellWidth * chartZoom;
+  // Cell width: fixed 40px per day, horizontal scroll
+  const cellWidth = 40;
+  const totalGridWidth = cellWidth * totalDays;
+
+  // Scroll to today on mount
+  const initialScrollDone = useRef(false);
+  useEffect(() => {
+    if (!initialScrollDone.current) {
+      const todayOffset = DAYS_BEFORE * cellWidth;
+      setTimeout(() => {
+        headerScrollRef.current?.scrollTo({ x: todayOffset - 60, animated: false });
+        bodyScrollRef.current?.scrollTo({ x: todayOffset - 60, animated: false });
+      }, 100);
+      initialScrollDone.current = true;
+    }
+  }, [cellWidth]);
 
   // Instance lookup: date -> profileId -> choreId -> instance
   const instanceMap = useMemo(() => {
@@ -203,19 +215,11 @@ export function ChoreChart() {
     setCollapsed(prev => ({ ...prev, [sectionId]: !prev[sectionId] }));
   }, []);
 
-  // Sync horizontal scroll between header and body
-  const handleBodyScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const x = event.nativeEvent.contentOffset.x;
-    headerScrollRef.current?.scrollTo({ x, animated: false });
-  }, []);
-
   // Build sections based on groupBy mode
   const sections = useMemo(() => {
-    // Use 'child' mode when groupBy is 'child' or 'all'
     const mode = groupBy === 'chore' ? 'chore' : 'child';
 
     if (mode === 'child') {
-      // Group by child: each profile section contains their assigned chores
       return profiles.map(profile => {
         const assignedChores = chores.filter(c =>
           c.assignments.some(a => a.profileId === profile.id)
@@ -229,7 +233,6 @@ export function ChoreChart() {
       });
     }
 
-    // Group by chore: each chore section contains its assigned profiles
     return chores
       .filter(c => c.assignments.length > 0)
       .map(chore => {
@@ -246,38 +249,137 @@ export function ChoreChart() {
   }, [groupBy, profiles, chores]);
 
   // ---------------------------------------------------------------------------
+  // Build flat row list for two-column layout
+  // ---------------------------------------------------------------------------
+  const rows = useMemo(() => {
+    const result: (
+      | { type: 'section'; id: string; label: React.ReactNode }
+      | { type: 'sub'; id: string; label: React.ReactNode; profileId: string; choreId: string }
+    )[] = [];
+
+    for (const section of sections) {
+      const isExpanded = !collapsed[section.id];
+
+      if (section.type === 'child') {
+        const { profile, chores: assignedChores } = section;
+        result.push({
+          type: 'section',
+          id: `sh-${section.id}`,
+          label: (
+            <Pressable onPress={() => toggleCollapse(section.id)} style={styles.sectionHeader}>
+              <MiniAvatar name={profile.name} profileId={profile.id} />
+              <Text style={styles.sectionHeaderText} numberOfLines={1} ellipsizeMode="tail">
+                {profile.name}
+              </Text>
+              <Ionicons
+                name={isExpanded ? 'chevron-down' : 'chevron-forward'}
+                size={14}
+                color={Colors.textTertiary}
+              />
+            </Pressable>
+          ),
+        });
+        if (isExpanded) {
+          for (const chore of assignedChores) {
+            result.push({
+              type: 'sub',
+              id: `sr-${profile.id}-${chore.id}`,
+              label: (
+                <Pressable
+                  style={styles.subRowLabel}
+                  onPress={() => router.push(`/(app)/chores/${chore.id}` as Href)}
+                >
+                  <EffortDots level={chore.effortLevel} size={6} />
+                  <Text style={styles.subRowText} numberOfLines={1} ellipsizeMode="tail">
+                    {chore.name}
+                  </Text>
+                </Pressable>
+              ),
+              profileId: profile.id,
+              choreId: chore.id,
+            });
+          }
+        }
+      } else {
+        const { chore, profiles: assignedProfiles } = section;
+        result.push({
+          type: 'section',
+          id: `sh-${section.id}`,
+          label: (
+            <Pressable onPress={() => toggleCollapse(section.id)} style={styles.sectionHeader}>
+              <EffortDots level={chore.effortLevel} size={6} />
+              <Text style={styles.sectionHeaderText} numberOfLines={1} ellipsizeMode="tail">
+                {chore.name}
+              </Text>
+              <Ionicons
+                name={isExpanded ? 'chevron-down' : 'chevron-forward'}
+                size={14}
+                color={Colors.textTertiary}
+              />
+            </Pressable>
+          ),
+        });
+        if (isExpanded) {
+          for (const p of assignedProfiles) {
+            result.push({
+              type: 'sub',
+              id: `sr-${p.id}-${chore.id}`,
+              label: (
+                <View style={styles.subRowLabel}>
+                  <MiniAvatar name={p.name} profileId={p.id} />
+                  <Text style={styles.subRowText} numberOfLines={1} ellipsizeMode="tail">
+                    {p.name}
+                  </Text>
+                </View>
+              ),
+              profileId: p.id,
+              choreId: chore.id,
+            });
+          }
+        }
+      }
+    }
+    return result;
+  }, [sections, collapsed, toggleCollapse, router]);
+
+  // Sync horizontal scroll between header and body
+  const handleBodyScroll = useCallback((e: { nativeEvent: { contentOffset: { x: number } } }) => {
+    headerScrollRef.current?.scrollTo({ x: e.nativeEvent.contentOffset.x, animated: false });
+  }, []);
+
+  // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
 
   return (
     <View style={styles.container}>
-      {/* Fixed header row: left label + scrollable dates */}
+      {/* Header: name spacer + date strip */}
       <View style={styles.headerRow}>
-        {/* Corner cell */}
-        <View style={styles.cornerCell}>
-          <Text style={styles.cornerText}>{groupBy === 'chore' ? 'Chore' : 'Person'}</Text>
-        </View>
-
-        {/* Scrollable date headers */}
+        <View style={styles.headerSpacer} />
         <ScrollView
           ref={headerScrollRef}
           horizontal
           showsHorizontalScrollIndicator={false}
           scrollEnabled={false}
-          style={styles.headerScroll}
           contentContainerStyle={{ width: totalGridWidth }}
         >
           {days.map(day => {
-            const today = isToday(day);
+            const isT = isToday(day);
+            const isPast = isBefore(day, today) && !isT;
             return (
               <View
                 key={day.toISOString()}
-                style={[styles.dateCell, { width: cellWidth }, today && styles.dateCellToday]}
+                style={[
+                  styles.dateCell,
+                  { width: cellWidth },
+                  isT && styles.dateCellToday,
+                  isPast && styles.dateCellPast,
+                ]}
               >
-                <Text style={[styles.dateDayNum, today && styles.dateDayNumToday]}>
+                <Text style={[styles.dateDayNum, isT && styles.dateDayNumToday]}>
                   {format(day, 'd')}
                 </Text>
-                <Text style={[styles.dateDayAbbr, today && styles.dateDayAbbrToday]}>
+                <Text style={[styles.dateDayAbbr, isT && styles.dateDayAbbrToday]}>
                   {format(day, 'EEE')}
                 </Text>
               </View>
@@ -286,166 +388,50 @@ export function ChoreChart() {
         </ScrollView>
       </View>
 
-      {/* Body: pinned left column + scrollable grid */}
+      {/* Body: two-column layout */}
       <ScrollView
         style={styles.bodyVertical}
         showsVerticalScrollIndicator={false}
         nestedScrollEnabled
       >
-        <View style={styles.bodyRow}>
-          {/* Pinned left column */}
-          <View style={styles.leftColumn}>
-            {sections.map(section => {
-              const isExpanded = !collapsed[section.id];
-
-              if (section.type === 'child') {
-                const { profile, chores: assignedChores } = section;
-                return (
-                  <React.Fragment key={section.id}>
-                    {/* Profile header */}
-                    <Pressable
-                      onPress={() => toggleCollapse(section.id)}
-                      style={styles.sectionHeader}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${profile.name}, ${isExpanded ? 'collapse' : 'expand'}`}
-                    >
-                      <MiniAvatar name={profile.name} profileId={profile.id} />
-                      <Text style={styles.sectionHeaderText} numberOfLines={1} ellipsizeMode="tail">
-                        {profile.name}
-                      </Text>
-                      <Ionicons
-                        name={isExpanded ? 'chevron-down' : 'chevron-forward'}
-                        size={14}
-                        color={Colors.textTertiary}
-                      />
-                    </Pressable>
-
-                    {/* Chore rows under this profile */}
-                    {isExpanded &&
-                      assignedChores.map(chore => (
-                        <Pressable
-                          key={chore.id}
-                          style={styles.subRow}
-                          onPress={() => router.push(`/(app)/chores/${chore.id}` as Href)}
-                        >
-                          <Text style={styles.subRowText} numberOfLines={1} ellipsizeMode="tail">
-                            {chore.name}
-                          </Text>
-                        </Pressable>
-                      ))}
-                  </React.Fragment>
-                );
-              }
-
-              // chore mode
-              const { chore, profiles: assignedProfiles } = section;
-              return (
-                <React.Fragment key={section.id}>
-                  {/* Chore header */}
-                  <Pressable
-                    onPress={() => toggleCollapse(section.id)}
-                    style={styles.sectionHeader}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${chore.name}, ${isExpanded ? 'collapse' : 'expand'}`}
-                  >
-                    <Text style={styles.sectionHeaderText} numberOfLines={1} ellipsizeMode="tail">
-                      {chore.name}
-                    </Text>
-                    <Ionicons
-                      name={isExpanded ? 'chevron-down' : 'chevron-forward'}
-                      size={14}
-                      color={Colors.textTertiary}
-                    />
-                  </Pressable>
-
-                  {/* Profile rows under this chore */}
-                  {isExpanded &&
-                    assignedProfiles.map(p => (
-                      <View key={p.id} style={styles.subRow}>
-                        <MiniAvatar name={p.name} profileId={p.id} />
-                        <Text style={styles.subRowText} numberOfLines={1} ellipsizeMode="tail">
-                          {p.name}
-                        </Text>
-                      </View>
-                    ))}
-                </React.Fragment>
-              );
-            })}
+        <View style={styles.bodyColumns}>
+          {/* Left column: fixed names */}
+          <View style={styles.nameColumn}>
+            {rows.map(row => (
+              <View
+                key={row.id}
+                style={row.type === 'section' ? styles.sectionNameCell : styles.subNameCell}
+              >
+                {row.label}
+              </View>
+            ))}
           </View>
 
-          {/* Scrollable grid */}
+          {/* Right column: scrollable dot grid */}
           <ScrollView
             ref={bodyScrollRef}
             horizontal
             showsHorizontalScrollIndicator={false}
             onScroll={handleBodyScroll}
             scrollEventThrottle={16}
-            style={styles.gridScroll}
             contentContainerStyle={{ width: totalGridWidth }}
           >
             <View>
-              {sections.map(section => {
-                const isExpanded = !collapsed[section.id];
-
-                if (section.type === 'child') {
-                  const { profile, chores: assignedChores } = section;
-                  return (
-                    <React.Fragment key={section.id}>
-                      {/* Header row placeholder (matches height of left column header) */}
-                      <View style={styles.gridHeaderRow}>
-                        {days.map(day => (
-                          <View
-                            key={day.toISOString()}
-                            style={[styles.gridCell, { width: cellWidth }]}
-                          />
-                        ))}
-                      </View>
-
-                      {/* Chore dot rows */}
-                      {isExpanded &&
-                        assignedChores.map(chore => (
-                          <View key={chore.id} style={styles.gridRow}>
-                            {days.map(day => (
-                              <DotCell
-                                key={day.toISOString()}
-                                instance={findInstance(day, profile.id, chore.id)}
-                                cellWidth={cellWidth}
-                              />
-                            ))}
-                          </View>
-                        ))}
-                    </React.Fragment>
-                  );
+              {rows.map(row => {
+                if (row.type === 'section') {
+                  return <View key={row.id} style={styles.gridRowEmpty} />;
                 }
-
-                // chore mode
-                const { chore, profiles: assignedProfiles } = section;
                 return (
-                  <React.Fragment key={section.id}>
-                    {/* Header row placeholder */}
-                    <View style={styles.gridHeaderRow}>
-                      {days.map(day => (
-                        <View
-                          key={day.toISOString()}
-                          style={[styles.gridCell, { width: cellWidth }]}
-                        />
-                      ))}
-                    </View>
-
-                    {/* Profile dot rows */}
-                    {isExpanded &&
-                      assignedProfiles.map(p => (
-                        <View key={p.id} style={styles.gridRow}>
-                          {days.map(day => (
-                            <DotCell
-                              key={day.toISOString()}
-                              instance={findInstance(day, p.id, chore.id)}
-                              cellWidth={cellWidth}
-                            />
-                          ))}
-                        </View>
-                      ))}
-                  </React.Fragment>
+                  <View key={row.id} style={styles.gridRow}>
+                    {days.map(day => (
+                      <DotCell
+                        key={day.toISOString()}
+                        instance={findInstance(day, row.profileId, row.choreId)}
+                        cellWidth={cellWidth}
+                        isPast={isBefore(day, today) && !isToday(day)}
+                      />
+                    ))}
+                  </View>
                 );
               })}
             </View>
@@ -476,22 +462,11 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.border,
     backgroundColor: Colors.surfaceSecondary,
   },
-  cornerCell: {
-    width: LEFT_COL_WIDTH,
+  headerSpacer: {
+    width: NAME_COL_WIDTH,
     height: DATE_HEADER_HEIGHT,
-    justifyContent: 'center',
-    paddingLeft: Spacing.xs,
-    borderRightWidth: 1,
+    borderRightWidth: StyleSheet.hairlineWidth,
     borderRightColor: Colors.border,
-  },
-  cornerText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  headerScroll: {
-    flex: 1,
   },
   dateCell: {
     height: DATE_HEADER_HEIGHT,
@@ -500,6 +475,9 @@ const styles = StyleSheet.create({
   },
   dateCellToday: {
     backgroundColor: Colors.primary + '14',
+  },
+  dateCellPast: {
+    opacity: 0.5,
   },
   dateDayNum: {
     ...Typography.bodySmall,
@@ -523,39 +501,48 @@ const styles = StyleSheet.create({
   bodyVertical: {
     flex: 1,
   },
-  bodyRow: {
+  bodyColumns: {
     flexDirection: 'row',
   },
 
-  // --- Left pinned column ---
-  leftColumn: {
-    width: LEFT_COL_WIDTH,
-    borderRightWidth: 1,
+  // --- Left name column (fixed) ---
+  nameColumn: {
+    width: NAME_COL_WIDTH,
+    borderRightWidth: StyleSheet.hairlineWidth,
     borderRightColor: Colors.border,
-    backgroundColor: Colors.surface,
   },
+  sectionNameCell: {
+    height: HEADER_ROW_HEIGHT,
+  },
+  subNameCell: {
+    height: ROW_HEIGHT,
+  },
+
+  // --- Section headers ---
   sectionHeader: {
     height: HEADER_ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: Spacing.xs,
-    gap: 6,
+    gap: 4,
     backgroundColor: Colors.surfaceSecondary,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,
   },
   sectionHeaderText: {
-    ...Typography.caption,
+    ...Typography.bodySmall,
     fontFamily: Typography.fontFamily.semiBold,
     color: Colors.textPrimary,
     flex: 1,
   },
-  subRow: {
+
+  // --- Sub-row labels ---
+  subRowLabel: {
     height: ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: Spacing.sm,
-    gap: 6,
+    paddingHorizontal: Spacing.xs,
+    gap: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,
   },
@@ -566,23 +553,16 @@ const styles = StyleSheet.create({
   },
 
   // --- Grid ---
-  gridScroll: {
-    flex: 1,
-  },
-  gridHeaderRow: {
-    flexDirection: 'row',
-    height: HEADER_ROW_HEIGHT,
-    backgroundColor: Colors.surfaceSecondary,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.border,
-  },
   gridRow: {
     flexDirection: 'row',
     height: ROW_HEIGHT,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,
   },
-  gridCell: {
+  gridRowEmpty: {
     height: HEADER_ROW_HEIGHT,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+    backgroundColor: Colors.surfaceSecondary,
   },
 });

@@ -432,18 +432,25 @@ export default function EditReward() {
           </View>
           <Switch
             value={requiresScheduling}
-            onValueChange={setRequiresScheduling}
+            onValueChange={val => {
+              setRequiresScheduling(val);
+              if (val) setRequiresApproval(true);
+            }}
             trackColor={{ true: Colors.primary }}
           />
         </View>
         <View style={styles.toggleRow}>
           <View style={styles.toggleInfo}>
             <Text style={styles.toggleLabel}>Require approval</Text>
+            {requiresScheduling && (
+              <Text style={styles.toggleHelper}>Scheduled rewards always require approval</Text>
+            )}
           </View>
           <Switch
             value={requiresApproval}
             onValueChange={setRequiresApproval}
             trackColor={{ true: Colors.primary }}
+            disabled={requiresScheduling}
           />
         </View>
 

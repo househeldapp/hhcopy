@@ -28,6 +28,7 @@ import {
   Toast,
   PointStepper,
   DateWheelPicker,
+  CalendarDatePicker,
   EmojiPicker,
   Avatar,
 } from '../../../../src/components/ui';
@@ -36,6 +37,7 @@ import type {
   RecurrencePattern,
   ChecklistItem,
   ChoreAssignment,
+  MonthlyRule,
 } from '../../../../src/types';
 
 // ---------------------------------------------------------------------------
@@ -79,7 +81,6 @@ const EFFORT_OPTIONS: {
 const SCHEDULE_TYPES: { value: ScheduleType; label: string }[] = [
   { value: 'recurring', label: 'Recurring' },
   { value: 'one_time', label: 'One-Time' },
-  { value: 'on_request', label: 'On-Request' },
 ];
 
 // ===========================================================================
@@ -115,8 +116,8 @@ export default function EditChoreScreen() {
   const [recurrencePattern, setRecurrencePattern] = useState<RecurrencePattern>('weekly');
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
-  const [monthlyOrdinal, setMonthlyOrdinal] = useState(1);
-  const [monthlyDayOfWeek, setMonthlyDayOfWeek] = useState(1);
+  const [monthlyDays, setMonthlyDays] = useState<number[]>([1]);
+  const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([{ ordinal: 1, dayOfWeek: 1 }]);
   const [completeByTime, setCompleteByTime] = useState('23:59');
   const [oneTimeTime, setOneTimeTime] = useState('');
   const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
@@ -125,7 +126,6 @@ export default function EditChoreScreen() {
     d.setHours(17, 0, 0, 0);
     return d;
   });
-  const [idealInterval, setIdealInterval] = useState('7');
   const [icon, setIcon] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [nameError, setNameError] = useState('');
@@ -161,14 +161,11 @@ export default function EditChoreScreen() {
       setRecurrencePattern(chore.recurrencePattern ?? 'weekly');
       setRecurrenceInterval(chore.recurrenceInterval);
       setRecurrenceDays([...chore.recurrenceDays]);
-      if (chore.monthlyRules.length > 0) {
-        setMonthlyOrdinal(chore.monthlyRules[0].ordinal);
-        setMonthlyDayOfWeek(chore.monthlyRules[0].dayOfWeek);
-      }
+      setMonthlyDays(chore.monthlyDays?.length ? [...chore.monthlyDays] : [1]);
+      setMonthlyRules(
+        chore.monthlyRules.length > 0 ? chore.monthlyRules : [{ ordinal: 1, dayOfWeek: 1 }]
+      );
       setCompleteByTime(chore.completeByTime);
-      if (chore.scheduleType === 'on_request') {
-        setIdealInterval(String(chore.recurrenceInterval || 7));
-      }
       // Pre-populate assignees
       const sorted = [...chore.assignments].sort((a, b) => a.rotationOrder - b.rotationOrder);
       setSelectedAssignees(sorted.map(a => a.profileId));
@@ -276,18 +273,14 @@ export default function EditChoreScreen() {
       scheduleType,
       recurrencePattern: scheduleType === 'recurring' ? recurrencePattern : null,
       recurrenceDays: scheduleType === 'recurring' ? recurrenceDays : [],
-      monthlyRules:
-        scheduleType === 'recurring' && recurrencePattern === 'monthly'
-          ? [{ ordinal: monthlyOrdinal, dayOfWeek: monthlyDayOfWeek }]
-          : [],
+      monthlyDays: recurrencePattern === 'monthly' ? monthlyDays : [1],
+      monthlyRules: recurrencePattern === 'custom' ? monthlyRules : [],
       recurrenceInterval:
         scheduleType === 'recurring'
           ? recurrencePattern === 'bi_weekly'
             ? 2
             : recurrenceInterval
-          : scheduleType === 'on_request'
-            ? parseInt(idealInterval, 10) || 7
-            : 0,
+          : 0,
       completeByTime: scheduleType === 'one_time' ? oneTimeTime || '17:00' : completeByTime,
       room: room === 'Custom' ? customRoom || 'General' : room || 'General',
       category: category === 'Custom' ? customCategory || 'General' : category || 'General',
@@ -308,11 +301,10 @@ export default function EditChoreScreen() {
     recurrencePattern,
     recurrenceInterval,
     recurrenceDays,
-    monthlyOrdinal,
-    monthlyDayOfWeek,
+    monthlyDays,
+    monthlyRules,
     completeByTime,
     oneTimeTime,
-    idealInterval,
     room,
     customRoom,
     category,
@@ -621,7 +613,10 @@ export default function EditChoreScreen() {
             {SCHEDULE_TYPES.map(st => (
               <Pressable
                 key={st.value}
-                onPress={() => setScheduleType(st.value)}
+                onPress={() => {
+                  setScheduleType(st.value);
+                  if (st.value === 'one_time') setRotationMode('same');
+                }}
                 style={[
                   styles.segmentButton,
                   scheduleType === st.value && styles.segmentButtonActive,
@@ -647,26 +642,25 @@ export default function EditChoreScreen() {
               recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
               recurrenceDays={recurrenceDays}
               completeByTime={completeByTime}
-              monthlyOrdinal={monthlyOrdinal}
-              monthlyDayOfWeek={monthlyDayOfWeek}
+              monthlyDays={monthlyDays}
+              monthlyRules={monthlyRules}
               onChangePattern={p => setRecurrencePattern(p as RecurrencePattern)}
               onChangeInterval={setRecurrenceInterval}
               onChangeDays={setRecurrenceDays}
               onChangeTime={setCompleteByTime}
-              onChangeMonthlyOrdinal={setMonthlyOrdinal}
-              onChangeMonthlyDayOfWeek={setMonthlyDayOfWeek}
+              onChangeMonthlyDays={setMonthlyDays}
+              onChangeMonthlyRules={setMonthlyRules}
             />
           )}
 
           {/* One-Time config */}
           {scheduleType === 'one_time' && (
             <View style={styles.oneTimeConfig}>
-              <DateWheelPicker
+              <CalendarDatePicker
                 value={oneTimeDateObj}
                 onChange={date => {
                   setOneTimeDateObj(date);
                 }}
-                mode="date"
                 label="Date"
                 minimumDate={new Date()}
               />
@@ -679,33 +673,8 @@ export default function EditChoreScreen() {
                   setOneTimeTime(`${hours}:${minutes}`);
                 }}
                 mode="time"
-                label="Time"
+                label="Complete By Time"
               />
-            </View>
-          )}
-
-          {/* On-Request config */}
-          {scheduleType === 'on_request' && (
-            <View style={styles.onRequestConfig}>
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Ideal Interval (days)</Text>
-                <View style={styles.textInputContainer}>
-                  <RNTextInput
-                    style={styles.textInput}
-                    value={idealInterval}
-                    onChangeText={setIdealInterval}
-                    keyboardType="number-pad"
-                    placeholder="7"
-                    placeholderTextColor={Colors.textTertiary}
-                  />
-                </View>
-              </View>
-              <View style={styles.infoRow}>
-                <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
-                <Text style={styles.infoText}>
-                  This chore will appear in the Request Chores list.
-                </Text>
-              </View>
             </View>
           )}
 
@@ -716,8 +685,8 @@ export default function EditChoreScreen() {
               recurrencePattern={recurrencePattern}
               recurrenceDays={recurrenceDays}
               recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
-              monthlyOrdinal={monthlyOrdinal}
-              monthlyDayOfWeek={monthlyDayOfWeek}
+              monthlyDays={monthlyDays}
+              monthlyRules={monthlyRules}
             />
           )}
         </View>
@@ -803,8 +772,8 @@ export default function EditChoreScreen() {
             </View>
           )}
 
-          {/* Same Schedule / Rotate toggle */}
-          {selectedAssignees.length >= 2 && (
+          {/* Same Schedule / Rotate toggle — recurring only */}
+          {selectedAssignees.length >= 2 && scheduleType === 'recurring' && (
             <View style={styles.rotationContainer}>
               <Text style={styles.fieldLabel}>Assignment Mode</Text>
               <View style={styles.rotationSegmentedControl}>
@@ -1189,14 +1158,10 @@ const styles = StyleSheet.create({
     fontFamily: Typography.fontFamily.semiBold,
   },
 
-  // -- One-Time / On-Request config -----------------------------------------
+  // -- One-Time config ------------------------------------------------------
   oneTimeConfig: {
     gap: Spacing.sm,
   },
-  onRequestConfig: {
-    gap: Spacing.sm,
-  },
-
   // -- Assignee selection ---------------------------------------------------
   assigneeListContainer: {
     gap: Spacing.xs,

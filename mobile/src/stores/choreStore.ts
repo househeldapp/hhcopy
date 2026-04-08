@@ -25,19 +25,20 @@ interface ChoreState {
   chores: Chore[];
   choreInstances: ChoreInstance[];
   activeTab: 'today' | 'upcoming' | 'completed';
-  sortBy: 'all' | 'room' | 'category';
+  sortBy: 'status' | 'room' | 'category' | 'all';
   searchQuery: string;
 
   // Actions
   loadMockData: () => void;
   setActiveTab: (tab: 'today' | 'upcoming' | 'completed') => void;
-  setSortBy: (sort: 'all' | 'room' | 'category') => void;
+  setSortBy: (sort: 'status' | 'room' | 'category' | 'all') => void;
   setSearchQuery: (query: string) => void;
   completeChore: (
     instanceId: string,
     checklistCompleted: Record<string, boolean>,
     photos: string[]
   ) => void;
+  markIncomplete: (instanceId: string) => void;
   unmarkChore: (instanceId: string) => void;
   redoChore: (instanceId: string) => void;
   approveChore: (instanceId: string) => void;
@@ -46,7 +47,6 @@ interface ChoreState {
   updateChore: (choreId: string, updates: Partial<Chore>) => void;
   deleteChore: (choreId: string) => void;
   toggleAssignment: (choreId: string, profileId: string) => void;
-  requestChore: (choreId: string, profileId: string) => void;
   toggleChecklistItem: (instanceId: string, checklistItemId: string) => void;
   addPhoto: (instanceId: string, photoUri: string) => void;
   removePhoto: (instanceId: string, photoIndex: number) => void;
@@ -58,14 +58,13 @@ interface ChoreState {
   getInstancesForDate: (date: string) => ChoreInstance[];
   getInstancesForProfile: (profileId: string) => ChoreInstance[];
   getInstancesForDateRange: (start: string, end: string) => ChoreInstance[];
-  getOnRequestChores: () => Chore[];
 }
 
 export const useChoreStore = create<ChoreState>((set, get) => ({
   chores: [],
   choreInstances: [],
   activeTab: 'today',
-  sortBy: 'all',
+  sortBy: 'status',
   searchQuery: '',
 
   loadMockData: () =>
@@ -165,6 +164,24 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
     }
   },
 
+  markIncomplete: instanceId =>
+    set(state => ({
+      choreInstances: state.choreInstances.map(ci =>
+        ci.id === instanceId
+          ? {
+              ...ci,
+              status: 'incomplete' as const,
+              completedAt: null,
+              approvedAt: null,
+              xpAwarded: 0,
+              checklistCompleted: {},
+              photos: [],
+              rejectionFeedback: '',
+            }
+          : ci
+      ),
+    })),
+
   unmarkChore: instanceId =>
     set(state => ({
       choreInstances: state.choreInstances.map(ci =>
@@ -252,38 +269,6 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       }),
     })),
 
-  requestChore: (choreId, profileId) =>
-    set(state => {
-      const chore = state.chores.find(c => c.id === choreId);
-      if (!chore) return state;
-      const todayStr = format(new Date(), 'yyyy-MM-dd');
-      const newInstance: ChoreInstance = {
-        id: `ci-req-${Date.now()}`,
-        choreId: chore.id,
-        choreName: chore.name,
-        choreDescription: chore.description,
-        effortLevel: chore.effortLevel,
-        rewardPoints: chore.rewardPoints,
-        requiresPhoto: chore.requiresPhoto,
-        requiresApproval: chore.requiresApproval,
-        assignedTo: profileId,
-        dueDate: todayStr,
-        dueTime: chore.completeByTime,
-        status: 'incomplete',
-        room: chore.room,
-        category: chore.category,
-        checklist: [...chore.checklist],
-        checklistCompleted: {},
-        photos: [],
-        rejectionFeedback: '',
-        xpAwarded: 0,
-        completedAt: null,
-        approvedAt: null,
-        currentStreak: 0,
-      };
-      return { choreInstances: [...state.choreInstances, newInstance] };
-    }),
-
   toggleChecklistItem: (instanceId, checklistItemId) =>
     set(state => ({
       choreInstances: state.choreInstances.map(ci => {
@@ -359,10 +344,5 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   getInstancesForDateRange: (start: string, end: string) => {
     const { choreInstances } = get();
     return choreInstances.filter(ci => ci.dueDate >= start && ci.dueDate <= end);
-  },
-
-  getOnRequestChores: () => {
-    const { chores } = get();
-    return chores.filter(c => c.scheduleType === 'on_request' && c.isActive);
   },
 }));

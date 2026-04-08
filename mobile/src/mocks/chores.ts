@@ -20,6 +20,7 @@ export const mockChores: Chore[] = [
     scheduleType: 'recurring',
     recurrencePattern: 'weekly',
     recurrenceDays: [0, 3],
+    monthlyDays: [1],
     monthlyRules: [],
     recurrenceInterval: 1,
 
@@ -52,6 +53,7 @@ export const mockChores: Chore[] = [
     scheduleType: 'recurring',
     recurrencePattern: 'daily',
     recurrenceDays: [],
+    monthlyDays: [1],
     monthlyRules: [],
     recurrenceInterval: 1,
 
@@ -78,6 +80,7 @@ export const mockChores: Chore[] = [
     scheduleType: 'recurring',
     recurrencePattern: 'weekly',
     recurrenceDays: [1, 4],
+    monthlyDays: [1],
     monthlyRules: [],
     recurrenceInterval: 1,
 
@@ -105,6 +108,7 @@ export const mockChores: Chore[] = [
     scheduleType: 'recurring',
     recurrencePattern: 'weekly',
     recurrenceDays: [5],
+    monthlyDays: [1],
     monthlyRules: [],
     recurrenceInterval: 1,
 
@@ -132,6 +136,7 @@ export const mockChores: Chore[] = [
     scheduleType: 'recurring',
     recurrencePattern: 'bi_weekly',
     recurrenceDays: [6],
+    monthlyDays: [1],
     monthlyRules: [],
     recurrenceInterval: 2,
 
@@ -153,8 +158,9 @@ export const mockChores: Chore[] = [
     requiresPhoto: true,
     requiresApproval: true,
     scheduleType: 'recurring',
-    recurrencePattern: 'monthly',
+    recurrencePattern: 'custom',
     recurrenceDays: [],
+    monthlyDays: [1],
     monthlyRules: [{ ordinal: 1, dayOfWeek: 1 }],
     recurrenceInterval: 1,
 
@@ -184,9 +190,10 @@ export const mockChores: Chore[] = [
     rewardPoints: 35,
     requiresPhoto: true,
     requiresApproval: true,
-    scheduleType: 'on_request',
+    scheduleType: 'one_time',
     recurrencePattern: null,
     recurrenceDays: [],
+    monthlyDays: [1],
     monthlyRules: [],
     recurrenceInterval: 14,
 
@@ -207,9 +214,10 @@ export const mockChores: Chore[] = [
     rewardPoints: 20,
     requiresPhoto: false,
     requiresApproval: true,
-    scheduleType: 'on_request',
+    scheduleType: 'one_time',
     recurrencePattern: null,
     recurrenceDays: [],
+    monthlyDays: [1],
     monthlyRules: [],
     recurrenceInterval: 7,
 
@@ -233,6 +241,7 @@ export const mockChores: Chore[] = [
     scheduleType: 'one_time',
     recurrencePattern: null,
     recurrenceDays: [],
+    monthlyDays: [1],
     monthlyRules: [],
     recurrenceInterval: 0,
 
@@ -247,6 +256,29 @@ export const mockChores: Chore[] = [
     ],
     assignments: [{ profileId: 'p-004', rotationOrder: 0, timesAssigned: 0, lastAssigned: null }],
     createdAt: '2026-02-20T10:00:00Z',
+  },
+  {
+    id: 'c-010',
+    name: 'Water Indoor Plants',
+    icon: '🪴',
+    description: 'Water all indoor plants and check soil moisture',
+    effortLevel: 1,
+    rewardPoints: 10,
+    requiresPhoto: false,
+    requiresApproval: false,
+    scheduleType: 'recurring',
+    recurrencePattern: 'monthly',
+    recurrenceDays: [],
+    monthlyDays: [15],
+    monthlyRules: [],
+    recurrenceInterval: 1,
+    completeByTime: '12:00',
+    room: 'General',
+    category: 'General',
+    isActive: true,
+    checklist: [],
+    assignments: [{ profileId: 'p-003', rotationOrder: 0, timesAssigned: 2, lastAssigned: null }],
+    createdAt: '2026-03-01T10:00:00Z',
   },
 ];
 

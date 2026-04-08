@@ -34,7 +34,7 @@ export default function PaymentHistory() {
           message="Your payment history will appear here"
         />
       ) : (
-        <ScrollView>
+        <ScrollView keyboardShouldPersistTaps="handled">
           {transactions.map(tx => (
             <TransactionRow key={tx.id} transaction={tx} />
           ))}

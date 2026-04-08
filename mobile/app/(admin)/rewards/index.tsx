@@ -91,7 +91,11 @@ export default function ManageRewards() {
               onPress={() => router.push(`/(admin)/rewards/edit/${reward.id}` as Href)}
             >
               <View style={styles.rewardIcon}>
-                <Ionicons name="gift" size={24} color={Colors.primary} />
+                {reward.icon ? (
+                  <Text style={{ fontSize: 24 }}>{reward.icon}</Text>
+                ) : (
+                  <Ionicons name="gift" size={24} color={Colors.primary} />
+                )}
               </View>
               <View style={styles.rewardInfo}>
                 <Text style={styles.rewardName}>{reward.name}</Text>

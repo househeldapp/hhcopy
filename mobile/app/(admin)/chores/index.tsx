@@ -32,7 +32,6 @@ type FilterTab = 'all' | 'active' | 'paused';
 const SCHEDULE_BADGE: Record<ScheduleType, { label: string; color: string }> = {
   recurring: { label: 'Recurring', color: Colors.primary },
   one_time: { label: 'One-Time', color: Colors.info },
-  on_request: { label: 'On-Request', color: Colors.secondary },
 };
 
 // ---------------------------------------------------------------------------

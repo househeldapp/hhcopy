@@ -19,7 +19,6 @@ const ICON_MAP: Record<NotificationType, IconConfig> = {
   chore_rejected: { name: 'close-circle', color: Colors.error },
   chore_assigned: { name: 'clipboard', color: Colors.primary },
   chore_pending: { name: 'time', color: Colors.warning },
-  chore_requested: { name: 'hand-left', color: Colors.primary },
   badge_earned: { name: 'ribbon', color: Colors.secondary },
   level_up: { name: 'arrow-up-circle', color: Colors.success },
   reward_approved: { name: 'gift', color: Colors.success },

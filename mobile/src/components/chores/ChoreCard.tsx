@@ -123,9 +123,6 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
         {/* Right section */}
         <View style={styles.right}>
           <Text style={styles.dueTime}>{formatDueTime(instance.dueTime)}</Text>
-          <View style={styles.pointsBadge}>
-            <Text style={styles.pointsText}>+{instance.rewardPoints} pts</Text>
-          </View>
           <ChoreStatusBadge status={displayStatus} />
           {dueIndicator && (
             <View

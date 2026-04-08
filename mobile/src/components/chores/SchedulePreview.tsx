@@ -2,14 +2,15 @@ import React, { useMemo } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { addDays, format, getDay, getDate } from 'date-fns';
 import { Colors, Typography, Spacing } from '../../constants';
+import type { MonthlyRule } from '../../types';
 
 interface SchedulePreviewProps {
-  scheduleType: 'recurring' | 'one_time' | 'on_request';
+  scheduleType: 'recurring' | 'one_time';
   recurrencePattern: string | null;
   recurrenceDays: number[];
   recurrenceInterval: number;
-  monthlyOrdinal?: number;
-  monthlyDayOfWeek?: number;
+  monthlyDays?: number[];
+  monthlyRules?: MonthlyRule[];
 }
 
 const PREVIEW_DAYS = 14;
@@ -30,8 +31,8 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
   recurrencePattern,
   recurrenceDays,
   recurrenceInterval,
-  monthlyOrdinal = 1,
-  monthlyDayOfWeek = 1,
+  monthlyDays = [1],
+  monthlyRules = [],
 }) => {
   const days = useMemo(() => {
     const today = new Date();
@@ -54,7 +55,12 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
             isScheduled = recurrenceDays.includes(dayOfWeek);
             break;
           case 'monthly':
-            isScheduled = isNthDayOfWeekInMonth(d, monthlyOrdinal, monthlyDayOfWeek);
+            isScheduled = monthlyDays.includes(getDate(d));
+            break;
+          case 'custom':
+            isScheduled = monthlyRules.some(rule =>
+              isNthDayOfWeekInMonth(d, rule.ordinal, rule.dayOfWeek)
+            );
             break;
         }
       }
@@ -72,8 +78,8 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
     recurrencePattern,
     recurrenceDays,
     recurrenceInterval,
-    monthlyOrdinal,
-    monthlyDayOfWeek,
+    monthlyDays,
+    monthlyRules,
   ]);
 
   if (scheduleType !== 'recurring') return null;

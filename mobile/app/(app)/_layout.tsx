@@ -119,10 +119,6 @@ export default function AppLayout() {
       {/* Sub-routes: hidden from tab bar + tab bar hidden when active */}
       <Tabs.Screen name="chores/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
       <Tabs.Screen
-        name="chores/request"
-        options={{ href: null, tabBarStyle: { display: 'none' } }}
-      />
-      <Tabs.Screen
         name="chores/daily-overview"
         options={{ href: null, tabBarStyle: { display: 'none' } }}
       />

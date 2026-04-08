@@ -85,6 +85,9 @@ export default function AllowanceLandingScreen() {
                   <View style={styles.paymentInfo}>
                     <Text style={styles.paymentName}>{payment.profileName}</Text>
                     <Text style={styles.paymentAmount}>{payment.amount} pts</Text>
+                    {payment.periodLabel ? (
+                      <Text style={styles.paymentPeriod}>{payment.periodLabel}</Text>
+                    ) : null}
                   </View>
                   <View style={styles.paymentActions}>
                     <Pressable
@@ -252,6 +255,11 @@ const styles = StyleSheet.create({
   },
   paymentAmount: {
     ...Typography.bodySmall,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  paymentPeriod: {
+    ...Typography.caption,
     color: Colors.textSecondary,
     marginTop: 2,
   },

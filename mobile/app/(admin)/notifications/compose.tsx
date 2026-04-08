@@ -76,7 +76,7 @@ export default function ComposeNotification() {
         <View style={styles.backButton} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {/* Form */}
         <TextInput
           label="Title"
