@@ -72,7 +72,7 @@ export interface RecentActivity {
   profileId: string;
 }
 
-export type ScheduleType = 'recurring' | 'one_time';
+export type ScheduleType = 'recurring' | 'on_request';
 export type RecurrencePattern = 'daily' | 'weekly' | 'bi_weekly' | 'monthly' | 'custom';
 
 export interface ChecklistItem {

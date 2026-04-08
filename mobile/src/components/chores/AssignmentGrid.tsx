@@ -82,8 +82,8 @@ function getScheduleSummary(chore: Chore): string {
       }
       return 'Recurring';
     }
-    case 'one_time':
-      return 'One-Time';
+    case 'on_request':
+      return 'On-Request';
     default:
       return '';
   }

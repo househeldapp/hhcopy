@@ -88,7 +88,7 @@ export default function AssignChoresScreen() {
   // -- Derived data ---------------------------------------------------------
   const scheduledChores = useMemo(() => {
     const filtered = chores.filter(
-      c => c.isActive && (c.scheduleType === 'recurring' || c.scheduleType === 'one_time')
+      c => c.isActive && (c.scheduleType === 'recurring' || c.scheduleType === 'on_request')
     );
     return sortChores(filtered, sortBy);
   }, [chores, sortBy]);

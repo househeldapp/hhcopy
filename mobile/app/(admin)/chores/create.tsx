@@ -80,7 +80,7 @@ const EFFORT_OPTIONS: { value: 1 | 2 | 3; label: string; color: string; defaultP
 
 const SCHEDULE_TYPES: { value: ScheduleType; label: string }[] = [
   { value: 'recurring', label: 'Recurring' },
-  { value: 'one_time', label: 'One-Time' },
+  { value: 'on_request', label: 'On-Request' },
 ];
 
 // ===========================================================================
@@ -257,7 +257,7 @@ export default function CreateChoreScreen() {
             ? 2
             : recurrenceInterval
           : 0,
-      completeByTime: scheduleType === 'one_time' ? oneTimeTime || '17:00' : completeByTime,
+      completeByTime: scheduleType === 'on_request' ? oneTimeTime || '17:00' : completeByTime,
       room: room === 'Custom' ? customRoom || 'General' : room || 'General',
       category: category === 'Custom' ? customCategory || 'General' : category || 'General',
       isActive: true,
@@ -574,7 +574,7 @@ export default function CreateChoreScreen() {
                 key={st.value}
                 onPress={() => {
                   setScheduleType(st.value);
-                  if (st.value === 'one_time') setRotationMode('same');
+                  if (st.value === 'on_request') setRotationMode('same');
                 }}
                 style={[
                   styles.segmentButton,
@@ -612,8 +612,8 @@ export default function CreateChoreScreen() {
             />
           )}
 
-          {/* One-Time config */}
-          {scheduleType === 'one_time' && (
+          {/* On-Request config */}
+          {scheduleType === 'on_request' && (
             <View style={styles.oneTimeConfig}>
               <CalendarDatePicker
                 value={oneTimeDateObj}
@@ -1114,7 +1114,7 @@ const styles = StyleSheet.create({
     fontFamily: Typography.fontFamily.semiBold,
   },
 
-  // -- One-Time config ------------------------------------------------------
+  // -- On-Request config ----------------------------------------------------
   oneTimeConfig: {
     gap: Spacing.sm,
   },

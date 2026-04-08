@@ -5,7 +5,7 @@ import { Colors, Typography, Spacing } from '../../constants';
 import type { MonthlyRule } from '../../types';
 
 interface SchedulePreviewProps {
-  scheduleType: 'recurring' | 'one_time';
+  scheduleType: 'recurring' | 'on_request';
   recurrencePattern: string | null;
   recurrenceDays: number[];
   recurrenceInterval: number;
