@@ -50,7 +50,13 @@ export const TutorialPopup: React.FC<TutorialPopupProps> = ({ tutorialId }) => {
   };
 
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={handleGotIt}>
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={handleGotIt}
+    >
       <TouchableWithoutFeedback onPress={handleGotIt}>
         <View style={styles.backdrop}>
           <TouchableWithoutFeedback>

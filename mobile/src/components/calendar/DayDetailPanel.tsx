@@ -1,12 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  StyleSheet,
-  ScrollView,
-  Modal as RNModal,
-} from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView, Modal as RNModal } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
@@ -27,9 +20,11 @@ const PROFILE_COLORS: Record<string, string> = {
 // Status circle color mapping
 // ---------------------------------------------------------------------------
 
-function getStatusCircleStyle(
-  displayStatus: DisplayStatus
-): { backgroundColor?: string; borderColor: string; filled: boolean } {
+function getStatusCircleStyle(displayStatus: DisplayStatus): {
+  backgroundColor?: string;
+  borderColor: string;
+  filled: boolean;
+} {
   switch (displayStatus) {
     case 'overdue':
       return { backgroundColor: Colors.error, borderColor: Colors.error, filled: true };
@@ -63,22 +58,42 @@ function getActionsForStatus(displayStatus: DisplayStatus): ActionOption[] {
     case 'overdue':
       return [
         { label: 'View Chore Details', icon: 'eye-outline', action: 'view' },
-        { label: 'Mark as Complete', icon: 'checkmark-circle-outline', action: 'complete', color: Colors.success },
+        {
+          label: 'Mark as Complete',
+          icon: 'checkmark-circle-outline',
+          action: 'complete',
+          color: Colors.success,
+        },
       ];
     case 'awaiting_approval':
       return [
         { label: 'View Chore Details', icon: 'eye-outline', action: 'view' },
-        { label: 'Mark as Incomplete', icon: 'arrow-undo-outline', action: 'markIncomplete', color: Colors.warning },
+        {
+          label: 'Mark as Incomplete',
+          icon: 'arrow-undo-outline',
+          action: 'markIncomplete',
+          color: Colors.warning,
+        },
       ];
     case 'approved':
       return [
         { label: 'View Chore Details', icon: 'eye-outline', action: 'view' },
-        { label: 'Mark as Incomplete', icon: 'arrow-undo-outline', action: 'markIncomplete', color: Colors.warning },
+        {
+          label: 'Mark as Incomplete',
+          icon: 'arrow-undo-outline',
+          action: 'markIncomplete',
+          color: Colors.warning,
+        },
       ];
     case 'rejected':
       return [
         { label: 'View Chore Details', icon: 'eye-outline', action: 'view' },
-        { label: 'Mark as Complete', icon: 'checkmark-circle-outline', action: 'complete', color: Colors.success },
+        {
+          label: 'Mark as Complete',
+          icon: 'checkmark-circle-outline',
+          action: 'complete',
+          color: Colors.success,
+        },
       ];
     default:
       return [{ label: 'View Chore Details', icon: 'eye-outline', action: 'view' }];
@@ -238,7 +253,8 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
           <View style={styles.actionSheet} onStartShouldSetResponder={() => true}>
             {actionSheetInstance && (
               <Text style={styles.actionSheetTitle} numberOfLines={1}>
-                {actionSheetInstance.icon ? `${actionSheetInstance.icon} ` : ''}{actionSheetInstance.choreName}
+                {actionSheetInstance.icon ? `${actionSheetInstance.icon} ` : ''}
+                {actionSheetInstance.choreName}
               </Text>
             )}
             {actionOptions.map(option => (
@@ -248,11 +264,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
                 onPress={() => handleAction(option.action)}
                 accessibilityRole="button"
               >
-                <Ionicons
-                  name={option.icon}
-                  size={20}
-                  color={option.color ?? Colors.textPrimary}
-                />
+                <Ionicons name={option.icon} size={20} color={option.color ?? Colors.textPrimary} />
                 <Text
                   style={[
                     styles.actionOptionText,

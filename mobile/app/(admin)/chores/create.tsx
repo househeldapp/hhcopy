@@ -28,7 +28,13 @@ import {
   RecurrenceConfig,
   SchedulePreview,
 } from '../../../src/components/chores';
-import { Toast, PointStepper, DateWheelPicker, CalendarDatePicker, EmojiPicker } from '../../../src/components/ui';
+import {
+  Toast,
+  PointStepper,
+  DateWheelPicker,
+  CalendarDatePicker,
+  EmojiPicker,
+} from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import type {
   Chore,

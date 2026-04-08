@@ -167,9 +167,8 @@ export default function ChoreDetailScreen() {
 
   // ---- Store selectors ----
   // Support both instance ID (e.g. from weekly calendar) and chore template ID (e.g. from chart)
-  const instance = useChoreStore(s =>
-    s.choreInstances.find(ci => ci.id === id) ??
-    s.choreInstances.find(ci => ci.choreId === id)
+  const instance = useChoreStore(
+    s => s.choreInstances.find(ci => ci.id === id) ?? s.choreInstances.find(ci => ci.choreId === id)
   );
   const parentChore = useChoreStore(s =>
     instance ? s.chores.find(c => c.id === instance.choreId) : s.chores.find(c => c.id === id)
