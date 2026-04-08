@@ -2,6 +2,7 @@ import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { format, startOfWeek, endOfWeek } from 'date-fns';
 import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
 import { useProfileStore, useGamificationStore } from '../../../src/stores';
 import { LeaderboardPodium } from '../../../src/components/gamification/LeaderboardPodium';
@@ -34,6 +35,25 @@ const METRIC_MAP: Record<
   completions: { key: 'totalCompletions', label: '' },
 };
 
+function getPeriodDateLabel(period: PeriodOption): string {
+  const now = new Date();
+  switch (period) {
+    case 'daily':
+      return 'Today';
+    case 'weekly': {
+      const start = startOfWeek(now, { weekStartsOn: 1 });
+      const end = endOfWeek(now, { weekStartsOn: 1 });
+      return `${format(start, 'MMM d')} - ${format(end, 'MMM d')}`;
+    }
+    case 'monthly':
+      return format(now, 'MMMM yyyy');
+    case 'yearly':
+      return format(now, 'yyyy');
+    case 'allTime':
+      return 'All Time';
+  }
+}
+
 export default function Leaderboard() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
@@ -47,6 +67,7 @@ export default function Leaderboard() {
 
   const sorted = getSortedLeaderboard();
   const metric = METRIC_MAP[leaderboardSort];
+  const periodDateLabel = getPeriodDateLabel(leaderboardPeriod);
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
@@ -108,6 +129,7 @@ export default function Leaderboard() {
           ))}
         </ScrollView>
       </View>
+      <Text style={styles.periodDateLabel}>{periodDateLabel}</Text>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <LeaderboardPodium
@@ -202,4 +224,10 @@ const styles = StyleSheet.create({
   periodPillActive: { backgroundColor: Colors.primary },
   periodPillText: { ...Typography.bodySmall, color: Colors.textSecondary },
   periodPillTextActive: { color: Colors.white },
+  periodDateLabel: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: Spacing.sm,
+  },
 });

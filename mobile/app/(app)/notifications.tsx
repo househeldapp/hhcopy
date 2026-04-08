@@ -62,13 +62,7 @@ const TYPE_GROUPS: TypeGroup[] = [
     key: 'chores',
     title: 'Chore Updates',
     icon: 'checkmark-done',
-    types: [
-      'chore_approved',
-      'chore_rejected',
-      'chore_assigned',
-      'chore_pending',
-      'chore_requested',
-    ],
+    types: ['chore_approved', 'chore_rejected', 'chore_assigned', 'chore_pending'],
   },
   {
     key: 'rewards',
@@ -102,7 +96,6 @@ function getNotificationRoute(notification: AppNotification): string | null {
     case 'chore_approved':
     case 'chore_rejected':
     case 'chore_assigned':
-    case 'chore_requested':
       return data.choreInstanceId ? `/(app)/chores/${data.choreInstanceId}` : '/(app)/chores';
     case 'chore_pending':
       return '/(admin)/approvals';

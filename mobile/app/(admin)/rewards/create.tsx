@@ -23,6 +23,7 @@ import {
 } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
 import { Button, PointStepper, TextInput, EmojiPicker, Avatar } from '../../../src/components/ui';
+import { RewardSuggestionPicker } from '../../../src/components/rewards/RewardSuggestionPicker';
 import { LimitPeriod, LimitType } from '../../../src/mocks/rewards';
 
 const LIMIT_TYPES: { value: LimitType; label: string }[] = [
@@ -164,6 +165,15 @@ export default function CreateReward() {
       </View>
 
       <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+        {/* Suggested Rewards */}
+        <RewardSuggestionPicker
+          onSelect={template => {
+            setName(template.name);
+            setIcon(template.icon);
+            setPointCost(template.points);
+          }}
+        />
+
         {/* Basic Info */}
         <Text style={styles.sectionTitle}>Basic Info</Text>
         <TextInput
@@ -401,7 +411,10 @@ export default function CreateReward() {
           </View>
           <Switch
             value={requiresScheduling}
-            onValueChange={setRequiresScheduling}
+            onValueChange={val => {
+              setRequiresScheduling(val);
+              if (val) setRequiresApproval(true);
+            }}
             trackColor={{ true: Colors.primary }}
           />
         </View>
@@ -409,12 +422,17 @@ export default function CreateReward() {
         <View style={styles.toggleRow}>
           <View style={styles.toggleInfo}>
             <Text style={styles.toggleLabel}>Require approval</Text>
-            <Text style={styles.toggleHelper}>Redemption requires parent approval</Text>
+            <Text style={styles.toggleHelper}>
+              {requiresScheduling
+                ? 'Scheduled rewards always require approval'
+                : 'Redemption requires parent approval'}
+            </Text>
           </View>
           <Switch
             value={requiresApproval}
             onValueChange={setRequiresApproval}
             trackColor={{ true: Colors.primary }}
+            disabled={requiresScheduling}
           />
         </View>
         <Text style={styles.noteText}>All admins are notified on any redemption.</Text>

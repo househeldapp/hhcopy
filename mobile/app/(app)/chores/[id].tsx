@@ -66,9 +66,7 @@ function getScheduleDescription(chore: {
       return 'Recurring';
     }
     case 'one_time':
-      return 'One-time task';
-    case 'on_request':
-      return 'On request';
+      return 'One-Time';
     default:
       return '';
   }
@@ -168,9 +166,12 @@ export default function ChoreDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
   // ---- Store selectors ----
-  const instance = useChoreStore(s => s.choreInstances.find(ci => ci.id === id));
+  // Support both instance ID (e.g. from weekly calendar) and chore template ID (e.g. from chart)
+  const instance = useChoreStore(
+    s => s.choreInstances.find(ci => ci.id === id) ?? s.choreInstances.find(ci => ci.choreId === id)
+  );
   const parentChore = useChoreStore(s =>
-    instance ? s.chores.find(c => c.id === instance.choreId) : undefined
+    instance ? s.chores.find(c => c.id === instance.choreId) : s.chores.find(c => c.id === id)
   );
   const completeChore = useChoreStore(s => s.completeChore);
   const unmarkChore = useChoreStore(s => s.unmarkChore);

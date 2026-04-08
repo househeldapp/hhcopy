@@ -13,13 +13,10 @@ import type { Href } from 'expo-router';
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-type TabKey = 'scheduled' | 'request_only';
+type TabKey = 'scheduled';
 type SortKey = 'alpha' | 'recently_used' | 'room' | 'category';
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'scheduled', label: 'Scheduled' },
-  { key: 'request_only', label: 'Request Only' },
-];
+const TABS: { key: TabKey; label: string }[] = [{ key: 'scheduled', label: 'Scheduled' }];
 
 const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'alpha', label: 'Alphabetical' },
@@ -96,12 +93,7 @@ export default function AssignChoresScreen() {
     return sortChores(filtered, sortBy);
   }, [chores, sortBy]);
 
-  const requestOnlyChores = useMemo(() => {
-    const filtered = chores.filter(c => c.isActive && c.scheduleType === 'on_request');
-    return sortChores(filtered, sortBy);
-  }, [chores, sortBy]);
-
-  const activeChores = activeTab === 'scheduled' ? scheduledChores : requestOnlyChores;
+  const activeChores = scheduledChores;
 
   // -- Handlers -------------------------------------------------------------
   const handleToggleAssignment = useCallback(
@@ -151,7 +143,7 @@ export default function AssignChoresScreen() {
               key={tab.key}
               onPress={() => {
                 setActiveTab(tab.key);
-                setSortBy(tab.key === 'request_only' ? 'recently_used' : 'alpha');
+                setSortBy('alpha');
               }}
               style={[styles.tab, isActive && styles.tabActive]}
             >
@@ -206,7 +198,7 @@ export default function AssignChoresScreen() {
           chores={activeChores}
           profiles={profiles}
           onToggleAssignment={handleToggleAssignment}
-          showTimesAssigned={activeTab === 'request_only'}
+          showTimesAssigned={false}
           originalAssignments={originalAssignments}
         />
       </View>

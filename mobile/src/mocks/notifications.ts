@@ -98,13 +98,4 @@ export const mockNotifications = [
     createdAt: '2026-02-21T12:00:00Z',
     data: {},
   },
-  {
-    id: 'n-012',
-    type: 'chore_requested' as const,
-    title: 'Chore Requested',
-    body: 'Jack requested to do: Wash Car',
-    isRead: true,
-    createdAt: '2026-02-20T14:00:00Z',
-    data: {},
-  },
 ];

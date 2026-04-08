@@ -46,7 +46,6 @@ export type NotificationType =
   | 'chore_rejected'
   | 'chore_assigned'
   | 'chore_pending'
-  | 'chore_requested'
   | 'badge_earned'
   | 'level_up'
   | 'reward_approved'
@@ -73,8 +72,8 @@ export interface RecentActivity {
   profileId: string;
 }
 
-export type ScheduleType = 'recurring' | 'one_time' | 'on_request';
-export type RecurrencePattern = 'daily' | 'weekly' | 'bi_weekly' | 'monthly';
+export type ScheduleType = 'recurring' | 'one_time';
+export type RecurrencePattern = 'daily' | 'weekly' | 'bi_weekly' | 'monthly' | 'custom';
 
 export interface ChecklistItem {
   id: string;
@@ -106,7 +105,8 @@ export interface Chore {
   scheduleType: ScheduleType;
   recurrencePattern: RecurrencePattern | null;
   recurrenceDays: number[];
-  monthlyRules: MonthlyRule[];
+  monthlyDays: number[]; // 1-28 for simplified monthly (multi-select)
+  monthlyRules: MonthlyRule[]; // for custom pattern
   recurrenceInterval: number;
   completeByTime: string;
   room: string;
