@@ -692,10 +692,10 @@ export default function ChoreDetailEditScreen() {
         {/* ▸ Schedule */}
         <AccordionSection title="Schedule">
           <View style={styles.scheduleTypeRow}>
-            {(['recurring', 'one_time'] as ScheduleType[]).map(st => {
+            {(['recurring', 'on_request'] as ScheduleType[]).map(st => {
               const labels: Record<ScheduleType, string> = {
                 recurring: 'Recurring',
-                one_time: 'One-Time',
+                on_request: 'On-Request',
               };
               const isSelected = scheduleType === st;
               return (
@@ -742,7 +742,7 @@ export default function ChoreDetailEditScreen() {
             </>
           )}
 
-          {scheduleType === 'one_time' && (
+          {scheduleType === 'on_request' && (
             <View style={{ gap: Spacing.sm }}>
               <DateWheelPicker
                 value={oneTimeDateObj}

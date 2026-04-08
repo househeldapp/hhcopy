@@ -6,7 +6,7 @@ import { DateWheelPicker } from '../ui/DateWheelPicker';
 import type { MonthlyRule } from '../../types';
 
 interface RecurrenceConfigProps {
-  scheduleType: 'recurring' | 'one_time';
+  scheduleType: 'recurring' | 'on_request';
   recurrencePattern: 'daily' | 'weekly' | 'bi_weekly' | 'monthly' | 'custom';
   recurrenceInterval: number;
   recurrenceDays: number[]; // 0=Sun..6=Sat for weekly

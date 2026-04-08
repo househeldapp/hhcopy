@@ -65,8 +65,8 @@ function getScheduleDescription(chore: {
       }
       return 'Recurring';
     }
-    case 'one_time':
-      return 'One-Time';
+    case 'on_request':
+      return 'On-Request';
     default:
       return '';
   }
