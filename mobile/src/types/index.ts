@@ -109,6 +109,7 @@ export interface Chore {
   monthlyRules: MonthlyRule[]; // for custom pattern
   recurrenceInterval: number;
   completeByTime: string;
+  oneTimeDate?: string | null; // yyyy-MM-dd, only used when scheduleType === 'on_request'
   room: string;
   category: string;
   isActive: boolean;

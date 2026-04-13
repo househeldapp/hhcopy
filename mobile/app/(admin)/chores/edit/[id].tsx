@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
+import { format, parseISO } from 'date-fns';
 import {
   View,
   Text,
@@ -166,6 +167,26 @@ export default function EditChoreScreen() {
         chore.monthlyRules.length > 0 ? chore.monthlyRules : [{ ordinal: 1, dayOfWeek: 1 }]
       );
       setCompleteByTime(chore.completeByTime);
+      // Pre-populate on-request date/time fields
+      if (chore.scheduleType === 'on_request') {
+        if (chore.oneTimeDate) {
+          try {
+            setOneTimeDateObj(parseISO(chore.oneTimeDate));
+          } catch {
+            // keep default
+          }
+        }
+        const timeStr = chore.completeByTime || '17:00';
+        setOneTimeTime(timeStr);
+        const [hStr, mStr] = timeStr.split(':');
+        const h = parseInt(hStr, 10);
+        const m = parseInt(mStr, 10);
+        if (!isNaN(h) && !isNaN(m)) {
+          const d = new Date();
+          d.setHours(h, m, 0, 0);
+          setOneTimeTimeObj(d);
+        }
+      }
       // Pre-populate assignees
       const sorted = [...chore.assignments].sort((a, b) => a.rotationOrder - b.rotationOrder);
       setSelectedAssignees(sorted.map(a => a.profileId));
@@ -282,6 +303,7 @@ export default function EditChoreScreen() {
             : recurrenceInterval
           : 0,
       completeByTime: scheduleType === 'on_request' ? oneTimeTime || '17:00' : completeByTime,
+      oneTimeDate: scheduleType === 'on_request' ? format(oneTimeDateObj, 'yyyy-MM-dd') : null,
       room: room === 'Custom' ? customRoom || 'General' : room || 'General',
       category: category === 'Custom' ? customCategory || 'General' : category || 'General',
       checklist: checklist.filter(c => c.description.trim() !== ''),
@@ -305,6 +327,7 @@ export default function EditChoreScreen() {
     monthlyRules,
     completeByTime,
     oneTimeTime,
+    oneTimeDateObj,
     room,
     customRoom,
     category,

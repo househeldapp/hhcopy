@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
+import { format } from 'date-fns';
 import {
   View,
   Text,
@@ -258,6 +259,7 @@ export default function CreateChoreScreen() {
             : recurrenceInterval
           : 0,
       completeByTime: scheduleType === 'on_request' ? oneTimeTime || '17:00' : completeByTime,
+      oneTimeDate: scheduleType === 'on_request' ? format(oneTimeDateObj, 'yyyy-MM-dd') : null,
       room: room === 'Custom' ? customRoom || 'General' : room || 'General',
       category: category === 'Custom' ? customCategory || 'General' : category || 'General',
       isActive: true,
@@ -285,6 +287,7 @@ export default function CreateChoreScreen() {
     monthlyRules,
     completeByTime,
     oneTimeTime,
+    oneTimeDateObj,
     room,
     customRoom,
     category,
