@@ -19,6 +19,44 @@ export function getDisplayStatus(instance: ChoreInstance): DisplayStatus {
 }
 
 // ---------------------------------------------------------------------------
+// Instance generation
+// ---------------------------------------------------------------------------
+// On-request chores produce one instance per assignee on the chosen date.
+// Recurring chores still rely on the seeded mock data.
+function generateOnRequestInstances(chore: Chore): ChoreInstance[] {
+  if (chore.scheduleType !== 'on_request') return [];
+  if (!chore.oneTimeDate) return [];
+  if (chore.assignments.length === 0) return [];
+
+  const dueTime = chore.completeByTime || '17:00';
+  return chore.assignments.map(assignment => ({
+    id: `ci-${chore.id}-${assignment.profileId}-${Date.now()}`,
+    choreId: chore.id,
+    choreName: chore.name,
+    choreDescription: chore.description,
+    icon: chore.icon ?? null,
+    effortLevel: chore.effortLevel,
+    rewardPoints: chore.rewardPoints,
+    requiresPhoto: chore.requiresPhoto,
+    requiresApproval: chore.requiresApproval,
+    assignedTo: assignment.profileId,
+    dueDate: chore.oneTimeDate as string,
+    dueTime,
+    status: 'incomplete',
+    room: chore.room,
+    category: chore.category,
+    checklist: chore.checklist,
+    checklistCompleted: {},
+    photos: [],
+    rejectionFeedback: '',
+    xpAwarded: 0,
+    completedAt: null,
+    approvedAt: null,
+    currentStreak: 0,
+  }));
+}
+
+// ---------------------------------------------------------------------------
 // Store
 // ---------------------------------------------------------------------------
 interface ChoreState {
@@ -67,11 +105,17 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   sortBy: 'status',
   searchQuery: '',
 
-  loadMockData: () =>
+  loadMockData: () => {
+    // Idempotent: only seed if store is empty. Otherwise calls from screens
+    // that mount after a chore is created would clobber freshly generated
+    // instances (e.g. on-request chore instances for assignees).
+    const { chores } = get();
+    if (chores.length > 0) return;
     set({
       chores: mockChores as Chore[],
       choreInstances: mockChoreInstances as ChoreInstance[],
-    }),
+    });
+  },
 
   setActiveTab: tab => set({ activeTab: tab }),
 
@@ -231,12 +275,34 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
     }
   },
 
-  createChore: chore => set(state => ({ chores: [...state.chores, chore] })),
+  createChore: chore =>
+    set(state => {
+      const newInstances = generateOnRequestInstances(chore);
+      return {
+        chores: [...state.chores, chore],
+        choreInstances: [...state.choreInstances, ...newInstances],
+      };
+    }),
 
   updateChore: (choreId, updates) =>
-    set(state => ({
-      chores: state.chores.map(c => (c.id === choreId ? { ...c, ...updates } : c)),
-    })),
+    set(state => {
+      const updatedChores = state.chores.map(c => (c.id === choreId ? { ...c, ...updates } : c));
+      const updated = updatedChores.find(c => c.id === choreId);
+      if (!updated || updated.scheduleType !== 'on_request') {
+        return { chores: updatedChores };
+      }
+      // For on-request chores, regenerate the pending (incomplete) instance set
+      // so assignee/date/time changes propagate. Completed/approved/rejected/
+      // awaiting_approval instances are preserved.
+      const remainingInstances = state.choreInstances.filter(
+        ci => ci.choreId !== choreId || ci.status !== 'incomplete'
+      );
+      const regenerated = generateOnRequestInstances(updated);
+      return {
+        chores: updatedChores,
+        choreInstances: [...remainingInstances, ...regenerated],
+      };
+    }),
 
   deleteChore: choreId =>
     set(state => ({
