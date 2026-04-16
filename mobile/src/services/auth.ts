@@ -1,0 +1,132 @@
+import { api, setTokens, clearTokens, getRefreshToken } from './api';
+import type { Profile, Household } from '../types';
+
+// Backend user payload shape
+export interface ApiHousehold {
+  id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+  profiles: ApiProfile[];
+}
+
+export interface ApiProfile {
+  id: string;
+  household: string;
+  name: string;
+  avatar_url: string;
+  avatar_color: string;
+  role: 'admin' | 'member';
+  date_of_birth: string | null;
+  coppa_consent_given: boolean;
+  coppa_consent_date: string | null;
+  total_xp: number;
+  current_level: number;
+  points_balance: number;
+  allowance_amount: number;
+  notifications_enabled: boolean;
+  has_seen_notification_prompt: boolean;
+  has_pin_set: boolean;
+  is_admin: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface ApiUser {
+  id: string;
+  email: string;
+  household: ApiHousehold;
+}
+
+export interface LoginResponse {
+  access: string;
+  refresh: string;
+  user: ApiUser;
+}
+
+export interface RegisterResponse {
+  user: ApiUser;
+  tokens: { access: string; refresh: string };
+}
+
+export function mapApiProfileToProfile(p: ApiProfile): Profile {
+  return {
+    id: p.id,
+    name: p.name,
+    role: p.role,
+    avatarUrl: p.avatar_url || null,
+    avatarColor: p.avatar_color || undefined,
+    dateOfBirth: p.date_of_birth ?? '',
+    totalXp: p.total_xp,
+    currentLevel: p.current_level,
+    pointsBalance: p.points_balance,
+    isActive: p.is_active,
+    coppaConsentGiven: p.coppa_consent_given,
+    notificationsEnabled: p.notifications_enabled,
+    hasSeenNotificationPrompt: p.has_seen_notification_prompt,
+    pin: null,
+    hasPinSet: p.has_pin_set,
+  };
+}
+
+export function mapApiHouseholdToHousehold(h: ApiHousehold): Household {
+  return {
+    id: h.id,
+    name: h.name,
+    masterPin: '',
+    createdAt: h.created_at,
+  };
+}
+
+export async function login(email: string, password: string): Promise<LoginResponse> {
+  const resp = await api.post<LoginResponse>('/auth/login/', { email, password });
+  await setTokens(resp.data.access, resp.data.refresh);
+  return resp.data;
+}
+
+export async function register(payload: {
+  email: string;
+  password: string;
+  householdName: string;
+  masterPin: string;
+  adminProfileName: string;
+}): Promise<RegisterResponse> {
+  const resp = await api.post<RegisterResponse>('/auth/register/', {
+    email: payload.email,
+    password: payload.password,
+    household_name: payload.householdName,
+    master_pin: payload.masterPin,
+    admin_profile_name: payload.adminProfileName,
+  });
+  await setTokens(resp.data.tokens.access, resp.data.tokens.refresh);
+  return resp.data;
+}
+
+export async function logout(): Promise<void> {
+  try {
+    const refresh = await getRefreshToken();
+    if (refresh) {
+      await api.post('/auth/logout/', { refresh });
+    }
+  } catch {
+    // Best-effort
+  }
+  await clearTokens();
+}
+
+export async function me(): Promise<ApiUser> {
+  const resp = await api.get<ApiUser>('/auth/me/');
+  return resp.data;
+}
+
+export async function verifyMasterPin(masterPin: string): Promise<boolean> {
+  const resp = await api.post<{ valid: boolean }>('/household/verify-master-pin/', {
+    master_pin: masterPin,
+  });
+  return resp.data.valid;
+}
+
+export async function verifyProfilePin(profileId: string, pin: string): Promise<boolean> {
+  const resp = await api.post<{ valid: boolean }>(`/profiles/${profileId}/verify_pin/`, { pin });
+  return resp.data.valid;
+}

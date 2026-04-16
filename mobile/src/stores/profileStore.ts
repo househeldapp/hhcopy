@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { Profile, Household } from '../types';
 import { mockProfiles, mockHousehold } from '../mocks';
+import { mapApiProfileToProfile, mapApiHouseholdToHousehold } from '../services/auth';
+import type { ApiUser } from '../services/auth';
 
 interface ProfileState {
   profiles: Profile[];
@@ -13,6 +15,7 @@ interface ProfileState {
   deleteProfile: (profileId: string) => void;
   setHousehold: (household: Household) => void;
   loadMockData: () => void;
+  loadFromApiUser: (user: ApiUser) => void;
   updatePointsBalance: (profileId: string, delta: number) => void;
   updateXp: (profileId: string, amount: number) => void;
   setNotificationPermission: (profileId: string, granted: boolean) => void;
@@ -54,6 +57,11 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
     }),
   setHousehold: household => set({ household }),
   loadMockData: () => set({ profiles: mockProfiles as Profile[], household: mockHousehold }),
+  loadFromApiUser: (user: ApiUser) =>
+    set({
+      profiles: user.household.profiles.map(mapApiProfileToProfile),
+      household: mapApiHouseholdToHousehold(user.household),
+    }),
   updatePointsBalance: (profileId, delta) =>
     set(state => {
       const profiles = state.profiles.map(p =>

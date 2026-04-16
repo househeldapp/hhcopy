@@ -151,7 +151,10 @@ export default function ProfileSelect() {
   const pinErrorCounter = useRef(0);
 
   useEffect(() => {
-    profileStore.loadMockData();
+    // Only fall back to mocks if we have no API-populated profiles (e.g. dev/offline).
+    if (profileStore.profiles.length === 0) {
+      profileStore.loadMockData();
+    }
     notificationStore.loadMockData();
   }, []);
 

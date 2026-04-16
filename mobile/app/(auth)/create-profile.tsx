@@ -18,7 +18,8 @@ import { useRouter, Href } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
 import { Button, TextInput, PinInput, DateWheelPicker } from '../../src/components/ui';
-import { useProfileStore } from '../../src/stores';
+import { useAuthStore, useProfileStore } from '../../src/stores';
+import { pendingRegistration } from '../../src/services/pendingRegistration';
 import { Profile, Role } from '../../src/types';
 
 const AVATAR_COLORS = [
@@ -216,7 +217,23 @@ export default function CreateProfile() {
     setShowSuccess(false);
   };
 
-  const handleDone = () => {
+  const handleDone = async () => {
+    const pending = pendingRegistration.get();
+    if (pendingRegistration.isComplete() && addedProfiles.length > 0) {
+      const firstAdmin = addedProfiles.find(p => p.role === 'admin') ?? addedProfiles[0];
+      try {
+        await useAuthStore.getState().register({
+          email: pending.email!,
+          password: pending.password!,
+          householdName: pending.householdName!,
+          masterPin: pending.masterPin!,
+          adminProfileName: firstAdmin.name,
+        });
+        pendingRegistration.clear();
+      } catch {
+        // Fall through to local-only flow on error
+      }
+    }
     router.replace('/profile-select' as Href);
   };
 

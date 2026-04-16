@@ -15,23 +15,36 @@ import { Colors, Typography, Spacing } from '../../src/constants';
 import { Button, TextInput } from '../../src/components/ui';
 import { useAuthStore, useProfileStore } from '../../src/stores';
 import { mockProfiles } from '../../src/mocks';
-import type { Profile } from '../../src/types';
+
+const DEMO_EMAIL = 'bryson@demo.household';
+const DEMO_PASSWORD = 'demoPassword123';
 
 export default function Login() {
   const router = useRouter();
   const login = useAuthStore(s => s.login);
-  const loadMockData = useProfileStore(s => s.loadMockData);
   const setActiveProfile = useProfileStore(s => s.setActiveProfile);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [attempted, setAttempted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
 
-  const handleDemoLogin = (profile: (typeof mockProfiles)[number]) => {
-    login(`${profile.name.toLowerCase()}@demo.household`, 'demo');
-    loadMockData();
-    setActiveProfile(profile as Profile);
-    router.replace('/(app)' as Href);
+  const handleDemoLogin = async (profileName: string) => {
+    setSubmitting(true);
+    setApiError(null);
+    try {
+      await login(DEMO_EMAIL, DEMO_PASSWORD);
+      // After login, profileStore is populated with real profiles. Match by name.
+      const { profiles } = useProfileStore.getState();
+      const target = profiles.find(p => p.name === profileName);
+      if (target) setActiveProfile(target);
+      router.replace('/(app)' as Href);
+    } catch {
+      setApiError('Demo login failed. Is the backend running?');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const emailError =
@@ -39,15 +52,23 @@ export default function Login() {
 
   const passwordError = attempted && password.length === 0 ? 'Password is required' : undefined;
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
     setAttempted(true);
+    setApiError(null);
 
     const isEmailValid = /\S+@\S+\.\S+/.test(email);
     const isPasswordValid = password.length > 0;
 
-    if (isEmailValid && isPasswordValid) {
-      login(email, password);
+    if (!isEmailValid || !isPasswordValid) return;
+
+    setSubmitting(true);
+    try {
+      await login(email, password);
       router.replace('/profile-select' as Href);
+    } catch {
+      setApiError('Invalid email or password.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -92,8 +113,16 @@ export default function Login() {
             error={passwordError}
           />
 
+          {apiError ? <Text style={styles.apiError}>{apiError}</Text> : null}
+
           <View style={styles.buttonWrapper}>
-            <Button title="Log In" onPress={handleLogin} variant="primary" fullWidth />
+            <Button
+              title={submitting ? 'Signing in…' : 'Log In'}
+              onPress={handleLogin}
+              variant="primary"
+              fullWidth
+              disabled={submitting}
+            />
           </View>
 
           <View style={styles.footerRow}>
@@ -115,8 +144,9 @@ export default function Login() {
               return (
                 <Pressable
                   key={profile.id}
-                  onPress={() => handleDemoLogin(profile)}
-                  style={styles.demoButton}
+                  onPress={() => handleDemoLogin(profile.name)}
+                  disabled={submitting}
+                  style={[styles.demoButton, submitting && styles.demoButtonDisabled]}
                 >
                   <View
                     style={[styles.demoAvatar, { backgroundColor: profile.avatarColor }]}
@@ -245,5 +275,14 @@ const styles = StyleSheet.create({
   demoRole: {
     ...Typography.caption,
     color: Colors.textTertiary,
+  },
+  demoButtonDisabled: {
+    opacity: 0.5,
+  },
+  apiError: {
+    ...Typography.bodySmall,
+    color: Colors.error,
+    marginTop: Spacing.sm,
+    textAlign: 'center',
   },
 });

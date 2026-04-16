@@ -4,11 +4,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Colors, Typography, Spacing } from '../../src/constants';
 import { Button, TextInput, PinInput } from '../../src/components/ui';
-import { useProfileStore } from '../../src/stores';
+import { pendingRegistration } from '../../src/services/pendingRegistration';
 
 export default function SetupHousehold() {
   const router = useRouter();
-  const setHousehold = useProfileStore(s => s.setHousehold);
 
   const [householdName, setHouseholdName] = useState('');
   const [pin, setPin] = useState('');
@@ -31,12 +30,7 @@ export default function SetupHousehold() {
     const isPinMatch = pin === confirmPin;
 
     if (isNameValid && isPinValid && isPinMatch) {
-      setHousehold({
-        id: 'hh-new',
-        name: householdName.trim(),
-        masterPin: pin,
-        createdAt: new Date().toISOString(),
-      });
+      pendingRegistration.set({ householdName: householdName.trim(), masterPin: pin });
       router.push('/(auth)/create-profile' as Href);
     }
   };
