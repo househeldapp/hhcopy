@@ -1,0 +1,227 @@
+import { api } from './api';
+
+interface ApiConfig {
+  id: string;
+  household: string;
+  period: 'disabled' | 'daily' | 'weekly' | 'monthly';
+  day_of_week: number;
+  day_of_month: number;
+  auto_payout: boolean;
+  per_user_amounts: Record<string, number>;
+  last_payment_date: string | null;
+}
+
+interface ApiPayment {
+  id: string;
+  profile: string;
+  profile_name: string;
+  amount: number;
+  status: 'pending' | 'paid' | 'declined';
+  period_label: string;
+  processed_by: string | null;
+  created_at: string;
+  processed_at: string | null;
+}
+
+interface ApiAdjustment {
+  id: string;
+  profile: string;
+  profile_name: string;
+  amount: number;
+  reason: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+interface ApiTransaction {
+  id: string;
+  profile: string;
+  type:
+    | 'allowance_paid'
+    | 'allowance_declined'
+    | 'reward_redeemed'
+    | 'reward_refunded'
+    | 'manual_adjustment'
+    | 'chore_reward';
+  description: string;
+  amount: number;
+  reference_id: string | null;
+  created_at: string;
+}
+
+export interface AllowanceConfig {
+  period: ApiConfig['period'];
+  dayOfWeek: number;
+  dayOfMonth: number;
+  autoPayout: boolean;
+  perUserAmounts: Record<string, number>;
+  lastPaymentDate: string | null;
+}
+
+export interface AllowancePayment {
+  id: string;
+  profileId: string;
+  profileName: string;
+  amount: number;
+  status: ApiPayment['status'];
+  periodLabel: string;
+  createdAt: string;
+  processedAt: string | null;
+}
+
+export interface PointAdjustment {
+  id: string;
+  profileId: string;
+  profileName: string;
+  amount: number;
+  reason: string;
+  createdAt: string;
+}
+
+export interface PointTransaction {
+  id: string;
+  profileId: string;
+  type: ApiTransaction['type'];
+  description: string;
+  amount: number;
+  createdAt: string;
+}
+
+interface Paginated<T> {
+  results: T[];
+}
+
+async function getAll<T>(path: string, params?: Record<string, string>): Promise<T[]> {
+  const resp = await api.get<Paginated<T>>(path, { params });
+  return resp.data.results;
+}
+
+export async function getConfig(): Promise<AllowanceConfig> {
+  const resp = await api.get<ApiConfig>('/allowance/config/');
+  const c = resp.data;
+  return {
+    period: c.period,
+    dayOfWeek: c.day_of_week,
+    dayOfMonth: c.day_of_month,
+    autoPayout: c.auto_payout,
+    perUserAmounts: c.per_user_amounts,
+    lastPaymentDate: c.last_payment_date,
+  };
+}
+
+export async function updateConfig(config: Partial<AllowanceConfig>): Promise<AllowanceConfig> {
+  const payload = {
+    period: config.period,
+    day_of_week: config.dayOfWeek,
+    day_of_month: config.dayOfMonth,
+    auto_payout: config.autoPayout,
+    per_user_amounts: config.perUserAmounts,
+  };
+  const resp = await api.patch<ApiConfig>('/allowance/config/', payload);
+  return {
+    period: resp.data.period,
+    dayOfWeek: resp.data.day_of_week,
+    dayOfMonth: resp.data.day_of_month,
+    autoPayout: resp.data.auto_payout,
+    perUserAmounts: resp.data.per_user_amounts,
+    lastPaymentDate: resp.data.last_payment_date,
+  };
+}
+
+export async function listPayments(
+  status?: 'pending' | 'paid' | 'declined'
+): Promise<AllowancePayment[]> {
+  const data = await getAll<ApiPayment>('/allowance/payments/', status ? { status } : undefined);
+  return data.map(p => ({
+    id: p.id,
+    profileId: p.profile,
+    profileName: p.profile_name,
+    amount: p.amount,
+    status: p.status,
+    periodLabel: p.period_label,
+    createdAt: p.created_at,
+    processedAt: p.processed_at,
+  }));
+}
+
+export async function payPayment(id: string, processorProfileId?: string): Promise<AllowancePayment> {
+  const resp = await api.post<ApiPayment>(`/allowance/payments/${id}/pay/`, {
+    processor_profile_id: processorProfileId,
+  });
+  return {
+    id: resp.data.id,
+    profileId: resp.data.profile,
+    profileName: resp.data.profile_name,
+    amount: resp.data.amount,
+    status: resp.data.status,
+    periodLabel: resp.data.period_label,
+    createdAt: resp.data.created_at,
+    processedAt: resp.data.processed_at,
+  };
+}
+
+export async function declinePayment(id: string): Promise<AllowancePayment> {
+  const resp = await api.post<ApiPayment>(`/allowance/payments/${id}/decline/`);
+  return {
+    id: resp.data.id,
+    profileId: resp.data.profile,
+    profileName: resp.data.profile_name,
+    amount: resp.data.amount,
+    status: resp.data.status,
+    periodLabel: resp.data.period_label,
+    createdAt: resp.data.created_at,
+    processedAt: resp.data.processed_at,
+  };
+}
+
+export async function listAdjustments(profileId?: string): Promise<PointAdjustment[]> {
+  const data = await getAll<ApiAdjustment>(
+    '/allowance/adjustments/',
+    profileId ? { profile: profileId } : undefined
+  );
+  return data.map(a => ({
+    id: a.id,
+    profileId: a.profile,
+    profileName: a.profile_name,
+    amount: a.amount,
+    reason: a.reason,
+    createdAt: a.created_at,
+  }));
+}
+
+export async function createAdjustment(
+  profileId: string,
+  amount: number,
+  reason: string,
+  createdByProfileId?: string
+): Promise<PointAdjustment> {
+  const resp = await api.post<ApiAdjustment>('/allowance/adjustments/', {
+    profile: profileId,
+    amount,
+    reason,
+    created_by: createdByProfileId,
+  });
+  return {
+    id: resp.data.id,
+    profileId: resp.data.profile,
+    profileName: resp.data.profile_name,
+    amount: resp.data.amount,
+    reason: resp.data.reason,
+    createdAt: resp.data.created_at,
+  };
+}
+
+export async function listTransactions(profileId?: string): Promise<PointTransaction[]> {
+  const data = await getAll<ApiTransaction>(
+    '/allowance/transactions/',
+    profileId ? { profile: profileId } : undefined
+  );
+  return data.map(t => ({
+    id: t.id,
+    profileId: t.profile,
+    type: t.type,
+    description: t.description,
+    amount: t.amount,
+    createdAt: t.created_at,
+  }));
+}
