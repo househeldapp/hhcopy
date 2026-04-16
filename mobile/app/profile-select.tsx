@@ -7,9 +7,18 @@ import { useRouter, Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Modal as RNModal, Alert } from 'react-native';
 import { Colors, Typography, Spacing, BorderRadius } from '../src/constants';
-import { useAuthStore, useProfileStore, useNotificationStore } from '../src/stores';
+import {
+  useAuthStore,
+  useProfileStore,
+  useNotificationStore,
+  useChoreStore,
+  useRewardStore,
+  useGamificationStore,
+  useAllowanceStore,
+} from '../src/stores';
 import { PushPermissionPrompt } from '../src/components/notifications/PushPermissionPrompt';
 import { PinInput, Avatar } from '../src/components/ui';
+import * as auth from '../src/services/auth';
 import type { Profile } from '../src/types';
 
 const CARD_GAP = Spacing.sm;
@@ -151,12 +160,23 @@ export default function ProfileSelect() {
   const pinErrorCounter = useRef(0);
 
   useEffect(() => {
-    // Only fall back to mocks if we have no API-populated profiles (e.g. dev/offline).
-    if (profileStore.profiles.length === 0) {
-      profileStore.loadMockData();
+    // If we came in authenticated, load all domain data from the backend.
+    // Otherwise fall back to mocks (dev/offline).
+    if (authStore.isAuthenticated) {
+      void Promise.all([
+        useChoreStore.getState().loadFromApi(),
+        useRewardStore.getState().loadFromApi(),
+        useGamificationStore.getState().loadFromApi(),
+        useAllowanceStore.getState().loadFromApi(),
+        useNotificationStore.getState().loadFromApi(),
+      ]);
+    } else {
+      if (profileStore.profiles.length === 0) {
+        profileStore.loadMockData();
+      }
+      notificationStore.loadMockData();
     }
-    notificationStore.loadMockData();
-  }, []);
+  }, [authStore.isAuthenticated]);
 
   const navigateToApp = useCallback(() => {
     router.replace('/(app)' as Href);
@@ -195,9 +215,16 @@ export default function ProfileSelect() {
   );
 
   const handlePinComplete = useCallback(
-    (pin: string) => {
+    async (pin: string) => {
       if (!pinProfile) return;
-      if (profileStore.validateProfilePin(pinProfile.id, pin)) {
+      let valid = false;
+      try {
+        valid = await auth.verifyProfilePin(pinProfile.id, pin);
+      } catch {
+        // Fall back to local validation (dev/offline)
+        valid = profileStore.validateProfilePin(pinProfile.id, pin);
+      }
+      if (valid) {
         enterProfile(pinProfile);
       } else {
         pinErrorCounter.current += 1;
@@ -213,10 +240,15 @@ export default function ProfileSelect() {
   }, []);
 
   const handleMasterPinComplete = useCallback(
-    (pin: string) => {
+    async (pin: string) => {
       if (!pinProfile) return;
-      if (profileStore.validateMasterPin(pin)) {
-        // Show "Set Your New PIN" step
+      let valid = false;
+      try {
+        valid = await auth.verifyMasterPin(pin);
+      } catch {
+        valid = profileStore.validateMasterPin(pin);
+      }
+      if (valid) {
         setShowForgotPin(false);
         setShowSetNewPin(true);
         setNewPinValue('');

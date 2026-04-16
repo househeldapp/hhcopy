@@ -12,6 +12,8 @@ import {
   mockLeaderboard,
   mockFamilyStreak,
 } from '../mocks/gamification';
+import * as gamificationApi from '../services/gamification';
+import { useProfileStore } from './profileStore';
 
 type LeaderboardSort = 'xp' | 'level' | 'completions';
 type LeaderboardPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'allTime';
@@ -41,7 +43,9 @@ interface GamificationState {
   leaderboardSort: LeaderboardSort;
   leaderboardPeriod: LeaderboardPeriod;
   familyStreak: FamilyStreak;
+  loading: boolean;
   loadMockData: () => void;
+  loadFromApi: () => Promise<void>;
   setLeaderboardSort: (sort: LeaderboardSort) => void;
   setLeaderboardPeriod: (period: LeaderboardPeriod) => void;
   getBadgesForProfile: (profileId: string) => BadgeAward[];
@@ -76,6 +80,7 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
     lastCompleteDate: null,
     streakBrokenBy: null,
   },
+  loading: false,
 
   loadMockData: () =>
     set({
@@ -85,6 +90,76 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
       leaderboard: mockLeaderboard,
       familyStreak: mockFamilyStreak,
     }),
+
+  loadFromApi: async () => {
+    set({ loading: true });
+    try {
+      const profiles = useProfileStore.getState().profiles;
+      // Fetch progress + badges per profile
+      const [leaderboard, ...perProfile] = await Promise.all([
+        gamificationApi.getLeaderboard('all'),
+        ...profiles.map(async p => {
+          const [progress, badges] = await Promise.all([
+            gamificationApi.listProgress(p.id),
+            gamificationApi.listBadges(p.id),
+          ]);
+          return { profileId: p.id, progress, badges };
+        }),
+      ]);
+
+      const choreProgress: Record<string, ChoreProgress[]> = {};
+      const badgesByProfile: Record<string, BadgeAward[]> = {};
+      const streaks: Record<string, ChoreStreak[]> = {};
+
+      for (const { profileId, progress, badges } of perProfile) {
+        choreProgress[profileId] = progress.map(p => ({
+          choreId: p.choreId,
+          choreName: p.choreName,
+          completionCount: p.completionCount,
+          currentTier: p.currentTier,
+        }));
+        badgesByProfile[profileId] = badges.map(b => ({
+          id: b.id,
+          profileId: b.profileId,
+          choreId: b.choreId,
+          choreName: b.choreName,
+          tier: b.tier,
+          tierName: b.tierName,
+          tierColor: b.tierColor,
+          awardedAt: b.awardedAt,
+        }));
+        streaks[profileId] = progress.map(p => ({
+          choreId: p.choreId,
+          choreName: p.choreName,
+          room: p.room,
+          currentStreak: p.currentStreak,
+          longestStreak: p.longestStreak,
+          lastCompletedDate: p.lastCompletedDate,
+          totalCompletions: p.completionCount,
+        }));
+      }
+
+      const profilesById = Object.fromEntries(profiles.map(p => [p.id, p]));
+      set({
+        choreProgress,
+        badges: badgesByProfile,
+        streaks,
+        leaderboard: leaderboard.map(e => ({
+          profileId: e.profileId,
+          profileName: e.profileName,
+          avatarUrl: e.avatarUrl,
+          role: e.role,
+          totalXp: e.totalXp,
+          currentLevel: e.currentLevel,
+          totalCompletions: 0,
+          pointsBalance: profilesById[e.profileId]?.pointsBalance ?? 0,
+        })),
+        loading: false,
+      });
+    } catch {
+      set({ loading: false });
+    }
+  },
 
   setLeaderboardSort: leaderboardSort => set({ leaderboardSort }),
   setLeaderboardPeriod: leaderboardPeriod => set({ leaderboardPeriod }),
