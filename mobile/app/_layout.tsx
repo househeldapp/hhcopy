@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Sentry from '@sentry/react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { StripeProviderWrapper } from '../src/components/StripeProviderWrapper';
 import {
   useFonts,
   Inter_400Regular,
@@ -38,16 +39,27 @@ function RootLayout() {
     return null;
   }
 
+  // Stripe publishable key is fetched from the backend on VPC initiate and
+  // cached; this provider only needs any non-empty string at mount time.
+  // Pulling from env lets production builds ship with a fixed key.
+  const stripePk =
+    process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || 'pk_test_placeholder';
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="(auth)" />
-        <Stack.Screen name="profile-select" />
-        <Stack.Screen name="(app)" />
-        <Stack.Screen name="(admin)" />
-      </Stack>
+      <StripeProviderWrapper
+        publishableKey={stripePk}
+        merchantIdentifier="merchant.com.househeld.app"
+      >
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="(auth)" />
+          <Stack.Screen name="profile-select" />
+          <Stack.Screen name="(app)" />
+          <Stack.Screen name="(admin)" />
+        </Stack>
+      </StripeProviderWrapper>
     </GestureHandlerRootView>
   );
 }

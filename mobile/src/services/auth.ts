@@ -20,6 +20,13 @@ export interface ApiProfile {
   date_of_birth: string | null;
   coppa_consent_given: boolean;
   coppa_consent_date: string | null;
+  coppa_verification_method?:
+    | 'none'
+    | 'stripe_charge'
+    | 'knowledge_based'
+    | 'govt_id'
+    | 'signed_form';
+  consent_third_party_disclosure?: boolean;
   total_xp: number;
   current_level: number;
   points_balance: number;
@@ -62,6 +69,8 @@ export function mapApiProfileToProfile(p: ApiProfile): Profile {
     pointsBalance: p.points_balance,
     isActive: p.is_active,
     coppaConsentGiven: p.coppa_consent_given,
+    coppaVerificationMethod: p.coppa_verification_method ?? 'none',
+    consentThirdPartyDisclosure: p.consent_third_party_disclosure ?? false,
     notificationsEnabled: p.notifications_enabled,
     hasSeenNotificationPrompt: p.has_seen_notification_prompt,
     pin: null,

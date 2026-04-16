@@ -23,6 +23,8 @@ class ProfileSerializer(serializers.ModelSerializer):
             "date_of_birth",
             "coppa_consent_given",
             "coppa_consent_date",
+            "coppa_verification_method",
+            "consent_third_party_disclosure",
             "total_xp",
             "current_level",
             "points_balance",
@@ -42,6 +44,8 @@ class ProfileSerializer(serializers.ModelSerializer):
             "current_level",
             "points_balance",
             "created_at",
+            "coppa_verification_method",
+            "coppa_consent_date",
         ]
 
     def create(self, validated_data):

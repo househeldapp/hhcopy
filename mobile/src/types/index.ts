@@ -1,5 +1,12 @@
 export type Role = 'admin' | 'member';
 
+export type CoppaVerificationMethod =
+  | 'none'
+  | 'stripe_charge'
+  | 'knowledge_based'
+  | 'govt_id'
+  | 'signed_form';
+
 export interface Profile {
   id: string;
   name: string;
@@ -13,6 +20,8 @@ export interface Profile {
   pointsBalance: number;
   isActive: boolean;
   coppaConsentGiven: boolean;
+  coppaVerificationMethod?: CoppaVerificationMethod;
+  consentThirdPartyDisclosure?: boolean;
   notificationsEnabled: boolean;
   hasSeenNotificationPrompt?: boolean;
   pin: string | null;

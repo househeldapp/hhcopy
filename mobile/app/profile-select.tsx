@@ -200,8 +200,30 @@ export default function ProfileSelect() {
     [profileStore, router]
   );
 
+  const needsVPC = useCallback((profile: Profile) => {
+    if (profile.role === 'admin') return false;
+    if (!profile.dateOfBirth) return false;
+    const dob = new Date(profile.dateOfBirth);
+    if (Number.isNaN(dob.getTime())) return false;
+    const now = new Date();
+    let age = now.getFullYear() - dob.getFullYear();
+    const monthDiff = now.getMonth() - dob.getMonth();
+    if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < dob.getDate())) age--;
+    const under13 = age < 13;
+    const verified = profile.coppaVerificationMethod && profile.coppaVerificationMethod !== 'none';
+    return under13 && !verified;
+  }, []);
+
   const handleProfilePress = useCallback(
     (profile: Profile) => {
+      if (needsVPC(profile)) {
+        const query = new URLSearchParams({
+          profile_id: profile.id,
+          name: profile.name,
+        }).toString();
+        router.push(`/(auth)/direct-notice?${query}` as Href);
+        return;
+      }
       if (profile.hasPinSet) {
         setPinProfile(profile);
         setPinError(undefined);
