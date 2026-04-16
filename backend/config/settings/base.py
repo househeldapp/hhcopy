@@ -45,7 +45,14 @@ INSTALLED_APPS = [
     "apps.rewards",
     "apps.allowance",
     "apps.notifications",
+    "apps.compliance",
 ]
+
+# Compliance-related config
+PRIVACY_POLICY_VERSION = env("PRIVACY_POLICY_VERSION", default="1.0.0")
+DATA_EXPORT_EXPIRY_HOURS = env.int("DATA_EXPORT_EXPIRY_HOURS", default=48)
+# Dollar amount (in cents) charged to verify parental consent. Stripe minimum is $0.50.
+COPPA_VPC_CHARGE_CENTS = env.int("COPPA_VPC_CHARGE_CENTS", default=50)
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

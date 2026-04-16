@@ -93,8 +93,32 @@ class Profile(models.Model):
     date_of_birth = models.DateField(null=True, blank=True)
 
     # COPPA
+    class VerificationMethod(models.TextChoices):
+        NONE = "none", "None"
+        STRIPE_CHARGE = "stripe_charge", "Stripe Refunded Charge"
+        KNOWLEDGE_BASED = "knowledge_based", "Knowledge-Based Auth"
+        GOVT_ID = "govt_id", "Government ID + Facial Match"
+        SIGNED_FORM = "signed_form", "Signed Consent Form"
+
     coppa_consent_given = models.BooleanField(default=False)
     coppa_consent_date = models.DateTimeField(null=True, blank=True)
+    coppa_verification_method = models.CharField(
+        max_length=32,
+        choices=VerificationMethod.choices,
+        default=VerificationMethod.NONE,
+        help_text="How parental consent was verified (FTC VPC method).",
+    )
+    coppa_verification_ref = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="External proof token — e.g. Stripe PaymentIntent ID.",
+    )
+    # 2025 COPPA amendment: separate consent required for third-party disclosure
+    consent_third_party_disclosure = models.BooleanField(
+        default=False,
+        help_text="Parent consented to disclosing child PI to non-integral third parties.",
+    )
 
     # Gamification
     total_xp = models.PositiveIntegerField(default=0)

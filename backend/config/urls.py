@@ -27,6 +27,7 @@ urlpatterns = [
     path("api/rewards/", include("apps.rewards.urls")),
     path("api/allowance/", include("apps.allowance.urls")),
     path("api/notifications/", include("apps.notifications.urls")),
+    path("api/compliance/", include("apps.compliance.urls")),
 ]
 
 # Serve media files in development
