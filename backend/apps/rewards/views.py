@@ -11,6 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.allowance.models import PointTransaction
 from apps.users.models import Household, Profile
 
 from .models import Redemption, Reward
@@ -93,6 +94,13 @@ class RedemptionViewSet(viewsets.ModelViewSet):
             scheduled_time=data.get("scheduled_time"),
             processed_at=datetime.now(timezone.utc) if not reward.requires_approval else None,
         )
+        PointTransaction.objects.create(
+            profile=profile,
+            type=PointTransaction.Type.REWARD_REDEEMED,
+            description=f"Redeemed: {reward.name}",
+            amount=-price,
+            reference_id=redemption.id,
+        )
         return Response(RedemptionSerializer(redemption).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"])
@@ -133,6 +141,13 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         redemption.denial_reason = serializer.validated_data.get("reason", "")
         redemption.processed_at = datetime.now(timezone.utc)
         redemption.save()
+        PointTransaction.objects.create(
+            profile=profile,
+            type=PointTransaction.Type.REWARD_REFUNDED,
+            description=f"Refund: {redemption.reward.name}",
+            amount=redemption.points_spent,
+            reference_id=redemption.id,
+        )
         return Response(RedemptionSerializer(redemption).data)
 
     @action(detail=True, methods=["post"])

@@ -10,10 +10,21 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.allowance.models import PointTransaction
 from apps.gamification.services import award_for_chore_completion
 from apps.users.models import Household, Profile
 
 from .models import Chore, ChoreAssignment, ChoreInstance
+
+
+def _log_chore_reward(profile, chore, instance) -> None:
+    PointTransaction.objects.create(
+        profile=profile,
+        type=PointTransaction.Type.CHORE_REWARD,
+        description=f"Completed: {chore.name}",
+        amount=chore.reward_points,
+        reference_id=instance.id,
+    )
 from .serializers import (
     ChoreInstanceSerializer,
     ChoreSerializer,
@@ -129,6 +140,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             )
             instance.current_streak = summary["current_streak"]
             instance.save(update_fields=["current_streak"])
+            _log_chore_reward(profile, instance.chore, instance)
         return Response(ChoreInstanceSerializer(instance).data)
 
     @action(detail=True, methods=["post"], url_path="mark-incomplete")
@@ -185,6 +197,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         )
         instance.current_streak = summary["current_streak"]
         instance.save(update_fields=["current_streak"])
+        _log_chore_reward(profile, instance.chore, instance)
         return Response(ChoreInstanceSerializer(instance).data)
 
     @action(detail=True, methods=["post"])
