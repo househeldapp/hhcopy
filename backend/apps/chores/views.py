@@ -10,6 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.gamification.services import award_for_chore_completion
 from apps.users.models import Household, Profile
 
 from .models import Chore, ChoreAssignment, ChoreInstance
@@ -112,16 +113,22 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         instance.completed_at = now
         if instance.chore.requires_approval:
             instance.status = ChoreInstance.Status.AWAITING_APPROVAL
+            instance.save()
         else:
             instance.status = ChoreInstance.Status.APPROVED
             instance.approved_at = now
             instance.xp_awarded = instance.chore.reward_points
-            # Award points immediately
+            instance.save()
             profile = instance.assigned_to
-            profile.points_balance = profile.points_balance + instance.chore.reward_points
-            profile.total_xp = profile.total_xp + instance.chore.reward_points
+            profile.points_balance += instance.chore.reward_points
+            profile.total_xp += instance.chore.reward_points
             profile.save(update_fields=["points_balance", "total_xp"])
-        instance.save()
+            summary = award_for_chore_completion(
+                profile, instance.chore, instance.chore.reward_points,
+                completion_date=now.date(), reference_id=instance.id,
+            )
+            instance.current_streak = summary["current_streak"]
+            instance.save(update_fields=["current_streak"])
         return Response(ChoreInstanceSerializer(instance).data)
 
     @action(detail=True, methods=["post"], url_path="mark-incomplete")
@@ -168,11 +175,16 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         instance.approved_by = approver
         instance.xp_awarded = instance.chore.reward_points
         instance.save()
-        # Award points
         profile = instance.assigned_to
-        profile.points_balance = profile.points_balance + instance.chore.reward_points
-        profile.total_xp = profile.total_xp + instance.chore.reward_points
+        profile.points_balance += instance.chore.reward_points
+        profile.total_xp += instance.chore.reward_points
         profile.save(update_fields=["points_balance", "total_xp"])
+        summary = award_for_chore_completion(
+            profile, instance.chore, instance.chore.reward_points,
+            completion_date=now.date(), reference_id=instance.id,
+        )
+        instance.current_streak = summary["current_streak"]
+        instance.save(update_fields=["current_streak"])
         return Response(ChoreInstanceSerializer(instance).data)
 
     @action(detail=True, methods=["post"])

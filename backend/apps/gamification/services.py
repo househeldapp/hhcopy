@@ -1,0 +1,126 @@
+"""XP award + badge progression.
+
+Called from chore approval flow — updates ChoreProgress, logs XPTransaction,
+awards new BadgeAwards as tiers are crossed.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from typing import Iterable
+
+from django.db import transaction
+
+from apps.users.models import Profile
+
+from .models import BADGE_TIERS, BadgeAward, ChoreProgress, XPTransaction, tier_for_count
+
+
+@transaction.atomic
+def award_for_chore_completion(
+    profile: Profile,
+    chore,
+    xp_amount: int,
+    completion_date: date,
+    reference_id=None,
+) -> dict:
+    """Record XP + advance chore progress + award badge tiers.
+
+    Returns a summary dict: {xp_awarded, tier_reached (or None), level_up (bool)}.
+    """
+    # 1. Log XP transaction
+    XPTransaction.objects.create(
+        profile=profile,
+        amount=xp_amount,
+        source=XPTransaction.Source.CHORE,
+        reference_id=reference_id,
+        description=f"Completed chore: {chore.name}",
+    )
+
+    # 2. Update ChoreProgress
+    progress, _ = ChoreProgress.objects.get_or_create(profile=profile, chore=chore)
+    progress.completion_count += 1
+
+    # Streak: consecutive days (or same day ok, but not gaps)
+    if progress.last_completed_date:
+        delta = (completion_date - progress.last_completed_date).days
+        if delta == 0:
+            pass  # same day, streak unchanged
+        elif delta == 1:
+            progress.current_streak += 1
+        else:
+            progress.current_streak = 1
+    else:
+        progress.current_streak = 1
+    if progress.current_streak > progress.longest_streak:
+        progress.longest_streak = progress.current_streak
+    progress.last_completed_date = completion_date
+
+    # 3. Badge tier check
+    new_tier = tier_for_count(progress.completion_count)
+    tier_crossed = None
+    if new_tier > progress.current_tier:
+        # Award every tier between current and new (usually just one step)
+        for t in range(progress.current_tier + 1, new_tier + 1):
+            BadgeAward.objects.get_or_create(profile=profile, chore=chore, tier=t)
+            tier_crossed = t
+        progress.current_tier = new_tier
+    progress.save()
+
+    # 4. Level-up check (simple: 100 xp per level)
+    old_level = profile.current_level
+    new_level = max(1, (profile.total_xp // 100) + 1)
+    level_up = False
+    if new_level > old_level:
+        profile.current_level = new_level
+        profile.save(update_fields=["current_level"])
+        level_up = True
+
+    return {
+        "xp_awarded": xp_amount,
+        "tier_reached": tier_crossed,
+        "level_up": level_up,
+        "new_level": profile.current_level,
+        "current_streak": progress.current_streak,
+    }
+
+
+def leaderboard_for_household(household, period: str | None = None) -> Iterable[dict]:
+    """Return leaderboard entries for a household, sorted by XP desc.
+
+    period: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all' (default)
+    Non-'all' periods compute XP from XPTransactions in the window.
+    """
+    today = date.today()
+    period_start = None
+    if period == "daily":
+        period_start = today
+    elif period == "weekly":
+        period_start = today - timedelta(days=today.weekday())
+    elif period == "monthly":
+        period_start = today.replace(day=1)
+    elif period == "yearly":
+        period_start = today.replace(month=1, day=1)
+
+    entries = []
+    for profile in household.profiles.filter(is_active=True):
+        if period_start is None:
+            xp = profile.total_xp
+        else:
+            xp = sum(
+                t.amount
+                for t in profile.xp_transactions.filter(created_at__date__gte=period_start)
+            )
+        entries.append({
+            "profile_id": str(profile.id),
+            "profile_name": profile.name,
+            "avatar_url": profile.avatar_url,
+            "avatar_color": profile.avatar_color,
+            "role": profile.role,
+            "total_xp": xp,
+            "current_level": profile.current_level,
+        })
+    entries.sort(key=lambda e: e["total_xp"], reverse=True)
+    for rank, e in enumerate(entries, 1):
+        e["rank"] = rank
+    return entries
