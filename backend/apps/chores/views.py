@@ -12,6 +12,8 @@ from rest_framework.response import Response
 
 from apps.allowance.models import PointTransaction
 from apps.gamification.services import award_for_chore_completion
+from apps.notifications.models import Notification
+from apps.notifications.services import notify, notify_admins
 from apps.users.models import Household, Profile
 
 from .models import Chore, ChoreAssignment, ChoreInstance
@@ -125,6 +127,13 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         if instance.chore.requires_approval:
             instance.status = ChoreInstance.Status.AWAITING_APPROVAL
             instance.save()
+            notify_admins(
+                instance.chore.household,
+                type=Notification.Type.CHORE_PENDING,
+                title="Chore awaiting approval",
+                body=f"{instance.assigned_to.name} completed '{instance.chore.name}'",
+                data={"chore_instance_id": str(instance.id)},
+            )
         else:
             instance.status = ChoreInstance.Status.APPROVED
             instance.approved_at = now
@@ -198,6 +207,29 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         instance.current_streak = summary["current_streak"]
         instance.save(update_fields=["current_streak"])
         _log_chore_reward(profile, instance.chore, instance)
+        notify(
+            profile,
+            type=Notification.Type.CHORE_APPROVED,
+            title="Chore approved!",
+            body=f"You earned {instance.xp_awarded} pts for {instance.chore.name}",
+            data={"chore_instance_id": str(instance.id)},
+        )
+        if summary.get("tier_reached"):
+            notify(
+                profile,
+                type=Notification.Type.BADGE_EARNED,
+                title="New badge!",
+                body=f"You earned a tier {summary['tier_reached']} badge on {instance.chore.name}",
+                data={"chore_id": str(instance.chore.id), "tier": summary["tier_reached"]},
+            )
+        if summary.get("level_up"):
+            notify(
+                profile,
+                type=Notification.Type.LEVEL_UP,
+                title="Level up!",
+                body=f"You reached level {summary['new_level']}",
+                data={"level": summary["new_level"]},
+            )
         return Response(ChoreInstanceSerializer(instance).data)
 
     @action(detail=True, methods=["post"])
@@ -208,4 +240,11 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         instance.status = ChoreInstance.Status.REJECTED
         instance.rejection_feedback = serializer.validated_data.get("feedback", "")
         instance.save()
+        notify(
+            instance.assigned_to,
+            type=Notification.Type.CHORE_REJECTED,
+            title="Chore needs redo",
+            body=instance.rejection_feedback or f"{instance.chore.name} was rejected",
+            data={"chore_instance_id": str(instance.id)},
+        )
         return Response(ChoreInstanceSerializer(instance).data)
