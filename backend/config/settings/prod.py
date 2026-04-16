@@ -1,16 +1,11 @@
 """Production settings"""
 
 import sentry_sdk
-from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
 
 from .base import *
 
 DEBUG = False
-
-# Allow localhost for Docker HEALTHCHECK (curl from inside the container)
-if "localhost" not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append("localhost")
 
 # Security Settings
 SECURE_SSL_REDIRECT = False  # nginx-proxy handles SSL termination
@@ -29,7 +24,7 @@ if SENTRY_DSN:
     sentry_sdk.init(
         dsn=SENTRY_DSN,
         environment=SENTRY_ENVIRONMENT,
-        integrations=[DjangoIntegration(), CeleryIntegration()],
+        integrations=[DjangoIntegration()],
         traces_sample_rate=0.1,
         send_default_pii=False,
     )

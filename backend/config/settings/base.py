@@ -33,9 +33,9 @@ INSTALLED_APPS = [
     # Third-party apps
     "rest_framework",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
     "drf_spectacular",
-    "django_celery_beat",
     "cloudinary_storage",
     "cloudinary",
     # Local apps
@@ -43,8 +43,8 @@ INSTALLED_APPS = [
     "apps.chores",
     "apps.gamification",
     "apps.rewards",
+    "apps.allowance",
     "apps.notifications",
-    "apps.subscriptions",
 ]
 
 MIDDLEWARE = [
@@ -166,15 +166,6 @@ CLOUDINARY_STORAGE = {
 
 # Use Cloudinary for media files
 DEFAULT_FILE_STORAGE = "cloudinary_storage.storage.MediaCloudinaryStorage"
-
-# Celery Configuration
-CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/0")
-CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default="redis://localhost:6379/0")
-CELERY_ACCEPT_CONTENT = ["json"]
-CELERY_TASK_SERIALIZER = "json"
-CELERY_RESULT_SERIALIZER = "json"
-CELERY_TIMEZONE = TIME_ZONE
-CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 
 # Stripe Settings
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")

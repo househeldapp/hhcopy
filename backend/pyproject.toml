@@ -13,10 +13,6 @@ dependencies = [
     "djangorestframework-simplejwt>=5.3.1",
     "django-cors-headers>=4.3.1",
     "drf-spectacular>=0.27.2",
-    # Celery
-    "celery>=5.4.0",
-    "redis>=5.0.4",
-    "django-celery-beat>=2.6.0",
     # File Storage
     "cloudinary>=1.40.0",
     "django-cloudinary-storage>=0.3.0",

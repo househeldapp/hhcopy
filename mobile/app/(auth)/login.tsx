@@ -13,15 +13,26 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Colors, Typography, Spacing } from '../../src/constants';
 import { Button, TextInput } from '../../src/components/ui';
-import { useAuthStore } from '../../src/stores';
+import { useAuthStore, useProfileStore } from '../../src/stores';
+import { mockProfiles } from '../../src/mocks';
+import type { Profile } from '../../src/types';
 
 export default function Login() {
   const router = useRouter();
   const login = useAuthStore(s => s.login);
+  const loadMockData = useProfileStore(s => s.loadMockData);
+  const setActiveProfile = useProfileStore(s => s.setActiveProfile);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [attempted, setAttempted] = useState(false);
+
+  const handleDemoLogin = (profile: (typeof mockProfiles)[number]) => {
+    login(`${profile.name.toLowerCase()}@demo.household`, 'demo');
+    loadMockData();
+    setActiveProfile(profile as Profile);
+    router.replace('/(app)' as Href);
+  };
 
   const emailError =
     attempted && !/\S+@\S+\.\S+/.test(email) ? 'Please enter a valid email' : undefined;
@@ -91,6 +102,35 @@ export default function Login() {
               <Text style={styles.footerLink}>Sign Up</Text>
             </Pressable>
           </View>
+
+          <View style={styles.demoDivider}>
+            <View style={styles.demoLine} />
+            <Text style={styles.demoDividerText}>or quick demo login</Text>
+            <View style={styles.demoLine} />
+          </View>
+
+          <View style={styles.demoRow}>
+            {mockProfiles.map(profile => {
+              const initial = profile.name.charAt(0).toUpperCase();
+              return (
+                <Pressable
+                  key={profile.id}
+                  onPress={() => handleDemoLogin(profile)}
+                  style={styles.demoButton}
+                >
+                  <View
+                    style={[styles.demoAvatar, { backgroundColor: profile.avatarColor }]}
+                  >
+                    <Text style={styles.demoAvatarInitial}>{initial}</Text>
+                  </View>
+                  <Text style={styles.demoName}>{profile.name}</Text>
+                  <Text style={styles.demoRole}>
+                    {profile.role === 'admin' ? 'Parent' : 'Child'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -153,5 +193,57 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.primary,
     fontFamily: Typography.fontFamily.bold,
+  },
+  demoDivider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    marginTop: Spacing.lg,
+    marginBottom: Spacing.md,
+  },
+  demoLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: Colors.border,
+  },
+  demoDividerText: {
+    ...Typography.caption,
+    color: Colors.textTertiary,
+    paddingHorizontal: Spacing.sm,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  demoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+    gap: Spacing.xs,
+  },
+  demoButton: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+  },
+  demoAvatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.xs,
+  },
+  demoAvatarInitial: {
+    ...Typography.h2,
+    color: Colors.textPrimary,
+    fontFamily: Typography.fontFamily.bold,
+  },
+  demoName: {
+    ...Typography.bodySmall,
+    color: Colors.textPrimary,
+    fontFamily: Typography.fontFamily.medium,
+  },
+  demoRole: {
+    ...Typography.caption,
+    color: Colors.textTertiary,
   },
 });

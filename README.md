@@ -14,16 +14,15 @@ house-held/
 │   │   │   ├── prod.py    # Production
 │   │   │   └── test.py    # Testing
 │   │   ├── urls.py
-│   │   ├── celery.py
 │   │   ├── wsgi.py
 │   │   └── asgi.py
 │   ├── apps/              # Django applications
-│   │   ├── users/         # Authentication, profiles
+│   │   ├── users/         # Auth + Household + Profile
 │   │   ├── chores/        # Chore management
 │   │   ├── gamification/  # XP, badges, levels
 │   │   ├── rewards/       # Reward shop
-│   │   ├── notifications/ # Push notifications
-│   │   └── subscriptions/ # Stripe payments
+│   │   ├── allowance/     # Allowance payouts
+│   │   └── notifications/ # Push notifications
 │   ├── pyproject.toml     # Dependencies + tool config
 │   ├── Makefile           # Standard commands
 │   └── manage.py
@@ -51,7 +50,6 @@ house-held/
 **Backend:**
 - Django 5.x + Django REST Framework
 - PostgreSQL 16
-- Celery + Redis (scheduled tasks)
 - Stripe (payments via separate website)
 - Sentry (error tracking)
 - uv (package management)
@@ -70,7 +68,6 @@ house-held/
 - Node.js 20+
 - Python 3.12+
 - PostgreSQL 16+
-- Redis 7+
 - uv (`curl -LsSf https://astral.sh/uv/install.sh | sh`)
 
 ### Backend Setup

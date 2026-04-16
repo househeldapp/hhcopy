@@ -13,7 +13,7 @@ def health_check(request):  # noqa: ARG001
 
 
 urlpatterns = [
-    # Health check (for Docker HEALTHCHECK and load balancer)
+    # Health check (for load balancer)
     path("health/", health_check, name="health-check"),
     # Django Admin
     path("admin/", admin.site.urls),
@@ -21,12 +21,12 @@ urlpatterns = [
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     # API Endpoints
-    path("api/users/", include("apps.users.urls")),
+    path("api/", include("apps.users.urls")),
     path("api/chores/", include("apps.chores.urls")),
     path("api/gamification/", include("apps.gamification.urls")),
     path("api/rewards/", include("apps.rewards.urls")),
+    path("api/allowance/", include("apps.allowance.urls")),
     path("api/notifications/", include("apps.notifications.urls")),
-    path("api/subscriptions/", include("apps.subscriptions.urls")),
 ]
 
 # Serve media files in development

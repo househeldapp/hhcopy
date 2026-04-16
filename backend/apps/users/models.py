@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 
 
 class UserManager(BaseUserManager["User"]):
-    """Custom manager for User model with email as the unique identifier."""
+    use_in_migrations = True
 
     def create_user(self, email: str, password: str | None = None, **extra_fields) -> User:
         if not email:
@@ -21,31 +23,15 @@ class UserManager(BaseUserManager["User"]):
     def create_superuser(self, email: str, password: str | None = None, **extra_fields) -> User:
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
-        extra_fields.setdefault("role", User.Role.PARENT)
         return self.create_user(email, password, **extra_fields)
 
 
 class User(AbstractUser):
-    """Custom user model with UUID primary key and email-based authentication."""
-
-    class Role(models.TextChoices):
-        PARENT = "parent", "Parent"
-        CHILD = "child", "Child"
+    """Account owner. Owns exactly one Household with multiple Profiles."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(unique=True)
     username = None  # type: ignore[assignment]
-    role = models.CharField(max_length=10, choices=Role.choices, default=Role.CHILD)
-    display_name = models.CharField(max_length=100, blank=True)
-    avatar_url = models.URLField(blank=True)
-    expo_push_token = models.CharField(max_length=255, blank=True)
-    family = models.ForeignKey(
-        "Family",
-        on_delete=models.CASCADE,
-        related_name="members",
-        null=True,
-        blank=True,
-    )
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS: list[str] = []  # type: ignore[misc]
@@ -56,25 +42,112 @@ class User(AbstractUser):
         db_table = "users"
 
     def __str__(self) -> str:
-        return self.display_name or self.email
+        return self.email
 
 
-class Family(models.Model):
-    """A family group that users belong to."""
+class Household(models.Model):
+    """Top-level container. One User → one Household → many Profiles."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.OneToOneField(User, on_delete=models.CASCADE, related_name="household")
     name = models.CharField(max_length=100)
-    invite_code = models.CharField(max_length=20, unique=True)
-    created_by = models.ForeignKey(
-        User,
-        on_delete=models.CASCADE,
-        related_name="created_families",
+    master_pin = models.CharField(
+        max_length=128,
+        help_text="Hashed master PIN (4-6 digits).",
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        db_table = "families"
-        verbose_name_plural = "families"
+        db_table = "households"
 
     def __str__(self) -> str:
         return self.name
+
+    def set_master_pin(self, raw_pin: str) -> None:
+        if not (4 <= len(raw_pin) <= 6) or not raw_pin.isdigit():
+            raise ValueError("Master PIN must be 4-6 digits.")
+        self.master_pin = make_password(raw_pin)
+
+    def check_master_pin(self, raw_pin: str) -> bool:
+        return check_password(raw_pin, self.master_pin)
+
+
+class Profile(models.Model):
+    """A person in the household — parent (admin) or child (member)."""
+
+    class Role(models.TextChoices):
+        ADMIN = "admin", "Admin (Parent)"
+        MEMBER = "member", "Member (Child)"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    household = models.ForeignKey(
+        Household, on_delete=models.CASCADE, related_name="profiles"
+    )
+
+    # Identity
+    name = models.CharField(max_length=50)
+    avatar_url = models.URLField(blank=True, default="")
+    avatar_color = models.CharField(max_length=9, blank=True, default="")
+    role = models.CharField(max_length=10, choices=Role.choices, default=Role.MEMBER)
+    date_of_birth = models.DateField(null=True, blank=True)
+
+    # COPPA
+    coppa_consent_given = models.BooleanField(default=False)
+    coppa_consent_date = models.DateTimeField(null=True, blank=True)
+
+    # Gamification
+    total_xp = models.PositiveIntegerField(default=0)
+    current_level = models.PositiveIntegerField(default=1)
+    points_balance = models.PositiveIntegerField(default=0)
+
+    # Allowance (per-profile override, household config in allowance app)
+    allowance_amount = models.PositiveIntegerField(default=0)
+
+    # PIN gate (optional per-profile)
+    pin = models.CharField(max_length=128, blank=True, default="")
+
+    # Notification UX
+    notifications_enabled = models.BooleanField(default=True)
+    has_seen_notification_prompt = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "profiles"
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.household.name})"
+
+    @property
+    def has_pin_set(self) -> bool:
+        return bool(self.pin)
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == self.Role.ADMIN
+
+    @property
+    def is_under_13(self) -> bool:
+        if not self.date_of_birth:
+            return False
+        today = date.today()
+        age = today.year - self.date_of_birth.year
+        if (today.month, today.day) < (self.date_of_birth.month, self.date_of_birth.day):
+            age -= 1
+        return age < 13
+
+    def set_pin(self, raw_pin: str) -> None:
+        if not raw_pin:
+            self.pin = ""
+            return
+        if len(raw_pin) != 4 or not raw_pin.isdigit():
+            raise ValueError("Profile PIN must be 4 digits.")
+        self.pin = make_password(raw_pin)
+
+    def check_pin(self, raw_pin: str) -> bool:
+        if not self.pin:
+            return True
+        return check_password(raw_pin, self.pin)
