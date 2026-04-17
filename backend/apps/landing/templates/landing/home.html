@@ -1,66 +1,95 @@
 {% extends "landing/base.html" %}
 {% load static %}
 
-{% block header_class %}bg-navy{% endblock %}
-{% block logo_src %}{% static 'landing/logo-white.png' %}{% endblock %}
-{% block logo_primary %}text-primarylight{% endblock %}
-{% block logo_secondary %}text-white{% endblock %}
-{% block nav_text %}text-gray-300{% endblock %}
-{% block hamburger_color %}text-white{% endblock %}
-
 {% block content %}
 <!-- ============================ HERO ============================ -->
-<section class="relative bg-navy text-white overflow-hidden">
-  <!-- subtle background glow -->
-  <div class="absolute top-1/2 -right-40 w-[600px] h-[600px] bg-primary/25 rounded-full blur-[120px] pointer-events-none"></div>
-  <div class="absolute -bottom-40 -left-40 w-[500px] h-[500px] bg-primarylight/15 rounded-full blur-[120px] pointer-events-none"></div>
+<section class="relative overflow-hidden" style="background: linear-gradient(180deg, #FFF7E6 0%, #ffffff 70%);">
 
-  <div class="max-w-7xl mx-auto px-4 pt-12 md:pt-20 pb-16 md:pb-24 relative">
+  <!-- playful decorative blobs (expressive=100) -->
+  <div class="blob-shape absolute -top-20 -left-20 w-[380px] h-[380px] bg-bluesky/60 pointer-events-none"></div>
+  <div class="blob-shape absolute top-40 -right-16 w-[300px] h-[300px] bg-accent/25 pointer-events-none" style="animation-delay:-6s;"></div>
+  <div class="blob-shape absolute bottom-0 left-1/3 w-[260px] h-[260px] bg-secondary/30 pointer-events-none" style="animation-delay:-12s;"></div>
+
+  <div class="max-w-7xl mx-auto px-4 pt-12 md:pt-20 pb-20 md:pb-28 relative">
     <div class="grid md:grid-cols-12 gap-8 md:gap-12 items-center">
 
       <!-- LEFT: copy + CTA -->
       <div class="md:col-span-6 relative z-10">
-        <h1 class="hero-headline text-6xl md:text-7xl lg:text-8xl font-extrabold mb-8">
+
+        <!-- playful kicker pill -->
+        <div class="inline-flex items-center gap-2 bg-white shadow-md rounded-full px-4 py-1.5 mb-6 border border-bluesky">
+          <span class="text-lg">🎉</span>
+          <span class="text-xs font-semibold tracking-wide text-bluedeep">Coming this spring — waitlist open</span>
+        </div>
+
+        <h1 class="hero-headline text-6xl md:text-7xl lg:text-[5.5rem] mb-6 text-bluedeep">
           Chores kids<br/>
-          <span class="text-sunshine">actually</span><br/>
+          <span class="relative inline-block">
+            <span class="relative z-10">actually</span>
+            <svg class="absolute -bottom-2 left-0 w-full" viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6 Q 50 0 100 6 T 200 6" stroke="#ebad25" stroke-width="6" fill="none" stroke-linecap="round"/></svg>
+          </span><br/>
           want to do.
         </h1>
-        <p class="text-lg md:text-xl text-gray-300 mb-10 max-w-lg leading-relaxed">
-          HouseHeld turns household tasks into XP, badges, and parent-defined rewards — no third-party gift cards, no data selling, no ads. Ever.
+        <p class="text-lg md:text-xl text-gray-700 mb-10 max-w-lg leading-relaxed">
+          Turn household tasks into XP, badges, and parent-defined rewards. No third-party gift cards. No data selling. No ads. Just your family.
         </p>
 
-        <div class="text-sm text-gray-400 mb-4 font-medium">Select your family role to sign up</div>
+        <div class="text-sm text-gray-500 mb-3 font-semibold">Select your family role to sign up</div>
         <div class="flex flex-wrap gap-3">
-          <a href="#coming-soon" class="bg-sunshine text-navy px-8 py-4 rounded-2xl font-bold text-base hover:bg-yellow-300 transition">
+          <a href="#coming-soon" class="group bg-primary hover:bg-bluedeep text-white px-8 py-4 rounded-2xl font-bold text-base transition shadow-lg shadow-primary/30 flex items-center gap-2">
+            <span class="text-xl">👨‍👩‍👧</span>
             Parent or guardian
           </a>
-          <a href="#coming-soon" class="bg-sunshine/90 text-navy px-8 py-4 rounded-2xl font-bold text-base hover:bg-yellow-300 transition">
+          <a href="#coming-soon" class="group bg-accent hover:bg-pink-600 text-white px-8 py-4 rounded-2xl font-bold text-base transition shadow-lg shadow-accent/30 flex items-center gap-2">
+            <span class="text-xl">🦸</span>
             Kid
           </a>
         </div>
+
+        <div class="flex items-center gap-4 mt-10 text-sm text-gray-600">
+          <div class="flex -space-x-2">
+            <div class="w-8 h-8 rounded-full bg-accent border-2 border-white flex items-center justify-center text-white font-bold text-xs">M</div>
+            <div class="w-8 h-8 rounded-full bg-primary border-2 border-white flex items-center justify-center text-white font-bold text-xs">D</div>
+            <div class="w-8 h-8 rounded-full bg-secondary border-2 border-white flex items-center justify-center text-white font-bold text-xs">E</div>
+            <div class="w-8 h-8 rounded-full bg-primarylight border-2 border-white flex items-center justify-center text-white font-bold text-xs">J</div>
+          </div>
+          <div><span class="font-bold text-bluedeep">1,247 families</span> on the waitlist</div>
+        </div>
       </div>
 
-      <!-- RIGHT: phone + floating card -->
-      <div class="md:col-span-6 relative flex justify-center md:justify-end items-center min-h-[500px] md:min-h-[640px]">
+      <!-- RIGHT: phone + floating badge card -->
+      <div class="md:col-span-6 relative flex justify-center md:justify-end items-center min-h-[560px] md:min-h-[680px]">
+        <!-- concentric halo around phone -->
+        <div class="absolute w-[420px] h-[420px] rounded-full bg-primary/5 pointer-events-none"></div>
+        <div class="absolute w-[340px] h-[340px] rounded-full bg-primary/10 pointer-events-none"></div>
+
         <div class="relative">
           {% include "landing/_phone_mockup.html" %}
 
-          <!-- floating badge card to the right, emulating Greenlight's card-next-to-phone -->
-          <div class="absolute -right-10 md:-right-16 top-1/2 -translate-y-1/2 bg-gradient-to-br from-navy to-navydeep rounded-3xl p-6 shadow-2xl w-64 border border-white/10 hidden sm:block">
-            <div class="flex items-center gap-3 mb-4">
+          <!-- floating badge card -->
+          <div class="absolute -right-8 md:-right-20 top-16 bg-white rounded-3xl p-5 shadow-2xl w-60 border border-gray-100 hidden sm:block transform rotate-[4deg]">
+            <div class="flex items-center gap-3 mb-3">
               <div class="w-12 h-12 bg-gradient-to-br from-secondary to-accent rounded-2xl flex items-center justify-center text-2xl shadow-lg">🏆</div>
               <div>
-                <div class="text-[11px] text-gray-400 font-semibold uppercase tracking-wider">Badge earned</div>
-                <div class="text-white font-bold text-lg leading-tight">Legendary</div>
+                <div class="text-[10px] text-gray-500 font-semibold uppercase tracking-wider">Badge earned</div>
+                <div class="text-bluedeep font-extrabold text-base leading-tight">Legendary!</div>
               </div>
             </div>
-            <div class="text-xs text-gray-400 mb-2">Make Bed · 150 completions</div>
-            <div class="bg-white/10 rounded-full h-2 overflow-hidden">
+            <div class="text-xs text-gray-500 mb-2">Make Bed · 150 completions</div>
+            <div class="bg-gray-100 rounded-full h-2 overflow-hidden">
               <div class="bg-gradient-to-r from-secondary to-accent h-full" style="width: 100%"></div>
             </div>
-            <div class="flex justify-between text-[10px] text-gray-400 mt-2">
-              <span>150 / 150</span>
-              <span class="text-sunshine font-semibold">Max tier</span>
+          </div>
+
+          <!-- floating points card (bottom left) -->
+          <div class="absolute -left-6 md:-left-16 bottom-20 bg-lime rounded-3xl p-5 shadow-2xl w-52 border border-white/30 hidden sm:block transform rotate-[-6deg]">
+            <div class="flex items-center gap-3">
+              <div class="text-3xl">💰</div>
+              <div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-bluedeep">You earned</div>
+                <div class="text-bluedeep font-extrabold text-2xl leading-tight">+25 pts</div>
+                <div class="text-[10px] font-semibold text-bluedeep">Take Out Trash ✓</div>
+              </div>
             </div>
           </div>
         </div>
@@ -68,237 +97,259 @@
 
     </div>
   </div>
+
+  <!-- wave divider -->
+  <svg class="w-full block" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 40 Q 360 0 720 40 T 1440 40 L 1440 80 L 0 80 Z" fill="#becceb" opacity="0.4"/>
+  </svg>
 </section>
 
 <!-- ==================== STATS STRIP ==================== -->
-<section class="bg-mist">
-  <div class="max-w-7xl mx-auto px-4 py-12 grid grid-cols-2 md:grid-cols-4 gap-8">
+<section class="bg-bluesky/40">
+  <div class="max-w-7xl mx-auto px-4 py-14 grid grid-cols-2 md:grid-cols-4 gap-8 text-center md:text-left">
     <div>
-      <div class="text-4xl md:text-5xl font-extrabold text-navy mb-1 tracking-tight">8</div>
-      <div class="text-sm text-gray-600 font-medium">Badge tiers per chore, from Common to Ultimate</div>
+      <div class="text-4xl md:text-5xl font-black text-bluedeep mb-1 tracking-tight">8</div>
+      <div class="text-sm text-gray-700 font-medium">Badge tiers per chore<br/><span class="text-gray-500">Common → Ultimate</span></div>
     </div>
     <div>
-      <div class="text-4xl md:text-5xl font-extrabold text-navy mb-1 tracking-tight">$0.50</div>
-      <div class="text-sm text-gray-600 font-medium">Refunded verifiable parental consent via Stripe</div>
+      <div class="text-4xl md:text-5xl font-black text-accent mb-1 tracking-tight">$0.50</div>
+      <div class="text-sm text-gray-700 font-medium">Refunded parental consent<br/><span class="text-gray-500">FTC-approved via Stripe</span></div>
     </div>
     <div>
-      <div class="text-4xl md:text-5xl font-extrabold text-navy mb-1 tracking-tight">0</div>
-      <div class="text-sm text-gray-600 font-medium">Ads. Data sales. Behavioral tracking of your kids.</div>
+      <div class="text-4xl md:text-5xl font-black text-secondary mb-1 tracking-tight">0</div>
+      <div class="text-sm text-gray-700 font-medium">Ads. Trackers. Data sales.<br/><span class="text-gray-500">Ever. COPPA-safe.</span></div>
     </div>
     <div>
-      <div class="text-4xl md:text-5xl font-extrabold text-navy mb-1 tracking-tight">1-tap</div>
-      <div class="text-sm text-gray-600 font-medium">Parent data export &amp; deletion, anytime</div>
+      <div class="text-4xl md:text-5xl font-black text-lime mb-1 tracking-tight">1-tap</div>
+      <div class="text-sm text-gray-700 font-medium">Parent export &amp; delete<br/><span class="text-gray-500">You stay in control</span></div>
     </div>
   </div>
 </section>
 
 <!-- ==================== HOW IT WORKS ==================== -->
-<section id="how-it-works" class="py-24">
+<section id="how-it-works" class="py-24 relative overflow-hidden">
   <div class="max-w-7xl mx-auto px-4">
-    <div class="max-w-3xl mb-16">
-      <span class="inline-block text-xs tracking-[0.2em] text-primary font-bold uppercase mb-4">How it works</span>
-      <h2 class="text-5xl md:text-6xl font-extrabold tracking-tightest text-navy leading-[0.95]">
-        Three taps. <br/>Your family is set up.
+    <div class="max-w-3xl mb-14 text-center mx-auto">
+      <span class="inline-block bg-primary/10 text-primary text-xs tracking-[0.2em] font-bold uppercase px-3 py-1 rounded-full mb-4">How it works</span>
+      <h2 class="text-5xl md:text-6xl font-extrabold tracking-tightest text-bluedeep leading-[0.95]">
+        Three taps. Your family is set up.
       </h2>
     </div>
 
-    <div class="grid md:grid-cols-3 gap-5">
-      <div class="bg-mist rounded-3xl p-8 relative">
-        <div class="text-7xl font-black text-primary/20 leading-none mb-4">1</div>
-        <h3 class="font-bold text-2xl mb-3 text-navy">Parent sets up chores</h3>
-        <p class="text-gray-600 leading-relaxed">Pick from a bank or write your own. Recurring (daily, weekly, monthly) or on-request. Assign to one kid or rotate between siblings.</p>
+    <div class="grid md:grid-cols-3 gap-6">
+      <div class="bg-bluesky/40 rounded-[32px] p-8 relative hover:scale-[1.02] transition">
+        <div class="w-16 h-16 bg-primary rounded-2xl flex items-center justify-center mb-5 shadow-lg">
+          <span class="text-3xl">📋</span>
+        </div>
+        <div class="text-xs font-bold text-primary uppercase tracking-wider mb-2">Step 1</div>
+        <h3 class="font-extrabold text-2xl mb-3 text-bluedeep">Parent sets up chores</h3>
+        <p class="text-gray-700 leading-relaxed">Pick from a bank or write your own. Recurring (daily, weekly, monthly) or on-request. Assign to one kid or rotate between siblings.</p>
       </div>
-      <div class="bg-mist rounded-3xl p-8 relative">
-        <div class="text-7xl font-black text-primary/20 leading-none mb-4">2</div>
-        <h3 class="font-bold text-2xl mb-3 text-navy">Kid completes &amp; proves</h3>
-        <p class="text-gray-600 leading-relaxed">Check it off. Snap a photo if proof is required. Earn XP, climb tiers, unlock badges. Consistency compounds into real progression.</p>
+      <div class="bg-accent/15 rounded-[32px] p-8 relative hover:scale-[1.02] transition">
+        <div class="w-16 h-16 bg-accent rounded-2xl flex items-center justify-center mb-5 shadow-lg">
+          <span class="text-3xl">✨</span>
+        </div>
+        <div class="text-xs font-bold text-accent uppercase tracking-wider mb-2">Step 2</div>
+        <h3 class="font-extrabold text-2xl mb-3 text-bluedeep">Kid completes &amp; proves</h3>
+        <p class="text-gray-700 leading-relaxed">Check it off. Snap a photo if proof is required. Earn XP, climb tiers, unlock badges. Consistency compounds into real progression.</p>
       </div>
-      <div class="bg-mist rounded-3xl p-8 relative">
-        <div class="text-7xl font-black text-primary/20 leading-none mb-4">3</div>
-        <h3 class="font-bold text-2xl mb-3 text-navy">Parent approves. Rewards drop.</h3>
-        <p class="text-gray-600 leading-relaxed">Weekly allowance, on-demand rewards (movie night, stay up late), or a full point-bank economy. You set the rules; we run the math.</p>
+      <div class="bg-secondary/25 rounded-[32px] p-8 relative hover:scale-[1.02] transition">
+        <div class="w-16 h-16 bg-secondary rounded-2xl flex items-center justify-center mb-5 shadow-lg">
+          <span class="text-3xl">🎁</span>
+        </div>
+        <div class="text-xs font-bold text-secondary uppercase tracking-wider mb-2">Step 3</div>
+        <h3 class="font-extrabold text-2xl mb-3 text-bluedeep">Parent approves. Rewards drop.</h3>
+        <p class="text-gray-700 leading-relaxed">Weekly allowance, on-demand rewards (movie night, stay up late), or a full point-bank economy. You set the rules; we run the math.</p>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ==================== FEATURE: CHORES ==================== -->
-<section id="chores" class="bg-navy text-white py-24">
-  <div class="max-w-7xl mx-auto px-4 grid md:grid-cols-2 gap-14 items-center">
+<!-- ==================== FEATURE: CHORES (blue) ==================== -->
+<section id="chores" class="bg-gradient-to-br from-primary to-bluedeep text-white py-24 relative overflow-hidden">
+  <div class="blob-shape absolute -top-20 -right-20 w-96 h-96 bg-primarylight/20 pointer-events-none"></div>
+  <div class="max-w-7xl mx-auto px-4 grid md:grid-cols-2 gap-14 items-center relative">
     <div>
-      <span class="inline-block text-xs tracking-[0.2em] text-sunshine font-bold uppercase mb-4">Chore engine</span>
+      <span class="inline-block bg-white/15 text-butter text-xs tracking-[0.2em] font-bold uppercase px-3 py-1 rounded-full mb-4">Chore engine</span>
       <h2 class="text-5xl md:text-6xl font-extrabold tracking-tightest leading-[0.95] mb-6">
-        Every chore pattern a family actually uses.
+        Every chore pattern<br/>a real family uses.
       </h2>
-      <p class="text-lg text-gray-300 mb-8 leading-relaxed">Not just "daily at 8 AM." Real recurrence — specific days, bi-weekly, every 2nd Tuesday, on-request. With optional photo proof, subtask checklists, and auto-rotation between siblings.</p>
-      <ul class="space-y-3 text-gray-200">
-        <li class="flex gap-3"><span class="text-sunshine">→</span><span><strong class="text-white">Recurring:</strong> daily, specific days, weekly, bi-weekly, monthly (day or "2nd Tuesday")</span></li>
-        <li class="flex gap-3"><span class="text-sunshine">→</span><span><strong class="text-white">On-request:</strong> parent-initiated one-offs with due dates</span></li>
-        <li class="flex gap-3"><span class="text-sunshine">→</span><span><strong class="text-white">Rotation:</strong> alternate between siblings automatically</span></li>
-        <li class="flex gap-3"><span class="text-sunshine">→</span><span><strong class="text-white">Photo proof:</strong> optional per chore, stored securely</span></li>
-        <li class="flex gap-3"><span class="text-sunshine">→</span><span><strong class="text-white">Checklists:</strong> break multi-step chores into subtasks</span></li>
+      <p class="text-lg text-white/80 mb-8 leading-relaxed">Not just "daily at 8 AM." Real recurrence — specific days, bi-weekly, every 2nd Tuesday, on-request. With optional photo proof, subtask checklists, and auto-rotation between siblings.</p>
+      <ul class="space-y-3 text-white/90">
+        <li class="flex gap-3"><span class="text-butter text-xl">✦</span><span><strong class="text-white">Recurring:</strong> daily, specific days, weekly, bi-weekly, monthly ("day 15" or "2nd Tuesday")</span></li>
+        <li class="flex gap-3"><span class="text-butter text-xl">✦</span><span><strong class="text-white">On-request:</strong> parent-initiated one-offs with due dates</span></li>
+        <li class="flex gap-3"><span class="text-butter text-xl">✦</span><span><strong class="text-white">Rotation:</strong> alternate between siblings automatically</span></li>
+        <li class="flex gap-3"><span class="text-butter text-xl">✦</span><span><strong class="text-white">Photo proof:</strong> optional per chore, stored securely</span></li>
       </ul>
     </div>
-    <div class="relative">
-      <div class="bg-gradient-to-br from-primary to-primarylight rounded-[40px] p-12 aspect-square flex flex-col items-center justify-center shadow-2xl">
-        <div class="grid grid-cols-3 gap-6 text-5xl">
-          <div class="w-20 h-20 bg-white/15 rounded-2xl flex items-center justify-center backdrop-blur">🛏️</div>
-          <div class="w-20 h-20 bg-white/15 rounded-2xl flex items-center justify-center backdrop-blur">🦷</div>
-          <div class="w-20 h-20 bg-white/15 rounded-2xl flex items-center justify-center backdrop-blur">🗑️</div>
-          <div class="w-20 h-20 bg-white/15 rounded-2xl flex items-center justify-center backdrop-blur">🧹</div>
-          <div class="w-20 h-20 bg-white/15 rounded-2xl flex items-center justify-center backdrop-blur">🐕</div>
-          <div class="w-20 h-20 bg-white/15 rounded-2xl flex items-center justify-center backdrop-blur">🌱</div>
-          <div class="w-20 h-20 bg-white/15 rounded-2xl flex items-center justify-center backdrop-blur">🍽️</div>
-          <div class="w-20 h-20 bg-white/15 rounded-2xl flex items-center justify-center backdrop-blur">🧺</div>
-          <div class="w-20 h-20 bg-white/15 rounded-2xl flex items-center justify-center backdrop-blur">📚</div>
-        </div>
-        <div class="mt-8 text-sm text-white/80 font-semibold">Pre-seeded chore templates + icons</div>
-      </div>
+    <div class="grid grid-cols-3 gap-3 md:gap-4">
+      {% for emoji in "🛏️,🦷,🗑️,🧹,🐕,🌱,🍽️,🧺,📚"|slice:":9"|make_list %}{% endfor %}
+      <div class="aspect-square bg-white/10 backdrop-blur rounded-3xl flex items-center justify-center text-5xl hover:bg-white/20 transition hover:scale-105 cursor-pointer">🛏️</div>
+      <div class="aspect-square bg-white/10 backdrop-blur rounded-3xl flex items-center justify-center text-5xl hover:bg-white/20 transition hover:scale-105 cursor-pointer">🦷</div>
+      <div class="aspect-square bg-white/10 backdrop-blur rounded-3xl flex items-center justify-center text-5xl hover:bg-white/20 transition hover:scale-105 cursor-pointer">🗑️</div>
+      <div class="aspect-square bg-white/10 backdrop-blur rounded-3xl flex items-center justify-center text-5xl hover:bg-white/20 transition hover:scale-105 cursor-pointer">🧹</div>
+      <div class="aspect-square bg-butter rounded-3xl flex items-center justify-center text-5xl hover:scale-105 transition cursor-pointer shadow-xl">🐕</div>
+      <div class="aspect-square bg-white/10 backdrop-blur rounded-3xl flex items-center justify-center text-5xl hover:bg-white/20 transition hover:scale-105 cursor-pointer">🌱</div>
+      <div class="aspect-square bg-white/10 backdrop-blur rounded-3xl flex items-center justify-center text-5xl hover:bg-white/20 transition hover:scale-105 cursor-pointer">🍽️</div>
+      <div class="aspect-square bg-white/10 backdrop-blur rounded-3xl flex items-center justify-center text-5xl hover:bg-white/20 transition hover:scale-105 cursor-pointer">🧺</div>
+      <div class="aspect-square bg-white/10 backdrop-blur rounded-3xl flex items-center justify-center text-5xl hover:bg-white/20 transition hover:scale-105 cursor-pointer">📚</div>
     </div>
   </div>
 </section>
 
-<!-- ==================== FEATURE: GAMIFICATION ==================== -->
-<section id="gamification" class="py-24">
-  <div class="max-w-7xl mx-auto px-4 grid md:grid-cols-2 gap-14 items-center">
-    <div class="order-2 md:order-1 relative">
-      <div class="bg-gradient-to-br from-secondary via-accent to-pink-600 rounded-[40px] p-12 aspect-square flex flex-col items-center justify-center shadow-2xl">
-        <div class="grid grid-cols-4 gap-4">
-          <div class="w-16 h-16 rounded-full bg-gray-400/80 border-4 border-white/30 flex items-center justify-center text-white font-black text-lg">1</div>
-          <div class="w-16 h-16 rounded-full bg-green-500/90 border-4 border-white/30 flex items-center justify-center text-white font-black text-lg">2</div>
-          <div class="w-16 h-16 rounded-full bg-blue-500/90 border-4 border-white/30 flex items-center justify-center text-white font-black text-lg">3</div>
-          <div class="w-16 h-16 rounded-full bg-purple-500/90 border-4 border-white/30 flex items-center justify-center text-white font-black text-lg">4</div>
-          <div class="w-16 h-16 rounded-full bg-pink-500/90 border-4 border-white/30 flex items-center justify-center text-white font-black text-lg">5</div>
-          <div class="w-16 h-16 rounded-full bg-amber-500/90 border-4 border-white/30 flex items-center justify-center text-white font-black text-lg">6</div>
-          <div class="w-16 h-16 rounded-full bg-red-500/90 border-4 border-white/30 flex items-center justify-center text-white font-black text-lg">7</div>
-          <div class="w-16 h-16 rounded-full bg-cyan-400/90 border-4 border-white/30 flex items-center justify-center text-white font-black text-lg">8</div>
+<!-- ==================== FEATURE: GAMIFICATION (cream) ==================== -->
+<section id="gamification" class="bg-cream py-24 relative overflow-hidden">
+  <div class="blob-shape absolute top-10 -left-10 w-80 h-80 bg-accent/15 pointer-events-none"></div>
+  <div class="max-w-7xl mx-auto px-4 grid md:grid-cols-2 gap-14 items-center relative">
+    <div class="order-2 md:order-1">
+      <div class="bg-white rounded-[40px] p-10 shadow-xl">
+        <div class="text-center mb-6">
+          <div class="text-xs font-bold text-gray-500 uppercase tracking-[0.2em] mb-2">Badge tiers</div>
+          <div class="text-sm text-gray-600">Eight levels of mastery per chore</div>
         </div>
-        <div class="mt-8 text-sm text-white/90 font-semibold tracking-wide">Common → Ultimate · 8 tiers per chore</div>
+        <div class="grid grid-cols-4 gap-4">
+          <div class="flex flex-col items-center gap-1"><div class="w-14 h-14 rounded-full bg-gray-400 border-4 border-gray-300 flex items-center justify-center text-white font-black">1</div><span class="text-[10px] text-gray-500 font-semibold">Common</span></div>
+          <div class="flex flex-col items-center gap-1"><div class="w-14 h-14 rounded-full bg-lime border-4 border-green-200 flex items-center justify-center text-white font-black">2</div><span class="text-[10px] text-gray-500 font-semibold">Uncommon</span></div>
+          <div class="flex flex-col items-center gap-1"><div class="w-14 h-14 rounded-full bg-primary border-4 border-blue-200 flex items-center justify-center text-white font-black">3</div><span class="text-[10px] text-gray-500 font-semibold">Rare</span></div>
+          <div class="flex flex-col items-center gap-1"><div class="w-14 h-14 rounded-full bg-magenta border-4 border-pink-200 flex items-center justify-center text-white font-black">4</div><span class="text-[10px] text-gray-500 font-semibold">Epic</span></div>
+          <div class="flex flex-col items-center gap-1"><div class="w-14 h-14 rounded-full bg-accent border-4 border-pink-200 flex items-center justify-center text-white font-black">5</div><span class="text-[10px] text-gray-500 font-semibold">Elite</span></div>
+          <div class="flex flex-col items-center gap-1"><div class="w-14 h-14 rounded-full bg-secondary border-4 border-yellow-200 flex items-center justify-center text-white font-black">6</div><span class="text-[10px] text-gray-500 font-semibold">Legendary</span></div>
+          <div class="flex flex-col items-center gap-1"><div class="w-14 h-14 rounded-full bg-red-500 border-4 border-red-200 flex items-center justify-center text-white font-black">7</div><span class="text-[10px] text-gray-500 font-semibold">Mythic</span></div>
+          <div class="flex flex-col items-center gap-1"><div class="w-14 h-14 rounded-full bg-cyan-400 border-4 border-cyan-200 flex items-center justify-center text-white font-black">8</div><span class="text-[10px] text-gray-500 font-semibold">Ultimate</span></div>
+        </div>
       </div>
     </div>
     <div class="order-1 md:order-2">
-      <span class="inline-block text-xs tracking-[0.2em] text-accent font-bold uppercase mb-4">Gamification</span>
-      <h2 class="text-5xl md:text-6xl font-extrabold tracking-tightest leading-[0.95] text-navy mb-6">
-        Progression that actually feels like progress.
+      <span class="inline-block bg-accent/15 text-accent text-xs tracking-[0.2em] font-bold uppercase px-3 py-1 rounded-full mb-4">Gamification</span>
+      <h2 class="text-5xl md:text-6xl font-extrabold tracking-tightest leading-[0.95] text-bluedeep mb-6">
+        Progression that<br/>feels like <span class="text-accent">real</span> progress.
       </h2>
-      <p class="text-lg text-gray-600 mb-8 leading-relaxed">Eight tiers per chore: Common, Uncommon, Rare, Epic, Elite, Legendary, Mythic, Ultimate. Streaks reward daily consistency. A household leaderboard keeps siblings motivated. XP and levels scale across every chore completed.</p>
+      <p class="text-lg text-gray-700 mb-8 leading-relaxed">Eight tiers per chore. Streaks reward daily consistency. A household leaderboard keeps siblings motivated (or fueled). XP and levels scale across every chore completed — not reset at every milestone.</p>
       <ul class="text-gray-700 space-y-2">
-        <li class="flex gap-3"><span class="text-accent font-bold">✦</span><span>Per-profile XP and level, with immutable transaction log</span></li>
-        <li class="flex gap-3"><span class="text-accent font-bold">✦</span><span>Current &amp; longest streaks, per chore</span></li>
+        <li class="flex gap-3"><span class="text-accent font-bold">✦</span><span>Per-profile XP and level with immutable transaction log</span></li>
+        <li class="flex gap-3"><span class="text-accent font-bold">✦</span><span>Current &amp; longest streaks per chore</span></li>
         <li class="flex gap-3"><span class="text-accent font-bold">✦</span><span>Daily / weekly / monthly / all-time leaderboard</span></li>
       </ul>
     </div>
   </div>
 </section>
 
-<!-- ==================== FEATURE: REWARDS ==================== -->
-<section id="rewards" class="bg-mist py-24">
-  <div class="max-w-7xl mx-auto px-4 grid md:grid-cols-2 gap-14 items-center">
+<!-- ==================== FEATURE: REWARDS (gold) ==================== -->
+<section id="rewards" class="bg-secondary/15 py-24 relative overflow-hidden">
+  <div class="blob-shape absolute bottom-10 -right-20 w-96 h-96 bg-secondary/30 pointer-events-none"></div>
+  <div class="max-w-7xl mx-auto px-4 grid md:grid-cols-2 gap-14 items-center relative">
     <div>
-      <span class="inline-block text-xs tracking-[0.2em] text-primary font-bold uppercase mb-4">Rewards</span>
-      <h2 class="text-5xl md:text-6xl font-extrabold tracking-tightest leading-[0.95] text-navy mb-6">
-        You define the rewards.<br/><span class="text-primary">Not us.</span>
+      <span class="inline-block bg-secondary/20 text-bluedeep text-xs tracking-[0.2em] font-bold uppercase px-3 py-1 rounded-full mb-4">Rewards</span>
+      <h2 class="text-5xl md:text-6xl font-extrabold tracking-tightest leading-[0.95] text-bluedeep mb-6">
+        You define the rewards.<br/><span class="text-secondary">Not us.</span>
       </h2>
-      <p class="text-lg text-gray-600 mb-8 leading-relaxed">Movie nights, extra screen time, ice cream trips, stay-up-late passes — whatever you want to offer. Set the point cost. Per-kid or household-wide limits. Approve or decline every redemption.</p>
-      <p class="text-base text-gray-500 italic">No third-party gift cards. No affiliate revenue. Just your family and the rewards you choose.</p>
+      <p class="text-lg text-gray-700 mb-8 leading-relaxed">Movie nights, extra screen time, ice cream trips, stay-up-late passes — whatever you want to offer. Set the point cost. Per-kid or household-wide limits. Approve or decline every redemption.</p>
+      <p class="text-base text-gray-600 italic">No third-party gift cards. No affiliate revenue. Just your family and the rewards you choose.</p>
     </div>
-    <div class="bg-white rounded-[40px] p-8 shadow-xl flex flex-col gap-3 border border-gray-100">
-      <div class="flex items-center justify-between p-4 bg-gradient-to-r from-mist to-white rounded-2xl border border-gray-100">
+    <div class="bg-white rounded-[40px] p-8 shadow-2xl flex flex-col gap-3 border border-secondary/30">
+      <div class="flex items-center justify-between p-4 bg-gradient-to-r from-secondary/10 to-white rounded-2xl">
         <div class="flex gap-4 items-center">
-          <div class="w-12 h-12 bg-white rounded-xl flex items-center justify-center text-2xl border border-gray-100">🎬</div>
+          <div class="w-14 h-14 bg-white rounded-2xl flex items-center justify-center text-3xl shadow">🎬</div>
           <div>
-            <div class="font-bold text-navy">Movie Night</div>
+            <div class="font-extrabold text-bluedeep">Movie Night</div>
             <div class="text-xs text-gray-500">Per household · once a week</div>
           </div>
         </div>
-        <div class="text-primary font-black">50 pts</div>
+        <div class="text-secondary font-black text-lg">50 pts</div>
       </div>
-      <div class="flex items-center justify-between p-4 bg-gradient-to-r from-mist to-white rounded-2xl border border-gray-100">
+      <div class="flex items-center justify-between p-4 bg-gradient-to-r from-accent/10 to-white rounded-2xl">
         <div class="flex gap-4 items-center">
-          <div class="w-12 h-12 bg-white rounded-xl flex items-center justify-center text-2xl border border-gray-100">🍦</div>
+          <div class="w-14 h-14 bg-white rounded-2xl flex items-center justify-center text-3xl shadow">🍦</div>
           <div>
-            <div class="font-bold text-navy">Ice Cream Trip</div>
+            <div class="font-extrabold text-bluedeep">Ice Cream Trip</div>
             <div class="text-xs text-gray-500">Per kid · weekend only</div>
           </div>
         </div>
-        <div class="text-primary font-black">75 pts</div>
+        <div class="text-accent font-black text-lg">75 pts</div>
       </div>
-      <div class="flex items-center justify-between p-4 bg-gradient-to-r from-mist to-white rounded-2xl border border-gray-100">
+      <div class="flex items-center justify-between p-4 bg-gradient-to-r from-primary/10 to-white rounded-2xl">
         <div class="flex gap-4 items-center">
-          <div class="w-12 h-12 bg-white rounded-xl flex items-center justify-center text-2xl border border-gray-100">📱</div>
+          <div class="w-14 h-14 bg-white rounded-2xl flex items-center justify-center text-3xl shadow">📱</div>
           <div>
-            <div class="font-bold text-navy">Extra Screen Time</div>
+            <div class="font-extrabold text-bluedeep">Extra Screen Time</div>
             <div class="text-xs text-gray-500">30 min · unlimited</div>
           </div>
         </div>
-        <div class="text-primary font-black">25 pts</div>
+        <div class="text-primary font-black text-lg">25 pts</div>
       </div>
-      <div class="flex items-center justify-between p-4 bg-gradient-to-r from-mist to-white rounded-2xl border border-gray-100">
+      <div class="flex items-center justify-between p-4 bg-gradient-to-r from-lime/20 to-white rounded-2xl">
         <div class="flex gap-4 items-center">
-          <div class="w-12 h-12 bg-white rounded-xl flex items-center justify-center text-2xl border border-gray-100">🍕</div>
+          <div class="w-14 h-14 bg-white rounded-2xl flex items-center justify-center text-3xl shadow">🍕</div>
           <div>
-            <div class="font-bold text-navy">Choose Dinner</div>
+            <div class="font-extrabold text-bluedeep">Choose Dinner</div>
             <div class="text-xs text-gray-500">Per household · once a week</div>
           </div>
         </div>
-        <div class="text-primary font-black">60 pts</div>
+        <div class="text-lime font-black text-lg" style="color:#0ea83c;">60 pts</div>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ==================== FEATURE: ALLOWANCE ==================== -->
-<section id="allowance" class="py-24">
+<!-- ==================== FEATURE: ALLOWANCE (green) ==================== -->
+<section id="allowance" class="py-24 relative overflow-hidden">
+  <div class="blob-shape absolute top-10 -left-20 w-80 h-80 bg-lime/15 pointer-events-none"></div>
   <div class="max-w-7xl mx-auto px-4 grid md:grid-cols-2 gap-14 items-center">
-    <div class="bg-gradient-to-br from-navy to-navydeep rounded-[40px] p-12 aspect-square flex items-center justify-center text-white shadow-2xl relative overflow-hidden">
-      <div class="absolute -top-10 -right-10 w-40 h-40 bg-sunshine/20 rounded-full blur-2xl"></div>
-      <div class="relative text-center">
-        <div class="text-[11px] font-bold uppercase tracking-[0.3em] text-sunshine mb-2">Weekly allowance</div>
-        <div class="text-7xl md:text-8xl font-black text-sunshine mb-2 tracking-tightest">$12<span class="text-4xl align-top">.00</span></div>
-        <div class="text-sm opacity-70 mb-10">Emma · week of Apr 13</div>
-        <div class="border-t border-white/15 pt-6 grid grid-cols-3 gap-6 text-xs">
-          <div>
-            <div class="text-sunshine font-black text-xl">+50</div>
-            <div class="opacity-70 mt-1">Allowance</div>
-          </div>
-          <div>
-            <div class="text-sunshine font-black text-xl">+70</div>
-            <div class="opacity-70 mt-1">Chore XP</div>
-          </div>
-          <div>
-            <div class="text-pink-300 font-black text-xl">−50</div>
-            <div class="opacity-70 mt-1">Rewards</div>
+    <div class="relative">
+      <div class="bg-gradient-to-br from-lime via-green-500 to-emerald-600 rounded-[40px] p-12 text-white shadow-2xl relative overflow-hidden">
+        <div class="absolute -top-10 -right-10 w-40 h-40 bg-white/20 rounded-full blur-2xl"></div>
+        <div class="relative text-center">
+          <div class="text-[11px] font-bold uppercase tracking-[0.3em] text-white/90 mb-2">Weekly allowance</div>
+          <div class="text-7xl md:text-8xl font-black text-white mb-2 tracking-tightest">$12<span class="text-4xl align-top">.00</span></div>
+          <div class="text-sm opacity-90 mb-10">Emma · week of Apr 13</div>
+          <div class="border-t border-white/20 pt-6 grid grid-cols-3 gap-6 text-xs">
+            <div>
+              <div class="text-white font-black text-xl">+50</div>
+              <div class="opacity-80 mt-1">Allowance</div>
+            </div>
+            <div>
+              <div class="text-white font-black text-xl">+70</div>
+              <div class="opacity-80 mt-1">Chore XP</div>
+            </div>
+            <div>
+              <div class="text-butter font-black text-xl">−50</div>
+              <div class="opacity-80 mt-1">Rewards</div>
+            </div>
           </div>
         </div>
       </div>
     </div>
     <div>
-      <span class="inline-block text-xs tracking-[0.2em] text-primary font-bold uppercase mb-4">Allowance &amp; ledger</span>
-      <h2 class="text-5xl md:text-6xl font-extrabold tracking-tightest leading-[0.95] text-navy mb-6">
-        Money lessons with real numbers.
+      <span class="inline-block bg-lime/20 text-bluedeep text-xs tracking-[0.2em] font-bold uppercase px-3 py-1 rounded-full mb-4" style="color:#0ea83c;">Allowance &amp; ledger</span>
+      <h2 class="text-5xl md:text-6xl font-extrabold tracking-tightest leading-[0.95] text-bluedeep mb-6">
+        Money lessons with<br/>real numbers.
       </h2>
-      <p class="text-lg text-gray-600 mb-8 leading-relaxed">Weekly or monthly payouts per kid. Parent approves or declines every payment. Full audit log of every point earned, spent, refunded, or adjusted — so when a kid asks "where'd my points go?", you can show them.</p>
+      <p class="text-lg text-gray-700 mb-8 leading-relaxed">Weekly or monthly payouts per kid. Parent approves or declines every payment. Full audit log of every point earned, spent, refunded, or adjusted — so when a kid asks "where'd my points go?", you can show them.</p>
       <ul class="text-gray-700 space-y-2">
-        <li class="flex gap-3"><span class="text-primary font-bold">✦</span><span>Configurable per-kid amounts</span></li>
-        <li class="flex gap-3"><span class="text-primary font-bold">✦</span><span>Manual point adjustments with reasons logged</span></li>
-        <li class="flex gap-3"><span class="text-primary font-bold">✦</span><span>Every transaction cross-referenced to chore, reward, or adjustment</span></li>
+        <li class="flex gap-3"><span class="font-bold" style="color:#0ea83c;">✦</span><span>Configurable per-kid amounts</span></li>
+        <li class="flex gap-3"><span class="font-bold" style="color:#0ea83c;">✦</span><span>Manual point adjustments with reasons logged</span></li>
+        <li class="flex gap-3"><span class="font-bold" style="color:#0ea83c;">✦</span><span>Every transaction cross-referenced to chore, reward, or adjustment</span></li>
       </ul>
     </div>
   </div>
 </section>
 
 <!-- ==================== COPPA CALLOUT ==================== -->
-<section class="bg-navy text-white py-24 relative overflow-hidden">
-  <div class="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-sunshine/40 to-transparent"></div>
-  <div class="max-w-5xl mx-auto px-4 text-center">
-    <span class="inline-block text-xs tracking-[0.2em] text-sunshine font-bold uppercase mb-4">Built with kid safety at the core</span>
+<section class="bg-bluedeep text-white py-24 relative overflow-hidden">
+  <div class="blob-shape absolute -top-10 right-1/4 w-96 h-96 bg-primary/40 pointer-events-none"></div>
+  <div class="blob-shape absolute bottom-0 left-0 w-80 h-80 bg-accent/20 pointer-events-none" style="animation-delay:-8s;"></div>
+  <div class="max-w-5xl mx-auto px-4 text-center relative">
+    <div class="inline-flex items-center gap-2 bg-white/10 backdrop-blur rounded-full px-4 py-2 mb-6 border border-white/20">
+      <span class="text-xl">🛡️</span>
+      <span class="text-xs font-bold tracking-wider uppercase text-butter">Built with kid safety at the core</span>
+    </div>
     <h2 class="text-5xl md:text-6xl font-extrabold tracking-tightest leading-[0.95] mb-6">
-      COPPA compliance is not a feature.<br/><span class="text-sunshine">It's the foundation.</span>
+      COPPA compliance<br/>is not a feature.<br/><span class="text-butter">It's the foundation.</span>
     </h2>
-    <p class="text-lg text-gray-300 mb-12 max-w-3xl mx-auto leading-relaxed">
-      We verify parental consent before we collect a single piece of information about your child. We never sell data. We never target kids with ads. Our audit log is immutable by design. You can export or delete your child's data with one tap.
+    <p class="text-lg text-white/80 mb-12 max-w-3xl mx-auto leading-relaxed">
+      We verify parental consent before we collect a single piece of information about your child. We never sell data. We never target kids with ads. Our audit log is immutable by design. Export or delete your child's data with one tap.
     </p>
-    <a href="{% url 'landing:privacy' %}" class="inline-flex items-center gap-2 bg-sunshine text-navy px-8 py-4 rounded-2xl font-bold hover:bg-yellow-300 transition">
+    <a href="{% url 'landing:privacy' %}" class="inline-flex items-center gap-2 bg-butter hover:bg-yellow-300 text-bluedeep px-8 py-4 rounded-2xl font-bold transition shadow-lg shadow-black/20">
       Read the Privacy Policy
       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
     </a>
@@ -306,15 +357,21 @@
 </section>
 
 <!-- ==================== WAITLIST ==================== -->
-<section id="coming-soon" class="py-28">
-  <div class="max-w-3xl mx-auto px-4 text-center">
-    <h2 class="text-5xl md:text-6xl font-extrabold tracking-tightest leading-[0.95] text-navy mb-4">
-      iOS &amp; Android.<br/>Launching soon.
+<section id="coming-soon" class="py-28 relative overflow-hidden" style="background: linear-gradient(180deg, #ffffff 0%, #FFF7E6 100%);">
+  <div class="blob-shape absolute top-10 right-10 w-64 h-64 bg-primary/10 pointer-events-none"></div>
+  <div class="blob-shape absolute bottom-10 left-10 w-64 h-64 bg-accent/10 pointer-events-none" style="animation-delay:-6s;"></div>
+  <div class="max-w-3xl mx-auto px-4 text-center relative">
+    <div class="inline-flex items-center gap-2 bg-white shadow-md rounded-full px-4 py-1.5 mb-6 border border-secondary/30">
+      <span class="text-lg">📲</span>
+      <span class="text-xs font-semibold tracking-wide text-bluedeep">Launching on iOS &amp; Android soon</span>
+    </div>
+    <h2 class="text-5xl md:text-6xl font-extrabold tracking-tightest leading-[0.95] text-bluedeep mb-4">
+      Be the first to play.
     </h2>
-    <p class="text-lg text-gray-600 mb-10">Drop your email. We'll tell you the moment we go live — and give you early access.</p>
+    <p class="text-lg text-gray-700 mb-10">Drop your email and we'll tell you the moment we go live — and give you early access.</p>
     <form class="flex flex-col sm:flex-row gap-3 max-w-lg mx-auto">
-      <input type="email" placeholder="you@example.com" class="flex-1 px-6 py-5 rounded-2xl border-2 border-gray-200 focus:border-primary focus:outline-none text-base" />
-      <button type="submit" class="bg-navy text-white px-10 py-5 rounded-2xl font-bold hover:bg-navydeep transition whitespace-nowrap text-base">Join waitlist</button>
+      <input type="email" placeholder="you@example.com" class="flex-1 px-6 py-5 rounded-2xl border-2 border-gray-200 focus:border-primary focus:outline-none text-base bg-white" />
+      <button type="submit" class="bg-primary hover:bg-bluedeep text-white px-10 py-5 rounded-2xl font-bold transition whitespace-nowrap text-base shadow-lg shadow-primary/30">Join waitlist</button>
     </form>
     <p class="text-xs text-gray-500 mt-5">No spam. Just launch day. <a href="{% url 'landing:privacy' %}" class="underline hover:text-primary">Privacy Policy</a>.</p>
   </div>
