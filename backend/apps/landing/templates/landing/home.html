@@ -19,13 +19,13 @@
         <!-- playful kicker pill -->
         <div class="inline-flex items-center gap-2 bg-white shadow-md rounded-full px-4 py-1.5 mb-6 border border-bluesky">
           <span class="text-lg">🎉</span>
-          <span class="text-xs font-semibold tracking-wide text-bluedeep">Coming this spring — waitlist open</span>
+          <span class="text-xs font-semibold tracking-wide text-bluedeep">Coming soon — waitlist open</span>
         </div>
 
         <h1 class="hero-headline text-6xl md:text-7xl lg:text-[5.5rem] mb-6 text-bluedeep">
           Chores kids<br/>
           <span class="relative inline-block">
-            <span class="relative z-10">actually</span>
+            <span class="relative z-10 display-wonk text-accent">actually</span>
             <svg class="absolute -bottom-2 left-0 w-full" viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6 Q 50 0 100 6 T 200 6" stroke="#ebad25" stroke-width="6" fill="none" stroke-linecap="round"/></svg>
           </span><br/>
           want to do.
@@ -57,17 +57,17 @@
         </div>
       </div>
 
-      <!-- RIGHT: phone + floating badge card -->
-      <div class="md:col-span-6 relative flex justify-center md:justify-end items-center min-h-[560px] md:min-h-[680px]">
+      <!-- RIGHT: phone + floating badge card (pulled left for visual balance) -->
+      <div class="md:col-span-6 relative flex justify-center md:justify-start items-center min-h-[560px] md:min-h-[680px] md:pl-4">
         <!-- concentric halo around phone -->
-        <div class="absolute w-[420px] h-[420px] rounded-full bg-primary/5 pointer-events-none"></div>
-        <div class="absolute w-[340px] h-[340px] rounded-full bg-primary/10 pointer-events-none"></div>
+        <div class="absolute left-1/2 md:left-[38%] top-1/2 -translate-x-1/2 -translate-y-1/2 w-[420px] h-[420px] rounded-full bg-primary/5 pointer-events-none"></div>
+        <div class="absolute left-1/2 md:left-[38%] top-1/2 -translate-x-1/2 -translate-y-1/2 w-[340px] h-[340px] rounded-full bg-primary/10 pointer-events-none"></div>
 
         <div class="relative">
           {% include "landing/_phone_mockup.html" %}
 
-          <!-- floating badge card -->
-          <div class="absolute -right-8 md:-right-20 top-16 bg-white rounded-3xl p-5 shadow-2xl w-60 border border-gray-100 hidden sm:block transform rotate-[4deg]">
+          <!-- floating badge card — now to the right of the phone since phone is left -->
+          <div class="absolute -right-10 md:-right-20 top-16 bg-white rounded-3xl p-5 shadow-2xl w-60 border border-gray-100 hidden sm:block transform rotate-[4deg]">
             <div class="flex items-center gap-3 mb-3">
               <div class="w-12 h-12 bg-gradient-to-br from-secondary to-accent rounded-2xl flex items-center justify-center text-2xl shadow-lg">🏆</div>
               <div>
@@ -81,8 +81,8 @@
             </div>
           </div>
 
-          <!-- floating points card (bottom left) -->
-          <div class="absolute -left-6 md:-left-16 bottom-20 bg-lime rounded-3xl p-5 shadow-2xl w-52 border border-white/30 hidden sm:block transform rotate-[-6deg]">
+          <!-- floating points card (bottom, slightly right) -->
+          <div class="absolute -right-4 md:-right-8 bottom-20 bg-lime rounded-3xl p-5 shadow-2xl w-52 border border-white/30 hidden sm:block transform rotate-[-6deg]">
             <div class="flex items-center gap-3">
               <div class="text-3xl">💰</div>
               <div>

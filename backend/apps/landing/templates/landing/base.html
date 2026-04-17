@@ -36,13 +36,35 @@
       },
     };
   </script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Fraunces:opsz,wght,SOFT,WONK@9..144,400;9..144,500;9..144,600;9..144,700;9..144,800;9..144,900;9..144,600,100;9..144,700,100;9..144,800,100;9..144,900,100&display=swap" rel="stylesheet" />
   <style>
-    /* Brand kit: Inter primary (600) for headings, Inter secondary (400) for body */
+    /* Body and UI text: Inter (per brand kit) */
     body { font-family: 'Inter', sans-serif; font-weight: 400; }
-    h1, h2, h3, h4, .display { font-family: 'Inter', sans-serif; font-weight: 700; }
+    /* Display headlines: Fraunces — serif with character.
+       SOFT axis set to 100 (max softness/warmth, playful/approachable per brand kit). */
+    h1, h2, h3, .display {
+      font-family: 'Fraunces', 'Inter', serif;
+      font-variation-settings: 'opsz' 144, 'SOFT' 100;
+      letter-spacing: -0.02em;
+    }
+    h4, .display-small {
+      font-family: 'Fraunces', 'Inter', serif;
+      font-variation-settings: 'opsz' 48, 'SOFT' 100;
+    }
+    .hero-headline {
+      letter-spacing: -0.035em;
+      line-height: 0.95;
+      font-weight: 800;
+      font-variation-settings: 'opsz' 144, 'SOFT' 100;
+    }
+    /* An extra-soft "wonk" variant for playful moments (the underlined word, pull-quotes) */
+    .display-wonk {
+      font-family: 'Fraunces', 'Inter', serif;
+      font-variation-settings: 'opsz' 144, 'SOFT' 100, 'WONK' 1;
+      font-style: italic;
+    }
     .dropdown:hover .dropdown-menu { display: block; }
-    .hero-headline { letter-spacing: -0.04em; line-height: 0.92; font-weight: 800; }
+
     /* Playful blob shapes for expressive sections */
     .blob-shape {
       border-radius: 63% 37% 54% 46% / 55% 48% 52% 45%;
@@ -59,7 +81,7 @@
   {% block announcement %}
   <div class="bg-butter text-bluedeep text-sm">
     <div class="max-w-7xl mx-auto px-4 py-2.5 flex items-center justify-center gap-4 text-center">
-      <span class="font-medium">Now accepting waitlist signups — early access this spring.</span>
+      <span class="font-medium">Now accepting waitlist signups — coming soon to iOS &amp; Android.</span>
       <a href="{% url 'landing:support' %}" class="bg-bluedeep text-white px-4 py-1 rounded-full text-xs font-semibold hover:bg-bluedeepdeep whitespace-nowrap">Join the waitlist →</a>
     </div>
   </div>
