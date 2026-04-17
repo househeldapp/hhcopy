@@ -1,41 +1,46 @@
-{% extends "landing/base.html" %}
+{% extends "landing/_docs_shell.html" %}
 
 {% block title %}Support — HouseHeld{% endblock %}
 
-{% block content %}
-<article class="max-w-2xl mx-auto px-4 py-12">
-  <h1 class="text-4xl font-bold mb-4">Support</h1>
-  <p class="text-gray-600 mb-10">We&rsquo;re a small team. We read every message and respond as fast as we can.</p>
+{% block doc_heading %}
+<nav class="text-xs text-gray-500 mb-5 font-medium">
+  <a href="{% url 'landing:home' %}" class="hover:text-primary">HouseHeld</a>
+  <span class="mx-2 text-gray-300">/</span>
+  <span>Support</span>
+</nav>
+<h1 class="text-4xl md:text-5xl font-bold tracking-tight text-bluedeep mb-2">Support</h1>
+<p class="text-sm text-gray-500 mb-10">Reach the right person on the team the fastest way.</p>
+{% endblock %}
 
-  <div class="space-y-6">
-    <div class="border border-gray-200 rounded-lg p-6">
-      <h2 class="font-semibold text-lg mb-2">General questions &amp; bug reports</h2>
-      <p class="text-gray-600 mb-2">Email us and we&rsquo;ll help you out.</p>
-      <a href="mailto:{{ support_email }}" class="text-primary font-medium">{{ support_email }}</a>
-    </div>
-
-    <div class="border border-gray-200 rounded-lg p-6">
-      <h2 class="font-semibold text-lg mb-2">Privacy questions</h2>
-      <p class="text-gray-600 mb-2">Data access, deletion requests, COPPA concerns.</p>
-      <a href="mailto:{{ privacy_email }}" class="text-primary font-medium">{{ privacy_email }}</a>
-      <p class="text-sm text-gray-500 mt-2">
-        Or see <a href="{% url 'landing:parent-rights' %}" class="text-primary hover:underline">Parent Data Rights</a> for self-service.
-      </p>
-    </div>
-
-    <div class="border border-gray-200 rounded-lg p-6">
-      <h2 class="font-semibold text-lg mb-2">Billing</h2>
-      <p class="text-gray-600 mb-2">Subscription questions, refunds, invoices.</p>
-      <a href="mailto:{{ support_email }}" class="text-primary font-medium">{{ support_email }}</a>
-    </div>
-
-    <div class="border border-gray-200 rounded-lg p-6">
-      <h2 class="font-semibold text-lg mb-2">Mailing address</h2>
-      <p class="text-gray-600">
-        {{ company_name }}<br />
-        [COMPANY_ADDRESS]
-      </p>
-    </div>
+{% block doc_body %}
+<div class="space-y-5">
+  <div class="border border-gray-200 rounded-md p-6">
+    <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">General questions and bug reports</h2>
+    <p class="text-gray-600 mb-3">For anything that isn't privacy or billing related.</p>
+    <a href="mailto:{{ support_email }}" class="text-primary font-medium">{{ support_email }}</a>
   </div>
-</article>
+
+  <div class="border border-gray-200 rounded-md p-6">
+    <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">Privacy and data requests</h2>
+    <p class="text-gray-600 mb-3">Data access, deletion, COPPA and consent concerns.</p>
+    <a href="mailto:{{ privacy_email }}" class="text-primary font-medium">{{ privacy_email }}</a>
+    <p class="text-sm text-gray-500 mt-3">
+      For self-service, see <a href="{% url 'landing:parent-rights' %}">Parent Data Rights</a>.
+    </p>
+  </div>
+
+  <div class="border border-gray-200 rounded-md p-6">
+    <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">Billing</h2>
+    <p class="text-gray-600 mb-3">Subscription questions, refunds, invoices.</p>
+    <a href="mailto:{{ support_email }}" class="text-primary font-medium">{{ support_email }}</a>
+  </div>
+
+  <div class="border border-gray-200 rounded-md p-6">
+    <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">Mailing address</h2>
+    <p class="text-gray-700">
+      {{ company_name }}<br />
+      [COMPANY_ADDRESS]
+    </p>
+  </div>
+</div>
 {% endblock %}
