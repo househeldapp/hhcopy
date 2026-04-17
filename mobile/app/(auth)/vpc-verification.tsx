@@ -5,7 +5,6 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href, useLocalSearchParams } from 'expo-router';
@@ -13,25 +12,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
 import { Button } from '../../src/components/ui';
 import { compliance } from '../../src/services';
-
-// Native-only Stripe SDK import. On web this hook is stubbed — the screen
-// below renders a "not available on web" message when Platform.OS === 'web'.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const useStripe: () => {
-  initPaymentSheet: (opts: {
-    merchantDisplayName: string;
-    paymentIntentClientSecret: string;
-    allowsDelayedPaymentMethods: boolean;
-    returnURL: string;
-  }) => Promise<{ error?: { message: string } }>;
-  presentPaymentSheet: () => Promise<{ error?: { message: string; code?: string } }>;
-} =
-  Platform.OS === 'web'
-    ? () => ({
-        initPaymentSheet: async () => ({ error: { message: 'Stripe is not available on web.' } }),
-        presentPaymentSheet: async () => ({ error: { message: 'Stripe is not available on web.' } }),
-      })
-    : require('@stripe/stripe-react-native').useStripe;
+// Metro resolves stripeHook.native.ts or stripeHook.web.ts per platform,
+// so stripe-react-native is never touched on web.
+import { useStripeVpc } from '../../src/services/stripeHook';
 
 // VPC = Verifiable Parental Consent.
 // We create a Stripe PaymentIntent for $0.50, open PaymentSheet, and on success
@@ -47,7 +30,7 @@ export default function VPCVerification() {
   const profileId = params.profile_id ?? '';
   const thirdPartyConsent = params.third_party === '1';
 
-  const { initPaymentSheet, presentPaymentSheet } = useStripe();
+  const { initPaymentSheet, presentPaymentSheet } = useStripeVpc();
 
   const [state, setState] = useState<
     'idle' | 'initiating' | 'ready' | 'presenting' | 'confirming' | 'verified' | 'error'
