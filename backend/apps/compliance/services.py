@@ -151,6 +151,90 @@ def initiate_stripe_vpc(
     return {"payment_intent_id": intent.id, "client_secret": intent.client_secret or ""}
 
 
+def initiate_stripe_checkout_vpc(
+    *,
+    actor,
+    subject_profile: Profile,
+    success_url: str,
+    cancel_url: str,
+    ip: str | None = None,
+    user_agent: str = "",
+) -> dict[str, str]:
+    """Create a Stripe Checkout session (mode=payment) for the $0.50 VPC charge.
+
+    Used by the mobile web flow (stripe-react-native is native-only). Stripe
+    redirects back to `success_url` after payment; the `payment_intent.succeeded`
+    webhook then stamps the profile's consent server-side.
+    """
+    if subject_profile.household.owner_id != actor.id:
+        raise VPCError("You can only initiate VPC for your own household's profiles.")
+
+    amount_cents = getattr(settings, "COPPA_VPC_CHARGE_CENTS", 50)
+    currency = "usd"
+
+    if _stripe_key_is_placeholder():
+        raise VPCError(
+            "Stripe is not configured on the server. Set STRIPE_SECRET_KEY to a real test key."
+        )
+
+    metadata = {
+        "purpose": "coppa_vpc",
+        "subject_profile_id": str(subject_profile.id),
+        "household_id": str(subject_profile.household.id),
+        "actor_user_id": str(actor.id),
+    }
+
+    try:
+        session = stripe.checkout.Session.create(
+            mode="payment",
+            line_items=[
+                {
+                    "price_data": {
+                        "currency": currency,
+                        "product_data": {
+                            "name": "HouseHeld — Parental Consent Verification",
+                            "description": "Authorized and refunded immediately (FTC COPPA requirement).",
+                        },
+                        "unit_amount": amount_cents,
+                    },
+                    "quantity": 1,
+                }
+            ],
+            payment_intent_data={"metadata": metadata},
+            metadata=metadata,
+            customer_email=actor.email,
+            success_url=success_url,
+            cancel_url=cancel_url,
+        )
+    except stripe.StripeError as e:
+        log_audit(
+            action=ConsentAuditEntry.Action.VPC_FAILED,
+            actor=actor,
+            subject_profile=subject_profile,
+            ip=ip,
+            user_agent=user_agent,
+            metadata={"stage": "initiate_checkout", "stripe_error": str(e)},
+        )
+        raise VPCError(f"Stripe error creating VPC checkout session: {e}") from e
+
+    log_audit(
+        action=ConsentAuditEntry.Action.VPC_INITIATED,
+        actor=actor,
+        subject_profile=subject_profile,
+        scope={"amount_cents": amount_cents, "currency": currency, "method": "stripe_checkout"},
+        ip=ip,
+        user_agent=user_agent,
+        metadata={"checkout_session_id": session.id},
+    )
+
+    return {
+        "session_id": session.id,
+        "url": session.url or "",
+        "amount_cents": amount_cents,
+        "currency": currency,
+    }
+
+
 @transaction.atomic
 def confirm_stripe_vpc(
     *,

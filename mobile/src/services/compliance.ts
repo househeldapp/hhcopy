@@ -17,6 +17,26 @@ export async function initiateVPC(profileId: string): Promise<VPCInitiateRespons
   return resp.data;
 }
 
+export interface VPCCheckoutResponse {
+  session_id: string;
+  url: string;
+  amount_cents: number;
+  currency: string;
+}
+
+export async function initiateVPCCheckout(
+  profileId: string,
+  successUrl?: string,
+  cancelUrl?: string
+): Promise<VPCCheckoutResponse> {
+  const resp = await api.post<VPCCheckoutResponse>('/compliance/vpc/checkout/', {
+    profile_id: profileId,
+    success_url: successUrl,
+    cancel_url: cancelUrl,
+  });
+  return resp.data;
+}
+
 export interface VPCConfirmResponse {
   id: string;
   coppa_consent_given: boolean;

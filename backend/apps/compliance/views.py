@@ -21,6 +21,7 @@ from .serializers import (
     ConsentAuditEntrySerializer,
     DataDeletionRequestSerializer,
     DataExportRequestSerializer,
+    VPCCheckoutSerializer,
     VPCConfirmSerializer,
     VPCInitiateSerializer,
 )
@@ -29,6 +30,7 @@ from .services import (
     confirm_stripe_vpc,
     delete_profile_data,
     export_profile_data,
+    initiate_stripe_checkout_vpc,
     initiate_stripe_vpc,
     log_audit,
 )
@@ -81,6 +83,38 @@ class VPCInitiateView(APIView):
             "amount_cents": settings.COPPA_VPC_CHARGE_CENTS,
             "currency": "usd",
         })
+
+
+class VPCCheckoutView(APIView):
+    """Create a Stripe Checkout session for VPC (used by mobile web).
+
+    On success_url, the browser is redirected back into the app; the
+    `payment_intent.succeeded` webhook handles server-side confirmation.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        serializer = VPCCheckoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        profile = _profile_in_household(request, serializer.validated_data["profile_id"])
+
+        base = (settings.PAYMENT_WEBSITE_URL or "").rstrip("/")
+        default_success = f"{base}/profile-select?vpc=success" if base else "https://househeld.app/profile-select?vpc=success"
+        default_cancel = f"{base}/profile-select?vpc=cancel" if base else "https://househeld.app/profile-select?vpc=cancel"
+
+        try:
+            result = initiate_stripe_checkout_vpc(
+                actor=request.user,
+                subject_profile=profile,
+                success_url=serializer.validated_data.get("success_url") or default_success,
+                cancel_url=serializer.validated_data.get("cancel_url") or default_cancel,
+                ip=_ip(request),
+                user_agent=_ua(request),
+            )
+        except VPCError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(result)
 
 
 class VPCConfirmView(APIView):

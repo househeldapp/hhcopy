@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,6 +19,8 @@ import * as auth from '../../src/services/auth';
 // Metro resolves stripeHook.native.ts or stripeHook.web.ts per platform,
 // so stripe-react-native is never touched on web.
 import { useStripeVpc } from '../../src/services/stripeHook';
+
+const IS_WEB = Platform.OS === 'web';
 
 // VPC = Verifiable Parental Consent.
 // We create a Stripe PaymentIntent for $0.50, open PaymentSheet, and on success
@@ -54,6 +57,14 @@ export default function VPCVerification() {
     }
     setState('initiating');
     setErrorMsg(null);
+
+    // Web: we'll fetch the Stripe Checkout URL on-demand in handleVerify.
+    // Don't initiate the native PaymentSheet here.
+    if (IS_WEB) {
+      setState('ready');
+      return;
+    }
+
     try {
       const init = await compliance.initiateVPC(profileId);
       setAmountCents(init.amount_cents);
@@ -88,8 +99,38 @@ export default function VPCVerification() {
   }
 
   async function handleVerify() {
-    if (state !== 'ready' || !pendingIntentId) return;
-    // Dev-bypass path: sentinel intent id, skip PaymentSheet.
+    if (state !== 'ready') return;
+
+    // Web: create a Stripe Checkout session and redirect. Webhook stamps
+    // consent server-side when the PaymentIntent succeeds.
+    if (IS_WEB) {
+      setState('presenting');
+      try {
+        const origin =
+          typeof window !== 'undefined' ? window.location.origin : 'https://househeld-web.vercel.app';
+        const successUrl = `${origin}/profile-select?vpc=success&profile=${profileId}`;
+        const cancelUrl = `${origin}/profile-select?vpc=cancel`;
+        const resp = await compliance.initiateVPCCheckout(profileId, successUrl, cancelUrl);
+        if (typeof window !== 'undefined' && resp.url) {
+          window.location.href = resp.url;
+          return;
+        }
+        setErrorMsg('Could not open checkout URL.');
+        setState('error');
+      } catch (err) {
+        const message =
+          err && typeof err === 'object' && 'response' in err
+            ? // @ts-expect-error axios error shape
+              err.response?.data?.detail || String(err)
+            : String(err);
+        setErrorMsg(message);
+        setState('error');
+      }
+      return;
+    }
+
+    // Native: PaymentSheet flow.
+    if (!pendingIntentId) return;
     const isDevBypass = pendingIntentId.startsWith('pi_dev_');
     if (!isDevBypass) {
       setState('presenting');

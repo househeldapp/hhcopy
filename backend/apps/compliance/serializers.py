@@ -15,6 +15,12 @@ class VPCConfirmSerializer(serializers.Serializer):
     consent_third_party_disclosure = serializers.BooleanField(default=False)
 
 
+class VPCCheckoutSerializer(serializers.Serializer):
+    profile_id = serializers.UUIDField()
+    success_url = serializers.URLField(required=False, allow_blank=True)
+    cancel_url = serializers.URLField(required=False, allow_blank=True)
+
+
 class ConsentAuditEntrySerializer(serializers.ModelSerializer):
     subject_profile_name = serializers.CharField(source="subject_profile.name", read_only=True)
     actor_email = serializers.CharField(source="actor.email", read_only=True)

@@ -8,6 +8,7 @@ from .views import (
     ProfileDataExportView,
     ProfileDeletionView,
     ThirdPartyDisclosureConsentView,
+    VPCCheckoutView,
     VPCConfirmView,
     VPCInitiateView,
     stripe_webhook,
@@ -19,6 +20,7 @@ router.register(r"audit-log", ConsentAuditEntryViewSet, basename="consent-audit"
 urlpatterns = [
     # VPC
     path("vpc/initiate/", VPCInitiateView.as_view(), name="vpc-initiate"),
+    path("vpc/checkout/", VPCCheckoutView.as_view(), name="vpc-checkout"),
     path("vpc/confirm/", VPCConfirmView.as_view(), name="vpc-confirm"),
     # Stripe webhook (no auth, verified via signature)
     path("stripe-webhook/", stripe_webhook, name="stripe-webhook"),

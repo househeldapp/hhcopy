@@ -172,6 +172,7 @@ SUPPORTED_EVENTS = {
     "invoice.paid",
     "invoice.payment_failed",
     "charge.refunded",
+    "payment_intent.succeeded",
 }
 
 
@@ -183,6 +184,16 @@ def handle_webhook_event(event: dict[str, Any]) -> None:
     obj = (event.get("data") or {}).get("object") or {}
 
     if event_type not in SUPPORTED_EVENTS:
+        return
+
+    # VPC (COPPA) payments land in the same webhook; route them to compliance
+    # before we try to resolve a household (VPC metadata uses the same shape).
+    if event_type == "payment_intent.succeeded":
+        meta = obj.get("metadata") or {}
+        if meta.get("purpose") == "coppa_vpc":
+            _route_vpc_succeeded(intent=obj)
+            return
+        # Not VPC — we don't handle other payment_intent.succeeded events.
         return
 
     household = _resolve_household(obj)
@@ -284,6 +295,41 @@ def handle_webhook_event(event: dict[str, Any]) -> None:
             occurred_at=_event_time(event),
         )
         return
+
+
+def _route_vpc_succeeded(*, intent: dict[str, Any]) -> None:
+    """Forward a Stripe VPC PaymentIntent success to the compliance flow.
+
+    Idempotent: compliance.confirm_stripe_vpc re-checks the intent status + id.
+    """
+    from django.contrib.auth import get_user_model
+
+    from apps.compliance.services import VPCError, confirm_stripe_vpc
+    from apps.users.models import Profile
+
+    User = get_user_model()  # noqa: N806 — Django convention
+    meta = intent.get("metadata") or {}
+    subject_id = meta.get("subject_profile_id")
+    actor_id = meta.get("actor_user_id")
+    if not subject_id or not actor_id:
+        logger.warning("VPC payment_intent.succeeded missing metadata; skipping")
+        return
+    profile = Profile.objects.filter(pk=subject_id).first()
+    actor = User.objects.filter(pk=actor_id).first()
+    if not profile or not actor:
+        logger.warning("VPC payment_intent.succeeded — profile or actor gone; skipping")
+        return
+    # Skip if we already stamped this intent
+    if profile.coppa_verification_ref == intent.get("id"):
+        return
+    try:
+        confirm_stripe_vpc(
+            actor=actor,
+            subject_profile=profile,
+            payment_intent_id=intent.get("id", ""),
+        )
+    except VPCError:
+        logger.exception("VPC confirmation via webhook failed for intent %s", intent.get("id"))
 
 
 def _apply_subscription_state(*, household: Household, stripe_sub: dict[str, Any]) -> None:
