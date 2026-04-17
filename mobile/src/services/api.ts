@@ -1,6 +1,7 @@
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 
 const BASE_URL =
   (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ??
@@ -10,22 +11,51 @@ const BASE_URL =
 export const ACCESS_TOKEN_KEY = 'hh_access_token';
 export const REFRESH_TOKEN_KEY = 'hh_refresh_token';
 
+// expo-secure-store is native-only. On web we fall back to localStorage.
+// Note: web storage is NOT secure at rest — this is a dev-convenience only,
+// production web clients should use httpOnly cookies via a reverse proxy.
+const isWeb = Platform.OS === 'web';
+
+async function storageSet(key: string, value: string): Promise<void> {
+  if (isWeb) {
+    if (typeof window !== 'undefined') window.localStorage.setItem(key, value);
+    return;
+  }
+  await SecureStore.setItemAsync(key, value);
+}
+
+async function storageGet(key: string): Promise<string | null> {
+  if (isWeb) {
+    if (typeof window === 'undefined') return null;
+    return window.localStorage.getItem(key);
+  }
+  return SecureStore.getItemAsync(key);
+}
+
+async function storageDelete(key: string): Promise<void> {
+  if (isWeb) {
+    if (typeof window !== 'undefined') window.localStorage.removeItem(key);
+    return;
+  }
+  await SecureStore.deleteItemAsync(key);
+}
+
 export async function setTokens(access: string, refresh: string): Promise<void> {
-  await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, access);
-  await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refresh);
+  await storageSet(ACCESS_TOKEN_KEY, access);
+  await storageSet(REFRESH_TOKEN_KEY, refresh);
 }
 
 export async function clearTokens(): Promise<void> {
-  await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY);
-  await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+  await storageDelete(ACCESS_TOKEN_KEY);
+  await storageDelete(REFRESH_TOKEN_KEY);
 }
 
 export async function getAccessToken(): Promise<string | null> {
-  return SecureStore.getItemAsync(ACCESS_TOKEN_KEY);
+  return storageGet(ACCESS_TOKEN_KEY);
 }
 
 export async function getRefreshToken(): Promise<string | null> {
-  return SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+  return storageGet(REFRESH_TOKEN_KEY);
 }
 
 let refreshPromise: Promise<string | null> | null = null;
