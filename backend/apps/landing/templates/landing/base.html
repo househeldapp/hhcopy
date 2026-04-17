@@ -36,32 +36,29 @@
       },
     };
   </script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Fraunces:opsz,wght,SOFT,WONK@9..144,400;9..144,500;9..144,600;9..144,700;9..144,800;9..144,900;9..144,600,100;9..144,700,100;9..144,800,100;9..144,900,100&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" rel="stylesheet" />
   <style>
-    /* Body and UI text: Inter (per brand kit) */
-    body { font-family: 'Inter', sans-serif; font-weight: 400; }
-    /* Display headlines: Fraunces — serif with character.
-       SOFT axis set to 100 (max softness/warmth, playful/approachable per brand kit). */
-    h1, h2, h3, .display {
-      font-family: 'Fraunces', 'Inter', serif;
-      font-variation-settings: 'opsz' 144, 'SOFT' 100;
-      letter-spacing: -0.02em;
+    /* Plus Jakarta Sans — modern rounded geometric, Greenlight-adjacent vibe.
+       Same font for body and display; only weight changes. */
+    body {
+      font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+      font-weight: 400;
+      -webkit-font-smoothing: antialiased;
     }
-    h4, .display-small {
-      font-family: 'Fraunces', 'Inter', serif;
-      font-variation-settings: 'opsz' 48, 'SOFT' 100;
+    h1, h2, h3, h4, .display {
+      font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+      font-weight: 800;
+      letter-spacing: -0.025em;
     }
     .hero-headline {
       letter-spacing: -0.035em;
       line-height: 0.95;
       font-weight: 800;
-      font-variation-settings: 'opsz' 144, 'SOFT' 100;
     }
-    /* An extra-soft "wonk" variant for playful moments (the underlined word, pull-quotes) */
+    /* Kept for backwards compat with existing markup */
     .display-wonk {
-      font-family: 'Fraunces', 'Inter', serif;
-      font-variation-settings: 'opsz' 144, 'SOFT' 100, 'WONK' 1;
       font-style: italic;
+      font-weight: 800;
     }
     .dropdown:hover .dropdown-menu { display: block; }
 
