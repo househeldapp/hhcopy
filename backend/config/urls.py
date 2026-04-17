@@ -28,6 +28,8 @@ urlpatterns = [
     path("api/allowance/", include("apps.allowance.urls")),
     path("api/notifications/", include("apps.notifications.urls")),
     path("api/compliance/", include("apps.compliance.urls")),
+    # Landing pages (home, privacy, terms, support, parent-rights) — mount last
+    path("", include("apps.landing.urls")),
 ]
 
 # Serve media files in development

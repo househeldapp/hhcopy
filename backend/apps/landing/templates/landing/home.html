@@ -1,0 +1,64 @@
+{% extends "landing/base.html" %}
+
+{% block content %}
+<section class="bg-gradient-to-b from-blue-50 to-white">
+  <div class="max-w-5xl mx-auto px-4 py-20 text-center">
+    <span class="inline-block text-xs tracking-wider text-primary font-semibold uppercase mb-4">For Families with Kids Ages 6–14</span>
+    <h1 class="text-5xl md:text-6xl font-bold tracking-tight mb-6">
+      Chores, <span class="text-primary">gamified</span>.
+    </h1>
+    <p class="text-xl text-gray-600 max-w-2xl mx-auto mb-8">
+      HouseHeld turns household tasks into XP, badges, and parent-defined rewards — so kids actually want to pitch in.
+    </p>
+    <div class="flex flex-col sm:flex-row gap-3 justify-center">
+      <a href="#coming-soon" class="bg-primary text-white px-8 py-3 rounded-full font-semibold hover:bg-blue-700 transition">
+        Coming Soon to iOS &amp; Android
+      </a>
+      <a href="{% url 'landing:parent-rights' %}" class="border border-gray-300 px-8 py-3 rounded-full font-semibold hover:border-primary hover:text-primary transition">
+        How We Protect Your Kids
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="max-w-5xl mx-auto px-4 py-16">
+  <div class="grid md:grid-cols-3 gap-8">
+    <div class="text-center">
+      <div class="text-4xl mb-3">🛏️</div>
+      <h3 class="font-semibold text-lg mb-2">Real Chores</h3>
+      <p class="text-gray-600 text-sm">Parents assign daily, weekly, or on-request tasks. Kids check them off with photo proof.</p>
+    </div>
+    <div class="text-center">
+      <div class="text-4xl mb-3">🏆</div>
+      <h3 class="font-semibold text-lg mb-2">Badges &amp; Levels</h3>
+      <p class="text-gray-600 text-sm">Eight tiers of achievement per chore, plus XP-based leveling. Real progression that rewards consistency.</p>
+    </div>
+    <div class="text-center">
+      <div class="text-4xl mb-3">🎁</div>
+      <h3 class="font-semibold text-lg mb-2">Parent-Defined Rewards</h3>
+      <p class="text-gray-600 text-sm">You set the rewards. Movie nights, extra screen time, ice cream trips — on your terms. No third-party gift cards.</p>
+    </div>
+  </div>
+</section>
+
+<section class="bg-gray-50">
+  <div class="max-w-4xl mx-auto px-4 py-16 text-center">
+    <h2 class="text-3xl font-bold mb-4">Built with kid safety in mind.</h2>
+    <p class="text-gray-600 mb-8">
+      HouseHeld is <strong>fully COPPA-compliant</strong>. Parents verify consent before any child data is collected. No behavioral ads. No data selling. Ever.
+    </p>
+    <div class="flex flex-wrap justify-center gap-6 text-sm">
+      <div class="flex items-center gap-2"><span class="text-green-600">✓</span> Verifiable parental consent</div>
+      <div class="flex items-center gap-2"><span class="text-green-600">✓</span> Parent data review &amp; deletion</div>
+      <div class="flex items-center gap-2"><span class="text-green-600">✓</span> No third-party ads</div>
+      <div class="flex items-center gap-2"><span class="text-green-600">✓</span> Encrypted in transit &amp; at rest</div>
+    </div>
+    <a href="{% url 'landing:privacy' %}" class="inline-block mt-8 text-primary font-semibold hover:underline">Read the full Privacy Policy →</a>
+  </div>
+</section>
+
+<section id="coming-soon" class="max-w-3xl mx-auto px-4 py-16 text-center">
+  <h2 class="text-2xl font-bold mb-3">Want to know when we launch?</h2>
+  <p class="text-gray-600 mb-6">Drop us a line at <a href="mailto:{{ support_email }}" class="text-primary hover:underline">{{ support_email }}</a> and we&rsquo;ll let you know.</p>
+</section>
+{% endblock %}

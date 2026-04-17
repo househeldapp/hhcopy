@@ -1,0 +1,82 @@
+{% extends "landing/base.html" %}
+
+{% block title %}Terms of Service — HouseHeld{% endblock %}
+
+{% block content %}
+<article class="max-w-3xl mx-auto px-4 py-12 prose prose-lg prose-blue">
+  <h1 class="text-4xl font-bold mb-2">Terms of Service</h1>
+  <p class="text-sm text-gray-500 mb-8">Effective: [EFFECTIVE_DATE]</p>
+
+  <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-8 text-sm">
+    <strong>DRAFT — NOT FOR PUBLIC USE.</strong> Pending legal review.
+  </div>
+
+  <h2 class="text-2xl font-bold mt-8 mb-4">1. Acceptance</h2>
+  <p>
+    By creating a HouseHeld account you agree to these Terms. If you do not agree, do not use the service.
+  </p>
+
+  <h2 class="text-2xl font-bold mt-8 mb-4">2. Eligibility</h2>
+  <p>
+    To create an account you must be at least 18 years old and legally able to enter into this agreement. The account holder is the parent or legal guardian of any child profiles added to the household.
+  </p>
+
+  <h2 class="text-2xl font-bold mt-8 mb-4">3. Account types</h2>
+  <p>
+    HouseHeld uses a Netflix-style profile model. One adult account holder manages a household with multiple profiles (parents and children). The account holder is responsible for all activity under the account and for providing verifiable parental consent for each child profile.
+  </p>
+
+  <h2 class="text-2xl font-bold mt-8 mb-4">4. Parental responsibility</h2>
+  <p>
+    You represent that you are the parent or legal guardian of any child profile you create, that you have reviewed our Privacy Policy, and that you provide verifiable parental consent to the collection of information described there.
+  </p>
+
+  <h2 class="text-2xl font-bold mt-8 mb-4">5. Subscription &amp; payment</h2>
+  <p>
+    HouseHeld may offer paid subscription tiers. Billing is monthly or annual, processed by Stripe. Cancel any time; you retain access through the end of the billing period. [TRIAL_TERMS]
+  </p>
+
+  <h2 class="text-2xl font-bold mt-8 mb-4">6. Acceptable use</h2>
+  <ul class="list-disc pl-6">
+    <li>No attempt to reverse-engineer, scrape, or interfere with the service</li>
+    <li>No uploading illegal, harmful, or obscene content</li>
+    <li>No impersonation of another person</li>
+    <li>No using the service to harass, bully, or abuse any household member</li>
+  </ul>
+
+  <h2 class="text-2xl font-bold mt-8 mb-4">7. User content (chore photos)</h2>
+  <p>
+    You retain ownership of photos uploaded as chore proof. You grant HouseHeld a limited license to store, display, and process those photos only to deliver the service. We will never use them for marketing or training machine-learning models. Photos are deleted when the chore instance is deleted or when you delete the associated profile.
+  </p>
+
+  <h2 class="text-2xl font-bold mt-8 mb-4">8. Intellectual property</h2>
+  <p>
+    The HouseHeld name, logo, and software are owned by {{ company_name }}. Nothing in these Terms transfers any IP to you.
+  </p>
+
+  <h2 class="text-2xl font-bold mt-8 mb-4">9. Termination</h2>
+  <p>
+    You may terminate your account at any time via the app (Settings → Delete Account). We may suspend or terminate accounts that violate these Terms.
+  </p>
+
+  <h2 class="text-2xl font-bold mt-8 mb-4">10. Disclaimers &amp; liability</h2>
+  <p class="text-gray-500 italic">
+    [Warranty disclaimers, limitation of liability caps, indemnification — standard consumer SaaS boilerplate to be drafted by counsel.]
+  </p>
+
+  <h2 class="text-2xl font-bold mt-8 mb-4">11. Dispute resolution</h2>
+  <p class="text-gray-500 italic">
+    [Governing law: State of [STATE], County of [COUNTY]. Arbitration clause: [INCLUDE_OR_EXCLUDE]. Class-action waiver: [INCLUDE_OR_EXCLUDE].]
+  </p>
+
+  <h2 class="text-2xl font-bold mt-8 mb-4">12. Changes</h2>
+  <p>
+    We may update these Terms. Material changes will be announced in-app or via email; continued use after the effective date constitutes acceptance.
+  </p>
+
+  <h2 class="text-2xl font-bold mt-8 mb-4">13. Contact</h2>
+  <p>
+    Questions about these Terms? Email <a href="mailto:{{ support_email }}" class="text-primary">{{ support_email }}</a>.
+  </p>
+</article>
+{% endblock %}

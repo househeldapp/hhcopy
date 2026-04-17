@@ -46,7 +46,13 @@ INSTALLED_APPS = [
     "apps.allowance",
     "apps.notifications",
     "apps.compliance",
+    "apps.landing",
 ]
+
+# Public site / landing page contact info
+SUPPORT_EMAIL = env("SUPPORT_EMAIL", default="support@househeld.app")
+PRIVACY_EMAIL = env("PRIVACY_EMAIL", default="privacy@househeld.app")
+COMPANY_NAME = env("COMPANY_NAME", default="HouseHeld LLC")
 
 # Compliance-related config
 PRIVACY_POLICY_VERSION = env("PRIVACY_POLICY_VERSION", default="1.0.0")

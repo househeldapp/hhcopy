@@ -1,0 +1,41 @@
+{% extends "landing/base.html" %}
+
+{% block title %}Support — HouseHeld{% endblock %}
+
+{% block content %}
+<article class="max-w-2xl mx-auto px-4 py-12">
+  <h1 class="text-4xl font-bold mb-4">Support</h1>
+  <p class="text-gray-600 mb-10">We&rsquo;re a small team. We read every message and respond as fast as we can.</p>
+
+  <div class="space-y-6">
+    <div class="border border-gray-200 rounded-lg p-6">
+      <h2 class="font-semibold text-lg mb-2">General questions &amp; bug reports</h2>
+      <p class="text-gray-600 mb-2">Email us and we&rsquo;ll help you out.</p>
+      <a href="mailto:{{ support_email }}" class="text-primary font-medium">{{ support_email }}</a>
+    </div>
+
+    <div class="border border-gray-200 rounded-lg p-6">
+      <h2 class="font-semibold text-lg mb-2">Privacy questions</h2>
+      <p class="text-gray-600 mb-2">Data access, deletion requests, COPPA concerns.</p>
+      <a href="mailto:{{ privacy_email }}" class="text-primary font-medium">{{ privacy_email }}</a>
+      <p class="text-sm text-gray-500 mt-2">
+        Or see <a href="{% url 'landing:parent-rights' %}" class="text-primary hover:underline">Parent Data Rights</a> for self-service.
+      </p>
+    </div>
+
+    <div class="border border-gray-200 rounded-lg p-6">
+      <h2 class="font-semibold text-lg mb-2">Billing</h2>
+      <p class="text-gray-600 mb-2">Subscription questions, refunds, invoices.</p>
+      <a href="mailto:{{ support_email }}" class="text-primary font-medium">{{ support_email }}</a>
+    </div>
+
+    <div class="border border-gray-200 rounded-lg p-6">
+      <h2 class="font-semibold text-lg mb-2">Mailing address</h2>
+      <p class="text-gray-600">
+        {{ company_name }}<br />
+        [COMPANY_ADDRESS]
+      </p>
+    </div>
+  </div>
+</article>
+{% endblock %}
