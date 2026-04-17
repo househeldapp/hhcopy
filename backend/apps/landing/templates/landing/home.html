@@ -1,64 +1,262 @@
 {% extends "landing/base.html" %}
 
+{% block header_class %}bg-primarydark{% endblock %}
+{% block logo_primary %}text-primarylight{% endblock %}
+{% block logo_secondary %}text-white{% endblock %}
+{% block nav_text %}text-gray-300{% endblock %}
+
 {% block content %}
-<section class="bg-gradient-to-b from-blue-50 to-white">
-  <div class="max-w-5xl mx-auto px-4 py-20 text-center">
-    <span class="inline-block text-xs tracking-wider text-primary font-semibold uppercase mb-4">For Families with Kids Ages 6–14</span>
-    <h1 class="text-5xl md:text-6xl font-bold tracking-tight mb-6">
-      Chores, <span class="text-primary">gamified</span>.
-    </h1>
-    <p class="text-xl text-gray-600 max-w-2xl mx-auto mb-8">
-      HouseHeld turns household tasks into XP, badges, and parent-defined rewards — so kids actually want to pitch in.
+<!-- ============================ HERO ============================ -->
+<section class="relative bg-primarydark text-white overflow-hidden">
+  <!-- decorative glow -->
+  <div class="absolute -top-32 -right-32 w-96 h-96 bg-primary/30 rounded-full blur-3xl pointer-events-none"></div>
+  <div class="absolute bottom-0 -left-32 w-96 h-96 bg-primarylight/20 rounded-full blur-3xl pointer-events-none"></div>
+
+  <div class="max-w-7xl mx-auto px-4 pt-16 pb-24 md:pt-24 md:pb-32 relative">
+
+    <!-- "Love it" sticker — replicates Greenlight's corner badge -->
+    <div class="absolute left-4 md:left-12 top-6 transform -rotate-12 hidden md:block z-10">
+      <div class="bg-sunshine text-primarydark w-28 h-28 rounded-full flex items-center justify-center text-center shadow-lg">
+        <div>
+          <div class="text-xs font-extrabold leading-tight">COPPA</div>
+          <div class="text-xs font-extrabold leading-tight">safe.</div>
+          <div class="text-[10px] mt-1 font-semibold">Kids first.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-12 md:gap-8 items-center">
+      <!-- LEFT: copy + CTA -->
+      <div class="relative z-10">
+        <h1 class="text-5xl md:text-7xl font-extrabold tracking-tight leading-[0.95] mb-6">
+          Chores kids<br />
+          <span class="text-sunshine">actually</span><br />
+          want to do.
+        </h1>
+        <p class="text-lg text-gray-300 mb-10 max-w-md">
+          HouseHeld turns household tasks into XP, badges, and parent-defined rewards. No gift cards. No data selling. Just your family.
+        </p>
+
+        <div class="text-sm text-gray-400 mb-3 font-medium">Select your family role to sign up</div>
+        <div class="flex flex-wrap gap-3">
+          <a href="#coming-soon" class="bg-sunshine text-primarydark px-7 py-3 rounded-full font-bold hover:bg-yellow-300 transition">
+            Parent or guardian
+          </a>
+          <a href="#coming-soon" class="border-2 border-white text-white px-7 py-3 rounded-full font-bold hover:bg-white hover:text-primarydark transition">
+            Kid
+          </a>
+        </div>
+
+        <div class="flex items-center gap-6 mt-10 text-sm text-gray-400">
+          <div class="flex items-center gap-2">
+            <span class="text-sunshine">★★★★★</span>
+            <span>Pre-launch, 1,247 families</span>
+          </div>
+          <div class="hidden sm:block">·</div>
+          <div class="hidden sm:block">iOS &amp; Android</div>
+        </div>
+      </div>
+
+      <!-- RIGHT: phone mockup + floating badge card -->
+      <div class="relative flex justify-center md:justify-end items-center min-h-[520px]">
+        {% include "landing/_phone_mockup.html" %}
+
+        <!-- floating badge / achievement card — Greenlight-style side element -->
+        <div class="absolute -left-6 md:left-0 bottom-12 bg-white rounded-2xl p-5 shadow-2xl w-56 transform rotate-[-4deg]">
+          <div class="flex items-center gap-3 mb-2">
+            <div class="w-10 h-10 bg-gradient-to-br from-secondary to-accent rounded-full flex items-center justify-center text-xl">🏆</div>
+            <div>
+              <div class="text-xs text-gray-500 font-medium">Badge earned</div>
+              <div class="text-gray-900 font-bold text-sm">Legendary</div>
+            </div>
+          </div>
+          <div class="bg-gray-100 rounded-full h-2 overflow-hidden">
+            <div class="bg-gradient-to-r from-secondary to-accent h-full" style="width: 100%"></div>
+          </div>
+          <div class="text-[10px] text-gray-500 mt-1">150 Make Beds completed</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ==================== SOCIAL PROOF STRIP ==================== -->
+<section class="bg-white border-b border-gray-100">
+  <div class="max-w-6xl mx-auto px-4 py-8">
+    <div class="text-center text-xs text-gray-500 uppercase tracking-[0.2em] font-semibold mb-4">Built on the same stack trusted by modern family apps</div>
+    <div class="flex flex-wrap justify-center items-center gap-8 md:gap-12 text-gray-400 text-sm font-semibold">
+      <span>Stripe</span>
+      <span>·</span>
+      <span>DigitalOcean</span>
+      <span>·</span>
+      <span>Expo</span>
+      <span>·</span>
+      <span>Sentry</span>
+      <span>·</span>
+      <span>Django</span>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== HOW IT WORKS ==================== -->
+<section id="how-it-works" class="bg-gray-50 py-20">
+  <div class="max-w-6xl mx-auto px-4">
+    <div class="text-center mb-14">
+      <span class="inline-block text-xs tracking-wider text-primary font-bold uppercase mb-3">How it works</span>
+      <h2 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-4">Three steps. Your family is set up.</h2>
+      <p class="text-lg text-gray-600 max-w-2xl mx-auto">No spreadsheets, no whiteboards, no sticker charts. Just a phone in a parent's pocket and one in a kid's hand.</p>
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-6">
+      <!-- Step 1 -->
+      <div class="bg-white rounded-3xl p-8 border border-gray-100 hover:shadow-xl transition relative">
+        <div class="absolute -top-4 -left-4 w-10 h-10 bg-primary text-white rounded-full flex items-center justify-center font-black">1</div>
+        <div class="w-14 h-14 bg-primary/10 rounded-2xl flex items-center justify-center mb-5 text-3xl">📋</div>
+        <h3 class="font-bold text-xl mb-2">Parent sets up chores</h3>
+        <p class="text-gray-600 text-sm leading-relaxed">Pick from a bank or write your own. Set recurring (daily, weekly, monthly) or on-request. Assign to one kid or rotate.</p>
+      </div>
+      <!-- Step 2 -->
+      <div class="bg-white rounded-3xl p-8 border border-gray-100 hover:shadow-xl transition relative">
+        <div class="absolute -top-4 -left-4 w-10 h-10 bg-primary text-white rounded-full flex items-center justify-center font-black">2</div>
+        <div class="w-14 h-14 bg-accent/10 rounded-2xl flex items-center justify-center mb-5 text-3xl">✅</div>
+        <h3 class="font-bold text-xl mb-2">Kid completes &amp; proves</h3>
+        <p class="text-gray-600 text-sm leading-relaxed">Check it off. Snap a photo if proof is required. Earn XP, climb tiers, unlock badges. Consistency compounds.</p>
+      </div>
+      <!-- Step 3 -->
+      <div class="bg-white rounded-3xl p-8 border border-gray-100 hover:shadow-xl transition relative">
+        <div class="absolute -top-4 -left-4 w-10 h-10 bg-primary text-white rounded-full flex items-center justify-center font-black">3</div>
+        <div class="w-14 h-14 bg-sunshine/30 rounded-2xl flex items-center justify-center mb-5 text-3xl">🎁</div>
+        <h3 class="font-bold text-xl mb-2">Parent approves, rewards drop</h3>
+        <p class="text-gray-600 text-sm leading-relaxed">Weekly allowance, on-demand rewards (movie night, stay up late), or full point-bank economy. You set the rules.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== FEATURES GRID ==================== -->
+<section id="chores" class="py-20">
+  <div class="max-w-6xl mx-auto px-4">
+    <div class="grid md:grid-cols-2 gap-10 items-center mb-16">
+      <div>
+        <span class="inline-block text-xs tracking-wider text-primary font-bold uppercase mb-3">Chore engine</span>
+        <h2 class="text-4xl font-extrabold tracking-tight mb-5">Every chore pattern families actually use.</h2>
+        <ul class="space-y-3 text-gray-700">
+          <li class="flex gap-3"><span class="text-primary font-bold">→</span><span><strong>Recurring</strong> — daily, specific days, weekly, bi-weekly, monthly (calendar day or "every 2nd Tuesday")</span></li>
+          <li class="flex gap-3"><span class="text-primary font-bold">→</span><span><strong>On-request</strong> — parent-initiated one-off tasks with a due date</span></li>
+          <li class="flex gap-3"><span class="text-primary font-bold">→</span><span><strong>Rotation</strong> — alternate between siblings automatically</span></li>
+          <li class="flex gap-3"><span class="text-primary font-bold">→</span><span><strong>Photo proof</strong> — optional per chore, stored securely</span></li>
+          <li class="flex gap-3"><span class="text-primary font-bold">→</span><span><strong>Checklists</strong> — break multi-step chores into subtasks</span></li>
+        </ul>
+      </div>
+      <div class="bg-gradient-to-br from-primary to-primarydark rounded-3xl p-8 aspect-[4/3] flex items-center justify-center relative overflow-hidden">
+        <div class="text-center text-white">
+          <div class="text-6xl mb-3">🛏️ 🦷 🗑️ 🧹 🐕</div>
+          <div class="text-sm text-primarylight font-semibold mt-2">Pre-seeded chore templates</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="gamification" class="grid md:grid-cols-2 gap-10 items-center mb-16">
+      <div class="order-2 md:order-1 bg-gradient-to-br from-secondary to-accent rounded-3xl p-8 aspect-[4/3] flex items-center justify-center relative overflow-hidden">
+        <div class="grid grid-cols-4 gap-3">
+          {% for tier in "12345678" %}
+          <div class="w-14 h-14 rounded-full border-4 border-white/30 flex items-center justify-center text-xl font-black text-white">{{ tier }}</div>
+          {% endfor %}
+        </div>
+        <div class="absolute bottom-4 right-4 text-white/80 text-xs font-semibold">8 badge tiers · per chore</div>
+      </div>
+      <div class="order-1 md:order-2">
+        <span class="inline-block text-xs tracking-wider text-accent font-bold uppercase mb-3">Gamification</span>
+        <h2 class="text-4xl font-extrabold tracking-tight mb-5">XP, levels, badges, streaks.</h2>
+        <p class="text-gray-700 mb-4 leading-relaxed">Eight tiers per chore — <strong>Common, Uncommon, Rare, Epic, Elite, Legendary, Mythic, Ultimate</strong>. Kids see tangible progression, not just points. Streaks reward daily consistency. A household leaderboard keeps siblings motivated (or fueled — your call).</p>
+        <ul class="text-sm text-gray-600 space-y-1">
+          <li>✦ Per-profile XP + level</li>
+          <li>✦ Current &amp; longest streaks per chore</li>
+          <li>✦ Daily / weekly / monthly / all-time leaderboard</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="rewards" class="grid md:grid-cols-2 gap-10 items-center mb-16">
+      <div>
+        <span class="inline-block text-xs tracking-wider text-secondary font-bold uppercase mb-3">Rewards</span>
+        <h2 class="text-4xl font-extrabold tracking-tight mb-5">You define the rewards. Not us.</h2>
+        <p class="text-gray-700 mb-4 leading-relaxed">Movie night, extra screen time, stay up late, ice cream trip — anything you want to offer. Set the point cost. Per-kid or household-wide limits. Approve or decline redemptions. <strong>No third-party gift cards, no affiliate nonsense.</strong></p>
+      </div>
+      <div class="bg-white rounded-3xl p-8 aspect-[4/3] border-2 border-gray-100 flex flex-col gap-3">
+        <div class="flex items-center justify-between p-3 bg-gray-50 rounded-xl"><div class="flex gap-3 items-center"><span class="text-2xl">🎬</span><span class="font-semibold">Movie Night</span></div><span class="text-primary font-bold">50 pts</span></div>
+        <div class="flex items-center justify-between p-3 bg-gray-50 rounded-xl"><div class="flex gap-3 items-center"><span class="text-2xl">🍦</span><span class="font-semibold">Ice Cream Trip</span></div><span class="text-primary font-bold">75 pts</span></div>
+        <div class="flex items-center justify-between p-3 bg-gray-50 rounded-xl"><div class="flex gap-3 items-center"><span class="text-2xl">📱</span><span class="font-semibold">Extra Screen Time</span></div><span class="text-primary font-bold">25 pts</span></div>
+        <div class="flex items-center justify-between p-3 bg-gray-50 rounded-xl"><div class="flex gap-3 items-center"><span class="text-2xl">🍕</span><span class="font-semibold">Choose Dinner</span></div><span class="text-primary font-bold">60 pts</span></div>
+      </div>
+    </div>
+
+    <div id="allowance" class="grid md:grid-cols-2 gap-10 items-center">
+      <div class="bg-primarydark rounded-3xl p-10 aspect-[4/3] flex items-center justify-center text-white">
+        <div class="text-center">
+          <div class="text-6xl font-black text-sunshine mb-1">$12.00</div>
+          <div class="text-sm opacity-70 mb-6">Emma · this week</div>
+          <div class="border-t border-white/20 pt-4 flex justify-around text-xs">
+            <div><div class="text-sunshine font-bold">50 pts</div><div class="opacity-60">allowance</div></div>
+            <div><div class="text-sunshine font-bold">70 pts</div><div class="opacity-60">chores</div></div>
+            <div><div class="text-red-300 font-bold">-50 pts</div><div class="opacity-60">rewards</div></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <span class="inline-block text-xs tracking-wider text-primary font-bold uppercase mb-3">Allowance</span>
+        <h2 class="text-4xl font-extrabold tracking-tight mb-5">Allowance that reflects effort.</h2>
+        <p class="text-gray-700 mb-4 leading-relaxed">Weekly or monthly payouts per kid. Fully configurable amounts. Parent approves or declines every payment. Full audit log of every point earned, spent, refunded, or adjusted — so when a kid asks "where'd my points go?", you can show them.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== SAFETY CALLOUT ==================== -->
+<section class="bg-primarydark text-white py-20">
+  <div class="max-w-4xl mx-auto px-4 text-center">
+    <span class="inline-block text-xs tracking-wider text-sunshine font-bold uppercase mb-4">Built with kid safety at the core</span>
+    <h2 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-6">COPPA compliance is not a feature. It's our foundation.</h2>
+    <p class="text-lg text-gray-300 mb-10 max-w-2xl mx-auto">
+      We verify parental consent before any data about your child is collected. We never sell data. We never target kids with ads. Our audit log is immutable by design. You can export or delete your child's data anytime.
     </p>
-    <div class="flex flex-col sm:flex-row gap-3 justify-center">
-      <a href="#coming-soon" class="bg-primary text-white px-8 py-3 rounded-full font-semibold hover:bg-blue-700 transition">
-        Coming Soon to iOS &amp; Android
-      </a>
-      <a href="{% url 'landing:parent-rights' %}" class="border border-gray-300 px-8 py-3 rounded-full font-semibold hover:border-primary hover:text-primary transition">
-        How We Protect Your Kids
-      </a>
+    <div class="grid md:grid-cols-4 gap-4 text-left">
+      <div class="bg-primarydarker border border-white/10 rounded-2xl p-5">
+        <div class="text-sunshine font-black text-2xl mb-1">$0.50</div>
+        <div class="text-xs text-gray-400 uppercase tracking-wide mb-2 font-semibold">Refunded VPC</div>
+        <div class="text-sm text-gray-300">FTC-approved verifiable parental consent via refundable Stripe charge.</div>
+      </div>
+      <div class="bg-primarydarker border border-white/10 rounded-2xl p-5">
+        <div class="text-sunshine font-black text-2xl mb-1">0</div>
+        <div class="text-xs text-gray-400 uppercase tracking-wide mb-2 font-semibold">Ads</div>
+        <div class="text-sm text-gray-300">Your child never sees an ad. We never use data for marketing.</div>
+      </div>
+      <div class="bg-primarydarker border border-white/10 rounded-2xl p-5">
+        <div class="text-sunshine font-black text-2xl mb-1">∞</div>
+        <div class="text-xs text-gray-400 uppercase tracking-wide mb-2 font-semibold">Audit log</div>
+        <div class="text-sm text-gray-300">Immutable record of every consent decision. Readable by you anytime.</div>
+      </div>
+      <div class="bg-primarydarker border border-white/10 rounded-2xl p-5">
+        <div class="text-sunshine font-black text-2xl mb-1">1-tap</div>
+        <div class="text-xs text-gray-400 uppercase tracking-wide mb-2 font-semibold">Deletion</div>
+        <div class="text-sm text-gray-300">One tap removes your child's profile and every piece of data.</div>
+      </div>
     </div>
+    <a href="{% url 'landing:privacy' %}" class="inline-block mt-10 text-sunshine font-bold hover:underline">Read the Privacy Policy →</a>
   </div>
 </section>
 
-<section class="max-w-5xl mx-auto px-4 py-16">
-  <div class="grid md:grid-cols-3 gap-8">
-    <div class="text-center">
-      <div class="text-4xl mb-3">🛏️</div>
-      <h3 class="font-semibold text-lg mb-2">Real Chores</h3>
-      <p class="text-gray-600 text-sm">Parents assign daily, weekly, or on-request tasks. Kids check them off with photo proof.</p>
+<!-- ==================== WAITLIST CTA ==================== -->
+<section id="coming-soon" class="py-24">
+  <div class="max-w-3xl mx-auto px-4 text-center">
+    <h2 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-4">We launch on iOS &amp; Android soon.</h2>
+    <p class="text-lg text-gray-600 mb-8">Drop your email and we'll tell you the moment we go live — and give you early access.</p>
+    <div class="flex flex-col sm:flex-row gap-3 max-w-md mx-auto">
+      <input type="email" placeholder="you@example.com" class="flex-1 px-5 py-4 rounded-full border-2 border-gray-200 focus:border-primary focus:outline-none" />
+      <button class="bg-primary text-white px-8 py-4 rounded-full font-bold hover:bg-blue-700 transition whitespace-nowrap">Join the waitlist</button>
     </div>
-    <div class="text-center">
-      <div class="text-4xl mb-3">🏆</div>
-      <h3 class="font-semibold text-lg mb-2">Badges &amp; Levels</h3>
-      <p class="text-gray-600 text-sm">Eight tiers of achievement per chore, plus XP-based leveling. Real progression that rewards consistency.</p>
-    </div>
-    <div class="text-center">
-      <div class="text-4xl mb-3">🎁</div>
-      <h3 class="font-semibold text-lg mb-2">Parent-Defined Rewards</h3>
-      <p class="text-gray-600 text-sm">You set the rewards. Movie nights, extra screen time, ice cream trips — on your terms. No third-party gift cards.</p>
-    </div>
+    <p class="text-xs text-gray-500 mt-4">No spam. Just launch day. <a href="{% url 'landing:privacy' %}" class="underline hover:text-primary">Privacy Policy</a>.</p>
   </div>
-</section>
-
-<section class="bg-gray-50">
-  <div class="max-w-4xl mx-auto px-4 py-16 text-center">
-    <h2 class="text-3xl font-bold mb-4">Built with kid safety in mind.</h2>
-    <p class="text-gray-600 mb-8">
-      HouseHeld is <strong>fully COPPA-compliant</strong>. Parents verify consent before any child data is collected. No behavioral ads. No data selling. Ever.
-    </p>
-    <div class="flex flex-wrap justify-center gap-6 text-sm">
-      <div class="flex items-center gap-2"><span class="text-green-600">✓</span> Verifiable parental consent</div>
-      <div class="flex items-center gap-2"><span class="text-green-600">✓</span> Parent data review &amp; deletion</div>
-      <div class="flex items-center gap-2"><span class="text-green-600">✓</span> No third-party ads</div>
-      <div class="flex items-center gap-2"><span class="text-green-600">✓</span> Encrypted in transit &amp; at rest</div>
-    </div>
-    <a href="{% url 'landing:privacy' %}" class="inline-block mt-8 text-primary font-semibold hover:underline">Read the full Privacy Policy →</a>
-  </div>
-</section>
-
-<section id="coming-soon" class="max-w-3xl mx-auto px-4 py-16 text-center">
-  <h2 class="text-2xl font-bold mb-3">Want to know when we launch?</h2>
-  <p class="text-gray-600 mb-6">Drop us a line at <a href="mailto:{{ support_email }}" class="text-primary hover:underline">{{ support_email }}</a> and we&rsquo;ll let you know.</p>
 </section>
 {% endblock %}

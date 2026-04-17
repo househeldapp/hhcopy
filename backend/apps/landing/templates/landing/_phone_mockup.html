@@ -1,0 +1,106 @@
+{# Pure-CSS iPhone mockup showing HouseHeld chore list. No images required. #}
+<div class="relative">
+  <!-- iPhone frame -->
+  <div class="relative w-[280px] h-[580px] bg-black rounded-[50px] p-3 shadow-[0_25px_70px_rgba(0,0,0,0.6)] border-[3px] border-gray-800">
+    <!-- screen -->
+    <div class="relative w-full h-full bg-white rounded-[38px] overflow-hidden">
+      <!-- notch -->
+      <div class="absolute top-0 left-1/2 -translate-x-1/2 w-28 h-7 bg-black rounded-b-[20px] z-20"></div>
+
+      <!-- status bar -->
+      <div class="flex justify-between items-center px-6 pt-3 text-[10px] font-semibold text-gray-900">
+        <span>9:41</span>
+        <span>••• ▪ 100%</span>
+      </div>
+
+      <!-- app header -->
+      <div class="px-5 pt-6 pb-3 flex items-center gap-3">
+        <div class="w-9 h-9 bg-gradient-to-br from-accent to-pink-600 rounded-full flex items-center justify-center text-white font-bold text-sm">E</div>
+        <div class="flex-1">
+          <div class="text-[10px] text-gray-500">Hi,</div>
+          <div class="text-base font-bold text-gray-900 leading-tight">Emma</div>
+        </div>
+        <div class="flex items-center gap-1 bg-sunshine/30 px-2 py-1 rounded-full">
+          <span class="text-sm">🏆</span>
+          <span class="text-[10px] font-bold text-gray-900">Lv 3</span>
+        </div>
+      </div>
+
+      <!-- XP bar -->
+      <div class="px-5 pb-3">
+        <div class="flex justify-between text-[9px] text-gray-500 mb-1 font-semibold">
+          <span>650 / 800 XP</span>
+          <span>150 to Lv 4</span>
+        </div>
+        <div class="bg-gray-100 rounded-full h-2 overflow-hidden">
+          <div class="bg-gradient-to-r from-primary to-primarylight h-full rounded-full" style="width: 81%"></div>
+        </div>
+      </div>
+
+      <!-- tabs -->
+      <div class="flex border-b border-gray-100 px-5 text-xs font-semibold">
+        <div class="pb-2 pr-4 border-b-2 border-primary text-primary">Today</div>
+        <div class="pb-2 px-4 text-gray-400">Upcoming</div>
+        <div class="pb-2 px-4 text-gray-400">Done</div>
+      </div>
+
+      <!-- chore list -->
+      <div class="p-4 space-y-2.5">
+        <!-- chore: approved -->
+        <div class="flex items-center gap-3 p-3 bg-green-50 rounded-2xl">
+          <div class="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-xl">🛏️</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-1 text-[10px] text-green-600 font-semibold">
+              <span>✓</span><span>APPROVED</span>
+            </div>
+            <div class="text-sm font-bold text-gray-900 truncate">Make Bed</div>
+            <div class="text-[10px] text-gray-500">+5 XP · streak 12</div>
+          </div>
+          <div class="text-[10px] text-primary font-bold">+5 pts</div>
+        </div>
+
+        <!-- chore: incomplete -->
+        <div class="flex items-center gap-3 p-3 border-2 border-gray-100 rounded-2xl">
+          <div class="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center text-xl">🦷</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-[10px] text-gray-400 font-semibold uppercase">Due 9:00 PM</div>
+            <div class="text-sm font-bold text-gray-900 truncate">Brush Teeth</div>
+            <div class="text-[10px] text-gray-500">Bathroom · Hygiene</div>
+          </div>
+          <div class="w-6 h-6 border-2 border-gray-300 rounded-full"></div>
+        </div>
+
+        <!-- chore: awaiting approval -->
+        <div class="flex items-center gap-3 p-3 bg-sunshine/20 rounded-2xl">
+          <div class="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-xl">🧹</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-1 text-[10px] text-secondary font-bold">
+              <span>⏳</span><span>AWAITING PARENT</span>
+            </div>
+            <div class="text-sm font-bold text-gray-900 truncate">Vacuum Living Room</div>
+            <div class="text-[10px] text-gray-500">25 pts pending</div>
+          </div>
+        </div>
+
+        <!-- chore: dog walk -->
+        <div class="flex items-center gap-3 p-3 border-2 border-gray-100 rounded-2xl">
+          <div class="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center text-xl">🐕</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-[10px] text-gray-400 font-semibold uppercase">Due 6:00 PM</div>
+            <div class="text-sm font-bold text-gray-900 truncate">Walk the Dog</div>
+            <div class="text-[10px] text-gray-500">Outdoor · 10 pts</div>
+          </div>
+          <div class="w-6 h-6 border-2 border-gray-300 rounded-full"></div>
+        </div>
+      </div>
+
+      <!-- bottom tab bar -->
+      <div class="absolute bottom-0 inset-x-0 bg-white border-t border-gray-100 flex justify-around py-2 text-[9px] font-semibold">
+        <div class="flex flex-col items-center gap-0.5 text-primary"><span>🏠</span><span>Home</span></div>
+        <div class="flex flex-col items-center gap-0.5 text-gray-400"><span>📋</span><span>Chores</span></div>
+        <div class="flex flex-col items-center gap-0.5 text-gray-400"><span>🎁</span><span>Rewards</span></div>
+        <div class="flex flex-col items-center gap-0.5 text-gray-400"><span>📅</span><span>Calendar</span></div>
+      </div>
+    </div>
+  </div>
+</div>
