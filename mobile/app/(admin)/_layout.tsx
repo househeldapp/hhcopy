@@ -5,11 +5,13 @@ import { Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
 import { useProfileStore } from '../../src/stores';
-import { PinInput } from '../../src/components/ui';
+import { PinInput, TextInput, Button } from '../../src/components/ui';
+import * as auth from '../../src/services/auth';
 
 export default function AdminLayout() {
   const router = useRouter();
-  const { activeProfile, validateMasterPin, validateProfilePin } = useProfileStore();
+  const { activeProfile, validateMasterPin, validateProfilePin, changeMasterPin } =
+    useProfileStore();
 
   // Admin profiles skip the PIN gate entirely
   const isAdminProfile = activeProfile?.role === 'admin';
@@ -17,16 +19,66 @@ export default function AdminLayout() {
   const [error, setError] = useState<string | undefined>(undefined);
   const errorCounter = useRef(0);
 
-  const handlePinComplete = (pin: string) => {
-    // Accept master PIN
-    if (validateMasterPin(pin)) {
+  // Recovery flow
+  const [recoveryStep, setRecoveryStep] = useState<'idle' | 'email' | 'token' | 'new'>('idle');
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [recoveryToken, setRecoveryToken] = useState('');
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+
+  const requestRecovery = async () => {
+    if (!recoveryEmail.trim()) return;
+    setRecoveryBusy(true);
+    try {
+      await auth.requestMasterPinRecovery(recoveryEmail.trim());
+      setRecoveryStep('token');
+    } catch (err) {
+      Alert.alert('Could not send', 'Try again in a moment.');
+      console.warn(err);
+    } finally {
+      setRecoveryBusy(false);
+    }
+  };
+
+  const confirmRecovery = async (newPin: string) => {
+    setRecoveryBusy(true);
+    try {
+      await auth.confirmMasterPinRecovery(recoveryEmail.trim(), recoveryToken.trim(), newPin);
+      await changeMasterPin(newPin); // sync local fallback
+      setRecoveryStep('idle');
+      setRecoveryEmail('');
+      setRecoveryToken('');
+      Alert.alert('PIN updated', 'Your new master PIN is active.');
+      setIsUnlocked(true);
+    } catch (err) {
+      Alert.alert('Invalid or expired code', 'Request a new code and try again.');
+      console.warn(err);
+    } finally {
+      setRecoveryBusy(false);
+    }
+  };
+
+  const handlePinComplete = async (pin: string) => {
+    // Master PIN check — backend is the source of truth (client never stores it).
+    let ok = false;
+    try {
+      ok = await auth.verifyMasterPin(pin);
+    } catch {
+      ok = validateMasterPin(pin); // offline fallback
+    }
+    if (ok) {
       setError(undefined);
       setIsUnlocked(true);
       return;
     }
-    // Accept active profile's personal PIN (if admin)
+    // Accept active admin's personal PIN too
     if (activeProfile?.role === 'admin' && activeProfile.hasPinSet) {
-      if (validateProfilePin(activeProfile.id, pin)) {
+      let profileOk = false;
+      try {
+        profileOk = await auth.verifyProfilePin(activeProfile.id, pin);
+      } catch {
+        profileOk = validateProfilePin(activeProfile.id, pin);
+      }
+      if (profileOk) {
         setError(undefined);
         setIsUnlocked(true);
         return;
@@ -37,28 +89,86 @@ export default function AdminLayout() {
   };
 
   if (!isUnlocked) {
+    const inRecovery = recoveryStep !== 'idle';
     return (
       <SafeAreaView style={styles.overlay} edges={['top', 'bottom']}>
         <View style={styles.centered}>
           <View style={styles.card}>
             <Ionicons name="lock-closed" size={48} color={Colors.primary} />
-            <Text style={styles.heading}>Enter Master PIN</Text>
-            <View style={styles.pinArea}>
-              <PinInput key={errorCounter.current} onComplete={handlePinComplete} error={error} />
-            </View>
+
+            {recoveryStep === 'idle' ? (
+              <>
+                <Text style={styles.heading}>Enter Master PIN</Text>
+                <View style={styles.pinArea}>
+                  <PinInput
+                    key={errorCounter.current}
+                    onComplete={handlePinComplete}
+                    error={error}
+                  />
+                </View>
+                <Pressable onPress={() => setRecoveryStep('email')}>
+                  <Text style={styles.forgotText}>Forgot Master PIN?</Text>
+                </Pressable>
+              </>
+            ) : recoveryStep === 'email' ? (
+              <>
+                <Text style={styles.heading}>Reset Master PIN</Text>
+                <Text style={styles.recoveryHint}>
+                  Enter the household owner&apos;s email. We&apos;ll send a 6-digit reset code.
+                </Text>
+                <TextInput
+                  value={recoveryEmail}
+                  onChangeText={setRecoveryEmail}
+                  placeholder="you@example.com"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+                <Button
+                  title={recoveryBusy ? 'Sending…' : 'Send reset code'}
+                  onPress={requestRecovery}
+                  disabled={!recoveryEmail.trim() || recoveryBusy}
+                />
+              </>
+            ) : recoveryStep === 'token' ? (
+              <>
+                <Text style={styles.heading}>Enter reset code</Text>
+                <Text style={styles.recoveryHint}>
+                  Check the email for a 6-digit code. It expires in 15 minutes.
+                </Text>
+                <TextInput
+                  value={recoveryToken}
+                  onChangeText={setRecoveryToken}
+                  placeholder="123456"
+                  keyboardType="number-pad"
+                  maxLength={6}
+                />
+                <Button
+                  title="Continue"
+                  onPress={() => setRecoveryStep('new')}
+                  disabled={recoveryToken.trim().length !== 6}
+                />
+              </>
+            ) : (
+              <>
+                <Text style={styles.heading}>Set new master PIN</Text>
+                <View style={styles.pinArea}>
+                  <PinInput onComplete={confirmRecovery} />
+                </View>
+              </>
+            )}
+
             <Pressable
-              onPress={() =>
-                Alert.alert(
-                  'Master PIN Recovery',
-                  'An email with your master PIN will be sent to the account email. This feature will be available once connected to the server.',
-                  [{ text: 'OK' }]
-                )
-              }
+              onPress={() => {
+                if (inRecovery) {
+                  setRecoveryStep('idle');
+                  setRecoveryEmail('');
+                  setRecoveryToken('');
+                } else {
+                  router.back();
+                }
+              }}
             >
-              <Text style={styles.forgotText}>Forgot Master PIN?</Text>
-            </Pressable>
-            <Pressable onPress={() => router.back()}>
-              <Text style={styles.cancelText}>Cancel</Text>
+              <Text style={styles.cancelText}>{inRecovery ? 'Back' : 'Cancel'}</Text>
             </Pressable>
           </View>
         </View>
@@ -90,6 +200,9 @@ export default function AdminLayout() {
       <Stack.Screen name="rewards/index" />
       <Stack.Screen name="rewards/create" />
       <Stack.Screen name="rewards/edit/[id]" />
+      <Stack.Screen name="requests/index" />
+      <Stack.Screen name="requests/[choreId]" />
+      <Stack.Screen name="requests/[choreId]/new" />
     </Stack>
   );
 }
@@ -128,5 +241,11 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textSecondary,
     marginTop: Spacing.sm,
+  },
+  recoveryHint: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginVertical: Spacing.sm,
   },
 });

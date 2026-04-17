@@ -58,6 +58,16 @@ class Household(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    pin_reset_token = models.CharField(max_length=12, blank=True, default="")
+    pin_reset_expires_at = models.DateTimeField(null=True, blank=True)
+
+    # Household-level COPPA consent. Once a parent completes VPC (Stripe charge
+    # or equivalent) for any child, the household is authorized. Subsequent
+    # under-13 profiles added to the same household inherit consent
+    # automatically — one verifying action covers all kids in the home.
+    coppa_consent_at = models.DateTimeField(null=True, blank=True)
+    coppa_consent_method = models.CharField(max_length=32, blank=True, default="")
+
     class Meta:
         db_table = "households"
 

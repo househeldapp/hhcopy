@@ -19,6 +19,7 @@ const STATUS_MAP: Record<DisplayStatus, StatusConfig> = {
   awaiting_approval: { label: 'Pending', color: Colors.info },
   approved: { label: 'Complete', color: Colors.success },
   rejected: { label: 'Rejected', color: Colors.warning },
+  pending_request: { label: 'Pending Request', color: Colors.secondary },
 };
 
 export const ChoreStatusBadge: React.FC<ChoreStatusBadgeProps> = ({ status }) => {

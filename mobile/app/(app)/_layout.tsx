@@ -123,6 +123,10 @@ export default function AppLayout() {
         options={{ href: null, tabBarStyle: { display: 'none' } }}
       />
       <Tabs.Screen
+        name="chores/request"
+        options={{ href: null, tabBarStyle: { display: 'none' } }}
+      />
+      <Tabs.Screen
         name="calendar/chart"
         options={{ href: null, tabBarStyle: { display: 'none' } }}
       />

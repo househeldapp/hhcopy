@@ -58,10 +58,10 @@ export default function AssignChoresScreen() {
 
   // -- Store data -----------------------------------------------------------
   const chores = useChoreStore(s => s.chores);
-  const loadChoreData = useChoreStore(s => s.loadMockData);
+  const loadChoreData = useChoreStore(s => s.load);
   const toggleAssignment = useChoreStore(s => s.toggleAssignment);
   const profiles = useProfileStore(s => s.profiles);
-  const loadProfileData = useProfileStore(s => s.loadMockData);
+  const loadProfileData = useProfileStore(s => s.load);
 
   // -- Local state ----------------------------------------------------------
   const [activeTab, setActiveTab] = useState<TabKey>('scheduled');
@@ -79,17 +79,18 @@ export default function AssignChoresScreen() {
     return map;
   });
 
-  // Ensure store has data
+  // Always refetch on mount so newly-created chores show up immediately.
   useEffect(() => {
-    if (chores.length === 0) loadChoreData();
+    loadChoreData();
     if (profiles.length === 0) loadProfileData();
-  }, [chores.length, profiles.length, loadChoreData, loadProfileData]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // -- Derived data ---------------------------------------------------------
   const scheduledChores = useMemo(() => {
-    const filtered = chores.filter(
-      c => c.isActive && (c.scheduleType === 'recurring' || c.scheduleType === 'on_request')
-    );
+    // Bulk-assign only applies to scheduled (recurring) chores.
+    // On-request chores are assigned via the Requests page.
+    const filtered = chores.filter(c => c.isActive && c.scheduleType === 'recurring');
     return sortChores(filtered, sortBy);
   }, [chores, sortBy]);
 

@@ -25,6 +25,7 @@ interface ApiChore {
   icon: string;
   effort_level: 1 | 2 | 3;
   reward_points: number;
+  default_request_points: number;
   requires_photo: boolean;
   requires_approval: boolean;
   schedule_type: 'recurring' | 'on_request';
@@ -70,6 +71,8 @@ interface ApiChoreInstance {
   room: string;
   category: string;
   created_at: string;
+  per_instance_reward_points: number | null;
+  requested_by: string | null;
 }
 
 // ---------- Mappers ----------
@@ -95,6 +98,7 @@ export function mapApiChoreToChore(c: ApiChore): Chore {
     description: c.description,
     effortLevel: c.effort_level,
     rewardPoints: c.reward_points,
+    defaultRequestPoints: c.default_request_points ?? 0,
     requiresPhoto: c.requires_photo,
     requiresApproval: c.requires_approval,
     scheduleType: c.schedule_type,
@@ -139,6 +143,8 @@ export function mapApiInstanceToInstance(i: ApiChoreInstance): ChoreInstance {
     completedAt: i.completed_at,
     approvedAt: i.approved_at,
     currentStreak: i.current_streak,
+    perInstanceRewardPoints: i.per_instance_reward_points,
+    requestedBy: i.requested_by,
   };
 }
 
@@ -151,8 +157,21 @@ interface Paginated<T> {
 }
 
 async function getAll<T>(path: string, params?: Record<string, string>): Promise<T[]> {
-  const resp = await api.get<Paginated<T>>(path, { params });
-  return resp.data.results;
+  // Request a big page so all rows land in a single round-trip. Otherwise
+  // today's chores (which sort to the end by due_date) fall off the first
+  // page for households with >20 instances of history.
+  const results: T[] = [];
+  let pageNumber = 1;
+  // Loop as a safety net in case a household ever exceeds 500 rows.
+  while (true) {
+    const resp = await api.get<Paginated<T>>(path, {
+      params: { page_size: '500', page: String(pageNumber), ...(params ?? {}) },
+    });
+    results.push(...resp.data.results);
+    if (!resp.data.next) break;
+    pageNumber += 1;
+  }
+  return results;
 }
 
 // ---------- Chore CRUD ----------
@@ -168,6 +187,7 @@ interface ChorePayload {
   icon?: string;
   effort_level?: number;
   reward_points?: number;
+  default_request_points?: number;
   requires_photo?: boolean;
   requires_approval?: boolean;
   schedule_type: 'recurring' | 'on_request';
@@ -191,6 +211,7 @@ export function choreToPayload(chore: Partial<Chore>): ChorePayload {
     icon: chore.icon ?? undefined,
     effort_level: chore.effortLevel,
     reward_points: chore.rewardPoints,
+    default_request_points: chore.defaultRequestPoints,
     requires_photo: chore.requiresPhoto,
     requires_approval: chore.requiresApproval,
     schedule_type: chore.scheduleType as 'recurring' | 'on_request',
@@ -229,10 +250,9 @@ export async function generateOnRequestInstances(
   choreId: string,
   dueDate: string
 ): Promise<ChoreInstance[]> {
-  const resp = await api.post<ApiChoreInstance[]>(
-    `/chores/${choreId}/generate-on-request/`,
-    { due_date: dueDate }
-  );
+  const resp = await api.post<ApiChoreInstance[]>(`/chores/${choreId}/generate-on-request/`, {
+    due_date: dueDate,
+  });
   return resp.data.map(mapApiInstanceToInstance);
 }
 
@@ -285,4 +305,57 @@ export async function markInstanceIncomplete(id: string): Promise<ChoreInstance>
 export async function redoInstance(id: string): Promise<ChoreInstance> {
   const resp = await api.post<ApiChoreInstance>(`/chores/instances/${id}/redo/`);
   return mapApiInstanceToInstance(resp.data);
+}
+
+// ---------- On-request / request-assignment endpoints ----------
+
+export async function listRequestAssignments(choreId: string): Promise<ChoreInstance[]> {
+  const resp = await api.get<ApiChoreInstance[]>(`/chores/${choreId}/request-assignments/`);
+  return resp.data.map(mapApiInstanceToInstance);
+}
+
+export async function createRequestAssignment(params: {
+  choreId: string;
+  assigneeIds: string[];
+  dueDate: string;
+  dueTime?: string;
+  rewardPoints?: number | null;
+}): Promise<ChoreInstance[]> {
+  const resp = await api.post<ApiChoreInstance[]>(
+    `/chores/${params.choreId}/request-assignments/`,
+    {
+      assignee_ids: params.assigneeIds,
+      due_date: params.dueDate,
+      due_time: params.dueTime,
+      reward_points: params.rewardPoints ?? null,
+    }
+  );
+  return resp.data.map(mapApiInstanceToInstance);
+}
+
+export async function cancelInstance(id: string): Promise<void> {
+  await api.post(`/chores/instances/${id}/cancel/`);
+}
+
+export async function kidRequestChore(choreId: string, profileId: string): Promise<ChoreInstance> {
+  const resp = await api.post<ApiChoreInstance>(`/chores/${choreId}/kid-request/`, {
+    profile_id: profileId,
+  });
+  return mapApiInstanceToInstance(resp.data);
+}
+
+export async function acceptKidRequest(
+  instanceId: string,
+  rewardPoints?: number | null
+): Promise<ChoreInstance> {
+  const resp = await api.post<ApiChoreInstance>(`/chores/instances/${instanceId}/accept-request/`, {
+    reward_points: rewardPoints ?? null,
+  });
+  return mapApiInstanceToInstance(resp.data);
+}
+
+export async function declineKidRequest(instanceId: string, feedback?: string): Promise<void> {
+  await api.post(`/chores/instances/${instanceId}/decline-request/`, {
+    feedback: feedback ?? '',
+  });
 }

@@ -26,6 +26,10 @@ const ICON_MAP: Record<NotificationType, IconConfig> = {
   allowance_paid: { name: 'wallet', color: Colors.secondary },
   daily_overview: { name: 'sunny', color: Colors.primary },
   custom_alert: { name: 'megaphone', color: Colors.accent },
+  chore_request_received: { name: 'hand-left', color: Colors.secondary },
+  chore_request_accepted: { name: 'checkmark-done-circle', color: Colors.success },
+  chore_request_declined: { name: 'close-circle', color: Colors.warning },
+  chore_request_assigned: { name: 'paper-plane', color: Colors.primary },
 };
 
 export const NotificationItem: React.FC<NotificationItemProps> = ({ notification, onPress }) => {

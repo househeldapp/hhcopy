@@ -99,6 +99,9 @@ export async function register(payload: {
   householdName: string;
   masterPin: string;
   adminProfileName: string;
+  adminDateOfBirth?: string;
+  adminAvatarColor?: string;
+  adminPin?: string;
 }): Promise<RegisterResponse> {
   const resp = await api.post<RegisterResponse>('/auth/register/', {
     email: payload.email,
@@ -106,6 +109,9 @@ export async function register(payload: {
     household_name: payload.householdName,
     master_pin: payload.masterPin,
     admin_profile_name: payload.adminProfileName,
+    admin_date_of_birth: payload.adminDateOfBirth,
+    admin_avatar_color: payload.adminAvatarColor,
+    admin_pin: payload.adminPin,
   });
   await setTokens(resp.data.tokens.access, resp.data.tokens.refresh);
   return resp.data;
@@ -133,6 +139,26 @@ export async function verifyMasterPin(masterPin: string): Promise<boolean> {
     master_pin: masterPin,
   });
   return resp.data.valid;
+}
+
+export async function changeMasterPin(newPin: string): Promise<void> {
+  await api.patch('/household/', { master_pin: newPin });
+}
+
+export async function requestMasterPinRecovery(email: string): Promise<void> {
+  await api.post('/household/recover-master-pin/', { email });
+}
+
+export async function confirmMasterPinRecovery(
+  email: string,
+  token: string,
+  newPin: string
+): Promise<void> {
+  await api.post('/household/confirm-master-pin-recovery/', {
+    email,
+    token,
+    new_pin: newPin,
+  });
 }
 
 export async function verifyProfilePin(profileId: string, pin: string): Promise<boolean> {

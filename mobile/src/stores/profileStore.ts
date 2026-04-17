@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { Profile, Household } from '../types';
-import { mockProfiles, mockHousehold } from '../mocks';
+import * as auth from '../services/auth';
 import { mapApiProfileToProfile, mapApiHouseholdToHousehold } from '../services/auth';
 import type { ApiUser } from '../services/auth';
 
@@ -14,7 +14,7 @@ interface ProfileState {
   updateProfile: (profileId: string, updates: Partial<Omit<Profile, 'id'>>) => void;
   deleteProfile: (profileId: string) => void;
   setHousehold: (household: Household) => void;
-  loadMockData: () => void;
+  load: () => void;
   loadFromApiUser: (user: ApiUser) => void;
   updatePointsBalance: (profileId: string, delta: number) => void;
   updateXp: (profileId: string, amount: number) => void;
@@ -23,7 +23,7 @@ interface ProfileState {
   removeProfilePin: (profileId: string) => void;
   validateProfilePin: (profileId: string, pin: string) => boolean;
   validateMasterPin: (pin: string) => boolean;
-  changeMasterPin: (newPin: string) => void;
+  changeMasterPin: (newPin: string) => Promise<void>;
 }
 
 export const useProfileStore = create<ProfileState>((set, get) => ({
@@ -56,7 +56,10 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
       return { profiles, activeProfile };
     }),
   setHousehold: household => set({ household }),
-  loadMockData: () => set({ profiles: mockProfiles as Profile[], household: mockHousehold }),
+  load: () => {
+    // Profiles come exclusively from auth (login / checkStoredAuth).
+    // No mock fallback — real API only.
+  },
   loadFromApiUser: (user: ApiUser) =>
     set({
       profiles: user.household.profiles.map(mapApiProfileToProfile),
@@ -129,8 +132,14 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
     const { household } = get();
     return household?.masterPin === pin;
   },
-  changeMasterPin: newPin =>
+  changeMasterPin: async newPin => {
+    try {
+      await auth.changeMasterPin(newPin);
+    } catch (err) {
+      console.warn('changeMasterPin failed', err);
+    }
     set(state => ({
       household: state.household ? { ...state.household, masterPin: newPin } : state.household,
-    })),
+    }));
+  },
 }));

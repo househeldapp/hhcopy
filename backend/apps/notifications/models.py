@@ -43,6 +43,10 @@ class Notification(models.Model):
         ALLOWANCE_PAID = "allowance_paid", "Allowance Paid"
         DAILY_OVERVIEW = "daily_overview", "Daily Overview"
         CUSTOM_ALERT = "custom_alert", "Custom Alert"
+        CHORE_REQUEST_RECEIVED = "chore_request_received", "Chore Request Received"
+        CHORE_REQUEST_ACCEPTED = "chore_request_accepted", "Chore Request Accepted"
+        CHORE_REQUEST_DECLINED = "chore_request_declined", "Chore Request Declined"
+        CHORE_REQUEST_ASSIGNED = "chore_request_assigned", "On-Request Chore Assigned"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     profile = models.ForeignKey(

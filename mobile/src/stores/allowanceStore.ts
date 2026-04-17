@@ -4,13 +4,9 @@ import {
   AllowancePayment,
   PointAdjustment,
   PointTransaction,
-  mockAllowanceConfig,
-  mockPendingPayments,
-  mockPaymentHistory,
-  mockPointAdjustments,
-  mockTransactions,
 } from '../mocks/allowance';
 import { useProfileStore } from './profileStore';
+import { useAuthStore } from './authStore';
 import * as allowanceApi from '../services/allowance';
 
 interface AllowanceState {
@@ -21,7 +17,7 @@ interface AllowanceState {
   transactions: PointTransaction[];
   loading: boolean;
 
-  loadMockData: () => void;
+  load: () => void;
   loadFromApi: () => Promise<void>;
   updateConfig: (config: AllowanceConfig) => Promise<void>;
   payUser: (paymentId: string) => Promise<void>;
@@ -48,22 +44,29 @@ async function refreshProfile(profileId: string): Promise<void> {
   }
 }
 
+const EMPTY_CONFIG: AllowanceConfig = {
+  period: 'disabled',
+  dayOfWeek: 0,
+  dayOfMonth: 1,
+  autoPayout: false,
+  perUserAmounts: {},
+  lastPaymentDate: null,
+};
+
 export const useAllowanceStore = create<AllowanceState>((set, get) => ({
-  config: mockAllowanceConfig,
+  config: EMPTY_CONFIG,
   pendingPayments: [],
   paymentHistory: [],
   adjustments: [],
   transactions: [],
   loading: false,
 
-  loadMockData: () =>
-    set({
-      config: mockAllowanceConfig,
-      pendingPayments: mockPendingPayments,
-      paymentHistory: mockPaymentHistory,
-      adjustments: mockPointAdjustments,
-      transactions: mockTransactions,
-    }),
+  load: () => {
+    if (useAuthStore.getState().isAuthenticated) {
+      get().loadFromApi();
+      return;
+    }
+  },
 
   loadFromApi: async () => {
     set({ loading: true });

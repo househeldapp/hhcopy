@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "apps.allowance",
     "apps.notifications",
     "apps.compliance",
+    "apps.subscriptions",
     "apps.landing",
 ]
 
@@ -53,6 +54,7 @@ INSTALLED_APPS = [
 SUPPORT_EMAIL = env("SUPPORT_EMAIL", default="support@househeld.app")
 PRIVACY_EMAIL = env("PRIVACY_EMAIL", default="privacy@househeld.app")
 COMPANY_NAME = env("COMPANY_NAME", default="HouseHeld LLC")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@househeld.app")
 
 # Compliance-related config
 PRIVACY_POLICY_VERSION = env("PRIVACY_POLICY_VERSION", default="1.0.0")
@@ -62,6 +64,7 @@ COPPA_VPC_CHARGE_CENTS = env.int("COPPA_VPC_CHARGE_CENTS", default=50)
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # Static files (prod)
     "corsheaders.middleware.CorsMiddleware",  # Must be before CommonMiddleware
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -144,8 +147,8 @@ AUTH_USER_MODEL = "users.User"
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ("rest_framework_simplejwt.authentication.JWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
-    "PAGE_SIZE": 20,
+    "DEFAULT_PAGINATION_CLASS": "config.pagination.ConfigurablePagination",
+    "PAGE_SIZE": 100,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.AnonRateThrottle",

@@ -64,6 +64,23 @@ class VPCError(Exception):
     """Raised when VPC flow fails in a way the caller needs to handle."""
 
 
+def _stripe_key_is_placeholder() -> bool:
+    """True when STRIPE_SECRET_KEY isn't a real Stripe key (empty or dev stub)."""
+    key = (settings.STRIPE_SECRET_KEY or "").strip()
+    if not key:
+        return True
+    # Real Stripe keys are ~100 chars of random hex after sk_test_/sk_live_.
+    # Accept anything that's obviously a stub (too short, contains 'local',
+    # contains 'placeholder', etc).
+    if len(key) < 40:
+        return True
+    if "local" in key or "placeholder" in key or "stub" in key:
+        return True
+    if not (key.startswith("sk_test_") or key.startswith("sk_live_")):
+        return True
+    return False
+
+
 def initiate_stripe_vpc(
     *,
     actor,
@@ -81,6 +98,21 @@ def initiate_stripe_vpc(
 
     amount_cents = getattr(settings, "COPPA_VPC_CHARGE_CENTS", 50)
     currency = "usd"
+
+    # Dev demo mode: skip real Stripe when no real API key is configured.
+    # Returns a sentinel intent id the mobile client can echo back to confirm.
+    if _stripe_key_is_placeholder():
+        sentinel_id = f"pi_dev_{subject_profile.id}"
+        log_audit(
+            action=ConsentAuditEntry.Action.VPC_INITIATED,
+            actor=actor,
+            subject_profile=subject_profile,
+            scope={"amount_cents": amount_cents, "currency": currency, "method": "dev_bypass"},
+            ip=ip,
+            user_agent=user_agent,
+            metadata={"payment_intent_id": sentinel_id, "note": "Stripe key not configured"},
+        )
+        return {"payment_intent_id": sentinel_id, "client_secret": "dev_bypass"}
 
     try:
         intent = stripe.PaymentIntent.create(
@@ -133,6 +165,35 @@ def confirm_stripe_vpc(
     if subject_profile.household.owner_id != actor.id:
         raise VPCError("You can only confirm VPC for your own household's profiles.")
 
+    # Dev bypass: accept the sentinel id when no real Stripe key is configured.
+    if _stripe_key_is_placeholder():
+        expected = f"pi_dev_{subject_profile.id}"
+        if payment_intent_id != expected:
+            raise VPCError("Dev VPC payment intent mismatch.")
+        now = datetime.now(timezone.utc)
+        subject_profile.coppa_consent_given = True
+        subject_profile.coppa_consent_date = now
+        subject_profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
+        subject_profile.coppa_verification_ref = payment_intent_id
+        subject_profile.consent_third_party_disclosure = bool(consent_third_party_disclosure)
+        subject_profile.save()
+        # Stamp the household so subsequent under-13 profiles inherit consent.
+        household = subject_profile.household
+        if not household.coppa_consent_at:
+            household.coppa_consent_at = now
+            household.coppa_consent_method = "stripe_charge"
+            household.save(update_fields=["coppa_consent_at", "coppa_consent_method"])
+        log_audit(
+            action=ConsentAuditEntry.Action.VPC_VERIFIED,
+            actor=actor,
+            subject_profile=subject_profile,
+            scope={"method": "dev_bypass"},
+            ip=ip,
+            user_agent=user_agent,
+            metadata={"payment_intent_id": payment_intent_id, "note": "Dev bypass — no charge"},
+        )
+        return subject_profile
+
     try:
         intent = stripe.PaymentIntent.retrieve(payment_intent_id)
     except stripe.StripeError as e:
@@ -167,8 +228,9 @@ def confirm_stripe_vpc(
         logger.error("Refund failed for VPC PaymentIntent %s: %s", payment_intent_id, e)
 
     # Stamp the profile
+    now = datetime.now(timezone.utc)
     subject_profile.coppa_consent_given = True
-    subject_profile.coppa_consent_date = datetime.now(timezone.utc)
+    subject_profile.coppa_consent_date = now
     subject_profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
     subject_profile.coppa_verification_ref = payment_intent_id
     subject_profile.consent_third_party_disclosure = bool(consent_third_party_disclosure)
@@ -179,6 +241,12 @@ def confirm_stripe_vpc(
         "coppa_verification_ref",
         "consent_third_party_disclosure",
     ])
+    # Stamp the household so subsequent under-13 profiles inherit consent.
+    household = subject_profile.household
+    if not household.coppa_consent_at:
+        household.coppa_consent_at = now
+        household.coppa_consent_method = "stripe_charge"
+        household.save(update_fields=["coppa_consent_at", "coppa_consent_method"])
 
     # Audit
     log_audit(

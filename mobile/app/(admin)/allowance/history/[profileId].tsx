@@ -11,10 +11,10 @@ export default function AllowanceHistoryScreen() {
   const router = useRouter();
   const { profileId } = useLocalSearchParams<{ profileId: string }>();
   const profiles = useProfileStore(s => s.profiles);
-  const { loadMockData, getTransactionsForProfile } = useAllowanceStore();
+  const { load, getTransactionsForProfile } = useAllowanceStore();
 
   useEffect(() => {
-    loadMockData();
+    load();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const profile = profiles.find(p => p.id === profileId);

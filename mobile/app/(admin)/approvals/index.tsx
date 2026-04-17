@@ -42,25 +42,30 @@ export default function ApprovalsScreen() {
   const choreInstances = useChoreStore(s => s.choreInstances);
   const approveChore = useChoreStore(s => s.approveChore);
   const rejectChore = useChoreStore(s => s.rejectChore);
-  const loadChores = useChoreStore(s => s.loadMockData);
+  const acceptKidRequest = useChoreStore(s => s.acceptKidRequest);
+  const declineKidRequest = useChoreStore(s => s.declineKidRequest);
+  const loadChoresFromApi = useChoreStore(s => s.loadFromApi);
   const redemptions = useRewardStore(s => s.redemptions);
   const approveRedemption = useRewardStore(s => s.approveRedemption);
   const denyRedemption = useRewardStore(s => s.denyRedemption);
-  const loadRewards = useRewardStore(s => s.loadMockData);
+  const loadRewardsFromApi = useRewardStore(s => s.loadFromApi);
   const rewards = useRewardStore(s => s.rewards);
   const checkLimit = useRewardStore(s => s.checkLimit);
   const profiles = useProfileStore(s => s.profiles);
   const updateXp = useProfileStore(s => s.updateXp);
-  const loadProfiles = useProfileStore(s => s.loadMockData);
 
   useEffect(() => {
-    if (choreInstances.length === 0) loadChores();
-    if (redemptions.length === 0) loadRewards();
-    if (profiles.length === 0) loadProfiles();
+    if (choreInstances.length === 0) loadChoresFromApi();
+    if (redemptions.length === 0) loadRewardsFromApi();
+    // Profiles come from login/checkStoredAuth — never mock-backfill here,
+    // or profile IDs won't match real backend UUIDs → "Unknown" names.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pendingChores = useMemo(
-    () => choreInstances.filter(ci => ci.status === 'awaiting_approval'),
+    () =>
+      choreInstances.filter(
+        ci => ci.status === 'awaiting_approval' || ci.status === 'pending_request'
+      ),
     [choreInstances]
   );
 
@@ -79,13 +84,17 @@ export default function ApprovalsScreen() {
   const handleApproveChore = useCallback(
     (instanceId: string) => {
       const instance = choreInstances.find(ci => ci.id === instanceId);
-      if (instance) {
-        approveChore(instanceId);
-        updateXp(instance.assignedTo, instance.rewardPoints);
+      if (!instance) return;
+      if (instance.status === 'pending_request') {
+        acceptKidRequest(instanceId, null);
+        showToast('Request accepted');
+        return;
       }
+      approveChore(instanceId);
+      updateXp(instance.assignedTo, instance.rewardPoints);
       showToast('Chore approved! +5 XP for review');
     },
-    [choreInstances, approveChore, updateXp]
+    [choreInstances, approveChore, acceptKidRequest, updateXp]
   );
 
   const handleApproveRedemption = (redemptionId: string) => {
@@ -137,11 +146,16 @@ export default function ApprovalsScreen() {
 
   const handleChoreRejectFromPopup = () => {
     if (!selectedChore) return;
-    rejectChore(selectedChore.id, choreRejectFeedback);
+    if (selectedChore.status === 'pending_request') {
+      declineKidRequest(selectedChore.id, choreRejectFeedback);
+      showToast('Request declined');
+    } else {
+      rejectChore(selectedChore.id, choreRejectFeedback);
+      showToast('Chore rejected');
+    }
     setSelectedChore(null);
     setChoreRejectMode(false);
     setChoreRejectFeedback('');
-    showToast('Chore rejected');
   };
 
   const closeChorePopup = () => {

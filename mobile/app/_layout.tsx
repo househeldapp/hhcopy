@@ -5,6 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as Sentry from '@sentry/react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StripeProviderWrapper } from '../src/components/StripeProviderWrapper';
+import { useAuthStore } from '../src/stores';
 import {
   useFonts,
   Inter_400Regular,
@@ -39,6 +40,13 @@ function RootLayout() {
       SplashScreen.hideAsync();
     }
   }, [fontsLoaded]);
+
+  // Hydrate auth + profiles from the stored token on every entry point, not
+  // just `/`. Otherwise a hard-refresh on `/profile-select` lands with an
+  // empty store because `app/index.tsx` never mounts.
+  useEffect(() => {
+    useAuthStore.getState().checkStoredAuth();
+  }, []);
 
   if (!fontsLoaded) {
     return null;

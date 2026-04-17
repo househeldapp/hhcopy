@@ -161,7 +161,7 @@ export default function ChoreDetailEditScreen() {
   const deleteChore = useChoreStore(s => s.deleteChore);
   const toggleAssignment = useChoreStore(s => s.toggleAssignment);
   const profiles = useProfileStore(s => s.profiles);
-  const loadProfileData = useProfileStore(s => s.loadMockData);
+  const loadProfileData = useProfileStore(s => s.load);
 
   const chore = chores.find(c => c.id === id);
 

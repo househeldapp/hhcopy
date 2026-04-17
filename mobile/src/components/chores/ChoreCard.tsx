@@ -56,6 +56,7 @@ const STATUS_BORDER_COLORS: Record<DisplayStatus, string> = {
   awaiting_approval: Colors.info,
   approved: Colors.success,
   rejected: Colors.warning,
+  pending_request: Colors.secondary,
 };
 
 export const ChoreCard: React.FC<ChoreCardProps> = ({

@@ -13,6 +13,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
 import { Button } from '../../src/components/ui';
 import { compliance } from '../../src/services';
+import { useProfileStore } from '../../src/stores';
+import * as auth from '../../src/services/auth';
 // Metro resolves stripeHook.native.ts or stripeHook.web.ts per platform,
 // so stripe-react-native is never touched on web.
 import { useStripeVpc } from '../../src/services/stripeHook';
@@ -56,6 +58,12 @@ export default function VPCVerification() {
       const init = await compliance.initiateVPC(profileId);
       setAmountCents(init.amount_cents);
       setPendingIntentId(init.payment_intent_id);
+      // Backend emits client_secret='dev_bypass' when no real Stripe key is
+      // configured. Skip Stripe's PaymentSheet entirely in that case.
+      if (init.client_secret === 'dev_bypass') {
+        setState('ready');
+        return;
+      }
       const { error } = await initPaymentSheet({
         merchantDisplayName: 'HouseHeld',
         paymentIntentClientSecret: init.client_secret,
@@ -81,18 +89,22 @@ export default function VPCVerification() {
 
   async function handleVerify() {
     if (state !== 'ready' || !pendingIntentId) return;
-    setState('presenting');
-    const { error } = await presentPaymentSheet();
-    if (error) {
-      if (error.code === 'Canceled') {
-        setState('ready');
+    // Dev-bypass path: sentinel intent id, skip PaymentSheet.
+    const isDevBypass = pendingIntentId.startsWith('pi_dev_');
+    if (!isDevBypass) {
+      setState('presenting');
+      const { error } = await presentPaymentSheet();
+      if (error) {
+        if (error.code === 'Canceled') {
+          setState('ready');
+          return;
+        }
+        setErrorMsg(error.message);
+        setState('error');
         return;
       }
-      setErrorMsg(error.message);
-      setState('error');
-      return;
     }
-    // Payment succeeded; confirm with backend (refund + stamp)
+    // Payment succeeded (or dev bypass); confirm with backend (refund + stamp)
     setState('confirming');
     try {
       await compliance.confirmVPC(profileId, pendingIntentId, thirdPartyConsent);
@@ -108,7 +120,16 @@ export default function VPCVerification() {
     }
   }
 
-  function handleContinue() {
+  async function handleContinue() {
+    // The parent just consented on behalf of their kid(s). Rehydrate so the
+    // household-level stamp + per-profile consent reflect back, then drop
+    // them on profile-select so they can choose who's entering the app.
+    try {
+      const me = await auth.me();
+      useProfileStore.getState().loadFromApiUser(me);
+    } catch {
+      /* fall through — profile-select will still render */
+    }
     router.replace('/profile-select' as Href);
   }
 

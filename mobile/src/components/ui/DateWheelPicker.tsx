@@ -49,6 +49,54 @@ export function DateWheelPicker({
   const formattedValue = mode === 'date' ? formatDate(value) : formatTime(value);
   const iconName = mode === 'date' ? 'calendar-outline' : 'time-outline';
 
+  // On web, use a native HTML input — the RN datetimepicker has no usable
+  // web build.
+  if (Platform.OS === 'web') {
+    const minIso = minimumDate ? minimumDate.toISOString().slice(0, 10) : undefined;
+    const inputValue =
+      mode === 'date'
+        ? !isNaN(value.getTime())
+          ? value.toISOString().slice(0, 10)
+          : ''
+        : `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
+    return (
+      <View style={styles.container}>
+        <Text style={styles.label}>{label}</Text>
+        <View style={styles.pressable}>
+          <Ionicons name={iconName} size={20} color={Colors.textSecondary} />
+          <input
+            type={mode}
+            value={inputValue}
+            min={minIso}
+            onChange={(e: { target: { value: string } }) => {
+              const v = e.target.value;
+              if (!v) return;
+              const next = new Date(value);
+              if (mode === 'date') {
+                const [y, m, d] = v.split('-').map(Number);
+                next.setFullYear(y, m - 1, d);
+              } else {
+                const [h, mm] = v.split(':').map(Number);
+                next.setHours(h, mm, 0, 0);
+              }
+              onChange(next);
+            }}
+            style={{
+              flex: 1,
+              fontSize: 15,
+              color: '#111',
+              border: 'none',
+              outline: 'none',
+              background: 'transparent',
+              fontFamily: 'inherit',
+              padding: 0,
+            }}
+          />
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <Text style={styles.label}>{label}</Text>

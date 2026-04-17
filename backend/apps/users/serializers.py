@@ -89,6 +89,11 @@ class RegisterSerializer(serializers.Serializer):
     household_name = serializers.CharField(max_length=100)
     master_pin = serializers.CharField(min_length=4, max_length=6)
     admin_profile_name = serializers.CharField(max_length=50)
+    # Optional admin profile fields — when supplied, the admin profile is
+    # created with them in a single atomic txn instead of a blank stub.
+    admin_date_of_birth = serializers.DateField(required=False, allow_null=True)
+    admin_avatar_color = serializers.CharField(required=False, allow_blank=True, max_length=16)
+    admin_pin = serializers.CharField(required=False, allow_blank=True, max_length=6)
 
     def validate_email(self, value: str) -> str:
         normalized = value.strip().lower()
@@ -110,11 +115,18 @@ class RegisterSerializer(serializers.Serializer):
         household = Household(owner=user, name=validated_data["household_name"])
         household.set_master_pin(validated_data["master_pin"])
         household.save()
-        Profile.objects.create(
+        profile = Profile(
             household=household,
             name=validated_data["admin_profile_name"],
             role=Profile.Role.ADMIN,
+            avatar_color=validated_data.get("admin_avatar_color", "") or "",
         )
+        if validated_data.get("admin_date_of_birth"):
+            profile.date_of_birth = validated_data["admin_date_of_birth"]
+        admin_pin = validated_data.get("admin_pin") or ""
+        if admin_pin:
+            profile.set_pin(admin_pin)
+        profile.save()
         return user
 
 

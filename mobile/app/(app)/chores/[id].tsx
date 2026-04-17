@@ -228,21 +228,29 @@ export default function ChoreDetailScreen() {
   const isReadOnly = instance?.status === 'approved' || instance?.status === 'awaiting_approval';
   const displayStatus = instance ? getDisplayStatus(instance) : 'upcoming';
 
+  // Admin completing someone else's chore auto-approves it.
+  const shouldAutoApprove =
+    !!instance && isAdmin && !!activeProfile && activeProfile.id !== instance.assignedTo;
+
   // ---- Handlers ----
   const handleMarkComplete = useCallback(() => {
     if (!instance || !id) return;
     if (isComplex) {
       setCompletionModalVisible(true);
     } else {
-      completeChore(id, instance.checklistCompleted, instance.photos);
+      completeChore(id, instance.checklistCompleted, instance.photos, {
+        autoApprove: shouldAutoApprove,
+      });
     }
-  }, [id, instance, isComplex, completeChore]);
+  }, [id, instance, isComplex, completeChore, shouldAutoApprove]);
 
   const handleSubmitCompletion = useCallback(() => {
     if (!instance || !id) return;
-    completeChore(id, instance.checklistCompleted, instance.photos);
+    completeChore(id, instance.checklistCompleted, instance.photos, {
+      autoApprove: shouldAutoApprove,
+    });
     setCompletionModalVisible(false);
-  }, [id, instance, completeChore]);
+  }, [id, instance, completeChore, shouldAutoApprove]);
 
   const handleUnmark = useCallback(() => {
     if (id) unmarkChore(id);

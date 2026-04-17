@@ -18,7 +18,7 @@ export default function CalendarScreen() {
   const router = useRouter();
   const viewMode = useCalendarStore(s => s.viewMode);
   const setViewMode = useCalendarStore(s => s.setViewMode);
-  const loadMockData = useChoreStore(s => s.loadMockData);
+  const load = useChoreStore(s => s.load);
   const choreInstances = useChoreStore(s => s.choreInstances);
   const activeProfile = useProfileStore(s => s.activeProfile);
   const profiles = useProfileStore(s => s.profiles);
@@ -48,7 +48,7 @@ export default function CalendarScreen() {
   // Ensure mock data is loaded
   useEffect(() => {
     if (choreInstances.length === 0) {
-      loadMockData();
+      load();
     }
   }, []);
 

@@ -1,28 +1,50 @@
-"""Seed a realistic demo Household + profiles + chores + rewards.
+"""Seed a realistic demo Household with rich, multi-feature sample data.
 
 Usage:  uv run python manage.py seed_demo [--reset]
 
-Produces the Johnson family matching mobile mocks, with creds:
-  email:    bryson@demo.household
-  password: demoPassword123
+Creates:
+  - 1 household (The Johnson Family)
+  - 5 profiles (2 admins + 3 kids of varied ages)
+  - 12 chores (mix of recurring + on-request, varied patterns)
+  - ~90 chore instances across 14 past days + today + 7 upcoming days
+    (approved, awaiting_approval, rejected, pending_request, upcoming)
+  - 10 rewards spanning the full pricing curve (100 pts = $1)
+  - 8 redemptions (pending, approved, denied)
+  - Allowance config + history
+  - Notifications + XP transactions + badges for the recent history
+
+Creds:
+  email:      bryson@demo.household
+  password:   demoPassword123
   master PIN: 1234
 """
 
 from __future__ import annotations
 
-from datetime import date
+import random
+from datetime import date, datetime, time, timedelta, timezone
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.utils import timezone as djtz
 
-from apps.allowance.models import AllowanceConfig
-from apps.chores.models import ChecklistItem, Chore, ChoreAssignment
-from apps.rewards.models import Reward
+from apps.allowance.models import (
+    AllowanceConfig,
+    AllowancePayment,
+    PointAdjustment,
+    PointTransaction,
+)
+from apps.chores.models import ChecklistItem, Chore, ChoreAssignment, ChoreInstance
+from apps.gamification.models import BadgeAward, ChoreProgress, XPTransaction
+from apps.notifications.models import Notification
+from apps.rewards.models import Redemption, Reward
 from apps.users.models import Household, Profile, User
 
 DEMO_EMAIL = "bryson@demo.household"
 DEMO_PASSWORD = "demoPassword123"
 MASTER_PIN = "1234"
+
+random.seed(42)  # deterministic
 
 PROFILES = [
     {
@@ -31,8 +53,8 @@ PROFILES = [
         "avatar_color": "#eb2563",
         "date_of_birth": date(1988, 3, 15),
         "pin": "5678",
-        "total_xp": 200,
-        "current_level": 2,
+        "total_xp": 420,
+        "current_level": 3,
         "points_balance": 0,
     },
     {
@@ -41,7 +63,7 @@ PROFILES = [
         "avatar_color": "#2563EB",
         "date_of_birth": date(1986, 7, 22),
         "pin": "2345",
-        "total_xp": 150,
+        "total_xp": 310,
         "current_level": 2,
         "points_balance": 0,
     },
@@ -51,10 +73,11 @@ PROFILES = [
         "avatar_color": "#ebad25",
         "date_of_birth": date(2014, 5, 10),
         "pin": "1111",
-        "total_xp": 650,
-        "current_level": 3,
-        "points_balance": 120,
+        "total_xp": 1240,
+        "current_level": 4,
+        "points_balance": 285,
         "coppa_consent_given": True,
+        "coppa_verification_method": "stripe_charge",
     },
     {
         "name": "Jack",
@@ -62,9 +85,22 @@ PROFILES = [
         "avatar_color": "#6b95f1",
         "date_of_birth": date(2012, 11, 28),
         "pin": None,
-        "total_xp": 320,
-        "current_level": 2,
-        "points_balance": 80,
+        "total_xp": 820,
+        "current_level": 3,
+        "points_balance": 150,
+    },
+    {
+        "name": "Lily",
+        "role": Profile.Role.MEMBER,
+        "avatar_color": "#25eb4a",
+        "date_of_birth": date(2019, 8, 3),
+        "pin": None,
+        "total_xp": 180,
+        "current_level": 1,
+        "points_balance": 60,
+        # Consent satisfied at household setup — no per-profile gate needed.
+        "coppa_consent_given": True,
+        "coppa_verification_method": "stripe_charge",
     },
 ]
 
@@ -72,7 +108,7 @@ CHORES = [
     {
         "name": "Make Bed",
         "icon": "🛏️",
-        "description": "Make your bed after waking up.",
+        "description": "Pull sheets up, arrange pillows.",
         "effort_level": 1,
         "reward_points": 5,
         "requires_approval": False,
@@ -81,115 +117,315 @@ CHORES = [
         "complete_by_time": "09:00",
         "room": "Bedroom",
         "category": "Morning Routine",
-        "checklist": ["Pull sheets up", "Arrange pillows"],
-        "assignees": ["Emma", "Jack"],
+        "assignees": ["Emma", "Jack", "Lily"],
     },
     {
-        "name": "Brush Teeth",
+        "name": "Brush Teeth (AM)",
         "icon": "🦷",
-        "description": "Brush twice — morning and night.",
+        "description": "Two minutes, twice daily.",
         "effort_level": 1,
         "reward_points": 5,
         "requires_approval": False,
         "schedule_type": Chore.ScheduleType.RECURRING,
         "recurrence_pattern": Chore.RecurrencePattern.DAILY,
-        "complete_by_time": "21:00",
+        "complete_by_time": "08:30",
         "room": "Bathroom",
         "category": "Hygiene",
-        "assignees": ["Emma", "Jack"],
+        "assignees": ["Emma", "Jack", "Lily"],
+    },
+    {
+        "name": "Feed the Dog",
+        "icon": "🐕",
+        "description": "Fill bowl with one scoop.",
+        "effort_level": 1,
+        "reward_points": 5,
+        "requires_approval": False,
+        "schedule_type": Chore.ScheduleType.RECURRING,
+        "recurrence_pattern": Chore.RecurrencePattern.DAILY,
+        "complete_by_time": "18:00",
+        "room": "Kitchen",
+        "category": "Pet Care",
+        "assignees": ["Jack"],
+    },
+    {
+        "name": "Walk the Dog",
+        "icon": "🦮",
+        "description": "Take Buddy around the block.",
+        "effort_level": 2,
+        "reward_points": 10,
+        "requires_approval": False,
+        "schedule_type": Chore.ScheduleType.RECURRING,
+        "recurrence_pattern": Chore.RecurrencePattern.DAILY,
+        "complete_by_time": "19:00",
+        "room": "Outdoor",
+        "category": "Pet Care",
+        "assignees": ["Emma"],
     },
     {
         "name": "Take Out Trash",
         "icon": "🗑️",
-        "description": "Empty the bins and take to the curb.",
+        "description": "Empty bins and take to curb.",
         "effort_level": 2,
         "reward_points": 15,
         "requires_approval": True,
         "schedule_type": Chore.ScheduleType.RECURRING,
         "recurrence_pattern": Chore.RecurrencePattern.WEEKLY,
-        "recurrence_days": [0],
+        "recurrence_days": [0, 3],
         "complete_by_time": "20:00",
         "room": "Kitchen",
         "category": "Cleaning",
         "assignees": ["Jack"],
     },
     {
+        "name": "Clean Kitchen",
+        "icon": "🍽️",
+        "description": "Wipe counters, clean sink, sweep floor.",
+        "effort_level": 2,
+        "reward_points": 20,
+        "requires_photo": True,
+        "requires_approval": True,
+        "schedule_type": Chore.ScheduleType.RECURRING,
+        "recurrence_pattern": Chore.RecurrencePattern.WEEKLY,
+        "recurrence_days": [2, 5],
+        "complete_by_time": "18:00",
+        "room": "Kitchen",
+        "category": "Cleaning",
+        "checklist": ["Wipe all counters", "Clean sink", "Sweep floor", "Empty dish drainer"],
+        "assignees": ["Emma"],
+    },
+    {
+        "name": "Laundry",
+        "icon": "👕",
+        "description": "Run a wash-and-fold cycle.",
+        "effort_level": 3,
+        "reward_points": 30,
+        "requires_approval": True,
+        "schedule_type": Chore.ScheduleType.RECURRING,
+        "recurrence_pattern": Chore.RecurrencePattern.WEEKLY,
+        "recurrence_days": [6],
+        "complete_by_time": "17:00",
+        "room": "Laundry",
+        "category": "Chores",
+        "assignees": ["Emma", "Jack"],
+    },
+    {
         "name": "Vacuum Living Room",
         "icon": "🧹",
         "description": "Vacuum all floors and rugs.",
-        "effort_level": 3,
-        "reward_points": 25,
+        "effort_level": 2,
+        "reward_points": 20,
         "requires_approval": True,
-        "schedule_type": Chore.ScheduleType.ON_REQUEST,
-        "complete_by_time": "18:00",
+        "schedule_type": Chore.ScheduleType.RECURRING,
+        "recurrence_pattern": Chore.RecurrencePattern.BI_WEEKLY,
+        "recurrence_interval": 2,
+        "recurrence_days": [5],
+        "complete_by_time": "17:00",
         "room": "Living Room",
+        "category": "Cleaning",
+        "assignees": ["Jack"],
+    },
+    {
+        "name": "Clean Windows",
+        "icon": "🪟",
+        "description": "Inside and outside, all first-floor windows.",
+        "effort_level": 3,
+        "reward_points": 35,
+        "requires_approval": True,
+        "schedule_type": Chore.ScheduleType.RECURRING,
+        "recurrence_pattern": Chore.RecurrencePattern.MONTHLY,
+        "monthly_days": [1, 15],
+        "complete_by_time": "16:00",
+        "room": "General",
         "category": "Cleaning",
         "assignees": ["Emma", "Jack"],
     },
     {
-        "name": "Walk the Dog",
-        "icon": "🐕",
-        "description": "Take the dog around the block.",
-        "effort_level": 2,
-        "reward_points": 10,
-        "requires_approval": False,
+        "name": "Yard Pickup",
+        "icon": "🌳",
+        "description": "First Saturday of every month — clean yard.",
+        "effort_level": 3,
+        "reward_points": 40,
+        "requires_approval": True,
         "schedule_type": Chore.ScheduleType.RECURRING,
-        "recurrence_pattern": Chore.RecurrencePattern.DAILY,
-        "complete_by_time": "18:00",
+        "recurrence_pattern": Chore.RecurrencePattern.CUSTOM,
+        "monthly_rules": [{"ordinal": 1, "dayOfWeek": 6}],
+        "complete_by_time": "14:00",
         "room": "Outdoor",
-        "category": "Pet Care",
-        "assignees": ["Emma"],
+        "category": "Outdoor",
+        "assignees": ["Emma", "Jack"],
+    },
+    {
+        "name": "Wash the Car",
+        "icon": "🚗",
+        "description": "Outside + wheels. Ask a parent when you want to do it.",
+        "effort_level": 3,
+        "reward_points": 50,
+        "default_request_points": 50,
+        "requires_approval": True,
+        "schedule_type": Chore.ScheduleType.ON_REQUEST,
+        "complete_by_time": "17:00",
+        "room": "Outdoor",
+        "category": "Outdoor",
+        "assignees": [],
+    },
+    {
+        "name": "Organize Garage",
+        "icon": "📦",
+        "description": "Full sweep. Parent-assigned on-request.",
+        "effort_level": 3,
+        "reward_points": 75,
+        "default_request_points": 75,
+        "requires_approval": True,
+        "schedule_type": Chore.ScheduleType.ON_REQUEST,
+        "complete_by_time": "18:00",
+        "room": "Garage",
+        "category": "Organization",
+        "checklist": ["Sort into piles", "Sweep floor", "Bag trash", "Shelf items"],
+        "assignees": [],
     },
 ]
 
 REWARDS = [
     {
-        "name": "Movie Night",
+        "name": "Extra Screen Time (30m)",
+        "icon": "📱",
+        "description": "30 minutes extra tablet time.",
+        "price": 10,
+        "requires_approval": True,
+        "requires_scheduling": False,
+        "limit_period": "unlimited",
+        "limit_count": 0,
+    },
+    {
+        "name": "Stay Up Late (30m)",
+        "icon": "🌙",
+        "description": "Stay up 30 minutes past bedtime.",
+        "price": 20,
+        "requires_approval": True,
+        "requires_scheduling": False,
+        "limit_period": "monthly",
+        "limit_count": 8,
+    },
+    {
+        "name": "Movie Night Pick",
         "icon": "🎬",
         "description": "Pick a movie for family movie night.",
         "price": 50,
         "requires_approval": True,
+        "requires_scheduling": True,
+        "limit_period": "monthly",
+        "limit_count": 4,
     },
     {
-        "name": "Extra Screen Time",
-        "icon": "📱",
-        "description": "30 minutes extra tablet time.",
-        "price": 25,
+        "name": "Pick Dinner",
+        "icon": "🍕",
+        "description": "Choose what the family eats for dinner.",
+        "price": 80,
         "requires_approval": True,
+        "requires_scheduling": True,
+        "limit_period": "monthly",
+        "limit_count": 4,
+    },
+    {
+        "name": "New Book",
+        "icon": "📚",
+        "description": "Educational. Cheaper + more frequent.",
+        "price": 150,
+        "requires_approval": True,
+        "requires_scheduling": False,
+        "limit_period": "monthly",
+        "limit_count": 4,
     },
     {
         "name": "Ice Cream Trip",
         "icon": "🍦",
         "description": "Trip to the ice cream shop.",
-        "price": 75,
+        "price": 150,
         "requires_approval": True,
+        "requires_scheduling": True,
+        "limit_period": "monthly",
+        "limit_count": 4,
     },
     {
-        "name": "Stay Up Late",
-        "icon": "🌙",
-        "description": "Stay up 30 minutes past bedtime.",
-        "price": 40,
+        "name": "Friend Sleepover",
+        "icon": "🛏️",
+        "description": "Have a friend stay overnight.",
+        "price": 250,
         "requires_approval": True,
+        "requires_scheduling": True,
+        "limit_period": "monthly",
+        "limit_count": 1,
     },
     {
-        "name": "Choose Dinner",
-        "icon": "🍕",
-        "description": "Pick what the family eats for dinner.",
-        "price": 60,
+        "name": "$5 Cash",
+        "icon": "💵",
+        "description": "Money. 100 pts = $1.",
+        "price": 500,
         "requires_approval": True,
+        "requires_scheduling": False,
+        "limit_period": "monthly",
+        "limit_count": 2,
+    },
+    {
+        "name": "$10 Cash",
+        "icon": "💰",
+        "description": "Money. 100 pts = $1.",
+        "price": 1000,
+        "requires_approval": True,
+        "requires_scheduling": False,
+        "limit_period": "monthly",
+        "limit_count": 1,
+    },
+    {
+        "name": "New Toy",
+        "icon": "🧸",
+        "description": "Tangible. Monthly cap.",
+        "price": 1500,
+        "requires_approval": True,
+        "requires_scheduling": False,
+        "limit_period": "monthly",
+        "limit_count": 1,
     },
 ]
 
 
+def _chore_applies_on(chore: Chore, d: date) -> bool:
+    if chore.schedule_type != Chore.ScheduleType.RECURRING:
+        return False
+    pat = chore.recurrence_pattern
+    if pat == Chore.RecurrencePattern.DAILY:
+        return True
+    if pat == Chore.RecurrencePattern.WEEKLY:
+        return d.weekday() in (chore.recurrence_days or [])
+    if pat == Chore.RecurrencePattern.BI_WEEKLY:
+        if d.weekday() not in (chore.recurrence_days or []):
+            return False
+        return (d.toordinal() // 7) % 2 == 0
+    if pat == Chore.RecurrencePattern.MONTHLY:
+        return d.day in (chore.monthly_days or [])
+    if pat == Chore.RecurrencePattern.CUSTOM:
+        for rule in chore.monthly_rules or []:
+            if d.weekday() != rule["dayOfWeek"]:
+                continue
+            nth = (d.day - 1) // 7 + 1
+            if nth == rule["ordinal"]:
+                return True
+        return False
+    return False
+
+
+def _pick_assignee(chore: Chore, d: date) -> Profile | None:
+    assigned = list(chore.assignments.all().order_by("rotation_order"))
+    if not assigned:
+        return None
+    return assigned[d.toordinal() % len(assigned)].profile
+
+
 class Command(BaseCommand):
-    help = "Seed the Johnson demo household."
+    help = "Seed the Johnson demo household with rich sample data."
 
     def add_arguments(self, parser) -> None:
-        parser.add_argument(
-            "--reset",
-            action="store_true",
-            help="Delete existing demo user + household first.",
-        )
+        parser.add_argument("--reset", action="store_true", help="Delete existing demo data first.")
 
     @transaction.atomic
     def handle(self, *args, **options) -> None:
@@ -205,15 +441,19 @@ class Command(BaseCommand):
             )
             return
 
-        # 1. User + Household
+        now = djtz.now()
+        today = now.date()
+
         user = User.objects.create_user(email=DEMO_EMAIL, password=DEMO_PASSWORD)
         household = Household(owner=user, name="The Johnson Family")
         household.set_master_pin(MASTER_PIN)
+        household.coppa_consent_at = now
+        household.coppa_consent_method = "stripe_charge"
         household.save()
 
-        # 2. Profiles
         profiles_by_name: dict[str, Profile] = {}
         for spec in PROFILES:
+            spec = dict(spec)
             pin = spec.pop("pin", None)
             profile = Profile(household=household, **spec)
             if pin:
@@ -221,8 +461,9 @@ class Command(BaseCommand):
             profile.save()
             profiles_by_name[profile.name] = profile
 
-        # 3. Chores
+        chores_by_name: dict[str, Chore] = {}
         for spec in CHORES:
+            spec = dict(spec)
             checklist_items = spec.pop("checklist", [])
             assignees = spec.pop("assignees", [])
             chore = Chore.objects.create(household=household, **spec)
@@ -232,37 +473,431 @@ class Command(BaseCommand):
                 ChoreAssignment.objects.create(
                     chore=chore, profile=profiles_by_name[name], rotation_order=i
                 )
+            chores_by_name[chore.name] = chore
 
-        # 4. Rewards
+        for day_offset in range(-14, 8):
+            d = today + timedelta(days=day_offset)
+            for chore in Chore.objects.filter(household=household):
+                if not _chore_applies_on(chore, d):
+                    continue
+                profile = _pick_assignee(chore, d)
+                if profile is None:
+                    continue
+
+                if day_offset < -1:
+                    roll = random.random()
+                    if roll < 0.05:
+                        continue
+                    status = (
+                        ChoreInstance.Status.REJECTED
+                        if roll < 0.15
+                        else ChoreInstance.Status.APPROVED
+                    )
+                elif day_offset == -1:
+                    if chore.requires_photo:
+                        status = ChoreInstance.Status.AWAITING_APPROVAL
+                    else:
+                        status = (
+                            ChoreInstance.Status.APPROVED
+                            if random.random() < 0.8
+                            else ChoreInstance.Status.INCOMPLETE
+                        )
+                elif day_offset == 0:
+                    roll = random.random()
+                    if roll < 0.3:
+                        status = ChoreInstance.Status.APPROVED
+                    elif roll < 0.45:
+                        status = ChoreInstance.Status.AWAITING_APPROVAL
+                    else:
+                        status = ChoreInstance.Status.INCOMPLETE
+                else:
+                    status = ChoreInstance.Status.INCOMPLETE
+
+                instance = ChoreInstance.objects.create(
+                    chore=chore,
+                    assigned_to=profile,
+                    due_date=d,
+                    due_time=chore.complete_by_time,
+                    status=status,
+                )
+
+                if status == ChoreInstance.Status.APPROVED:
+                    completed_at = datetime.combine(d, time(17, 0), tzinfo=timezone.utc)
+                    approved_at = completed_at + timedelta(minutes=30)
+                    instance.completed_at = completed_at
+                    instance.approved_at = approved_at
+                    instance.approved_by = profiles_by_name["Mom"]
+                    instance.xp_awarded = chore.reward_points
+                    instance.save(
+                        update_fields=[
+                            "completed_at",
+                            "approved_at",
+                            "approved_by",
+                            "xp_awarded",
+                        ]
+                    )
+                    XPTransaction.objects.create(
+                        profile=profile,
+                        amount=chore.reward_points,
+                        source=XPTransaction.Source.CHORE,
+                        reference_id=instance.id,
+                        description=f"Completed: {chore.name}",
+                    )
+                    PointTransaction.objects.create(
+                        profile=profile,
+                        type=PointTransaction.Type.CHORE_REWARD,
+                        description=f"Completed: {chore.name}",
+                        amount=chore.reward_points,
+                        reference_id=instance.id,
+                    )
+                elif status == ChoreInstance.Status.AWAITING_APPROVAL:
+                    instance.completed_at = djtz.now() - timedelta(hours=2)
+                    instance.save(update_fields=["completed_at"])
+                elif status == ChoreInstance.Status.REJECTED:
+                    instance.completed_at = djtz.now() - timedelta(days=abs(day_offset), hours=1)
+                    instance.rejection_feedback = random.choice(
+                        [
+                            "Missed a spot — please redo.",
+                            "Forgot to empty the dish drainer.",
+                            "Try again with more effort.",
+                        ]
+                    )
+                    instance.save(update_fields=["completed_at", "rejection_feedback"])
+
+        wash_car = chores_by_name["Wash the Car"]
+        garage = chores_by_name["Organize Garage"]
+
+        next_sat = today + timedelta(days=(5 - today.weekday()) % 7 or 7)
+        ChoreInstance.objects.create(
+            chore=wash_car,
+            assigned_to=profiles_by_name["Jack"],
+            due_date=next_sat,
+            due_time=time(14, 0),
+            status=ChoreInstance.Status.INCOMPLETE,
+            per_instance_reward_points=60,
+            requested_by=profiles_by_name["Mom"],
+        )
+
+        ChoreInstance.objects.create(
+            chore=wash_car,
+            assigned_to=profiles_by_name["Emma"],
+            due_date=today,
+            due_time=time(17, 0),
+            status=ChoreInstance.Status.PENDING_REQUEST,
+            requested_by=profiles_by_name["Emma"],
+        )
+
+        ChoreInstance.objects.create(
+            chore=garage,
+            assigned_to=profiles_by_name["Jack"],
+            due_date=today + timedelta(days=1),
+            due_time=time(18, 0),
+            status=ChoreInstance.Status.PENDING_REQUEST,
+            requested_by=profiles_by_name["Jack"],
+        )
+
+        for i in range(3):
+            d = today - timedelta(days=14 + i * 7)
+            inst = ChoreInstance.objects.create(
+                chore=wash_car,
+                assigned_to=profiles_by_name["Jack"],
+                due_date=d,
+                due_time=time(14, 0),
+                status=ChoreInstance.Status.APPROVED,
+                per_instance_reward_points=50,
+                requested_by=profiles_by_name["Dad"],
+                completed_at=datetime.combine(d, time(15, 0), tzinfo=timezone.utc),
+                approved_at=datetime.combine(d, time(15, 30), tzinfo=timezone.utc),
+                approved_by=profiles_by_name["Dad"],
+                xp_awarded=50,
+            )
+            XPTransaction.objects.create(
+                profile=inst.assigned_to,
+                amount=50,
+                source=XPTransaction.Source.CHORE,
+                reference_id=inst.id,
+                description="Completed: Wash the Car",
+            )
+
+        rewards_by_name: dict[str, Reward] = {}
         for spec in REWARDS:
+            spec = dict(spec)
             price = spec.pop("price")
-            Reward.objects.create(
+            reward = Reward.objects.create(
                 household=household,
                 user_pricing={"__all__": price},
                 **spec,
             )
+            rewards_by_name[reward.name] = reward
 
-        # 5. Allowance config
+        Redemption.objects.create(
+            reward=rewards_by_name["Extra Screen Time (30m)"],
+            profile=profiles_by_name["Emma"],
+            points_spent=10,
+            status=Redemption.Status.APPROVED,
+            created_at=djtz.now() - timedelta(days=3),
+            processed_at=djtz.now() - timedelta(days=3, hours=-1),
+            approved_by=profiles_by_name["Mom"],
+        )
+        Redemption.objects.create(
+            reward=rewards_by_name["New Book"],
+            profile=profiles_by_name["Emma"],
+            points_spent=150,
+            status=Redemption.Status.PENDING,
+        )
+        Redemption.objects.create(
+            reward=rewards_by_name["Movie Night Pick"],
+            profile=profiles_by_name["Jack"],
+            points_spent=50,
+            status=Redemption.Status.PENDING,
+            scheduled_date=today + timedelta(days=2),
+            scheduled_time=time(19, 30),
+        )
+        Redemption.objects.create(
+            reward=rewards_by_name["$10 Cash"],
+            profile=profiles_by_name["Jack"],
+            points_spent=1000,
+            status=Redemption.Status.DENIED,
+            denial_reason="Save up for the new toy instead!",
+            created_at=djtz.now() - timedelta(days=5),
+            processed_at=djtz.now() - timedelta(days=5, hours=-2),
+            approved_by=profiles_by_name["Dad"],
+        )
+        for i, reward_name in enumerate(["Ice Cream Trip", "Stay Up Late (30m)", "Pick Dinner"]):
+            r = rewards_by_name[reward_name]
+            Redemption.objects.create(
+                reward=r,
+                profile=profiles_by_name["Emma"],
+                points_spent=r.user_pricing["__all__"],
+                status=Redemption.Status.APPROVED,
+                created_at=djtz.now() - timedelta(days=10 + i * 3),
+                processed_at=djtz.now() - timedelta(days=10 + i * 3, hours=-1),
+                approved_by=profiles_by_name["Mom"],
+            )
+        Redemption.objects.create(
+            reward=rewards_by_name["Extra Screen Time (30m)"],
+            profile=profiles_by_name["Lily"],
+            points_spent=10,
+            status=Redemption.Status.PENDING,
+        )
+
         AllowanceConfig.objects.update_or_create(
             household=household,
             defaults={
                 "period": AllowanceConfig.Period.WEEKLY,
-                "day_of_week": 0,
+                "day_of_week": 6,
                 "auto_payout": False,
                 "per_user_amounts": {
-                    str(profiles_by_name["Emma"].id): 50,
-                    str(profiles_by_name["Jack"].id): 40,
+                    str(profiles_by_name["Emma"].id): 500,
+                    str(profiles_by_name["Jack"].id): 400,
+                    str(profiles_by_name["Lily"].id): 200,
                 },
             },
         )
 
+        for weeks_ago in (1, 2, 3):
+            period_label = f"Week of {(today - timedelta(days=weeks_ago * 7)).isoformat()}"
+            for name, amount in [("Emma", 500), ("Jack", 400), ("Lily", 200)]:
+                AllowancePayment.objects.create(
+                    profile=profiles_by_name[name],
+                    amount=amount,
+                    status=AllowancePayment.Status.PAID,
+                    period_label=period_label,
+                    processed_by=profiles_by_name["Mom"],
+                    processed_at=djtz.now() - timedelta(days=weeks_ago * 7 - 1),
+                )
+
+        current_label = f"Week of {today.isoformat()}"
+        for name, amount in [("Emma", 500), ("Jack", 400), ("Lily", 200)]:
+            AllowancePayment.objects.create(
+                profile=profiles_by_name[name],
+                amount=amount,
+                status=AllowancePayment.Status.PENDING,
+                period_label=current_label,
+            )
+
+        # --- Point adjustments: one per kid, different reasons -----------
+        for profile_name, amount, reason, giver in [
+            ("Emma", 200, "Helped unload groceries", "Dad"),
+            ("Emma", 100, "Babysat Lily for an hour", "Mom"),
+            ("Jack", 150, "Raked the leaves without being asked", "Dad"),
+            ("Jack", -50, "Left bike in the driveway", "Mom"),
+            ("Lily", 75, "Shared toys nicely", "Mom"),
+        ]:
+            PointAdjustment.objects.create(
+                profile=profiles_by_name[profile_name],
+                amount=amount,
+                reason=reason,
+                created_by=profiles_by_name[giver],
+            )
+
+        # --- ChoreProgress + badges per kid ------------------------------
+        mom = profiles_by_name["Mom"]
+        dad = profiles_by_name["Dad"]
+        emma = profiles_by_name["Emma"]
+        jack = profiles_by_name["Jack"]
+        lily = profiles_by_name["Lily"]
+        make_bed = chores_by_name["Make Bed"]
+        brush = chores_by_name["Brush Teeth (AM)"]
+        trash = chores_by_name["Take Out Trash"]
+        walk_dog = chores_by_name["Walk the Dog"]
+
+        # Emma: long streak on Make Bed (tier 4), also tier 2 on Walk the Dog
+        ChoreProgress.objects.create(
+            profile=emma, chore=make_bed,
+            completion_count=42, current_tier=4,
+            current_streak=11, longest_streak=18,
+            last_completed_date=today,
+        )
+        for tier in (1, 2, 3, 4):
+            BadgeAward.objects.create(profile=emma, chore=make_bed, tier=tier)
+        ChoreProgress.objects.create(
+            profile=emma, chore=walk_dog,
+            completion_count=22, current_tier=2,
+            current_streak=6, longest_streak=9,
+            last_completed_date=today - timedelta(days=1),
+        )
+        for tier in (1, 2):
+            BadgeAward.objects.create(profile=emma, chore=walk_dog, tier=tier)
+
+        # Jack: tier 2 on Take Out Trash, tier 2 on Make Bed
+        ChoreProgress.objects.create(
+            profile=jack, chore=trash,
+            completion_count=16, current_tier=2,
+            current_streak=4, longest_streak=7,
+            last_completed_date=today - timedelta(days=1),
+        )
+        for tier in (1, 2):
+            BadgeAward.objects.create(profile=jack, chore=trash, tier=tier)
+        ChoreProgress.objects.create(
+            profile=jack, chore=make_bed,
+            completion_count=26, current_tier=2,
+            current_streak=8, longest_streak=14,
+            last_completed_date=today,
+        )
+        for tier in (1, 2):
+            BadgeAward.objects.create(profile=jack, chore=make_bed, tier=tier)
+
+        # Lily: just getting started — tier 1 on Brush Teeth + Make Bed
+        ChoreProgress.objects.create(
+            profile=lily, chore=brush,
+            completion_count=8, current_tier=1,
+            current_streak=5, longest_streak=5,
+            last_completed_date=today,
+        )
+        BadgeAward.objects.create(profile=lily, chore=brush, tier=1)
+        ChoreProgress.objects.create(
+            profile=lily, chore=make_bed,
+            completion_count=6, current_tier=1,
+            current_streak=3, longest_streak=4,
+            last_completed_date=today,
+        )
+        BadgeAward.objects.create(profile=lily, chore=make_bed, tier=1)
+
+        # --- Extra redemption history per kid ----------------------------
+        # Jack: 2 prior approved small redemptions
+        for i, reward_name in enumerate(["Extra Screen Time (30m)", "Stay Up Late (30m)"]):
+            r = rewards_by_name[reward_name]
+            Redemption.objects.create(
+                reward=r, profile=jack,
+                points_spent=r.user_pricing["__all__"],
+                status=Redemption.Status.APPROVED,
+                created_at=djtz.now() - timedelta(days=7 + i * 4),
+                processed_at=djtz.now() - timedelta(days=7 + i * 4, hours=-1),
+                approved_by=dad,
+            )
+        # Lily: 1 prior approved treat
+        ice = rewards_by_name["Ice Cream Trip"]
+        Redemption.objects.create(
+            reward=ice, profile=lily,
+            points_spent=ice.user_pricing["__all__"],
+            status=Redemption.Status.APPROVED,
+            created_at=djtz.now() - timedelta(days=6),
+            processed_at=djtz.now() - timedelta(days=6, hours=-1),
+            approved_by=mom,
+        )
+
+        # --- Notifications: spread across every profile ------------------
+        notifs = [
+            # Mom — admin action queue
+            (mom, Notification.Type.CHORE_PENDING, "Chore awaiting approval",
+             "Emma completed 'Clean Kitchen'"),
+            (mom, Notification.Type.CHORE_REQUEST_RECEIVED, "New chore request",
+             "Emma wants to do: Wash the Car"),
+            (mom, Notification.Type.CHORE_REQUEST_RECEIVED, "New chore request",
+             "Jack wants to do: Organize Garage"),
+            (mom, Notification.Type.CHORE_PENDING, "Chore awaiting approval",
+             "Jack marked 'Take Out Trash' complete"),
+            # Dad — approval confirmations + reward queue
+            (dad, Notification.Type.REWARD_APPROVED, "Reward approved",
+             "You approved Emma's Ice Cream Trip"),
+            (dad, Notification.Type.CHORE_PENDING, "Chore awaiting approval",
+             "Review Emma's kitchen photo"),
+            (dad, Notification.Type.CHORE_REQUEST_RECEIVED, "New chore request",
+             "Jack wants to do: Organize Garage"),
+            # Emma
+            (emma, Notification.Type.CHORE_APPROVED, "Chore approved!",
+             "You earned 20 pts for Clean Kitchen"),
+            (emma, Notification.Type.BADGE_EARNED, "New badge!",
+             "Tier 4 badge on Make Bed"),
+            (emma, Notification.Type.LEVEL_UP, "Level up!",
+             "You reached level 4"),
+            (emma, Notification.Type.REWARD_APPROVED, "Reward approved!",
+             "Enjoy your ice cream trip"),
+            # Jack
+            (jack, Notification.Type.CHORE_REJECTED, "Chore needs redo",
+             "Forgot to empty the dish drainer."),
+            (jack, Notification.Type.ALLOWANCE_PAID, "Allowance paid",
+             "$4 for last week"),
+            (jack, Notification.Type.CHORE_REQUEST_ASSIGNED, "New chore request",
+             "Mom wants you to wash the car"),
+            (jack, Notification.Type.BADGE_EARNED, "New badge!",
+             "Tier 2 badge on Take Out Trash"),
+            # Lily
+            (lily, Notification.Type.CHORE_APPROVED, "Chore approved!",
+             "You earned 5 pts for Brush Teeth"),
+            (lily, Notification.Type.ALLOWANCE_PAID, "Allowance paid",
+             "$2 for last week"),
+            (lily, Notification.Type.BADGE_EARNED, "First badge!",
+             "Tier 1 badge on Brush Teeth"),
+        ]
+        for profile, typ, title, body in notifs:
+            Notification.objects.create(
+                profile=profile,
+                type=typ,
+                title=title,
+                body=body,
+                data={},
+                is_read=False,
+            )
+
+        # --- Admin-side XP transactions to back the totals up -----------
+        # These reflect admin "approval activity" so their profile page
+        # shows matching history, not a blank ledger.
+        for _i in range(6):
+            XPTransaction.objects.create(
+                profile=mom, amount=20, source=XPTransaction.Source.BONUS,
+                description="Approved a chore",
+            )
+        for _i in range(4):
+            XPTransaction.objects.create(
+                profile=dad, amount=25, source=XPTransaction.Source.BONUS,
+                description="Processed a redemption",
+            )
+
         self.stdout.write(
             self.style.SUCCESS(
-                f"\nSeeded demo household.\n"
+                "\nSeeded rich demo household.\n"
                 f"  email:      {DEMO_EMAIL}\n"
                 f"  password:   {DEMO_PASSWORD}\n"
                 f"  master PIN: {MASTER_PIN}\n"
-                f"  profiles:   {', '.join(p.name for p in profiles_by_name.values())}\n"
-                f"  chores:     {len(CHORES)} | rewards: {len(REWARDS)}"
+                f"  profiles:   {', '.join(profiles_by_name)}\n"
+                f"  chores:     {len(CHORES)} "
+                f"({ChoreInstance.objects.filter(chore__household=household).count()} instances)\n"
+                f"  rewards:    {len(REWARDS)} "
+                f"({Redemption.objects.filter(reward__household=household).count()} redemptions)\n"
+                f"  allowance:  "
+                f"{AllowancePayment.objects.filter(profile__household=household).count()} payments\n"
+                f"  notifs:     {Notification.objects.filter(profile__household=household).count()}\n"
             )
         )

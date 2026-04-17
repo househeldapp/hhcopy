@@ -35,7 +35,13 @@ export interface Household {
   createdAt: string;
 }
 
-export type ChoreStatus = 'upcoming' | 'incomplete' | 'awaiting_approval' | 'approved' | 'rejected';
+export type ChoreStatus =
+  | 'upcoming'
+  | 'incomplete'
+  | 'awaiting_approval'
+  | 'approved'
+  | 'rejected'
+  | 'pending_request';
 
 export interface ChoreInstancePreview {
   id: string;
@@ -61,7 +67,11 @@ export type NotificationType =
   | 'reward_denied'
   | 'allowance_paid'
   | 'daily_overview'
-  | 'custom_alert';
+  | 'custom_alert'
+  | 'chore_request_received'
+  | 'chore_request_accepted'
+  | 'chore_request_declined'
+  | 'chore_request_assigned';
 
 export interface AppNotification {
   id: string;
@@ -109,6 +119,7 @@ export interface Chore {
   description: string;
   effortLevel: 1 | 2 | 3;
   rewardPoints: number;
+  defaultRequestPoints: number;
   requiresPhoto: boolean;
   requiresApproval: boolean;
   scheduleType: ScheduleType;
@@ -203,4 +214,6 @@ export interface ChoreInstance {
   completedAt: string | null;
   approvedAt: string | null;
   currentStreak: number;
+  perInstanceRewardPoints: number | null;
+  requestedBy: string | null;
 }

@@ -31,7 +31,7 @@ export default function SetupHousehold() {
 
     if (isNameValid && isPinValid && isPinMatch) {
       pendingRegistration.set({ householdName: householdName.trim(), masterPin: pin });
-      router.push('/(auth)/create-profile' as Href);
+      router.push('/(auth)/you-first' as Href);
     }
   };
 

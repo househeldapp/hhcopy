@@ -16,6 +16,9 @@ interface AuthState {
     householdName: string;
     masterPin: string;
     adminProfileName: string;
+    adminDateOfBirth?: string;
+    adminAvatarColor?: string;
+    adminPin?: string;
   }) => Promise<void>;
   logout: () => Promise<void>;
   checkStoredAuth: () => Promise<void>;

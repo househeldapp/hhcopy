@@ -47,6 +47,7 @@ class ChoreSerializer(serializers.ModelSerializer):
             "icon",
             "effort_level",
             "reward_points",
+            "default_request_points",
             "requires_photo",
             "requires_approval",
             "schedule_type",
@@ -151,6 +152,8 @@ class ChoreInstanceSerializer(serializers.ModelSerializer):
             "room",
             "category",
             "created_at",
+            "per_instance_reward_points",
+            "requested_by",
         ]
         read_only_fields = [
             "id",
@@ -162,6 +165,8 @@ class ChoreInstanceSerializer(serializers.ModelSerializer):
             "xp_awarded",
             "current_streak",
             "created_at",
+            "per_instance_reward_points",
+            "requested_by",
         ]
 
 
@@ -177,3 +182,16 @@ class RejectInstanceSerializer(serializers.Serializer):
 class GenerateOnRequestSerializer(serializers.Serializer):
     chore_id = serializers.UUIDField()
     due_date = serializers.DateField()
+
+
+class RequestAssignmentSerializer(serializers.Serializer):
+    """Parent-initiated on-request chore assignment."""
+    assignee_ids = serializers.ListField(child=serializers.UUIDField(), min_length=1)
+    due_date = serializers.DateField()
+    due_time = serializers.TimeField(required=False, allow_null=True)
+    reward_points = serializers.IntegerField(required=False, min_value=0, allow_null=True)
+
+
+class KidChoreRequestSerializer(serializers.Serializer):
+    """Kid-initiated: 'can I do this chore?'"""
+    profile_id = serializers.UUIDField()

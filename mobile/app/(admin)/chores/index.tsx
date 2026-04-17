@@ -25,6 +25,7 @@ import type { Href } from 'expo-router';
 // Filter tab type
 // ---------------------------------------------------------------------------
 type FilterTab = 'all' | 'active' | 'paused';
+type TypeTab = 'all' | 'scheduled' | 'one_time';
 
 // ---------------------------------------------------------------------------
 // Schedule type badge configuration
@@ -46,12 +47,13 @@ export default function ManageChoresScreen() {
   const router = useRouter();
 
   const chores = useChoreStore(s => s.chores);
-  const loadMockData = useChoreStore(s => s.loadMockData);
+  const load = useChoreStore(s => s.load);
   const deleteChore = useChoreStore(s => s.deleteChore);
   const updateChore = useChoreStore(s => s.updateChore);
 
   // ---- local state --------------------------------------------------------
   const [filterTab, setFilterTab] = useState<FilterTab>('all');
+  const [typeTab, setTypeTab] = useState<TypeTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestionsExpanded, setSuggestionsExpanded] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
@@ -59,9 +61,9 @@ export default function ManageChoresScreen() {
   // Ensure store has data
   useEffect(() => {
     if (chores.length === 0) {
-      loadMockData();
+      load();
     }
-  }, [chores.length, loadMockData]);
+  }, [chores.length, load]);
 
   // ---- derived / filtered list --------------------------------------------
   const filteredChores = useMemo(() => {
@@ -74,6 +76,13 @@ export default function ManageChoresScreen() {
       list = list.filter(c => !c.isActive);
     }
 
+    // Filter by schedule type
+    if (typeTab === 'scheduled') {
+      list = list.filter(c => c.scheduleType === 'recurring');
+    } else if (typeTab === 'one_time') {
+      list = list.filter(c => c.scheduleType === 'on_request');
+    }
+
     // Filter by search
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
@@ -81,7 +90,7 @@ export default function ManageChoresScreen() {
     }
 
     return list;
-  }, [chores, filterTab, searchQuery]);
+  }, [chores, filterTab, typeTab, searchQuery]);
 
   // ---- handlers -----------------------------------------------------------
   const handleCreateChore = () => {
@@ -140,23 +149,46 @@ export default function ManageChoresScreen() {
       { key: 'active', label: 'Active' },
       { key: 'paused', label: 'Paused' },
     ];
+    const typeTabs: { key: TypeTab; label: string }[] = [
+      { key: 'all', label: 'All types' },
+      { key: 'scheduled', label: 'Scheduled' },
+      { key: 'one_time', label: 'One-Time' },
+    ];
 
     return (
-      <View style={styles.filterRow}>
-        {tabs.map(t => {
-          const isActive = filterTab === t.key;
-          return (
-            <Pressable
-              key={t.key}
-              onPress={() => setFilterTab(t.key)}
-              style={[styles.filterTab, isActive && styles.filterTabActive]}
-            >
-              <Text style={[styles.filterTabText, isActive && styles.filterTabTextActive]}>
-                {t.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+      <View>
+        <View style={styles.filterRow}>
+          {tabs.map(t => {
+            const isActive = filterTab === t.key;
+            return (
+              <Pressable
+                key={t.key}
+                onPress={() => setFilterTab(t.key)}
+                style={[styles.filterTab, isActive && styles.filterTabActive]}
+              >
+                <Text style={[styles.filterTabText, isActive && styles.filterTabTextActive]}>
+                  {t.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={styles.filterRow}>
+          {typeTabs.map(t => {
+            const isActive = typeTab === t.key;
+            return (
+              <Pressable
+                key={t.key}
+                onPress={() => setTypeTab(t.key)}
+                style={[styles.filterTab, isActive && styles.filterTabActive]}
+              >
+                <Text style={[styles.filterTabText, isActive && styles.filterTabTextActive]}>
+                  {t.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
     );
   };

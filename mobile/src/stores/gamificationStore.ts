@@ -6,14 +6,10 @@ import {
   LeaderboardEntry,
   FamilyStreak,
   BADGE_TIERS,
-  mockEmmaChoreProgress,
-  mockEmmaBadges,
-  mockEmmaStreaks,
-  mockLeaderboard,
-  mockFamilyStreak,
 } from '../mocks/gamification';
 import * as gamificationApi from '../services/gamification';
 import { useProfileStore } from './profileStore';
+import { useAuthStore } from './authStore';
 
 type LeaderboardSort = 'xp' | 'level' | 'completions';
 type LeaderboardPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'allTime';
@@ -44,7 +40,7 @@ interface GamificationState {
   leaderboardPeriod: LeaderboardPeriod;
   familyStreak: FamilyStreak;
   loading: boolean;
-  loadMockData: () => void;
+  load: () => void;
   loadFromApi: () => Promise<void>;
   setLeaderboardSort: (sort: LeaderboardSort) => void;
   setLeaderboardPeriod: (period: LeaderboardPeriod) => void;
@@ -82,14 +78,11 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
   },
   loading: false,
 
-  loadMockData: () =>
-    set({
-      choreProgress: { 'p-003': mockEmmaChoreProgress },
-      badges: { 'p-003': mockEmmaBadges },
-      streaks: { 'p-003': mockEmmaStreaks },
-      leaderboard: mockLeaderboard,
-      familyStreak: mockFamilyStreak,
-    }),
+  load: () => {
+    if (useAuthStore.getState().isAuthenticated) {
+      get().loadFromApi();
+    }
+  },
 
   loadFromApi: async () => {
     set({ loading: true });

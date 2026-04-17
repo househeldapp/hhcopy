@@ -51,10 +51,10 @@ export const useTutorialStore = create<TutorialState>((set, get) => ({
       };
     }),
 
-  shouldShow: (id, profileId) => {
-    if (!profileId) return false;
-    const { completedTutorials, tutorialsSkipped } = get();
-    if (tutorialsSkipped[profileId]) return false;
-    return !completedTutorials[profileId]?.[id];
+  shouldShow: (_id, _profileId) => {
+    // Tutorials are globally disabled for now — they were spawning one per
+    // screen on first login and spamming the user. Re-enable individually
+    // from a settings screen once we have a better tutorial UX.
+    return false;
   },
 }));

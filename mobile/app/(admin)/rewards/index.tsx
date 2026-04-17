@@ -20,10 +20,10 @@ import { Reward } from '../../../src/mocks/rewards';
 
 export default function ManageRewards() {
   const router = useRouter();
-  const { rewards, loadMockData, toggleRewardActive, deleteReward } = useRewardStore();
+  const { rewards, load, toggleRewardActive, deleteReward } = useRewardStore();
 
   useEffect(() => {
-    loadMockData();
+    load();
   }, []);
 
   const [searchQuery, setSearchQuery] = useState('');

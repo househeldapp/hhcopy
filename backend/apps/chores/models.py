@@ -32,6 +32,7 @@ class Chore(models.Model):
     icon = models.CharField(max_length=16, blank=True, default="")
     effort_level = models.IntegerField(choices=EffortLevel.choices, default=EffortLevel.MEDIUM)
     reward_points = models.PositiveIntegerField(default=10)
+    default_request_points = models.PositiveIntegerField(default=0)
 
     requires_photo = models.BooleanField(default=False)
     requires_approval = models.BooleanField(default=True)
@@ -103,6 +104,7 @@ class ChoreInstance(models.Model):
         AWAITING_APPROVAL = "awaiting_approval", "Awaiting Approval"
         APPROVED = "approved", "Approved"
         REJECTED = "rejected", "Rejected"
+        PENDING_REQUEST = "pending_request", "Pending Parent Acceptance"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     chore = models.ForeignKey(Chore, on_delete=models.CASCADE, related_name="instances")
@@ -131,6 +133,15 @@ class ChoreInstance(models.Model):
 
     xp_awarded = models.PositiveIntegerField(default=0)
     current_streak = models.PositiveIntegerField(default=0)
+
+    per_instance_reward_points = models.PositiveIntegerField(null=True, blank=True)
+    requested_by = models.ForeignKey(
+        "users.Profile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="requested_chore_instances",
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
 

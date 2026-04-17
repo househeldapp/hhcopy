@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { format, addDays, subDays, parseISO } from 'date-fns';
 import { Chore, ChoreInstance, ChoreStatus } from '../types';
-import { mockChores, mockChoreInstances } from '../mocks/chores';
 import { useProfileStore } from './profileStore';
+import { useAuthStore } from './authStore';
 import * as choresApi from '../services/chores';
 
 // ---------------------------------------------------------------------------
@@ -30,7 +30,7 @@ interface ChoreState {
   loading: boolean;
 
   // Actions
-  loadMockData: () => void;
+  load: () => void;
   loadFromApi: () => Promise<void>;
   setActiveTab: (tab: 'today' | 'upcoming' | 'completed') => void;
   setSortBy: (sort: 'status' | 'room' | 'category' | 'all') => void;
@@ -38,13 +38,26 @@ interface ChoreState {
   completeChore: (
     instanceId: string,
     checklistCompleted: Record<string, boolean>,
-    photos: string[]
+    photos: string[],
+    options?: { autoApprove?: boolean }
   ) => Promise<void>;
   markIncomplete: (instanceId: string) => Promise<void>;
   unmarkChore: (instanceId: string) => Promise<void>;
   redoChore: (instanceId: string) => Promise<void>;
   approveChore: (instanceId: string) => Promise<void>;
   rejectChore: (instanceId: string, feedback: string) => Promise<void>;
+  cancelInstance: (instanceId: string) => Promise<void>;
+  listRequestAssignments: (choreId: string) => Promise<ChoreInstance[]>;
+  createRequestAssignment: (params: {
+    choreId: string;
+    assigneeIds: string[];
+    dueDate: string;
+    dueTime?: string;
+    rewardPoints?: number | null;
+  }) => Promise<ChoreInstance[]>;
+  kidRequestChore: (choreId: string, profileId: string) => Promise<ChoreInstance | null>;
+  acceptKidRequest: (instanceId: string, rewardPoints?: number | null) => Promise<void>;
+  declineKidRequest: (instanceId: string, feedback?: string) => Promise<void>;
   createChore: (chore: Chore) => Promise<Chore | null>;
   updateChore: (choreId: string, updates: Partial<Chore>) => Promise<void>;
   deleteChore: (choreId: string) => Promise<void>;
@@ -70,14 +83,10 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   searchQuery: '',
   loading: false,
 
-  loadMockData: () => {
-    // Fallback only — use loadFromApi() in production.
-    const { chores } = get();
-    if (chores.length > 0) return;
-    set({
-      chores: mockChores as Chore[],
-      choreInstances: mockChoreInstances as ChoreInstance[],
-    });
+  load: () => {
+    if (useAuthStore.getState().isAuthenticated) {
+      get().loadFromApi();
+    }
   },
 
   loadFromApi: async () => {
@@ -97,13 +106,16 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   setSortBy: sort => set({ sortBy: sort }),
   setSearchQuery: query => set({ searchQuery: query }),
 
-  completeChore: async (instanceId, checklistCompleted, photos) => {
+  completeChore: async (instanceId, checklistCompleted, photos, options) => {
     try {
-      const updated = await choresApi.completeInstance(instanceId, checklistCompleted, photos);
+      let updated = await choresApi.completeInstance(instanceId, checklistCompleted, photos);
+      if (options?.autoApprove && updated.status === 'awaiting_approval') {
+        const approverId = useProfileStore.getState().activeProfile?.id;
+        updated = await choresApi.approveInstance(instanceId, approverId);
+      }
       set(state => ({
         choreInstances: state.choreInstances.map(ci => (ci.id === instanceId ? updated : ci)),
       }));
-      // Refresh the affected profile to pick up XP/points changes
       await refreshActiveProfileIfMatch(updated.assignedTo);
     } catch (err) {
       console.warn('completeChore failed', err);
@@ -160,21 +172,89 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
     }
   },
 
+  cancelInstance: async instanceId => {
+    try {
+      await choresApi.cancelInstance(instanceId);
+      set(state => ({
+        choreInstances: state.choreInstances.filter(ci => ci.id !== instanceId),
+      }));
+    } catch (err) {
+      console.warn('cancelInstance failed', err);
+    }
+  },
+
+  listRequestAssignments: async choreId => {
+    try {
+      const items = await choresApi.listRequestAssignments(choreId);
+      set(state => {
+        const keep = state.choreInstances.filter(
+          ci => ci.choreId !== choreId || !items.find(x => x.id === ci.id)
+        );
+        return { choreInstances: [...keep, ...items] };
+      });
+      return items;
+    } catch (err) {
+      console.warn('listRequestAssignments failed', err);
+      return [];
+    }
+  },
+
+  createRequestAssignment: async params => {
+    try {
+      const created = await choresApi.createRequestAssignment(params);
+      set(state => ({ choreInstances: [...state.choreInstances, ...created] }));
+      if (params.rewardPoints != null) {
+        set(state => ({
+          chores: state.chores.map(c =>
+            c.id === params.choreId ? { ...c, defaultRequestPoints: params.rewardPoints! } : c
+          ),
+        }));
+      }
+      return created;
+    } catch (err) {
+      console.warn('createRequestAssignment failed', err);
+      throw err;
+    }
+  },
+
+  kidRequestChore: async (choreId, profileId) => {
+    try {
+      const created = await choresApi.kidRequestChore(choreId, profileId);
+      set(state => ({ choreInstances: [...state.choreInstances, created] }));
+      return created;
+    } catch (err) {
+      console.warn('kidRequestChore failed', err);
+      return null;
+    }
+  },
+
+  acceptKidRequest: async (instanceId, rewardPoints) => {
+    try {
+      const updated = await choresApi.acceptKidRequest(instanceId, rewardPoints);
+      set(state => ({
+        choreInstances: state.choreInstances.map(ci => (ci.id === instanceId ? updated : ci)),
+      }));
+    } catch (err) {
+      console.warn('acceptKidRequest failed', err);
+    }
+  },
+
+  declineKidRequest: async (instanceId, feedback) => {
+    try {
+      await choresApi.declineKidRequest(instanceId, feedback);
+      set(state => ({
+        choreInstances: state.choreInstances.filter(ci => ci.id !== instanceId),
+      }));
+    } catch (err) {
+      console.warn('declineKidRequest failed', err);
+    }
+  },
+
   createChore: async chore => {
     try {
       const created = await choresApi.createChore(chore);
-      let newInstances: ChoreInstance[] = [];
-      // On-request chores with a date generate instances server-side
-      if (created.scheduleType === 'on_request' && created.oneTimeDate && created.assignments.length > 0) {
-        try {
-          newInstances = await choresApi.generateOnRequestInstances(created.id, created.oneTimeDate);
-        } catch (err) {
-          console.warn('generateOnRequestInstances failed', err);
-        }
-      }
       set(state => ({
         chores: [...state.chores, created],
-        choreInstances: [...state.choreInstances, ...newInstances],
       }));
       return created;
     } catch (err) {
@@ -189,25 +269,6 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       set(state => ({
         chores: state.chores.map(c => (c.id === choreId ? updated : c)),
       }));
-      // For on-request chores with date changes, regenerate pending instances
-      if (
-        updated.scheduleType === 'on_request' &&
-        updated.oneTimeDate &&
-        updated.assignments.length > 0
-      ) {
-        const existing = get().choreInstances.filter(
-          ci => ci.choreId !== choreId || ci.status !== 'incomplete'
-        );
-        try {
-          const newInstances = await choresApi.generateOnRequestInstances(
-            choreId,
-            updated.oneTimeDate
-          );
-          set({ choreInstances: [...existing, ...newInstances] });
-        } catch {
-          // ignore
-        }
-      }
     } catch (err) {
       console.warn('updateChore failed', err);
     }

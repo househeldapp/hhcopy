@@ -43,11 +43,11 @@ export default function RewardShop() {
     setFilterBy,
     getSortedFilteredRewards,
     checkLimit,
-    loadMockData,
+    load,
   } = useRewardStore();
 
   useEffect(() => {
-    loadMockData();
+    load();
   }, []);
 
   const [searchQuery, setSearchQuery] = useState('');

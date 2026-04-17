@@ -1,0 +1,163 @@
+"""Subscription models.
+
+One HouseholdSubscription per Household (OneToOne). Stripe is the source of
+truth for billing state; we mirror the relevant fields locally so the app can
+answer "what plan is this household on?" without a Stripe round-trip.
+
+SubscriptionEvent is a local ledger of invoice / subscription lifecycle events
+(so we can render a transaction history without paging Stripe). Populated from
+webhooks.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from django.db import models
+
+
+class SubscriptionPlan(models.Model):
+    """A purchasable plan (one product, one billing interval).
+
+    Rows are managed via the `sync_subscription_plans` management command which
+    pulls from Stripe prices. IDs are stable Stripe price IDs.
+    """
+
+    class Interval(models.TextChoices):
+        MONTHLY = "monthly", "Monthly"
+        YEARLY = "yearly", "Yearly"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    stripe_price_id = models.CharField(max_length=128, unique=True)
+    stripe_product_id = models.CharField(max_length=128)
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True, default="")
+    amount_cents = models.IntegerField()
+    currency = models.CharField(max_length=8, default="usd")
+    interval = models.CharField(max_length=16, choices=Interval.choices)
+    features = models.JSONField(default=list, blank=True)
+    is_recommended = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    sort_order = models.IntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "subscription_plans"
+        ordering = ["sort_order", "amount_cents"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.interval})"
+
+
+class HouseholdSubscription(models.Model):
+    """Mirror of the Stripe subscription for one household."""
+
+    class Status(models.TextChoices):
+        NONE = "none", "None"
+        TRIALING = "trialing", "Trialing"
+        ACTIVE = "active", "Active"
+        PAST_DUE = "past_due", "Past Due"
+        CANCELED = "canceled", "Canceled"
+        INCOMPLETE = "incomplete", "Incomplete"
+        INCOMPLETE_EXPIRED = "incomplete_expired", "Incomplete Expired"
+        UNPAID = "unpaid", "Unpaid"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    household = models.OneToOneField(
+        "users.Household",
+        on_delete=models.CASCADE,
+        related_name="subscription",
+    )
+    plan = models.ForeignKey(
+        SubscriptionPlan,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="subscriptions",
+    )
+
+    stripe_customer_id = models.CharField(max_length=128, blank=True, default="")
+    stripe_subscription_id = models.CharField(max_length=128, blank=True, default="")
+
+    status = models.CharField(
+        max_length=32,
+        choices=Status.choices,
+        default=Status.NONE,
+    )
+    # Mirror of Stripe's fields. All nullable to handle "never subscribed" state.
+    started_at = models.DateTimeField(null=True, blank=True)
+    trial_ends_at = models.DateTimeField(null=True, blank=True)
+    current_period_start = models.DateTimeField(null=True, blank=True)
+    current_period_end = models.DateTimeField(null=True, blank=True)
+    cancel_at_period_end = models.BooleanField(default=False)
+    canceled_at = models.DateTimeField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "household_subscriptions"
+
+    def __str__(self) -> str:
+        return f"{self.household.name} · {self.status}"
+
+    @property
+    def is_entitled(self) -> bool:
+        """True if the household should have paid-feature access right now."""
+        return self.status in {self.Status.TRIALING, self.Status.ACTIVE}
+
+
+class SubscriptionEvent(models.Model):
+    """Local mirror of Stripe billing events (invoices, refunds, lifecycle).
+
+    Powers the Payment History screen. Idempotent on stripe_event_id.
+    """
+
+    class Type(models.TextChoices):
+        PAYMENT_SUCCEEDED = "payment_succeeded", "Payment Succeeded"
+        PAYMENT_FAILED = "payment_failed", "Payment Failed"
+        REFUNDED = "refunded", "Refunded"
+        SUBSCRIPTION_CREATED = "subscription_created", "Subscription Created"
+        SUBSCRIPTION_UPDATED = "subscription_updated", "Subscription Updated"
+        SUBSCRIPTION_CANCELED = "subscription_canceled", "Subscription Canceled"
+        TRIAL_STARTED = "trial_started", "Trial Started"
+        TRIAL_ENDING = "trial_ending", "Trial Ending Soon"
+
+    class Status(models.TextChoices):
+        PAID = "paid", "Paid"
+        FAILED = "failed", "Failed"
+        REFUNDED = "refunded", "Refunded"
+        PENDING = "pending", "Pending"
+        INFO = "info", "Info"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    household = models.ForeignKey(
+        "users.Household",
+        on_delete=models.CASCADE,
+        related_name="subscription_events",
+    )
+    stripe_event_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    stripe_invoice_id = models.CharField(max_length=128, blank=True, default="")
+    type = models.CharField(max_length=32, choices=Type.choices)
+    status = models.CharField(max_length=16, choices=Status.choices)
+    description = models.CharField(max_length=255)
+    amount_cents = models.IntegerField(default=0)
+    currency = models.CharField(max_length=8, default="usd")
+    occurred_at = models.DateTimeField()
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "subscription_events"
+        ordering = ["-occurred_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["stripe_event_id"],
+                condition=~models.Q(stripe_event_id=""),
+                name="uniq_stripe_event_id_nonempty",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.type} · {self.household_id} · {self.occurred_at.isoformat()}"

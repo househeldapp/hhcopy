@@ -1,5 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
+import {
+  View,
+  Text,
+  ScrollView,
+  Pressable,
+  StyleSheet,
+  Dimensions,
+  ActionSheetIOS,
+  Alert,
+  Platform,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import {
@@ -38,7 +48,9 @@ const DATE_HEADER_HEIGHT = 48;
 const DOT_SIZE = 22;
 const DAYS_BEFORE = 30;
 const DAYS_AFTER = 30;
-const NAME_COL_WIDTH = 140;
+// Sticky names fill half the viewport (per Bryson: "fill the long part of the chart").
+// Clamp so very wide tablets don't lose too much dot real-estate.
+const NAME_COL_WIDTH = Math.min(Math.max(Dimensions.get('window').width * 0.5, 160), 260);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -94,25 +106,46 @@ interface DotCellProps {
   instance: ChoreInstance | undefined;
   cellWidth: number;
   isPast: boolean;
+  onPress?: (instance: ChoreInstance) => void;
 }
 
-function DotCell({ instance, cellWidth, isPast }: DotCellProps) {
+function DotCell({ instance, cellWidth, isPast, onPress }: DotCellProps) {
   if (!instance) {
     return <View style={[dotStyles.cell, { width: cellWidth }, isPast && dotStyles.cellPast]} />;
   }
 
-  const isCompleted = instance.status === 'approved' || instance.status === 'awaiting_approval';
+  const isApproved = instance.status === 'approved';
+  const isPending = instance.status === 'awaiting_approval';
+
+  let content: React.ReactNode;
+  if (isApproved) {
+    content = (
+      <View style={[dotStyles.filledDot, { backgroundColor: Colors.success }]}>
+        <Ionicons name="checkmark" size={12} color={Colors.white} />
+      </View>
+    );
+  } else if (isPending) {
+    content = (
+      <View style={[dotStyles.filledDot, { backgroundColor: Colors.warning }]}>
+        <Ionicons name="time" size={12} color={Colors.white} />
+      </View>
+    );
+  } else {
+    content = <View style={dotStyles.emptyDot} />;
+  }
 
   return (
-    <View style={[dotStyles.cell, { width: cellWidth }, isPast && dotStyles.cellPast]}>
-      {isCompleted ? (
-        <View style={[dotStyles.filledDot, { backgroundColor: Colors.success }]}>
-          <Ionicons name="checkmark" size={12} color={Colors.white} />
-        </View>
-      ) : (
-        <View style={dotStyles.emptyDot} />
-      )}
-    </View>
+    <Pressable
+      onPress={() => onPress?.(instance)}
+      style={({ pressed }) => [
+        dotStyles.cell,
+        { width: cellWidth },
+        isPast && dotStyles.cellPast,
+        pressed && dotStyles.cellPressed,
+      ]}
+    >
+      {content}
+    </Pressable>
   );
 }
 
@@ -123,6 +156,9 @@ const dotStyles = StyleSheet.create({
     alignItems: 'center',
   },
   cellPast: {
+    opacity: 0.6,
+  },
+  cellPressed: {
     opacity: 0.6,
   },
   emptyDot: {
@@ -152,6 +188,39 @@ export function ChoreChart() {
   const chores = useChoreStore(s => s.chores);
   const choreInstances = useChoreStore(s => s.choreInstances);
   const profiles = useProfileStore(s => s.profiles);
+  const completeChore = useChoreStore(s => s.completeChore);
+  const markIncomplete = useChoreStore(s => s.markIncomplete);
+
+  const handleDotPress = useCallback(
+    (instance: ChoreInstance) => {
+      const options = ['View details', 'Mark complete', 'Mark incomplete', 'Cancel'];
+      const handle = (index: number) => {
+        if (index === 0) {
+          router.push(`/(app)/chores/${instance.id}` as Href);
+        } else if (index === 1) {
+          completeChore(instance.id, instance.checklistCompleted, instance.photos, {
+            autoApprove: true,
+          });
+        } else if (index === 2) {
+          markIncomplete(instance.id);
+        }
+      };
+      if (Platform.OS === 'ios') {
+        ActionSheetIOS.showActionSheetWithOptions(
+          { options, cancelButtonIndex: 3, title: instance.choreName },
+          handle
+        );
+      } else {
+        Alert.alert(instance.choreName, undefined, [
+          { text: 'View details', onPress: () => handle(0) },
+          { text: 'Mark complete', onPress: () => handle(1) },
+          { text: 'Mark incomplete', onPress: () => handle(2) },
+          { text: 'Cancel', style: 'cancel' },
+        ]);
+      }
+    },
+    [router, completeChore, markIncomplete]
+  );
 
   // Collapse state: key = section id (profile id or chore id)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -429,6 +498,7 @@ export function ChoreChart() {
                         instance={findInstance(day, row.profileId, row.choreId)}
                         cellWidth={cellWidth}
                         isPast={isBefore(day, today) && !isToday(day)}
+                        onPress={handleDotPress}
                       />
                     ))}
                   </View>

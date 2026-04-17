@@ -1,12 +1,7 @@
 import { create } from 'zustand';
-import {
-  Reward,
-  Redemption,
-  RedemptionStatus,
-  mockRewards,
-  mockRedemptions,
-} from '../mocks/rewards';
+import { Reward, Redemption, RedemptionStatus } from '../mocks/rewards';
 import { useProfileStore } from './profileStore';
+import { useAuthStore } from './authStore';
 import * as rewardsApi from '../services/rewards';
 
 export function getRewardPrice(reward: Reward, profileId: string): number {
@@ -25,7 +20,7 @@ interface RewardState {
   monthlyResetDay: number;
   loading: boolean;
 
-  loadMockData: () => void;
+  load: () => void;
   loadFromApi: () => Promise<void>;
   setSortBy: (sort: SortBy) => void;
   setFilterBy: (filter: FilterBy) => void;
@@ -98,10 +93,10 @@ export const useRewardStore = create<RewardState>((set, get) => ({
   monthlyResetDay: 1,
   loading: false,
 
-  loadMockData: () => {
-    const { rewards } = get();
-    if (rewards.length === 0) {
-      set({ rewards: mockRewards, redemptions: mockRedemptions });
+  load: () => {
+    if (useAuthStore.getState().isAuthenticated) {
+      get().loadFromApi();
+      return;
     }
   },
 

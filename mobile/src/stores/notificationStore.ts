@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { AppNotification } from '../types';
-import { mockNotifications } from '../mocks';
 import * as notificationsApi from '../services/notifications';
+import { useAuthStore } from './authStore';
 
 interface NotificationState {
   notifications: AppNotification[];
@@ -12,7 +12,7 @@ interface NotificationState {
 
   markAsRead: (id: string) => Promise<void>;
   markAllRead: (profileId?: string) => Promise<void>;
-  loadMockData: () => void;
+  load: () => void;
   loadFromApi: (profileId?: string) => Promise<void>;
   addNotification: (notification: AppNotification) => void;
   setViewMode: (mode: 'time' | 'type') => void;
@@ -53,9 +53,10 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     }
   },
 
-  loadMockData: () => {
-    const notifications = mockNotifications as AppNotification[];
-    set({ notifications, unreadCount: notifications.filter(n => !n.isRead).length });
+  load: () => {
+    if (useAuthStore.getState().isAuthenticated) {
+      get().loadFromApi();
+    }
   },
 
   loadFromApi: async profileId => {
@@ -91,4 +92,3 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
 
 // Expose current state accessor for imperative uses
 export const getNotificationStoreState = () => useNotificationStore.getState();
-export { mockNotifications };

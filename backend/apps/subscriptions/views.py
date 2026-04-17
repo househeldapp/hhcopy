@@ -1,0 +1,196 @@
+from __future__ import annotations
+
+import logging
+
+import stripe
+from django.conf import settings
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from django.views.decorators.csrf import csrf_exempt
+from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
+from .serializers import (
+    CheckoutRequestSerializer,
+    HouseholdSubscriptionSerializer,
+    SubscriptionEventSerializer,
+    SubscriptionPlanSerializer,
+)
+from .services import (
+    SubscriptionError,
+    cancel_at_period_end,
+    create_checkout_session,
+    handle_webhook_event,
+    resume_subscription,
+)
+
+logger = logging.getLogger(__name__)
+
+
+def _household_for(request: Request):
+    household = getattr(request.user, "household", None)
+    if household is None:
+        raise SubscriptionError("User has no household yet.")
+    return household
+
+
+def _success_url_default() -> str:
+    base = settings.PAYMENT_WEBSITE_URL or "http://localhost:8001"
+    return f"{base}/subscription/success?session_id={{CHECKOUT_SESSION_ID}}"
+
+
+def _cancel_url_default() -> str:
+    base = settings.PAYMENT_WEBSITE_URL or "http://localhost:8001"
+    return f"{base}/subscription/canceled"
+
+
+# ---------------------------------------------------------------------------
+# Plans
+# ---------------------------------------------------------------------------
+
+class PlanListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:  # noqa: ARG002
+        plans = SubscriptionPlan.objects.filter(is_active=True)
+        return Response(SubscriptionPlanSerializer(plans, many=True).data)
+
+
+# ---------------------------------------------------------------------------
+# Current subscription
+# ---------------------------------------------------------------------------
+
+class MySubscriptionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        try:
+            household = _household_for(request)
+        except SubscriptionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        sub, _ = HouseholdSubscription.objects.get_or_create(household=household)
+        return Response(HouseholdSubscriptionSerializer(sub).data)
+
+
+# ---------------------------------------------------------------------------
+# Checkout
+# ---------------------------------------------------------------------------
+
+class CheckoutSessionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        serializer = CheckoutRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        try:
+            household = _household_for(request)
+        except SubscriptionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        if data.get("plan_id"):
+            plan = get_object_or_404(SubscriptionPlan, pk=data["plan_id"], is_active=True)
+        else:
+            plan = get_object_or_404(
+                SubscriptionPlan, stripe_price_id=data["stripe_price_id"], is_active=True
+            )
+
+        success_url = data.get("success_url") or _success_url_default()
+        cancel_url = data.get("cancel_url") or _cancel_url_default()
+
+        try:
+            result = create_checkout_session(
+                household=household,
+                plan=plan,
+                success_url=success_url,
+                cancel_url=cancel_url,
+                trial_days=data.get("trial_days"),
+            )
+        except SubscriptionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(result)
+
+
+# ---------------------------------------------------------------------------
+# Cancel / resume
+# ---------------------------------------------------------------------------
+
+class CancelSubscriptionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        try:
+            household = _household_for(request)
+            sub = cancel_at_period_end(household)
+        except SubscriptionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(HouseholdSubscriptionSerializer(sub).data)
+
+
+class ResumeSubscriptionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        try:
+            household = _household_for(request)
+            sub = resume_subscription(household)
+        except SubscriptionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(HouseholdSubscriptionSerializer(sub).data)
+
+
+# ---------------------------------------------------------------------------
+# Events / transactions
+# ---------------------------------------------------------------------------
+
+class TransactionListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        try:
+            household = _household_for(request)
+        except SubscriptionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        events = SubscriptionEvent.objects.filter(household=household)
+        return Response(SubscriptionEventSerializer(events, many=True).data)
+
+
+# ---------------------------------------------------------------------------
+# Webhook
+# ---------------------------------------------------------------------------
+
+@csrf_exempt
+def stripe_webhook(request):
+    """Process Stripe subscription/invoice/charge events.
+
+    Signature verification uses STRIPE_WEBHOOK_SECRET. Unset → reject.
+    """
+    if request.method != "POST":
+        return HttpResponse(status=405)
+
+    webhook_secret = settings.STRIPE_WEBHOOK_SECRET
+    if not webhook_secret or webhook_secret in {"whsec_local", ""}:
+        logger.warning("STRIPE_WEBHOOK_SECRET not configured; rejecting webhook.")
+        return HttpResponse(status=400)
+
+    sig_header = request.META.get("HTTP_STRIPE_SIGNATURE", "")
+    payload = request.body
+    try:
+        event = stripe.Webhook.construct_event(payload, sig_header, webhook_secret)
+    except ValueError:
+        return HttpResponse(status=400)
+    except stripe.SignatureVerificationError:
+        return HttpResponse(status=400)
+
+    try:
+        handle_webhook_event(event)
+    except Exception:
+        logger.exception("Subscription webhook handler failed for event %s", event.get("id"))
+        return HttpResponse(status=500)
+    return HttpResponse(status=200)

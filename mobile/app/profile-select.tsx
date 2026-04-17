@@ -172,9 +172,9 @@ export default function ProfileSelect() {
       ]);
     } else {
       if (profileStore.profiles.length === 0) {
-        profileStore.loadMockData();
+        profileStore.load();
       }
-      notificationStore.loadMockData();
+      notificationStore.load();
     }
   }, [authStore.isAuthenticated]);
 
