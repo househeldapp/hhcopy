@@ -197,6 +197,14 @@ STRIPE_PRICE_ID_ANNUAL = env("STRIPE_PRICE_ID_ANNUAL", default="")
 # Payment Website URL
 PAYMENT_WEBSITE_URL = env("PAYMENT_WEBSITE_URL", default="http://localhost:8001")
 
+# QA Webhook (Benmore client portal) — feedback button forwards to this
+QA_WEBHOOK_URL = env(
+    "QA_WEBHOOK_URL",
+    default="https://client.benmore.tech/client/api/qa/webhook/",
+)
+QA_WEBHOOK_TOKEN = env("QA_WEBHOOK_TOKEN", default="")
+QA_PROJECT_CODE = env("QA_PROJECT_CODE", default="BEN-147")
+
 # Sentry Configuration (will be configured in prod.py)
 SENTRY_DSN = env("SENTRY_DSN", default="")
 SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", default="development")

@@ -5,6 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as Sentry from '@sentry/react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StripeProviderWrapper } from '../src/components/StripeProviderWrapper';
+import { FeedbackButton } from '../src/components/FeedbackButton';
 import { useAuthStore } from '../src/stores';
 import {
   useFonts,
@@ -72,6 +73,7 @@ function RootLayout() {
           <Stack.Screen name="(app)" />
           <Stack.Screen name="(admin)" />
         </Stack>
+        <FeedbackButton />
       </StripeProviderWrapper>
     </GestureHandlerRootView>
   );

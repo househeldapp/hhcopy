@@ -7,3 +7,4 @@ export * as allowance from './allowance';
 export * as notifications from './notifications';
 export * as compliance from './compliance';
 export * as subscriptions from './subscriptions';
+export * as feedback from './feedback';
