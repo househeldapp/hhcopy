@@ -13,11 +13,16 @@ import {
   Inter_700Bold,
 } from '@expo-google-fonts/inter';
 
-Sentry.init({
-  dsn: process.env.EXPO_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN,
-  tracesSampleRate: 1.0,
-  sendDefaultPii: false,
-});
+// Only initialize Sentry if a real DSN is configured. Placeholder values
+// (the "https://...@sentry.io/..." stub in .env) would throw on init.
+const sentryDsn = process.env.EXPO_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN;
+if (sentryDsn && !sentryDsn.includes('...')) {
+  Sentry.init({
+    dsn: sentryDsn,
+    tracesSampleRate: 1.0,
+    sendDefaultPii: false,
+  });
+}
 
 SplashScreen.preventAutoHideAsync();
 

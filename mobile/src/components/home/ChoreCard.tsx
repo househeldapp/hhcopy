@@ -97,6 +97,7 @@ const styles = StyleSheet.create({
   },
   choreIcon: {
     fontSize: 20,
+    fontFamily: 'System',
   },
   choreName: {
     ...Typography.h4,

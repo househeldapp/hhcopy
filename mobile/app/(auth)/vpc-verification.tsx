@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
+  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href, useLocalSearchParams } from 'expo-router';
@@ -115,6 +116,16 @@ export default function VPCVerification() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <View style={styles.topBar}>
+        <Pressable
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile-select' as Href))}
+          style={styles.backButton}
+          hitSlop={12}
+        >
+          <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
+          <Text style={styles.backText}>Back</Text>
+        </Pressable>
+      </View>
       <View style={styles.content}>
         <View style={styles.header}>
           <Ionicons
@@ -222,6 +233,23 @@ function InfoRow({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: s
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: Spacing.xs,
+  },
+  backText: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    fontFamily: Typography.fontFamily.medium,
+  },
   content: { flex: 1, padding: Spacing.md, justifyContent: 'center' },
   header: { alignItems: 'center', marginBottom: Spacing.lg },
   heading: {

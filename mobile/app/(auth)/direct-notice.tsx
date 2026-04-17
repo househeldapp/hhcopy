@@ -37,6 +37,16 @@ export default function DirectNotice() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <View style={styles.topBar}>
+        <Pressable
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile-select' as Href))}
+          style={styles.backButton}
+          hitSlop={12}
+        >
+          <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
+          <Text style={styles.backText}>Back</Text>
+        </Pressable>
+      </View>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Ionicons name="shield-checkmark" size={48} color={Colors.primary} />
@@ -141,6 +151,23 @@ function Bullet({ text }: { text: string }) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: Spacing.xs,
+  },
+  backText: {
+    ...Typography.body,
+    color: Colors.textPrimary,
+    fontFamily: Typography.fontFamily.medium,
+  },
   content: { padding: Spacing.md, paddingBottom: Spacing.lg },
   header: { alignItems: 'center', marginBottom: Spacing.lg },
   heading: {

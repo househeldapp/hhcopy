@@ -437,6 +437,7 @@ const styles = StyleSheet.create({
   choreIconEmoji: {
     fontSize: 20,
     lineHeight: 24,
+    fontFamily: 'System',
   },
   choreInfo: {
     flex: 1,
