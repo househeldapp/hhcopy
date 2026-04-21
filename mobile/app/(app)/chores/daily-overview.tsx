@@ -215,16 +215,16 @@ export default function DailyOverviewScreen() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
   const profiles = useProfileStore(s => s.profiles);
-  const loadMockData = useChoreStore(s => s.loadMockData);
+  const load = useChoreStore(s => s.load);
   const chores = useChoreStore(s => s.chores);
   const getTodayInstances = useChoreStore(s => s.getTodayInstances);
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
 
   useEffect(() => {
     if (chores.length === 0) {
-      loadMockData();
+      load();
     }
-  }, [chores.length, loadMockData]);
+  }, [chores.length, load]);
 
   const today = new Date();
   const formattedDate = format(today, 'EEEE, MMM d');

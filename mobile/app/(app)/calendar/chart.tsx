@@ -18,9 +18,9 @@ export default function ChartScreen() {
   const router = useRouter();
   const groupBy = useCalendarStore(s => s.groupBy);
   const setGroupBy = useCalendarStore(s => s.setGroupBy);
-  const loadChores = useChoreStore(s => s.loadMockData);
+  const loadChores = useChoreStore(s => s.load);
   const choreInstances = useChoreStore(s => s.choreInstances);
-  const loadProfiles = useProfileStore(s => s.loadMockData);
+  const loadProfiles = useProfileStore(s => s.load);
   const profiles = useProfileStore(s => s.profiles);
 
   // Ensure mock data is loaded

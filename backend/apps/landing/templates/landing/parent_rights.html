@@ -1,0 +1,64 @@
+{% extends "landing/_docs_shell.html" %}
+
+{% block title %}Parent Data Rights — HouseHeld{% endblock %}
+
+{% block doc_heading %}
+<nav class="text-xs text-gray-500 mb-5 font-medium">
+  <a href="{% url 'landing:home' %}" class="hover:text-primary">HouseHeld</a>
+  <span class="mx-2 text-gray-300">/</span>
+  <span>Parent Data Rights</span>
+</nav>
+<h1 class="text-4xl md:text-5xl font-bold tracking-tight text-bluedeep mb-2">Parent Data Rights</h1>
+<p class="text-base text-gray-600 mb-10 max-w-2xl">
+  You are in control of your family's data. The sections below describe each right available to you and the fastest way to exercise it.
+</p>
+{% endblock %}
+
+{% block doc_body %}
+
+<h2>Review your child's data</h2>
+<p>
+  You can download a complete JSON copy of every record we hold about any child in your household. It includes the profile, all chore assignments and completions, badges, XP history, reward redemptions, allowance payments, notifications, and the full consent audit log.
+</p>
+<p>
+  <strong>In the app:</strong> Settings &rarr; Child Profiles &rarr; select the child &rarr; Export Data.<br />
+  <strong>By email:</strong> <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a> with subject &ldquo;Data Review — [child name].&rdquo;
+</p>
+
+<h2>Delete your child's data</h2>
+<p>
+  Deletion is permanent. It removes the profile and every record associated with the child. Consent audit-log entries are retained (without identifying content) for legal compliance.
+</p>
+<p>
+  <strong>In the app:</strong> Settings &rarr; Child Profiles &rarr; select the child &rarr; Delete.<br />
+  <strong>By email:</strong> <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a> with subject &ldquo;Deletion Request — [child name].&rdquo; We complete deletion within 30 days.
+</p>
+
+<h2>Withdraw consent</h2>
+<p>
+  If you no longer want HouseHeld to collect new data about your child, you may withdraw consent. The profile is deactivated immediately. Existing data is retained until you also request deletion.
+</p>
+<p>
+  <strong>In the app:</strong> Settings &rarr; Child Profiles &rarr; select the child &rarr; Withdraw Consent.<br />
+  <strong>By email:</strong> <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a>.
+</p>
+
+<h2>Correct inaccurate data</h2>
+<p>
+  Names, dates of birth, and avatars are editable in the app (Settings &rarr; Child Profiles &rarr; select the child &rarr; Edit). For corrections to records you cannot edit directly (completion history, XP transactions), email us.
+</p>
+<p><strong>By email:</strong> <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a>.</p>
+
+<h2>View the consent audit log</h2>
+<p>
+  Every consent-related action — granted, withdrawn, exported, deleted, changes to third-party sharing — is recorded in an immutable audit log. You may review the log for any child in your household.
+</p>
+<p><strong>In the app:</strong> Settings &rarr; Child Profiles &rarr; select the child &rarr; Consent History.</p>
+
+<div class="mt-10 border-l-3 border-primary pl-5 py-4" style="border-left-width:3px;">
+  <p class="font-semibold text-gray-900 mb-1" style="margin-top:0;">We respond within [RESPONSE_WINDOW_DAYS] days.</p>
+  <p class="text-sm text-gray-700" style="margin-bottom:0;">
+    If you have contacted us and have not received a response, escalate to <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a>. Under COPPA you also have the right to contact the FTC directly at <a href="https://reportfraud.ftc.gov/">reportfraud.ftc.gov</a>.
+  </p>
+</div>
+{% endblock %}

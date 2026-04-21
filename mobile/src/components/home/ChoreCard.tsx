@@ -26,6 +26,7 @@ const STATUS_CONFIG: Record<ChoreStatus, StatusConfig> = {
   awaiting_approval: { label: 'Pending', variant: 'primary' },
   approved: { label: 'Complete', variant: 'success' },
   rejected: { label: 'Rejected', variant: 'warning' },
+  pending_request: { label: 'Pending Request', variant: 'primary' },
 };
 
 const MAX_EFFORT = 3;
@@ -97,6 +98,7 @@ const styles = StyleSheet.create({
   },
   choreIcon: {
     fontSize: 20,
+    fontFamily: 'System',
   },
   choreName: {
     ...Typography.h4,

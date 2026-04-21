@@ -1,19 +1,21 @@
-"""Production settings"""
+"""Production settings (Heroku)"""
 
 import sentry_sdk
-from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
 
 from .base import *
 
 DEBUG = False
 
-# Allow localhost for Docker HEALTHCHECK (curl from inside the container)
-if "localhost" not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append("localhost")
+# Allowed hosts — Heroku injects its dyno hostname; also accept custom domains
+# from ALLOWED_HOSTS env (comma-separated).
+ALLOWED_HOSTS = env.list(
+    "ALLOWED_HOSTS",
+    default=[".herokuapp.com", ".vercel.app", "localhost", "127.0.0.1"],
+)
 
 # Security Settings
-SECURE_SSL_REDIRECT = False  # nginx-proxy handles SSL termination
+SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
@@ -24,12 +26,18 @@ SECURE_HSTS_SECONDS = 31536000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
 
+# WhiteNoise — compressed + hashed static files for Heroku
+STORAGES = {
+    "default": {"BACKEND": "cloudinary_storage.storage.MediaCloudinaryStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
+
 # Sentry Configuration
 if SENTRY_DSN:
     sentry_sdk.init(
         dsn=SENTRY_DSN,
         environment=SENTRY_ENVIRONMENT,
-        integrations=[DjangoIntegration(), CeleryIntegration()],
+        integrations=[DjangoIntegration()],
         traces_sample_rate=0.1,
         send_default_pii=False,
     )

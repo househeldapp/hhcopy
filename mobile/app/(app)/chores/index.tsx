@@ -192,6 +192,7 @@ const STATUS_LABELS: Record<DisplayStatus, string> = {
   awaiting_approval: 'Pending',
   rejected: 'Rejected',
   approved: 'Complete',
+  pending_request: 'Pending Request',
 };
 
 function groupByStatus(instances: ChoreInstance[]) {
@@ -250,7 +251,7 @@ function formatTimestamp(iso: string | null): string {
 export default function MyChoresScreen() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const loadMockData = useChoreStore(s => s.loadMockData);
+  const load = useChoreStore(s => s.load);
   const choreInstances = useChoreStore(s => s.choreInstances);
   const activeTab = useChoreStore(s => s.activeTab);
   const setActiveTab = useChoreStore(s => s.setActiveTab);
@@ -264,8 +265,8 @@ export default function MyChoresScreen() {
   const profileFilter = activeProfile?.id;
 
   useEffect(() => {
-    loadMockData();
-  }, [loadMockData]);
+    load();
+  }, [load]);
 
   // ---- Data ----
   const todayInstances = useMemo(
@@ -473,16 +474,28 @@ export default function MyChoresScreen() {
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.headerTitle}>My Chores</Text>
-          {isAdmin && (
-            <Pressable
-              onPress={() => router.push('/(admin)' as Href)}
-              style={styles.gearButton}
-              accessibilityLabel="Admin settings"
-              accessibilityRole="button"
-            >
-              <Ionicons name="settings-outline" size={22} color={Colors.textSecondary} />
-            </Pressable>
-          )}
+          <View style={styles.headerActions}>
+            {!isAdmin && (
+              <Pressable
+                onPress={() => router.push('/(app)/chores/request' as Href)}
+                style={styles.gearButton}
+                accessibilityLabel="Request a chore"
+                accessibilityRole="button"
+              >
+                <Ionicons name="hand-left-outline" size={22} color={Colors.primary} />
+              </Pressable>
+            )}
+            {isAdmin && (
+              <Pressable
+                onPress={() => router.push('/(admin)' as Href)}
+                style={styles.gearButton}
+                accessibilityLabel="Admin settings"
+                accessibilityRole="button"
+              >
+                <Ionicons name="settings-outline" size={22} color={Colors.textSecondary} />
+              </Pressable>
+            )}
+          </View>
         </View>
 
         {/* Sub-tab bar */}
@@ -533,6 +546,11 @@ const styles = StyleSheet.create({
   headerTitle: {
     ...Typography.h2,
     color: Colors.textPrimary,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
   },
   gearButton: {
     width: 44,

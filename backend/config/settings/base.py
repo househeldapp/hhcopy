@@ -33,9 +33,9 @@ INSTALLED_APPS = [
     # Third-party apps
     "rest_framework",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
     "drf_spectacular",
-    "django_celery_beat",
     "cloudinary_storage",
     "cloudinary",
     # Local apps
@@ -43,12 +43,28 @@ INSTALLED_APPS = [
     "apps.chores",
     "apps.gamification",
     "apps.rewards",
+    "apps.allowance",
     "apps.notifications",
+    "apps.compliance",
     "apps.subscriptions",
+    "apps.landing",
 ]
+
+# Public site / landing page contact info
+SUPPORT_EMAIL = env("SUPPORT_EMAIL", default="support@househeld.app")
+PRIVACY_EMAIL = env("PRIVACY_EMAIL", default="privacy@househeld.app")
+COMPANY_NAME = env("COMPANY_NAME", default="HouseHeld LLC")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@househeld.app")
+
+# Compliance-related config
+PRIVACY_POLICY_VERSION = env("PRIVACY_POLICY_VERSION", default="1.0.0")
+DATA_EXPORT_EXPIRY_HOURS = env.int("DATA_EXPORT_EXPIRY_HOURS", default=48)
+# Dollar amount (in cents) charged to verify parental consent. Stripe minimum is $0.50.
+COPPA_VPC_CHARGE_CENTS = env.int("COPPA_VPC_CHARGE_CENTS", default=50)
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # Static files (prod)
     "corsheaders.middleware.CorsMiddleware",  # Must be before CommonMiddleware
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -131,8 +147,8 @@ AUTH_USER_MODEL = "users.User"
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ("rest_framework_simplejwt.authentication.JWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
-    "PAGE_SIZE": 20,
+    "DEFAULT_PAGINATION_CLASS": "config.pagination.ConfigurablePagination",
+    "PAGE_SIZE": 100,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.AnonRateThrottle",
@@ -167,15 +183,6 @@ CLOUDINARY_STORAGE = {
 # Use Cloudinary for media files
 DEFAULT_FILE_STORAGE = "cloudinary_storage.storage.MediaCloudinaryStorage"
 
-# Celery Configuration
-CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/0")
-CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default="redis://localhost:6379/0")
-CELERY_ACCEPT_CONTENT = ["json"]
-CELERY_TASK_SERIALIZER = "json"
-CELERY_RESULT_SERIALIZER = "json"
-CELERY_TIMEZONE = TIME_ZONE
-CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
-
 # Stripe Settings
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")
 STRIPE_PUBLISHABLE_KEY = env("STRIPE_PUBLISHABLE_KEY", default="")
@@ -189,6 +196,14 @@ STRIPE_PRICE_ID_ANNUAL = env("STRIPE_PRICE_ID_ANNUAL", default="")
 
 # Payment Website URL
 PAYMENT_WEBSITE_URL = env("PAYMENT_WEBSITE_URL", default="http://localhost:8001")
+
+# QA Webhook (Benmore client portal) — feedback button forwards to this
+QA_WEBHOOK_URL = env(
+    "QA_WEBHOOK_URL",
+    default="https://client.benmore.tech/client/api/qa/webhook/",
+)
+QA_WEBHOOK_TOKEN = env("QA_WEBHOOK_TOKEN", default="")
+QA_PROJECT_CODE = env("QA_PROJECT_CODE", default="BEN-147")
 
 # Sentry Configuration (will be configured in prod.py)
 SENTRY_DSN = env("SENTRY_DSN", default="")

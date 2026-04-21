@@ -1,0 +1,138 @@
+from __future__ import annotations
+
+from django.db import transaction
+from rest_framework import serializers
+
+from .models import Household, Profile, User
+
+
+class ProfileSerializer(serializers.ModelSerializer):
+    has_pin_set = serializers.BooleanField(read_only=True)
+    is_admin = serializers.BooleanField(read_only=True)
+    pin = serializers.CharField(write_only=True, required=False, allow_blank=True, allow_null=True)
+
+    class Meta:
+        model = Profile
+        fields = [
+            "id",
+            "household",
+            "name",
+            "avatar_url",
+            "avatar_color",
+            "role",
+            "date_of_birth",
+            "coppa_consent_given",
+            "coppa_consent_date",
+            "coppa_verification_method",
+            "consent_third_party_disclosure",
+            "total_xp",
+            "current_level",
+            "points_balance",
+            "allowance_amount",
+            "notifications_enabled",
+            "has_seen_notification_prompt",
+            "has_pin_set",
+            "is_admin",
+            "is_active",
+            "created_at",
+            "pin",
+        ]
+        read_only_fields = [
+            "id",
+            "household",
+            "total_xp",
+            "current_level",
+            "points_balance",
+            "created_at",
+            "coppa_verification_method",
+            "coppa_consent_date",
+        ]
+
+    def create(self, validated_data):
+        raw_pin = validated_data.pop("pin", "") or ""
+        profile = Profile(**validated_data)
+        if raw_pin:
+            profile.set_pin(raw_pin)
+        profile.save()
+        return profile
+
+    def update(self, instance, validated_data):
+        if "pin" in validated_data:
+            instance.set_pin(validated_data.pop("pin") or "")
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        return instance
+
+
+class HouseholdSerializer(serializers.ModelSerializer):
+    profiles = ProfileSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Household
+        fields = ["id", "name", "created_at", "updated_at", "profiles"]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+
+class UserSerializer(serializers.ModelSerializer):
+    household = HouseholdSerializer(read_only=True)
+
+    class Meta:
+        model = User
+        fields = ["id", "email", "household"]
+        read_only_fields = ["id", "household"]
+
+
+class RegisterSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, min_length=8)
+    household_name = serializers.CharField(max_length=100)
+    master_pin = serializers.CharField(min_length=4, max_length=6)
+    admin_profile_name = serializers.CharField(max_length=50)
+    # Optional admin profile fields — when supplied, the admin profile is
+    # created with them in a single atomic txn instead of a blank stub.
+    admin_date_of_birth = serializers.DateField(required=False, allow_null=True)
+    admin_avatar_color = serializers.CharField(required=False, allow_blank=True, max_length=16)
+    admin_pin = serializers.CharField(required=False, allow_blank=True, max_length=6)
+
+    def validate_email(self, value: str) -> str:
+        normalized = value.strip().lower()
+        if User.objects.filter(email__iexact=normalized).exists():
+            raise serializers.ValidationError("An account with this email already exists.")
+        return normalized
+
+    def validate_master_pin(self, value: str) -> str:
+        if not value.isdigit():
+            raise serializers.ValidationError("Master PIN must be digits only.")
+        return value
+
+    @transaction.atomic
+    def create(self, validated_data):
+        user = User.objects.create_user(
+            email=validated_data["email"],
+            password=validated_data["password"],
+        )
+        household = Household(owner=user, name=validated_data["household_name"])
+        household.set_master_pin(validated_data["master_pin"])
+        household.save()
+        profile = Profile(
+            household=household,
+            name=validated_data["admin_profile_name"],
+            role=Profile.Role.ADMIN,
+            avatar_color=validated_data.get("admin_avatar_color", "") or "",
+        )
+        if validated_data.get("admin_date_of_birth"):
+            profile.date_of_birth = validated_data["admin_date_of_birth"]
+        admin_pin = validated_data.get("admin_pin") or ""
+        if admin_pin:
+            profile.set_pin(admin_pin)
+        profile.save()
+        return user
+
+
+class VerifyMasterPinSerializer(serializers.Serializer):
+    master_pin = serializers.CharField(min_length=4, max_length=6)
+
+
+class VerifyProfilePinSerializer(serializers.Serializer):
+    pin = serializers.CharField(min_length=4, max_length=4)

@@ -1,0 +1,178 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}HouseHeld — Family Chore Management{% endblock %}</title>
+  <meta name="description" content="{% block description %}Gamified family chore management with XP, badges, and parent-defined rewards.{% endblock %}" />
+  <link rel="icon" type="image/png" href="{% static 'landing/logo.png' %}" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          // From the brand kit: monochromatic blue primary + tetradic accents.
+          colors: {
+            bluedeep: '#0e3b9c',     // deepest blue (headlines, strong CTAs)
+            primary: '#2563EB',       // brand primary
+            primarylight: '#6b95f1',  // mid blue
+            bluesky: '#becceb',       // lightest blue (pastel backgrounds)
+            accent: '#eb2563',        // pink (tetradic)
+            secondary: '#ebad25',     // gold (tetradic)
+            lime: '#25eb4a',          // green (tetradic)
+            magenta: '#eb25c6',       // magenta (tetradic)
+            cream: '#FFF7E6',         // approachable warm background
+            butter: '#FFE88A',        // soft yellow accent
+          },
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui'],
+            display: ['Inter', 'ui-sans-serif', 'system-ui'],
+          },
+          letterSpacing: {
+            tightest: '-0.04em',
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" rel="stylesheet" />
+  <style>
+    /* Plus Jakarta Sans — modern rounded geometric, Greenlight-adjacent vibe.
+       Same font for body and display; only weight changes. */
+    body {
+      font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+      font-weight: 400;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3, h4, .display {
+      font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+    .hero-headline {
+      letter-spacing: -0.035em;
+      line-height: 0.95;
+      font-weight: 800;
+    }
+    /* Kept for backwards compat with existing markup */
+    .display-wonk {
+      font-style: italic;
+      font-weight: 800;
+    }
+    .dropdown:hover .dropdown-menu { display: block; }
+
+    /* Playful blob shapes for expressive sections */
+    .blob-shape {
+      border-radius: 63% 37% 54% 46% / 55% 48% 52% 45%;
+      animation: blob-morph 18s ease-in-out infinite;
+    }
+    @keyframes blob-morph {
+      0%, 100% { border-radius: 63% 37% 54% 46% / 55% 48% 52% 45%; }
+      33% { border-radius: 37% 63% 46% 54% / 48% 55% 45% 52%; }
+      66% { border-radius: 52% 48% 58% 42% / 45% 50% 50% 55%; }
+    }
+  </style>
+</head>
+<body class="bg-white text-gray-900 antialiased">
+  {% block announcement %}
+  <div class="bg-butter text-bluedeep text-sm">
+    <div class="max-w-7xl mx-auto px-4 py-2.5 flex items-center justify-center gap-4 text-center">
+      <span class="font-medium">Now accepting waitlist signups — coming soon to iOS &amp; Android.</span>
+      <a href="{% url 'landing:support' %}" class="bg-bluedeep text-white px-4 py-1 rounded-full text-xs font-semibold hover:bg-bluedeepdeep whitespace-nowrap">Join the waitlist →</a>
+    </div>
+  </div>
+  {% endblock %}
+
+  <header class="{% block header_class %}bg-white border-b border-gray-100{% endblock %} relative z-30">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+      <a href="{% url 'landing:home' %}" class="flex items-center gap-2.5">
+        <img src="{% block logo_src %}{% static 'landing/logo.png' %}{% endblock %}" alt="HouseHeld" class="h-9 w-9" />
+        <span class="font-bold text-xl tracking-tight">
+          <span class="{% block logo_primary %}text-primary{% endblock %}">House</span><span class="{% block logo_secondary %}text-gray-900{% endblock %}">Held</span>
+        </span>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-8 text-sm font-medium {% block nav_text %}text-gray-700{% endblock %}">
+        <div class="dropdown relative">
+          <button class="flex items-center gap-1 hover:opacity-70 transition">
+            Features
+            <svg class="w-3 h-3" viewBox="0 0 20 20" fill="currentColor"><path d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"/></svg>
+          </button>
+          <div class="dropdown-menu hidden absolute top-full left-0 pt-3 w-64 z-40">
+            <div class="bg-white border border-gray-100 rounded-2xl shadow-xl py-3">
+              <a href="/#chores" class="block px-5 py-2 text-sm text-gray-700 hover:bg-gray-50">Chore management</a>
+              <a href="/#gamification" class="block px-5 py-2 text-sm text-gray-700 hover:bg-gray-50">XP &amp; badges</a>
+              <a href="/#rewards" class="block px-5 py-2 text-sm text-gray-700 hover:bg-gray-50">Parent-defined rewards</a>
+              <a href="/#allowance" class="block px-5 py-2 text-sm text-gray-700 hover:bg-gray-50">Allowance &amp; points ledger</a>
+            </div>
+          </div>
+        </div>
+        <a href="/#how-it-works" class="hover:opacity-70 transition">How it works</a>
+        <a href="{% url 'landing:parent-rights' %}" class="hover:opacity-70 transition">Parent rights</a>
+        <a href="{% url 'landing:support' %}" class="hover:opacity-70 transition">Support</a>
+      </nav>
+
+      <div class="hidden md:flex items-center">
+        <a href="#coming-soon" class="bg-butter text-bluedeep px-5 py-2.5 text-sm font-bold rounded-full hover:bg-yellow-300 transition">
+          Join the waitlist
+        </a>
+      </div>
+
+      <!-- mobile hamburger -->
+      <button class="md:hidden w-10 h-10 flex items-center justify-center" aria-label="Menu">
+        <svg class="w-6 h-6 {% block hamburger_color %}text-gray-900{% endblock %}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="bg-bluedeep text-gray-400">
+    <div class="max-w-7xl mx-auto px-4 py-14 grid md:grid-cols-5 gap-8 text-sm">
+      <div class="md:col-span-2">
+        <div class="flex items-center gap-2.5 mb-4">
+          <img src="{% static 'landing/logo-white.png' %}" alt="HouseHeld" class="h-10 w-10" />
+          <div class="font-bold text-xl text-white">
+            <span class="text-primarylight">House</span><span>Held</span>
+          </div>
+        </div>
+        <p class="text-gray-400 leading-relaxed max-w-xs">Chores, gamified. Built for modern families with COPPA safety at the core.</p>
+      </div>
+      <div>
+        <div class="font-semibold text-white mb-3 text-xs uppercase tracking-wider">Product</div>
+        <ul class="space-y-2.5">
+          <li><a href="/#chores" class="hover:text-white transition">Chores</a></li>
+          <li><a href="/#gamification" class="hover:text-white transition">XP &amp; badges</a></li>
+          <li><a href="/#rewards" class="hover:text-white transition">Rewards</a></li>
+          <li><a href="/#allowance" class="hover:text-white transition">Allowance</a></li>
+        </ul>
+      </div>
+      <div>
+        <div class="font-semibold text-white mb-3 text-xs uppercase tracking-wider">Safety &amp; Legal</div>
+        <ul class="space-y-2.5">
+          <li><a href="{% url 'landing:privacy' %}" class="hover:text-white transition">Privacy Policy</a></li>
+          <li><a href="{% url 'landing:terms' %}" class="hover:text-white transition">Terms of Service</a></li>
+          <li><a href="{% url 'landing:parent-rights' %}" class="hover:text-white transition">Parent Data Rights</a></li>
+        </ul>
+      </div>
+      <div>
+        <div class="font-semibold text-white mb-3 text-xs uppercase tracking-wider">Get in touch</div>
+        <ul class="space-y-2.5">
+          <li><a href="mailto:{{ support_email }}" class="hover:text-white transition">{{ support_email }}</a></li>
+          <li><a href="mailto:{{ privacy_email }}" class="hover:text-white transition">{{ privacy_email }}</a></li>
+          <li><a href="{% url 'landing:support' %}" class="hover:text-white transition">Support center</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="border-t border-white/10">
+      <div class="max-w-7xl mx-auto px-4 py-5 flex flex-col md:flex-row md:justify-between items-center gap-2 text-xs">
+        <div>&copy; 2026 {{ company_name }}. All rights reserved.</div>
+        <div class="text-gray-500">COPPA-compliant. Made for families.</div>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

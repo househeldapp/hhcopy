@@ -1,0 +1,152 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from apps.allowance.models import PointTransaction
+from apps.users.models import Household, Profile
+
+from .models import Redemption, Reward
+from .serializers import (
+    DenyRedemptionSerializer,
+    PurchaseSerializer,
+    RedemptionSerializer,
+    RewardSerializer,
+)
+
+
+def _household(request):
+    return get_object_or_404(Household, owner=request.user)
+
+
+class RewardViewSet(viewsets.ModelViewSet):
+    serializer_class = RewardSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        if not self.request.user.is_authenticated:
+            return Reward.objects.none()
+        return Reward.objects.filter(household__owner=self.request.user)
+
+    def perform_create(self, serializer):
+        serializer.save(household=_household(self.request))
+
+
+class RedemptionViewSet(viewsets.ModelViewSet):
+    serializer_class = RedemptionSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "post", "delete", "head", "options"]
+
+    def get_queryset(self):
+        if not self.request.user.is_authenticated:
+            return Redemption.objects.none()
+        qs = Redemption.objects.filter(reward__household__owner=self.request.user)
+        if profile_id := self.request.query_params.get("profile"):
+            qs = qs.filter(profile_id=profile_id)
+        if status_f := self.request.query_params.get("status"):
+            qs = qs.filter(status=status_f)
+        return qs
+
+    @transaction.atomic
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        """Purchase a reward — deducts points immediately."""
+        serializer = PurchaseSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        household = _household(request)
+        reward = get_object_or_404(Reward, id=data["reward_id"], household=household)
+        profile = get_object_or_404(Profile, id=data["profile_id"], household=household)
+
+        # Check eligibility
+        if reward.assigned_users and str(profile.id) not in reward.assigned_users:
+            raise ValidationError("This reward is not available to this profile.")
+        price = reward.price_for(profile.id)
+        if price is None:
+            raise ValidationError("No price configured for this profile.")
+        if profile.points_balance < price:
+            raise ValidationError(f"Insufficient points. Needs {price}, has {profile.points_balance}.")
+
+        # Deduct points and create redemption
+        profile.points_balance -= price
+        profile.save(update_fields=["points_balance"])
+
+        redemption = Redemption.objects.create(
+            reward=reward,
+            profile=profile,
+            points_spent=price,
+            status=(Redemption.Status.PENDING if reward.requires_approval else Redemption.Status.APPROVED),
+            scheduled_date=data.get("scheduled_date"),
+            scheduled_time=data.get("scheduled_time"),
+            processed_at=datetime.now(UTC) if not reward.requires_approval else None,
+        )
+        PointTransaction.objects.create(
+            profile=profile,
+            type=PointTransaction.Type.REWARD_REDEEMED,
+            description=f"Redeemed: {reward.name}",
+            amount=-price,
+            reference_id=redemption.id,
+        )
+        return Response(RedemptionSerializer(redemption).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def approve(self, request: Request, pk=None) -> Response:
+        redemption = self.get_object()
+        if redemption.status != Redemption.Status.PENDING:
+            raise ValidationError("Only pending redemptions can be approved.")
+        approver_id = request.data.get("approver_profile_id")
+        approver = None
+        if approver_id:
+            approver = get_object_or_404(Profile, id=approver_id, household__owner=request.user)
+            if not approver.is_admin:
+                raise PermissionDenied("Only admin profiles can approve redemptions.")
+        redemption.status = Redemption.Status.APPROVED
+        redemption.approved_by = approver
+        redemption.processed_at = datetime.now(UTC)
+        redemption.save()
+        return Response(RedemptionSerializer(redemption).data)
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def deny(self, request: Request, pk=None) -> Response:
+        redemption = self.get_object()
+        if redemption.status != Redemption.Status.PENDING:
+            raise ValidationError("Only pending redemptions can be denied.")
+        serializer = DenyRedemptionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        # Refund the points
+        profile = redemption.profile
+        profile.points_balance += redemption.points_spent
+        profile.save(update_fields=["points_balance"])
+
+        redemption.status = Redemption.Status.DENIED
+        redemption.denial_reason = serializer.validated_data.get("reason", "")
+        redemption.processed_at = datetime.now(UTC)
+        redemption.save()
+        PointTransaction.objects.create(
+            profile=profile,
+            type=PointTransaction.Type.REWARD_REFUNDED,
+            description=f"Refund: {redemption.reward.name}",
+            amount=redemption.points_spent,
+            reference_id=redemption.id,
+        )
+        return Response(RedemptionSerializer(redemption).data)
+
+    @action(detail=True, methods=["post"])
+    def fulfill(self, request: Request, pk=None) -> Response:
+        redemption = self.get_object()
+        if redemption.status != Redemption.Status.APPROVED:
+            raise ValidationError("Only approved redemptions can be fulfilled.")
+        redemption.status = Redemption.Status.FULFILLED
+        redemption.save(update_fields=["status"])
+        return Response(RedemptionSerializer(redemption).data)

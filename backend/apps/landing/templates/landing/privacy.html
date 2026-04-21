@@ -1,0 +1,147 @@
+{% extends "landing/_docs_shell.html" %}
+
+{% block title %}Privacy Policy — HouseHeld{% endblock %}
+
+{% block doc_heading %}
+<nav class="text-xs text-gray-500 mb-5 font-medium">
+  <a href="{% url 'landing:home' %}" class="hover:text-primary">HouseHeld</a>
+  <span class="mx-2 text-gray-300">/</span>
+  <span>Privacy Policy</span>
+</nav>
+<h1 class="text-4xl md:text-5xl font-bold tracking-tight text-bluedeep mb-2">Privacy Policy</h1>
+<p class="text-sm text-gray-500 mb-10">
+  Version {{ privacy_policy_version }} &middot; Effective [EFFECTIVE_DATE]
+</p>
+{% endblock %}
+
+{% block doc_body %}
+<div class="draft-notice">
+  <strong>DRAFT — NOT FOR PUBLIC USE.</strong> This document is pending legal review. Placeholders in <code>[brackets]</code> will be finalized by counsel before launch.
+</div>
+
+<h2>1. Who we are</h2>
+<p>
+  HouseHeld is operated by <strong>{{ company_name }}</strong> ([COMPANY_ADDRESS]). This Privacy Policy explains what information we collect, how we use it, and the rights you have. For privacy questions, email <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a>.
+</p>
+
+<h2>2. Information we collect</h2>
+
+<h3>From parents and account holders</h3>
+<ul>
+  <li>Email address and password (password hashed at rest)</li>
+  <li>Household name</li>
+  <li>Master PIN (hashed at rest)</li>
+  <li>Payment information for the Verifiable Parental Consent charge (processed by Stripe; we do not store card details)</li>
+  <li>Subscription payment information, if applicable (processed by Stripe)</li>
+</ul>
+
+<h3>From children under 13 — COPPA-governed</h3>
+<ul>
+  <li>Name and avatar (color or uploaded image)</li>
+  <li>Date of birth (used only to determine under-13 status and badge eligibility)</li>
+  <li>Optional profile PIN (hashed at rest)</li>
+  <li>Chore completions and optional photo proof</li>
+  <li>XP, level, badges earned, points balance, streaks</li>
+  <li>Reward redemptions and allowance payments within the household</li>
+  <li>Expo push notification token (only if notifications are enabled by the parent)</li>
+</ul>
+<p>
+  We do not collect biometric identifiers, government-issued identifiers, precise geolocation, contacts, or voice recordings from children.
+</p>
+
+<h2>3. How we use this information</h2>
+<ul>
+  <li>To operate the HouseHeld service: authenticate household accounts, display chores, track progress, and deliver notifications</li>
+  <li>To enforce parental controls and approval workflows</li>
+  <li>To process subscription payments and Verifiable Parental Consent charges</li>
+  <li>To communicate service-related updates to parents</li>
+  <li>To diagnose errors and improve reliability (error telemetry)</li>
+</ul>
+<p>
+  We never use a child's information for behavioral advertising. We never sell personal information. We do not combine a child's data with data from other services.
+</p>
+
+<h2>4. Verifiable Parental Consent</h2>
+<p>
+  Before we collect any personal information from a child under 13, we obtain verifiable parental consent as required by COPPA. Our current method is a refundable $0.50 payment-card authorization processed by Stripe. This is an FTC-approved method that confirms the account holder is an adult with a valid payment card. The charge is refunded immediately.
+</p>
+<p>
+  You may withdraw consent at any time. Withdrawing consent disables the child's profile and stops further collection. You may also request full deletion of the child's data — see Section 7.
+</p>
+
+<h2>5. Third parties that process this information</h2>
+<p>Per FTC 2025 COPPA amendments, we disclose every third party that processes personal information:</p>
+<ul>
+  <li><strong>DigitalOcean Spaces</strong> — stores chore-proof photos. Integral to the photo-proof feature.</li>
+  <li><strong>Expo Push Notifications</strong> — delivers notifications when the parent enables them.</li>
+  <li><strong>Sentry</strong> — error telemetry for service reliability. No child identifiers are transmitted.</li>
+  <li><strong>Stripe</strong> — processes the VPC authorization and, if applicable, subscription payments. Stripe does not receive children's personal data.</li>
+  <li><strong>Resend</strong> — transactional email to parents (password reset, account notices). Does not receive children's data.</li>
+  <li><strong>DigitalOcean</strong> — application and database hosting.</li>
+</ul>
+<p>
+  A parent may consent to data collection without consenting to disclosure to these third parties beyond what is integral to the service. Separate consent controls appear during sign-up.
+</p>
+
+<h2>6. How long we keep data</h2>
+<table>
+  <tr><th>Data category</th><th>Retention window</th></tr>
+  <tr><td>Completed chore instances</td><td>365 days after completion</td></tr>
+  <tr><td>Read notifications</td><td>90 days</td></tr>
+  <tr><td>Point and XP transactions</td><td>3 years (audit)</td></tr>
+  <tr><td>Consent audit records</td><td>Life of the account plus 7 years after deletion</td></tr>
+  <tr><td>All other data</td><td>Until the parent deletes the profile or account</td></tr>
+</table>
+
+<h2>7. Your rights as a parent</h2>
+<p>You have the right, at any time, to:</p>
+<ul>
+  <li>Review all information we have about your child (data export)</li>
+  <li>Delete your child's profile and all associated data</li>
+  <li>Withdraw consent</li>
+  <li>Refuse further collection — the profile is suspended</li>
+  <li>Request corrections to any inaccurate data</li>
+</ul>
+<p>
+  Parents can exercise these rights directly in the HouseHeld app (Settings &rarr; Child Profiles), or by emailing <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a>. We respond within [RESPONSE_WINDOW_DAYS] days. See <a href="{% url 'landing:parent-rights' %}">Parent Data Rights</a> for step-by-step instructions.
+</p>
+
+<h2>8. Security</h2>
+<p>
+  HouseHeld maintains a written Information Security Program covering designated security personnel, annual risk assessments, safeguards tailored to the sensitivity of child data, regular monitoring, and written security commitments from every third-party processor. We use HTTPS for all data in transit, Argon2 password hashing, short-lived JWT tokens with refresh rotation, and database encryption at rest (DigitalOcean Managed Postgres).
+</p>
+<p>
+  No system is perfectly secure. If we experience a data breach affecting children's personal information, we will notify affected parents within [BREACH_NOTIFICATION_DAYS] days.
+</p>
+
+<h2>9. COPPA</h2>
+<p>
+  HouseHeld complies with the Children's Online Privacy Protection Act and the 2025 amendments to the COPPA Rule. This means:
+</p>
+<ul>
+  <li>We obtain verifiable parental consent before collecting personal information from children under 13</li>
+  <li>We provide this Privacy Policy and a direct notice to parents before any collection</li>
+  <li>We offer parents the right to review, correct, or delete their child's data</li>
+  <li>We never condition a child's participation in an activity on disclosing more information than is reasonably necessary</li>
+  <li>We maintain reasonable procedures to protect the confidentiality, security, and integrity of children's information</li>
+</ul>
+
+<h2>10. California residents (CCPA and CPRA)</h2>
+<p><em>To be drafted by counsel. Must cover: categories of information collected, right to know, right to delete, right to correct, right to opt out of sale or sharing (none occurs), right to limit use of sensitive information, right to non-discrimination, and contact method for exercising rights.</em></p>
+
+<h2>11. EU and UK residents (GDPR)</h2>
+<p><em>To be drafted by counsel. Must cover: legal basis for processing, data-subject rights (access, erasure, rectification, restriction, portability, objection), DPO contact, and cross-border transfer mechanism.</em></p>
+
+<h2>12. Changes to this policy</h2>
+<p>
+  If we materially change how we handle children's information, we will notify parents and request renewed consent. Non-material changes (typographical corrections, clarifications) will be published here with an updated version number.
+</p>
+
+<h2>13. Contact</h2>
+<p>
+  For any privacy question, concern, or request, email <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a>. For general support, email <a href="mailto:{{ support_email }}">{{ support_email }}</a>.
+</p>
+<p class="mt-4 text-sm text-gray-500">
+  {{ company_name }} &middot; [COMPANY_ADDRESS] &middot; [PHONE_NUMBER]
+</p>
+{% endblock %}

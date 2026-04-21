@@ -12,10 +12,6 @@ PASSWORD_HASHERS = [
 # Use DATABASE_URL from environment (parsed by base.py via env.db())
 # CI sets: postgresql://househeld_test:test_password@localhost:5432/househeld_test
 
-# Disable Celery for tests
-CELERY_TASK_ALWAYS_EAGER = True
-CELERY_TASK_EAGER_PROPAGATES = True
-
 # Email backend for tests
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 

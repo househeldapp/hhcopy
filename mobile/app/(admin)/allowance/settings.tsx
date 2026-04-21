@@ -111,10 +111,10 @@ const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'S
 export default function AllowanceSettingsScreen() {
   const router = useRouter();
   const profiles = useProfileStore(s => s.profiles);
-  const { config, updateConfig, loadMockData, pendingPayments } = useAllowanceStore();
+  const { config, updateConfig, load, pendingPayments } = useAllowanceStore();
 
   useEffect(() => {
-    loadMockData();
+    load();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [period, setPeriod] = useState(config.period);

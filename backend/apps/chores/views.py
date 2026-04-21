@@ -1,0 +1,439 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from django.shortcuts import get_object_or_404
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from apps.allowance.models import PointTransaction
+from apps.gamification.services import award_for_chore_completion
+from apps.notifications.models import Notification
+from apps.notifications.services import notify, notify_admins
+from apps.users.models import Household, Profile
+
+from .models import Chore, ChoreInstance
+
+
+def _instance_reward_points(instance) -> int:
+    """Points awarded for finishing this instance — per-instance override wins, else chore default."""
+    if instance.per_instance_reward_points is not None:
+        return instance.per_instance_reward_points
+    return instance.chore.reward_points
+
+
+def _log_chore_reward(profile, chore, instance) -> None:
+    PointTransaction.objects.create(
+        profile=profile,
+        type=PointTransaction.Type.CHORE_REWARD,
+        description=f"Completed: {chore.name}",
+        amount=_instance_reward_points(instance),
+        reference_id=instance.id,
+    )
+
+
+from .serializers import (
+    ChoreInstanceSerializer,
+    ChoreSerializer,
+    CompleteInstanceSerializer,
+    GenerateOnRequestSerializer,
+    KidChoreRequestSerializer,
+    RejectInstanceSerializer,
+    RequestAssignmentSerializer,
+)
+
+
+def _household_for(request):
+    return get_object_or_404(Household, owner=request.user)
+
+
+class ChoreViewSet(viewsets.ModelViewSet):
+    serializer_class = ChoreSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        if not self.request.user.is_authenticated:
+            return Chore.objects.none()
+        return Chore.objects.filter(household__owner=self.request.user).prefetch_related(
+            "checklist_items", "assignments"
+        )
+
+    def perform_create(self, serializer):
+        household = _household_for(self.request)
+        serializer.save(household=household)
+
+    @action(detail=True, methods=["get", "post"], url_path="request-assignments")
+    def request_assignments(self, request: Request, pk=None) -> Response:
+        """Parent-initiated request flow for on-request chores.
+
+        GET: list currently-active instances (incomplete/awaiting_approval/pending_request)
+        POST: body { assignee_ids: [uuid], due_date, due_time?, reward_points? }
+              Creates one ChoreInstance per assignee. Rejects if any assignee has
+              an active instance of this chore. Stores reward_points as per-instance
+              override and updates chore.default_request_points.
+        """
+        chore = self.get_object()
+        if chore.schedule_type != Chore.ScheduleType.ON_REQUEST:
+            raise ValidationError("Chore is not an on_request chore.")
+
+        active_statuses = [
+            ChoreInstance.Status.INCOMPLETE,
+            ChoreInstance.Status.UPCOMING,
+            ChoreInstance.Status.AWAITING_APPROVAL,
+            ChoreInstance.Status.PENDING_REQUEST,
+            ChoreInstance.Status.REJECTED,
+        ]
+
+        if request.method == "GET":
+            active = chore.instances.filter(status__in=active_statuses).select_related("assigned_to")
+            return Response(ChoreInstanceSerializer(active, many=True).data)
+
+        serializer = RequestAssignmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        assignee_ids = serializer.validated_data["assignee_ids"]
+        due_date = serializer.validated_data["due_date"]
+        due_time = serializer.validated_data.get("due_time") or chore.complete_by_time
+        reward_points = serializer.validated_data.get("reward_points")
+
+        assignees = Profile.objects.filter(id__in=assignee_ids, household=chore.household)
+        if assignees.count() != len(assignee_ids):
+            raise ValidationError("One or more assignees not in this household.")
+
+        blocked = chore.instances.filter(assigned_to__in=assignees, status__in=active_statuses).values_list(
+            "assigned_to_id", flat=True
+        )
+        if blocked:
+            raise ValidationError(
+                {"assignee_ids": f"Users already have an active instance of this chore: {list(blocked)}"}
+            )
+
+        created = []
+        for profile in assignees:
+            instance = ChoreInstance.objects.create(
+                chore=chore,
+                assigned_to=profile,
+                due_date=due_date,
+                due_time=due_time,
+                status=ChoreInstance.Status.INCOMPLETE,
+                per_instance_reward_points=reward_points,
+                requested_by=getattr(request, "active_profile", None),
+            )
+            created.append(instance)
+            notify(
+                profile,
+                type=Notification.Type.CHORE_REQUEST_ASSIGNED,
+                title="New chore request",
+                body=f"You've been asked to do: {chore.name}",
+                data={"chore_instance_id": str(instance.id), "chore_id": str(chore.id)},
+            )
+
+        if reward_points is not None:
+            chore.default_request_points = reward_points
+            chore.save(update_fields=["default_request_points"])
+
+        return Response(ChoreInstanceSerializer(created, many=True).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="kid-request")
+    def kid_request(self, request: Request, pk=None) -> Response:
+        """Kid-initiated request: kid asks parent to approve a new on-request chore.
+
+        Creates a PENDING_REQUEST instance with due_date today + chore complete-by-time.
+        Parent finalizes via accept_request/decline_request on the instance.
+        """
+        chore = self.get_object()
+        if chore.schedule_type != Chore.ScheduleType.ON_REQUEST:
+            raise ValidationError("Chore is not an on_request chore.")
+        serializer = KidChoreRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        profile_id = serializer.validated_data["profile_id"]
+        profile = get_object_or_404(Profile, pk=profile_id, household=chore.household)
+
+        active_statuses = [
+            ChoreInstance.Status.INCOMPLETE,
+            ChoreInstance.Status.UPCOMING,
+            ChoreInstance.Status.AWAITING_APPROVAL,
+            ChoreInstance.Status.PENDING_REQUEST,
+        ]
+        if chore.instances.filter(assigned_to=profile, status__in=active_statuses).exists():
+            raise ValidationError("You already have an active request for this chore.")
+
+        now = datetime.now(UTC)
+        instance = ChoreInstance.objects.create(
+            chore=chore,
+            assigned_to=profile,
+            due_date=now.date(),
+            due_time=chore.complete_by_time,
+            status=ChoreInstance.Status.PENDING_REQUEST,
+            requested_by=profile,
+        )
+        notify_admins(
+            chore.household,
+            type=Notification.Type.CHORE_REQUEST_RECEIVED,
+            title="New chore request",
+            body=f"{profile.name} wants to do: {chore.name}",
+            data={"chore_instance_id": str(instance.id), "chore_id": str(chore.id)},
+        )
+        return Response(ChoreInstanceSerializer(instance).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="generate-on-request")
+    def generate_on_request(self, request: Request, pk=None) -> Response:
+        """For an on_request chore, create one ChoreInstance per assignee on a given date."""
+        chore = self.get_object()
+        if chore.schedule_type != Chore.ScheduleType.ON_REQUEST:
+            raise ValidationError("Chore is not an on_request chore.")
+        serializer = GenerateOnRequestSerializer(data={"chore_id": chore.id, **request.data})
+        serializer.is_valid(raise_exception=True)
+        due_date = serializer.validated_data["due_date"]
+
+        created = []
+        for assignment in chore.assignments.all():
+            instance = ChoreInstance.objects.create(
+                chore=chore,
+                assigned_to=assignment.profile,
+                due_date=due_date,
+                due_time=chore.complete_by_time,
+                status=ChoreInstance.Status.INCOMPLETE,
+            )
+            assignment.times_assigned += 1
+            assignment.last_assigned = datetime.now(UTC)
+            assignment.save(update_fields=["times_assigned", "last_assigned"])
+            created.append(instance)
+
+        return Response(ChoreInstanceSerializer(created, many=True).data, status=status.HTTP_201_CREATED)
+
+
+class ChoreInstanceViewSet(viewsets.ModelViewSet):
+    serializer_class = ChoreInstanceSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "patch", "delete", "head", "options", "post"]
+
+    def get_queryset(self):
+        if not self.request.user.is_authenticated:
+            return ChoreInstance.objects.none()
+        qs = ChoreInstance.objects.filter(chore__household__owner=self.request.user).select_related(
+            "chore", "assigned_to", "approved_by"
+        )
+
+        params = self.request.query_params
+        if profile_id := params.get("profile"):
+            qs = qs.filter(assigned_to_id=profile_id)
+        if status_f := params.get("status"):
+            qs = qs.filter(status=status_f)
+        if start := params.get("start"):
+            qs = qs.filter(due_date__gte=start)
+        if end := params.get("end"):
+            qs = qs.filter(due_date__lte=end)
+        if due := params.get("due_date"):
+            qs = qs.filter(due_date=due)
+        return qs
+
+    def _profile_in_household(self, profile_id):
+        return get_object_or_404(Profile, pk=profile_id, household__owner=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    def complete(self, request: Request, pk=None) -> Response:
+        instance = self.get_object()
+        serializer = CompleteInstanceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        now = datetime.now(UTC)
+        instance.checklist_completed = serializer.validated_data["checklist_completed"]
+        instance.photos = serializer.validated_data["photos"]
+        instance.completed_at = now
+        if instance.chore.requires_approval:
+            instance.status = ChoreInstance.Status.AWAITING_APPROVAL
+            instance.save()
+            notify_admins(
+                instance.chore.household,
+                type=Notification.Type.CHORE_PENDING,
+                title="Chore awaiting approval",
+                body=f"{instance.assigned_to.name} completed '{instance.chore.name}'",
+                data={"chore_instance_id": str(instance.id)},
+            )
+        else:
+            points = _instance_reward_points(instance)
+            instance.status = ChoreInstance.Status.APPROVED
+            instance.approved_at = now
+            instance.xp_awarded = points
+            instance.save()
+            profile = instance.assigned_to
+            profile.points_balance += points
+            profile.total_xp += points
+            profile.save(update_fields=["points_balance", "total_xp"])
+            summary = award_for_chore_completion(
+                profile,
+                instance.chore,
+                points,
+                completion_date=now.date(),
+                reference_id=instance.id,
+            )
+            instance.current_streak = summary["current_streak"]
+            instance.save(update_fields=["current_streak"])
+            _log_chore_reward(profile, instance.chore, instance)
+        return Response(ChoreInstanceSerializer(instance).data)
+
+    @action(detail=True, methods=["post"], url_path="mark-incomplete")
+    def mark_incomplete(self, request: Request, pk=None) -> Response:
+        instance = self.get_object()
+        instance.status = ChoreInstance.Status.INCOMPLETE
+        instance.completed_at = None
+        instance.approved_at = None
+        instance.approved_by = None
+        instance.xp_awarded = 0
+        instance.rejection_feedback = ""
+        instance.save()
+        return Response(ChoreInstanceSerializer(instance).data)
+
+    @action(detail=True, methods=["post"])
+    def unmark(self, request: Request, pk=None) -> Response:
+        return self.mark_incomplete(request, pk)
+
+    @action(detail=True, methods=["post"])
+    def redo(self, request: Request, pk=None) -> Response:
+        instance = self.get_object()
+        instance.status = ChoreInstance.Status.INCOMPLETE
+        instance.rejection_feedback = ""
+        instance.save()
+        return Response(ChoreInstanceSerializer(instance).data)
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request: Request, pk=None) -> Response:
+        instance = self.get_object()
+        if instance.status not in (
+            ChoreInstance.Status.AWAITING_APPROVAL,
+            ChoreInstance.Status.REJECTED,
+        ):
+            raise ValidationError("Only awaiting_approval/rejected instances can be approved.")
+        approver_id = request.data.get("approver_profile_id")
+        approver = None
+        if approver_id:
+            approver = self._profile_in_household(approver_id)
+            if not approver.is_admin:
+                raise PermissionDenied("Only admin profiles can approve chores.")
+        now = datetime.now(UTC)
+        points = _instance_reward_points(instance)
+        instance.status = ChoreInstance.Status.APPROVED
+        instance.approved_at = now
+        instance.approved_by = approver
+        instance.xp_awarded = points
+        instance.save()
+        profile = instance.assigned_to
+        profile.points_balance += points
+        profile.total_xp += points
+        profile.save(update_fields=["points_balance", "total_xp"])
+        summary = award_for_chore_completion(
+            profile,
+            instance.chore,
+            points,
+            completion_date=now.date(),
+            reference_id=instance.id,
+        )
+        instance.current_streak = summary["current_streak"]
+        instance.save(update_fields=["current_streak"])
+        _log_chore_reward(profile, instance.chore, instance)
+        notify(
+            profile,
+            type=Notification.Type.CHORE_APPROVED,
+            title="Chore approved!",
+            body=f"You earned {instance.xp_awarded} pts for {instance.chore.name}",
+            data={"chore_instance_id": str(instance.id)},
+        )
+        if summary.get("tier_reached"):
+            notify(
+                profile,
+                type=Notification.Type.BADGE_EARNED,
+                title="New badge!",
+                body=f"You earned a tier {summary['tier_reached']} badge on {instance.chore.name}",
+                data={"chore_id": str(instance.chore.id), "tier": summary["tier_reached"]},
+            )
+        if summary.get("level_up"):
+            notify(
+                profile,
+                type=Notification.Type.LEVEL_UP,
+                title="Level up!",
+                body=f"You reached level {summary['new_level']}",
+                data={"level": summary["new_level"]},
+            )
+        return Response(ChoreInstanceSerializer(instance).data)
+
+    @action(detail=True, methods=["post"])
+    def cancel(self, request: Request, pk=None) -> Response:
+        """Cancel an on-request chore instance without rewarding the user.
+
+        Allowed on any non-finalized instance (not approved). Deletes the instance entirely.
+        """
+        instance = self.get_object()
+        if instance.status == ChoreInstance.Status.APPROVED:
+            raise ValidationError("Approved instances cannot be cancelled.")
+        chore_id = str(instance.chore_id)
+        instance_id = str(instance.id)
+        instance.delete()
+        return Response(
+            {"cancelled": True, "chore_id": chore_id, "chore_instance_id": instance_id},
+            status=status.HTTP_200_OK,
+        )
+
+    @action(detail=True, methods=["post"], url_path="accept-request")
+    def accept_request(self, request: Request, pk=None) -> Response:
+        """Parent accepts a kid-initiated chore request. Moves PENDING_REQUEST → INCOMPLETE."""
+        instance = self.get_object()
+        if instance.status != ChoreInstance.Status.PENDING_REQUEST:
+            raise ValidationError("Only pending_request instances can be accepted.")
+        reward_points = request.data.get("reward_points")
+        if reward_points is not None:
+            try:
+                reward_points = int(reward_points)
+            except (TypeError, ValueError) as e:
+                raise ValidationError({"reward_points": "Must be an integer."}) from e
+            instance.per_instance_reward_points = reward_points
+            instance.chore.default_request_points = reward_points
+            instance.chore.save(update_fields=["default_request_points"])
+        instance.status = ChoreInstance.Status.INCOMPLETE
+        instance.save(update_fields=["status", "per_instance_reward_points"])
+        notify(
+            instance.assigned_to,
+            type=Notification.Type.CHORE_REQUEST_ACCEPTED,
+            title="Request accepted",
+            body=f"You can now do: {instance.chore.name}",
+            data={"chore_instance_id": str(instance.id)},
+        )
+        return Response(ChoreInstanceSerializer(instance).data)
+
+    @action(detail=True, methods=["post"], url_path="decline-request")
+    def decline_request(self, request: Request, pk=None) -> Response:
+        """Parent declines a kid-initiated chore request. Deletes the instance."""
+        instance = self.get_object()
+        if instance.status != ChoreInstance.Status.PENDING_REQUEST:
+            raise ValidationError("Only pending_request instances can be declined.")
+        profile = instance.assigned_to
+        chore_name = instance.chore.name
+        feedback = request.data.get("feedback", "")
+        instance.delete()
+        notify(
+            profile,
+            type=Notification.Type.CHORE_REQUEST_DECLINED,
+            title="Request declined",
+            body=feedback or f"Your request for '{chore_name}' was declined",
+            data={"chore_name": chore_name},
+        )
+        return Response({"declined": True}, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request: Request, pk=None) -> Response:
+        instance = self.get_object()
+        serializer = RejectInstanceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        instance.status = ChoreInstance.Status.REJECTED
+        instance.rejection_feedback = serializer.validated_data.get("feedback", "")
+        instance.save()
+        notify(
+            instance.assigned_to,
+            type=Notification.Type.CHORE_REJECTED,
+            title="Chore needs redo",
+            body=instance.rejection_feedback or f"{instance.chore.name} was rejected",
+            data={"chore_instance_id": str(instance.id)},
+        )
+        return Response(ChoreInstanceSerializer(instance).data)

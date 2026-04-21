@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+import uuid
+
+from django.db import models
+
+
+class Chore(models.Model):
+    class ScheduleType(models.TextChoices):
+        RECURRING = "recurring", "Recurring"
+        ON_REQUEST = "on_request", "On Request"
+
+    class RecurrencePattern(models.TextChoices):
+        DAILY = "daily", "Daily"
+        WEEKLY = "weekly", "Weekly"
+        BI_WEEKLY = "bi_weekly", "Bi-Weekly"
+        MONTHLY = "monthly", "Monthly"
+        CUSTOM = "custom", "Custom"
+
+    class EffortLevel(models.IntegerChoices):
+        LOW = 1, "Low"
+        MEDIUM = 2, "Medium"
+        HIGH = 3, "High"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    household = models.ForeignKey("users.Household", on_delete=models.CASCADE, related_name="chores")
+
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True, default="")
+    icon = models.CharField(max_length=16, blank=True, default="")
+    effort_level = models.IntegerField(choices=EffortLevel.choices, default=EffortLevel.MEDIUM)
+    reward_points = models.PositiveIntegerField(default=10)
+    default_request_points = models.PositiveIntegerField(default=0)
+
+    requires_photo = models.BooleanField(default=False)
+    requires_approval = models.BooleanField(default=True)
+
+    schedule_type = models.CharField(max_length=16, choices=ScheduleType.choices, default=ScheduleType.RECURRING)
+    recurrence_pattern = models.CharField(max_length=16, choices=RecurrencePattern.choices, blank=True, default="")
+    recurrence_days = models.JSONField(default=list, blank=True)
+    monthly_days = models.JSONField(default=list, blank=True)
+    monthly_rules = models.JSONField(default=list, blank=True)
+    recurrence_interval = models.PositiveIntegerField(default=1)
+
+    complete_by_time = models.TimeField(default="23:59")
+    one_time_date = models.DateField(null=True, blank=True)
+
+    room = models.CharField(max_length=50, blank=True, default="")
+    category = models.CharField(max_length=50, blank=True, default="")
+
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "chores"
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.household.name})"
+
+
+class ChecklistItem(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    chore = models.ForeignKey(Chore, on_delete=models.CASCADE, related_name="checklist_items")
+    description = models.CharField(max_length=200)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = "chore_checklist_items"
+        ordering = ["order"]
+
+
+class ChoreAssignment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    chore = models.ForeignKey(Chore, on_delete=models.CASCADE, related_name="assignments")
+    profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="chore_assignments")
+    rotation_order = models.PositiveIntegerField(default=0)
+    times_assigned = models.PositiveIntegerField(default=0)
+    last_assigned = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "chore_assignments"
+        ordering = ["rotation_order"]
+        constraints = [
+            models.UniqueConstraint(fields=["chore", "profile"], name="unique_chore_profile"),
+        ]
+
+
+class ChoreInstance(models.Model):
+    """A specific occurrence of a chore on a specific date for a specific profile."""
+
+    class Status(models.TextChoices):
+        UPCOMING = "upcoming", "Upcoming"
+        INCOMPLETE = "incomplete", "Incomplete"
+        AWAITING_APPROVAL = "awaiting_approval", "Awaiting Approval"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+        PENDING_REQUEST = "pending_request", "Pending Parent Acceptance"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    chore = models.ForeignKey(Chore, on_delete=models.CASCADE, related_name="instances")
+    assigned_to = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="chore_instances")
+
+    due_date = models.DateField()
+    due_time = models.TimeField(default="23:59")
+
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.INCOMPLETE)
+    started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(
+        "users.Profile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="approved_chore_instances",
+    )
+
+    checklist_completed = models.JSONField(default=dict, blank=True)
+    photos = models.JSONField(default=list, blank=True)
+    rejection_feedback = models.TextField(blank=True, default="")
+
+    xp_awarded = models.PositiveIntegerField(default=0)
+    current_streak = models.PositiveIntegerField(default=0)
+
+    per_instance_reward_points = models.PositiveIntegerField(null=True, blank=True)
+    requested_by = models.ForeignKey(
+        "users.Profile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="requested_chore_instances",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "chore_instances"
+        ordering = ["due_date", "due_time"]
+        indexes = [
+            models.Index(fields=["assigned_to", "due_date"]),
+            models.Index(fields=["status"]),
+        ]

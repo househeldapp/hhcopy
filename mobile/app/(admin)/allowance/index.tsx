@@ -25,10 +25,10 @@ function computeNextPaymentDate(lastDate: Date, period: AllowancePeriod): Date {
 export default function AllowanceLandingScreen() {
   const router = useRouter();
   const profiles = useProfileStore(s => s.profiles);
-  const { config, pendingPayments, loadMockData, payUser, declineUser } = useAllowanceStore();
+  const { config, pendingPayments, load, payUser, declineUser } = useAllowanceStore();
 
   useEffect(() => {
-    loadMockData();
+    load();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const members = profiles.filter(p => p.role === 'member');

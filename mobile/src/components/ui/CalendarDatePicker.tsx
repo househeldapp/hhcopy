@@ -41,6 +41,37 @@ export function CalendarDatePicker({
     }
   };
 
+  // @react-native-community/datetimepicker has no usable web build — it
+  // renders as empty space. Fall back to a native <input type="date"> on web.
+  if (Platform.OS === 'web') {
+    const iso = !isNaN(value.getTime()) ? value.toISOString().slice(0, 10) : '';
+    const minIso = minimumDate ? minimumDate.toISOString().slice(0, 10) : undefined;
+    const maxIso = maximumDate ? maximumDate.toISOString().slice(0, 10) : undefined;
+    return (
+      <View style={[styles.container, style]}>
+        <Text style={styles.label}>{label}</Text>
+        <View style={styles.pressable}>
+          <Ionicons name="calendar-outline" size={20} color={Colors.textSecondary} />
+          <input
+            type="date"
+            value={iso}
+            min={minIso}
+            max={maxIso}
+            onChange={(e: { target: { value: string } }) => {
+              const v = e.target.value;
+              if (!v) return;
+              const [y, m, d] = v.split('-').map(Number);
+              const next = new Date(value);
+              next.setFullYear(y, m - 1, d);
+              onChange(next);
+            }}
+            style={webInputStyle}
+          />
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.container, style]}>
       <Text style={styles.label}>{label}</Text>
@@ -77,6 +108,17 @@ export function CalendarDatePicker({
     </View>
   );
 }
+
+const webInputStyle = {
+  flex: 1,
+  fontSize: 15,
+  color: '#111',
+  border: 'none',
+  outline: 'none',
+  background: 'transparent',
+  fontFamily: 'inherit',
+  padding: 0,
+} as const;
 
 const styles = StyleSheet.create({
   container: {

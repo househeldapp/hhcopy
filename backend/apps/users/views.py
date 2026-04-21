@@ -1,0 +1,282 @@
+from __future__ import annotations
+
+import secrets
+from datetime import timedelta
+
+from django.conf import settings
+from django.core.mail import send_mail
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import permissions, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+
+from .models import Household, Profile
+from .serializers import (
+    HouseholdSerializer,
+    ProfileSerializer,
+    RegisterSerializer,
+    UserSerializer,
+    VerifyMasterPinSerializer,
+    VerifyProfilePinSerializer,
+)
+
+
+def _tokens_for(user) -> dict[str, str]:
+    refresh = RefreshToken.for_user(user)
+    return {"refresh": str(refresh), "access": str(refresh.access_token)}
+
+
+class RegisterView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        return Response(
+            {"user": UserSerializer(user).data, "tokens": _tokens_for(user)},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class LoginView(TokenObtainPairView):
+    """Email+password login. Returns access + refresh + user payload."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request, *args, **kwargs) -> Response:
+        response = super().post(request, *args, **kwargs)
+        if response.status_code == status.HTTP_200_OK:
+            from django.contrib.auth import get_user_model
+
+            User = get_user_model()
+            user = User.objects.filter(email__iexact=request.data.get("email", "")).first()
+            if user is not None:
+                response.data["user"] = UserSerializer(user).data
+        return response
+
+
+class LogoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        refresh_token = request.data.get("refresh")
+        if refresh_token:
+            try:
+                RefreshToken(refresh_token).blacklist()
+            except Exception:
+                pass
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MeView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        return Response(UserSerializer(request.user).data)
+
+
+class HouseholdView(APIView):
+    """Read the current user's household (includes all profiles)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        household = get_object_or_404(Household, owner=request.user)
+        return Response(HouseholdSerializer(household).data)
+
+    def patch(self, request: Request) -> Response:
+        household = get_object_or_404(Household, owner=request.user)
+        name = request.data.get("name")
+        master_pin = request.data.get("master_pin")
+        if name is not None:
+            household.name = name
+        if master_pin is not None:
+            try:
+                household.set_master_pin(master_pin)
+            except ValueError as exc:
+                return Response({"master_pin": [str(exc)]}, status=400)
+        household.save()
+        return Response(HouseholdSerializer(household).data)
+
+
+class VerifyMasterPinView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        serializer = VerifyMasterPinSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        household = get_object_or_404(Household, owner=request.user)
+        valid = household.check_master_pin(serializer.validated_data["master_pin"])
+        return Response({"valid": valid})
+
+
+class RecoverMasterPinView(APIView):
+    """Unauthed. Emails a 6-digit reset token to the household owner."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        email = (request.data.get("email") or "").strip().lower()
+        if not email:
+            raise ValidationError({"email": "required"})
+        # Always return 200 regardless of match — don't leak which emails exist.
+        household = Household.objects.filter(owner__email__iexact=email).first()
+        if household is not None:
+            token = f"{secrets.randbelow(1_000_000):06d}"
+            household.pin_reset_token = token
+            household.pin_reset_expires_at = timezone.now() + timedelta(minutes=15)
+            household.save(update_fields=["pin_reset_token", "pin_reset_expires_at"])
+            send_mail(
+                subject="HouseHeld master PIN reset",
+                message=(
+                    f"Your HouseHeld master PIN reset code is: {token}\n\n"
+                    "This code expires in 15 minutes. If you didn't request this, ignore this email."
+                ),
+                from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "no-reply@househeld.app"),
+                recipient_list=[household.owner.email],
+                fail_silently=True,
+            )
+        return Response({"ok": True})
+
+
+class ConfirmMasterPinRecoveryView(APIView):
+    """Unauthed. Consumes reset token + new PIN."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        email = (request.data.get("email") or "").strip().lower()
+        token = (request.data.get("token") or "").strip()
+        new_pin = (request.data.get("new_pin") or "").strip()
+        if not email or not token or not new_pin:
+            raise ValidationError("email, token and new_pin are required")
+        household = Household.objects.filter(owner__email__iexact=email).first()
+        if household is None or not household.pin_reset_token:
+            raise ValidationError("Invalid reset request")
+        if household.pin_reset_token != token:
+            raise ValidationError("Invalid reset code")
+        if household.pin_reset_expires_at is None or household.pin_reset_expires_at < timezone.now():
+            raise ValidationError("Reset code expired")
+        try:
+            household.set_master_pin(new_pin)
+        except ValueError as exc:
+            raise ValidationError({"new_pin": str(exc)}) from exc
+        household.pin_reset_token = ""
+        household.pin_reset_expires_at = None
+        household.save()
+        return Response({"ok": True})
+
+
+class ProfileViewSet(viewsets.ModelViewSet):
+    serializer_class = ProfileSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        if not user.is_authenticated:
+            return Profile.objects.none()
+        return Profile.objects.filter(household__owner=user)
+
+    def perform_create(self, serializer):
+        household = get_object_or_404(Household, owner=self.request.user)
+        profile = serializer.save(household=household)
+        # If the household already completed VPC, new under-13 profiles inherit
+        # consent automatically — one verifying action authorizes all children
+        # added to the same household.
+        if (
+            household.coppa_consent_at
+            and profile.role == Profile.Role.MEMBER
+            and not profile.coppa_consent_given
+            and profile.is_under_13()
+        ):
+            from django.utils import timezone as djtz
+
+            profile.coppa_consent_given = True
+            profile.coppa_consent_date = djtz.now()
+            profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
+            profile.coppa_verification_ref = "household_inherited"
+            profile.save(
+                update_fields=[
+                    "coppa_consent_given",
+                    "coppa_consent_date",
+                    "coppa_verification_method",
+                    "coppa_verification_ref",
+                ]
+            )
+
+    def perform_destroy(self, instance):
+        # Can't delete the last admin.
+        if instance.role == Profile.Role.ADMIN:
+            remaining_admins = (
+                Profile.objects.filter(household=instance.household, role=Profile.Role.ADMIN)
+                .exclude(pk=instance.pk)
+                .count()
+            )
+            if remaining_admins == 0:
+                raise PermissionDenied("Cannot delete the last admin profile.")
+        instance.delete()
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
+    def verify_pin(self, request: Request, pk=None) -> Response:
+        profile = self.get_object()
+        serializer = VerifyProfilePinSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        pin = serializer.validated_data["pin"]
+        # Master PIN is a universal override per product spec — accept it
+        # anywhere a profile PIN is requested.
+        valid = profile.check_pin(pin) or profile.household.check_master_pin(pin)
+        return Response({"valid": valid})
+
+
+class ResetDemoView(APIView):
+    """Wipe and re-seed the demo household. Unauthed, dev-only.
+
+    Re-seeds chores/instances for today, resets COPPA consent state, clears
+    accumulated demo history. Intended for use from the login page's
+    "Reset Demo" button so reviewers get a clean state.
+    """
+
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        from django.conf import settings
+        from django.core.management import call_command
+
+        if getattr(settings, "DEBUG", False) is not True:
+            raise PermissionDenied("Demo reset is disabled outside dev.")
+        try:
+            call_command("seed_demo", "--reset")
+        except Exception as exc:
+            return Response(
+                {"detail": f"Reset failed: {exc}"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        return Response({"reset": True})
+
+
+class SafeTokenRefreshView(TokenRefreshView):
+    """TokenRefreshView that returns 401 (not 500) when the token's user is gone.
+
+    This happens after `seed_demo --reset` deletes the demo user — any stored
+    refresh token points to a non-existent user, which upstream raises
+    `User.DoesNotExist`. Treat it as expired and let the client re-login.
+    """
+
+    def post(self, request, *args, **kwargs):
+        try:
+            return super().post(request, *args, **kwargs)
+        except (InvalidToken, TokenError):
+            raise
+        except Exception:
+            from rest_framework.exceptions import AuthenticationFailed
+
+            raise AuthenticationFailed("Token is no longer valid.")

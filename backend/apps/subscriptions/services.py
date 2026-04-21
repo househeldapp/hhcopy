@@ -1,0 +1,427 @@
+"""Stripe subscription business logic.
+
+Uses Stripe Checkout (hosted page) to collect payment — the mobile app opens
+the returned `url` in an in-app browser. After checkout completes, Stripe
+redirects back to the app via a deep link and also sends a webhook which is
+the authoritative signal that turns a subscription on locally.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime
+from typing import Any
+
+import stripe
+from django.conf import settings
+from django.db import transaction
+
+from apps.users.models import Household
+
+from .models import HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
+
+logger = logging.getLogger(__name__)
+
+stripe.api_key = settings.STRIPE_SECRET_KEY
+
+
+class SubscriptionError(Exception):
+    """Raised when a subscription-flow operation fails in a user-visible way."""
+
+
+def _stripe_key_is_placeholder() -> bool:
+    key = (settings.STRIPE_SECRET_KEY or "").strip()
+    if not key or len(key) < 40:
+        return True
+    if "local" in key or "placeholder" in key or "stub" in key:
+        return True
+    return not (key.startswith("sk_test_") or key.startswith("sk_live_"))
+
+
+# ---------------------------------------------------------------------------
+# Customer management
+# ---------------------------------------------------------------------------
+
+
+def ensure_stripe_customer(household: Household) -> str:
+    """Return a Stripe customer id for this household, creating it if needed."""
+    sub = _get_or_create_subscription(household)
+    if sub.stripe_customer_id:
+        return sub.stripe_customer_id
+
+    if _stripe_key_is_placeholder():
+        raise SubscriptionError("Stripe is not configured on the server. Set STRIPE_SECRET_KEY to a real test key.")
+
+    customer = stripe.Customer.create(
+        email=household.owner.email,
+        name=household.name,
+        metadata={"household_id": str(household.id), "owner_user_id": str(household.owner_id)},
+    )
+    sub.stripe_customer_id = customer.id
+    sub.save(update_fields=["stripe_customer_id"])
+    return customer.id
+
+
+def _get_or_create_subscription(household: Household) -> HouseholdSubscription:
+    sub, _ = HouseholdSubscription.objects.get_or_create(household=household)
+    return sub
+
+
+# ---------------------------------------------------------------------------
+# Checkout
+# ---------------------------------------------------------------------------
+
+
+def create_checkout_session(
+    *,
+    household: Household,
+    plan: SubscriptionPlan,
+    success_url: str,
+    cancel_url: str,
+    trial_days: int | None = None,
+) -> dict[str, str]:
+    """Create a Stripe Checkout session and return the URL + id.
+
+    `success_url` / `cancel_url` are deep links back into the mobile app (or
+    landing-site pages) — callers must provide these so the hosted page knows
+    where to redirect.
+    """
+    if _stripe_key_is_placeholder():
+        raise SubscriptionError("Stripe is not configured on the server. Set STRIPE_SECRET_KEY to a real test key.")
+
+    customer_id = ensure_stripe_customer(household)
+
+    subscription_data: dict[str, Any] = {
+        "metadata": {
+            "household_id": str(household.id),
+            "plan_id": str(plan.id),
+        },
+    }
+    if trial_days and trial_days > 0:
+        subscription_data["trial_period_days"] = trial_days
+
+    session = stripe.checkout.Session.create(
+        mode="subscription",
+        customer=customer_id,
+        line_items=[{"price": plan.stripe_price_id, "quantity": 1}],
+        success_url=success_url,
+        cancel_url=cancel_url,
+        subscription_data=subscription_data,
+        allow_promotion_codes=True,
+        metadata={
+            "household_id": str(household.id),
+            "plan_id": str(plan.id),
+        },
+    )
+    return {"session_id": session.id, "url": session.url or ""}
+
+
+# ---------------------------------------------------------------------------
+# Cancel / resume
+# ---------------------------------------------------------------------------
+
+
+def cancel_at_period_end(household: Household) -> HouseholdSubscription:
+    sub = _get_or_create_subscription(household)
+    if not sub.stripe_subscription_id:
+        raise SubscriptionError("No active subscription to cancel.")
+
+    if _stripe_key_is_placeholder():
+        raise SubscriptionError("Stripe is not configured on the server.")
+
+    stripe.Subscription.modify(sub.stripe_subscription_id, cancel_at_period_end=True)
+    sub.cancel_at_period_end = True
+    sub.save(update_fields=["cancel_at_period_end"])
+    # Status flips on webhook; we optimistically set a soft 'canceled' hint.
+    _log_event(
+        household=household,
+        type=SubscriptionEvent.Type.SUBSCRIPTION_CANCELED,
+        status=SubscriptionEvent.Status.INFO,
+        description="Subscription will cancel at period end.",
+        amount_cents=0,
+        occurred_at=datetime.now(UTC),
+    )
+    return sub
+
+
+def resume_subscription(household: Household) -> HouseholdSubscription:
+    """Undo a scheduled cancel (subscription still active)."""
+    sub = _get_or_create_subscription(household)
+    if not sub.stripe_subscription_id:
+        raise SubscriptionError("No subscription to resume.")
+    if _stripe_key_is_placeholder():
+        raise SubscriptionError("Stripe is not configured on the server.")
+
+    stripe.Subscription.modify(sub.stripe_subscription_id, cancel_at_period_end=False)
+    sub.cancel_at_period_end = False
+    sub.save(update_fields=["cancel_at_period_end"])
+    return sub
+
+
+# ---------------------------------------------------------------------------
+# Webhook handling
+# ---------------------------------------------------------------------------
+
+SUPPORTED_EVENTS = {
+    "checkout.session.completed",
+    "customer.subscription.created",
+    "customer.subscription.updated",
+    "customer.subscription.deleted",
+    "customer.subscription.trial_will_end",
+    "invoice.paid",
+    "invoice.payment_failed",
+    "charge.refunded",
+    "payment_intent.succeeded",
+}
+
+
+@transaction.atomic
+def handle_webhook_event(event: dict[str, Any]) -> None:
+    """Process a verified Stripe webhook event. Idempotent by event id."""
+    event_id = event.get("id", "")
+    event_type = event.get("type", "")
+    obj = (event.get("data") or {}).get("object") or {}
+
+    if event_type not in SUPPORTED_EVENTS:
+        return
+
+    # VPC (COPPA) payments land in the same webhook; route them to compliance
+    # before we try to resolve a household (VPC metadata uses the same shape).
+    if event_type == "payment_intent.succeeded":
+        meta = obj.get("metadata") or {}
+        if meta.get("purpose") == "coppa_vpc":
+            _route_vpc_succeeded(intent=obj)
+            return
+        # Not VPC — we don't handle other payment_intent.succeeded events.
+        return
+
+    household = _resolve_household(obj)
+    if household is None:
+        logger.warning("Webhook %s has no resolvable household (id=%s)", event_type, event_id)
+        return
+
+    if event_type == "checkout.session.completed":
+        # Subscription is created server-side by Stripe, but the real lifecycle
+        # signals come from customer.subscription.created/updated. We just log.
+        _log_event(
+            household=household,
+            stripe_event_id=event_id,
+            type=SubscriptionEvent.Type.SUBSCRIPTION_CREATED,
+            status=SubscriptionEvent.Status.INFO,
+            description="Checkout completed.",
+            amount_cents=int(obj.get("amount_total") or 0),
+            occurred_at=_event_time(event),
+        )
+        return
+
+    if event_type in {"customer.subscription.created", "customer.subscription.updated"}:
+        _apply_subscription_state(household=household, stripe_sub=obj)
+        if event_type == "customer.subscription.created":
+            _log_event(
+                household=household,
+                stripe_event_id=event_id,
+                type=SubscriptionEvent.Type.SUBSCRIPTION_CREATED,
+                status=SubscriptionEvent.Status.INFO,
+                description=f"Subscription created ({obj.get('status')}).",
+                amount_cents=0,
+                occurred_at=_event_time(event),
+            )
+        return
+
+    if event_type == "customer.subscription.deleted":
+        sub = _get_or_create_subscription(household)
+        sub.status = HouseholdSubscription.Status.CANCELED
+        sub.canceled_at = _event_time(event)
+        sub.cancel_at_period_end = False
+        sub.save(update_fields=["status", "canceled_at", "cancel_at_period_end"])
+        _log_event(
+            household=household,
+            stripe_event_id=event_id,
+            type=SubscriptionEvent.Type.SUBSCRIPTION_CANCELED,
+            status=SubscriptionEvent.Status.INFO,
+            description="Subscription ended.",
+            amount_cents=0,
+            occurred_at=_event_time(event),
+        )
+        return
+
+    if event_type == "customer.subscription.trial_will_end":
+        _log_event(
+            household=household,
+            stripe_event_id=event_id,
+            type=SubscriptionEvent.Type.TRIAL_ENDING,
+            status=SubscriptionEvent.Status.INFO,
+            description="Trial ends in 3 days.",
+            amount_cents=0,
+            occurred_at=_event_time(event),
+        )
+        return
+
+    if event_type == "invoice.paid":
+        _log_event(
+            household=household,
+            stripe_event_id=event_id,
+            stripe_invoice_id=obj.get("id", ""),
+            type=SubscriptionEvent.Type.PAYMENT_SUCCEEDED,
+            status=SubscriptionEvent.Status.PAID,
+            description=_invoice_description(obj),
+            amount_cents=int(obj.get("amount_paid") or 0),
+            occurred_at=_event_time(event),
+        )
+        return
+
+    if event_type == "invoice.payment_failed":
+        _log_event(
+            household=household,
+            stripe_event_id=event_id,
+            stripe_invoice_id=obj.get("id", ""),
+            type=SubscriptionEvent.Type.PAYMENT_FAILED,
+            status=SubscriptionEvent.Status.FAILED,
+            description=_invoice_description(obj),
+            amount_cents=int(obj.get("amount_due") or 0),
+            occurred_at=_event_time(event),
+        )
+        return
+
+    if event_type == "charge.refunded":
+        _log_event(
+            household=household,
+            stripe_event_id=event_id,
+            type=SubscriptionEvent.Type.REFUNDED,
+            status=SubscriptionEvent.Status.REFUNDED,
+            description="Refund issued.",
+            amount_cents=int(obj.get("amount_refunded") or 0),
+            occurred_at=_event_time(event),
+        )
+        return
+
+
+def _route_vpc_succeeded(*, intent: dict[str, Any]) -> None:
+    """Forward a Stripe VPC PaymentIntent success to the compliance flow.
+
+    Idempotent: compliance.confirm_stripe_vpc re-checks the intent status + id.
+    """
+    from django.contrib.auth import get_user_model
+
+    from apps.compliance.services import VPCError, confirm_stripe_vpc
+    from apps.users.models import Profile
+
+    User = get_user_model()  # noqa: N806 — Django convention
+    meta = intent.get("metadata") or {}
+    subject_id = meta.get("subject_profile_id")
+    actor_id = meta.get("actor_user_id")
+    if not subject_id or not actor_id:
+        logger.warning("VPC payment_intent.succeeded missing metadata; skipping")
+        return
+    profile = Profile.objects.filter(pk=subject_id).first()
+    actor = User.objects.filter(pk=actor_id).first()
+    if not profile or not actor:
+        logger.warning("VPC payment_intent.succeeded — profile or actor gone; skipping")
+        return
+    # Skip if we already stamped this intent
+    if profile.coppa_verification_ref == intent.get("id"):
+        return
+    try:
+        confirm_stripe_vpc(
+            actor=actor,
+            subject_profile=profile,
+            payment_intent_id=intent.get("id", ""),
+        )
+    except VPCError:
+        logger.exception("VPC confirmation via webhook failed for intent %s", intent.get("id"))
+
+
+def _apply_subscription_state(*, household: Household, stripe_sub: dict[str, Any]) -> None:
+    sub = _get_or_create_subscription(household)
+    items = (stripe_sub.get("items") or {}).get("data") or []
+    price_id = (items[0].get("price", {}).get("id") if items else None) or ""
+    plan = SubscriptionPlan.objects.filter(stripe_price_id=price_id).first() if price_id else None
+
+    status_map = {
+        "trialing": HouseholdSubscription.Status.TRIALING,
+        "active": HouseholdSubscription.Status.ACTIVE,
+        "past_due": HouseholdSubscription.Status.PAST_DUE,
+        "canceled": HouseholdSubscription.Status.CANCELED,
+        "incomplete": HouseholdSubscription.Status.INCOMPLETE,
+        "incomplete_expired": HouseholdSubscription.Status.INCOMPLETE_EXPIRED,
+        "unpaid": HouseholdSubscription.Status.UNPAID,
+    }
+
+    sub.stripe_subscription_id = stripe_sub.get("id") or sub.stripe_subscription_id
+    sub.stripe_customer_id = stripe_sub.get("customer") or sub.stripe_customer_id
+    sub.plan = plan or sub.plan
+    sub.status = status_map.get(stripe_sub.get("status") or "", HouseholdSubscription.Status.NONE)
+    sub.started_at = _from_ts(stripe_sub.get("start_date")) or sub.started_at
+    sub.trial_ends_at = _from_ts(stripe_sub.get("trial_end"))
+    sub.current_period_start = _from_ts(stripe_sub.get("current_period_start"))
+    sub.current_period_end = _from_ts(stripe_sub.get("current_period_end"))
+    sub.cancel_at_period_end = bool(stripe_sub.get("cancel_at_period_end"))
+    sub.canceled_at = _from_ts(stripe_sub.get("canceled_at"))
+    sub.save()
+
+
+def _resolve_household(obj: dict[str, Any]) -> Household | None:
+    """Extract the HouseHeld household from a Stripe object."""
+    # Prefer explicit metadata when present (checkout session, subscription)
+    metadata = obj.get("metadata") or {}
+    hid = metadata.get("household_id")
+    if hid:
+        return Household.objects.filter(pk=hid).first()
+
+    # Fall back to stripe customer id match
+    customer_id = obj.get("customer")
+    if customer_id:
+        sub = HouseholdSubscription.objects.filter(stripe_customer_id=customer_id).first()
+        if sub:
+            return sub.household
+
+    return None
+
+
+def _log_event(
+    *,
+    household: Household,
+    type: str,
+    status: str,
+    description: str,
+    amount_cents: int,
+    occurred_at: datetime,
+    stripe_event_id: str = "",
+    stripe_invoice_id: str = "",
+) -> SubscriptionEvent | None:
+    """Idempotent-by-stripe_event_id insert."""
+    if stripe_event_id and SubscriptionEvent.objects.filter(stripe_event_id=stripe_event_id).exists():
+        return None
+    return SubscriptionEvent.objects.create(
+        household=household,
+        stripe_event_id=stripe_event_id,
+        stripe_invoice_id=stripe_invoice_id,
+        type=type,
+        status=status,
+        description=description,
+        amount_cents=amount_cents,
+        occurred_at=occurred_at,
+    )
+
+
+def _invoice_description(invoice: dict[str, Any]) -> str:
+    lines = (invoice.get("lines") or {}).get("data") or []
+    if lines:
+        desc = lines[0].get("description") or ""
+        if desc:
+            return desc[:255]
+    return f"Invoice {invoice.get('number') or invoice.get('id') or ''}"[:255]
+
+
+def _event_time(event: dict[str, Any]) -> datetime:
+    ts = event.get("created")
+    return _from_ts(ts) or datetime.now(UTC)
+
+
+def _from_ts(ts: Any) -> datetime | None:
+    if ts is None:
+        return None
+    try:
+        return datetime.fromtimestamp(int(ts), tz=UTC)
+    except (TypeError, ValueError):
+        return None

@@ -1,0 +1,69 @@
+import { api } from './api';
+import type { AppNotification, NotificationType } from '../types';
+
+interface ApiNotification {
+  id: string;
+  profile: string;
+  type: NotificationType | string;
+  title: string;
+  body: string;
+  data: Record<string, unknown>;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
+}
+
+interface Paginated<T> {
+  results: T[];
+  count: number;
+}
+
+function map(n: ApiNotification): AppNotification {
+  return {
+    id: n.id,
+    type: n.type as NotificationType,
+    title: n.title,
+    body: n.body,
+    isRead: n.is_read,
+    createdAt: n.created_at,
+    data: n.data,
+  };
+}
+
+export async function listNotifications(profileId?: string): Promise<AppNotification[]> {
+  const resp = await api.get<Paginated<ApiNotification>>('/notifications/', {
+    params: profileId ? { profile: profileId } : undefined,
+  });
+  return resp.data.results.map(map);
+}
+
+export async function markRead(id: string): Promise<AppNotification> {
+  const resp = await api.post<ApiNotification>(`/notifications/${id}/mark-read/`);
+  return map(resp.data);
+}
+
+export async function markAllRead(profileId?: string): Promise<number> {
+  const resp = await api.post<{ updated: number }>('/notifications/mark-all-read/', {
+    profile: profileId,
+  });
+  return resp.data.updated;
+}
+
+export async function getUnreadCount(profileId?: string): Promise<number> {
+  const resp = await api.get<{ count: number }>('/notifications/unread-count/', {
+    params: profileId ? { profile: profileId } : undefined,
+  });
+  return resp.data.count;
+}
+
+export async function registerDeviceToken(
+  profileId: string,
+  token: string,
+  platform: 'ios' | 'android' | 'web'
+): Promise<void> {
+  await api.post('/notifications/device-tokens/', {
+    profile: profileId,
+    token,
+    platform,
+  });
+}

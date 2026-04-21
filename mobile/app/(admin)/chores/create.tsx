@@ -95,10 +95,11 @@ export default function CreateChoreScreen() {
     points?: string;
     room?: string;
     category?: string;
+    scheduleType?: string;
   }>();
   const createChore = useChoreStore(s => s.createChore);
   const profiles = useProfileStore(s => s.profiles);
-  const loadProfileData = useProfileStore(s => s.loadMockData);
+  const loadProfileData = useProfileStore(s => s.load);
 
   // Ensure profile data is loaded
   useEffect(() => {
@@ -153,7 +154,15 @@ export default function CreateChoreScreen() {
     }
     if (params.room) setRoom(params.room);
     if (params.category) setCategory(params.category);
-  }, [params.name, params.effort, params.points, params.room, params.category]);
+    if (params.scheduleType === 'on_request') setScheduleType('on_request');
+  }, [
+    params.name,
+    params.effort,
+    params.points,
+    params.room,
+    params.category,
+    params.scheduleType,
+  ]);
 
   // ---- Suggestion handler --------------------------------------------------
   const handleSuggestionSelect = useCallback(
@@ -245,6 +254,7 @@ export default function CreateChoreScreen() {
       description: description.trim(),
       effortLevel,
       rewardPoints,
+      defaultRequestPoints: 0,
       requiresPhoto,
       requiresApproval,
       scheduleType,
@@ -654,153 +664,166 @@ export default function CreateChoreScreen() {
         </View>
 
         {/* ---- Section 5: Assign To ---- */}
-        <View style={styles.formSection}>
-          <Text style={styles.sectionTitle}>Assign To</Text>
-
-          {assignableProfiles.length === 0 ? (
-            <Text style={styles.emptyAssigneesText}>No household members found</Text>
-          ) : (
-            <View style={styles.assigneeListContainer}>
-              {assignableProfiles.map(p => {
-                const isSelected = selectedAssignees.includes(p.id);
-                return (
-                  <Pressable
-                    key={p.id}
-                    onPress={() => toggleAssignee(p.id)}
-                    style={[styles.assigneeCheckRow, isSelected && styles.assigneeCheckRowActive]}
-                  >
-                    <Avatar
-                      name={p.name}
-                      size="sm"
-                      backgroundColor={p.avatarColor}
-                      imageUrl={p.avatarUrl}
-                    />
-                    <Text style={styles.assigneeCheckName}>{p.name}</Text>
-                    <Ionicons
-                      name={isSelected ? 'checkbox' : 'square-outline'}
-                      size={24}
-                      color={isSelected ? Colors.primary : Colors.textTertiary}
-                    />
-                  </Pressable>
-                );
-              })}
+        {scheduleType === 'on_request' ? (
+          <View style={styles.formSection}>
+            <Text style={styles.sectionTitle}>Assign To</Text>
+            <View style={styles.infoRow}>
+              <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
+              <Text style={styles.infoText}>
+                On-request chores are assigned from the Requests page. Save this chore, then open
+                Requests to send it to household members.
+              </Text>
             </View>
-          )}
+          </View>
+        ) : (
+          <View style={styles.formSection}>
+            <Text style={styles.sectionTitle}>Assign To</Text>
 
-          {/* Reorder selected assignees */}
-          {selectedAssignees.length >= 2 && (
-            <View style={styles.assigneeOrderSection}>
-              <Text style={styles.fieldLabel}>Rotation Order</Text>
-              {selectedAssignees.map((id, index) => {
-                const p = assignableProfiles.find(pr => pr.id === id);
-                if (!p) return null;
-                return (
-                  <View key={id} style={styles.assigneeOrderRow}>
-                    <Avatar
-                      name={p.name}
-                      size="sm"
-                      backgroundColor={p.avatarColor}
-                      imageUrl={p.avatarUrl}
-                    />
-                    <Text style={styles.assigneeOrderName}>{p.name}</Text>
-                    {index > 0 && (
-                      <Pressable
-                        onPress={() => {
-                          const arr = [...selectedAssignees];
-                          [arr[index - 1], arr[index]] = [arr[index], arr[index - 1]];
-                          setSelectedAssignees(arr);
-                        }}
-                        style={styles.assigneeReorderBtn}
-                        hitSlop={4}
-                      >
-                        <Ionicons name="arrow-up" size={18} color={Colors.textSecondary} />
-                      </Pressable>
-                    )}
-                    {index < selectedAssignees.length - 1 && (
-                      <Pressable
-                        onPress={() => {
-                          const arr = [...selectedAssignees];
-                          [arr[index], arr[index + 1]] = [arr[index + 1], arr[index]];
-                          setSelectedAssignees(arr);
-                        }}
-                        style={styles.assigneeReorderBtn}
-                        hitSlop={4}
-                      >
-                        <Ionicons name="arrow-down" size={18} color={Colors.textSecondary} />
-                      </Pressable>
-                    )}
+            {assignableProfiles.length === 0 ? (
+              <Text style={styles.emptyAssigneesText}>No household members found</Text>
+            ) : (
+              <View style={styles.assigneeListContainer}>
+                {assignableProfiles.map(p => {
+                  const isSelected = selectedAssignees.includes(p.id);
+                  return (
                     <Pressable
-                      onPress={() => toggleAssignee(id)}
-                      style={styles.assigneeReorderBtn}
-                      hitSlop={4}
+                      key={p.id}
+                      onPress={() => toggleAssignee(p.id)}
+                      style={[styles.assigneeCheckRow, isSelected && styles.assigneeCheckRowActive]}
                     >
-                      <Ionicons name="close-circle" size={18} color={Colors.error} />
+                      <Avatar
+                        name={p.name}
+                        size="sm"
+                        backgroundColor={p.avatarColor}
+                        imageUrl={p.avatarUrl}
+                      />
+                      <Text style={styles.assigneeCheckName}>{p.name}</Text>
+                      <Ionicons
+                        name={isSelected ? 'checkbox' : 'square-outline'}
+                        size={24}
+                        color={isSelected ? Colors.primary : Colors.textTertiary}
+                      />
                     </Pressable>
-                  </View>
-                );
-              })}
-            </View>
-          )}
+                  );
+                })}
+              </View>
+            )}
 
-          {/* Same Schedule / Rotate toggle — shown when 2+ members selected, recurring only */}
-          {selectedAssignees.length >= 2 && scheduleType === 'recurring' && (
-            <View style={styles.rotationContainer}>
-              <Text style={styles.fieldLabel}>Assignment Mode</Text>
-              <View style={styles.rotationSegmentedControl}>
-                <Pressable
-                  onPress={() => setRotationMode('same')}
-                  style={[
-                    styles.rotationSegmentButton,
-                    rotationMode === 'same' && styles.rotationSegmentButtonActive,
-                  ]}
-                >
-                  <Ionicons
-                    name="people-outline"
-                    size={16}
-                    color={rotationMode === 'same' ? Colors.primary : Colors.textSecondary}
-                  />
-                  <Text
+            {/* Reorder selected assignees */}
+            {selectedAssignees.length >= 2 && (
+              <View style={styles.assigneeOrderSection}>
+                <Text style={styles.fieldLabel}>Rotation Order</Text>
+                {selectedAssignees.map((id, index) => {
+                  const p = assignableProfiles.find(pr => pr.id === id);
+                  if (!p) return null;
+                  return (
+                    <View key={id} style={styles.assigneeOrderRow}>
+                      <Avatar
+                        name={p.name}
+                        size="sm"
+                        backgroundColor={p.avatarColor}
+                        imageUrl={p.avatarUrl}
+                      />
+                      <Text style={styles.assigneeOrderName}>{p.name}</Text>
+                      {index > 0 && (
+                        <Pressable
+                          onPress={() => {
+                            const arr = [...selectedAssignees];
+                            [arr[index - 1], arr[index]] = [arr[index], arr[index - 1]];
+                            setSelectedAssignees(arr);
+                          }}
+                          style={styles.assigneeReorderBtn}
+                          hitSlop={4}
+                        >
+                          <Ionicons name="arrow-up" size={18} color={Colors.textSecondary} />
+                        </Pressable>
+                      )}
+                      {index < selectedAssignees.length - 1 && (
+                        <Pressable
+                          onPress={() => {
+                            const arr = [...selectedAssignees];
+                            [arr[index], arr[index + 1]] = [arr[index + 1], arr[index]];
+                            setSelectedAssignees(arr);
+                          }}
+                          style={styles.assigneeReorderBtn}
+                          hitSlop={4}
+                        >
+                          <Ionicons name="arrow-down" size={18} color={Colors.textSecondary} />
+                        </Pressable>
+                      )}
+                      <Pressable
+                        onPress={() => toggleAssignee(id)}
+                        style={styles.assigneeReorderBtn}
+                        hitSlop={4}
+                      >
+                        <Ionicons name="close-circle" size={18} color={Colors.error} />
+                      </Pressable>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+
+            {/* Same Schedule / Rotate toggle — shown when 2+ members selected, recurring only */}
+            {selectedAssignees.length >= 2 && scheduleType === 'recurring' && (
+              <View style={styles.rotationContainer}>
+                <Text style={styles.fieldLabel}>Assignment Mode</Text>
+                <View style={styles.rotationSegmentedControl}>
+                  <Pressable
+                    onPress={() => setRotationMode('same')}
                     style={[
-                      styles.rotationSegmentText,
-                      rotationMode === 'same' && styles.rotationSegmentTextActive,
+                      styles.rotationSegmentButton,
+                      rotationMode === 'same' && styles.rotationSegmentButtonActive,
                     ]}
                   >
-                    Same Schedule
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => setRotationMode('rotate')}
-                  style={[
-                    styles.rotationSegmentButton,
-                    rotationMode === 'rotate' && styles.rotationSegmentButtonActive,
-                  ]}
-                >
-                  <Ionicons
-                    name="swap-horizontal-outline"
-                    size={16}
-                    color={rotationMode === 'rotate' ? Colors.primary : Colors.textSecondary}
-                  />
-                  <Text
+                    <Ionicons
+                      name="people-outline"
+                      size={16}
+                      color={rotationMode === 'same' ? Colors.primary : Colors.textSecondary}
+                    />
+                    <Text
+                      style={[
+                        styles.rotationSegmentText,
+                        rotationMode === 'same' && styles.rotationSegmentTextActive,
+                      ]}
+                    >
+                      Same Schedule
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setRotationMode('rotate')}
                     style={[
-                      styles.rotationSegmentText,
-                      rotationMode === 'rotate' && styles.rotationSegmentTextActive,
+                      styles.rotationSegmentButton,
+                      rotationMode === 'rotate' && styles.rotationSegmentButtonActive,
                     ]}
                   >
-                    Rotate
+                    <Ionicons
+                      name="swap-horizontal-outline"
+                      size={16}
+                      color={rotationMode === 'rotate' ? Colors.primary : Colors.textSecondary}
+                    />
+                    <Text
+                      style={[
+                        styles.rotationSegmentText,
+                        rotationMode === 'rotate' && styles.rotationSegmentTextActive,
+                      ]}
+                    >
+                      Rotate
+                    </Text>
+                  </Pressable>
+                </View>
+                <View style={styles.infoRow}>
+                  <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
+                  <Text style={styles.infoText}>
+                    {rotationMode === 'same'
+                      ? 'All selected members will be assigned every time.'
+                      : 'Members take turns in order each cycle.'}
                   </Text>
-                </Pressable>
+                </View>
               </View>
-              <View style={styles.infoRow}>
-                <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
-                <Text style={styles.infoText}>
-                  {rotationMode === 'same'
-                    ? 'All selected members will be assigned every time.'
-                    : 'Members take turns in order each cycle.'}
-                </Text>
-              </View>
-            </View>
-          )}
-        </View>
+            )}
+          </View>
+        )}
 
         {/* ---- Save Button ---- */}
         <Pressable

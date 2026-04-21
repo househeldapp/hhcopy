@@ -1,12 +1,8 @@
 import { create } from 'zustand';
-import {
-  Reward,
-  Redemption,
-  RedemptionStatus,
-  mockRewards,
-  mockRedemptions,
-} from '../mocks/rewards';
+import { Reward, Redemption, RedemptionStatus } from '../mocks/rewards';
 import { useProfileStore } from './profileStore';
+import { useAuthStore } from './authStore';
+import * as rewardsApi from '../services/rewards';
 
 export function getRewardPrice(reward: Reward, profileId: string): number {
   return reward.userPricing[profileId] ?? reward.userPricing['__all__'] ?? 0;
@@ -20,25 +16,28 @@ interface RewardState {
   redemptions: Redemption[];
   sortBy: SortBy;
   filterBy: FilterBy;
-  weeklyResetDay: number; // 0-6, default 1 (Monday)
-  monthlyResetDay: number; // 1-28, default 1
-  loadMockData: () => void;
+  weeklyResetDay: number;
+  monthlyResetDay: number;
+  loading: boolean;
+
+  load: () => void;
+  loadFromApi: () => Promise<void>;
   setSortBy: (sort: SortBy) => void;
   setFilterBy: (filter: FilterBy) => void;
   setWeeklyResetDay: (day: number) => void;
   setMonthlyResetDay: (day: number) => void;
-  createReward: (reward: Omit<Reward, 'id' | 'createdAt'>) => void;
-  updateReward: (id: string, updates: Partial<Reward>) => void;
-  deleteReward: (id: string) => void;
-  toggleRewardActive: (id: string) => void;
+  createReward: (reward: Omit<Reward, 'id' | 'createdAt'>) => Promise<Reward | null>;
+  updateReward: (id: string, updates: Partial<Reward>) => Promise<void>;
+  deleteReward: (id: string) => Promise<void>;
+  toggleRewardActive: (id: string) => Promise<void>;
   redeemReward: (
     rewardId: string,
     profileId: string,
     scheduledDate?: string,
     scheduledTime?: string
-  ) => void;
-  approveRedemption: (redemptionId: string) => void;
-  denyRedemption: (redemptionId: string, reason: string) => void;
+  ) => Promise<void>;
+  approveRedemption: (redemptionId: string) => Promise<void>;
+  denyRedemption: (redemptionId: string, reason: string) => Promise<void>;
   canAfford: (rewardId: string, pointsBalance: number) => boolean;
   checkLimit: (
     rewardId: string,
@@ -54,7 +53,7 @@ function getPeriodStart(period: string, weeklyResetDay: number, monthlyResetDay:
     case 'daily':
       return new Date(now.getFullYear(), now.getMonth(), now.getDate());
     case 'weekly': {
-      const day = now.getDay(); // 0=Sun
+      const day = now.getDay();
       const diff = (day - weeklyResetDay + 7) % 7;
       return new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff);
     }
@@ -72,6 +71,19 @@ function getPeriodStart(period: string, weeklyResetDay: number, monthlyResetDay:
   }
 }
 
+async function refreshProfile(profileId: string): Promise<void> {
+  const activeProfile = useProfileStore.getState().activeProfile;
+  if (activeProfile?.id !== profileId) return;
+  try {
+    const { useAuthStore } = await import('./authStore');
+    await useAuthStore.getState().checkStoredAuth();
+    const updated = useProfileStore.getState().profiles.find(p => p.id === profileId);
+    if (updated) useProfileStore.getState().setActiveProfile(updated);
+  } catch {
+    /* best-effort */
+  }
+}
+
 export const useRewardStore = create<RewardState>((set, get) => ({
   rewards: [],
   redemptions: [],
@@ -79,11 +91,25 @@ export const useRewardStore = create<RewardState>((set, get) => ({
   filterBy: 'all',
   weeklyResetDay: 1,
   monthlyResetDay: 1,
+  loading: false,
 
-  loadMockData: () => {
-    const { rewards } = get();
-    if (rewards.length === 0) {
-      set({ rewards: mockRewards, redemptions: mockRedemptions });
+  load: () => {
+    if (useAuthStore.getState().isAuthenticated) {
+      get().loadFromApi();
+      return;
+    }
+  },
+
+  loadFromApi: async () => {
+    set({ loading: true });
+    try {
+      const [rewards, redemptions] = await Promise.all([
+        rewardsApi.listRewards(),
+        rewardsApi.listRedemptions(),
+      ]);
+      set({ rewards, redemptions, loading: false });
+    } catch {
+      set({ loading: false });
     }
   },
 
@@ -92,85 +118,83 @@ export const useRewardStore = create<RewardState>((set, get) => ({
   setWeeklyResetDay: day => set({ weeklyResetDay: day }),
   setMonthlyResetDay: day => set({ monthlyResetDay: day }),
 
-  createReward: reward =>
-    set(state => ({
-      rewards: [
-        ...state.rewards,
-        {
-          ...reward,
-          id: `rw-${Date.now()}`,
-          createdAt: new Date().toISOString(),
-        },
-      ],
-    })),
-
-  updateReward: (id, updates) =>
-    set(state => ({
-      rewards: state.rewards.map(r => (r.id === id ? { ...r, ...updates } : r)),
-    })),
-
-  deleteReward: id =>
-    set(state => ({
-      rewards: state.rewards.filter(r => r.id !== id),
-    })),
-
-  toggleRewardActive: id =>
-    set(state => ({
-      rewards: state.rewards.map(r => (r.id === id ? { ...r, isActive: !r.isActive } : r)),
-    })),
-
-  redeemReward: (rewardId, profileId, scheduledDate, scheduledTime) => {
-    const { rewards } = get();
-    const reward = rewards.find(r => r.id === rewardId);
-    if (!reward) return;
-    const price = getRewardPrice(reward, profileId);
-    const redemption: Redemption = {
-      id: `rd-${Date.now()}`,
-      rewardId,
-      rewardName: reward.name,
-      profileId,
-      pointsSpent: price,
-      status: reward.requiresApproval ? 'pending' : ('approved' as RedemptionStatus),
-      scheduledDate: scheduledDate || null,
-      scheduledTime: scheduledTime || null,
-      denialReason: '',
-      createdAt: new Date().toISOString(),
-      processedAt: reward.requiresApproval ? null : new Date().toISOString(),
-    };
-
-    set(state => ({ redemptions: [...state.redemptions, redemption] }));
-    useProfileStore.getState().updatePointsBalance(profileId, -price);
+  createReward: async reward => {
+    try {
+      const created = await rewardsApi.createReward({
+        ...reward,
+        id: 'temp',
+        createdAt: new Date().toISOString(),
+      });
+      set(state => ({ rewards: [...state.rewards, created] }));
+      return created;
+    } catch {
+      return null;
+    }
   },
 
-  approveRedemption: redemptionId =>
-    set(state => ({
-      redemptions: state.redemptions.map(r =>
-        r.id === redemptionId
-          ? { ...r, status: 'approved' as RedemptionStatus, processedAt: new Date().toISOString() }
-          : r
-      ),
-    })),
+  updateReward: async (id, updates) => {
+    try {
+      const updated = await rewardsApi.updateReward(id, updates);
+      set(state => ({
+        rewards: state.rewards.map(r => (r.id === id ? updated : r)),
+      }));
+    } catch {
+      /* ignore */
+    }
+  },
 
-  denyRedemption: (redemptionId, reason) => {
-    const { redemptions } = get();
-    const redemption = redemptions.find(r => r.id === redemptionId);
-    if (!redemption) return;
+  deleteReward: async id => {
+    try {
+      await rewardsApi.deleteReward(id);
+      set(state => ({ rewards: state.rewards.filter(r => r.id !== id) }));
+    } catch {
+      /* ignore */
+    }
+  },
 
-    // Refund points
-    useProfileStore.getState().updatePointsBalance(redemption.profileId, redemption.pointsSpent);
+  toggleRewardActive: async id => {
+    const reward = get().rewards.find(r => r.id === id);
+    if (!reward) return;
+    await get().updateReward(id, { isActive: !reward.isActive });
+  },
 
-    set(state => ({
-      redemptions: state.redemptions.map(r =>
-        r.id === redemptionId
-          ? {
-              ...r,
-              status: 'denied' as RedemptionStatus,
-              denialReason: reason,
-              processedAt: new Date().toISOString(),
-            }
-          : r
-      ),
-    }));
+  redeemReward: async (rewardId, profileId, scheduledDate, scheduledTime) => {
+    try {
+      const created = await rewardsApi.purchaseReward(
+        rewardId,
+        profileId,
+        scheduledDate,
+        scheduledTime
+      );
+      set(state => ({ redemptions: [...state.redemptions, created] }));
+      await refreshProfile(profileId);
+    } catch (err) {
+      console.warn('redeemReward failed', err);
+    }
+  },
+
+  approveRedemption: async redemptionId => {
+    const activeProfile = useProfileStore.getState().activeProfile;
+    try {
+      const updated = await rewardsApi.approveRedemption(redemptionId, activeProfile?.id);
+      set(state => ({
+        redemptions: state.redemptions.map(r => (r.id === redemptionId ? updated : r)),
+      }));
+    } catch {
+      /* ignore */
+    }
+  },
+
+  denyRedemption: async (redemptionId, reason) => {
+    try {
+      const updated = await rewardsApi.denyRedemption(redemptionId, reason);
+      set(state => ({
+        redemptions: state.redemptions.map(r => (r.id === redemptionId ? updated : r)),
+      }));
+      await refreshProfile(updated.profileId);
+    } catch {
+      /* ignore */
+    }
   },
 
   canAfford: (rewardId, pointsBalance) => {
@@ -199,7 +223,7 @@ export const useRewardStore = create<RewardState>((set, get) => ({
       if (r.status === 'denied') return false;
       if (new Date(r.createdAt) < periodStart) return false;
       if (reward.limitType === 'per_user') return r.profileId === profileId;
-      return true; // per_household
+      return true;
     });
 
     const used = relevantRedemptions.length;
@@ -259,3 +283,6 @@ export const useRewardStore = create<RewardState>((set, get) => ({
     return filtered;
   },
 }));
+
+// ensure types stay in scope after edits
+export type { Reward, Redemption, RedemptionStatus };

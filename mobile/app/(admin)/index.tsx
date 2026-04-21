@@ -11,6 +11,7 @@ import {
   useAllowanceStore,
 } from '../../src/stores';
 import { Card, Button, PinInput, Toast } from '../../src/components/ui';
+import * as auth from '../../src/services/auth';
 
 import type { Href } from 'expo-router';
 
@@ -26,6 +27,7 @@ const ADMIN_SECTIONS: AdminSection[] = [
   { title: 'Manage Profiles', icon: 'people', sprint: 'M1' },
   { title: 'Manage Chores', icon: 'list', sprint: 'M2' },
   { title: 'Assign Chores', icon: 'person-add', sprint: 'M2' },
+  { title: 'Requests', icon: 'hand-left', sprint: 'M2' },
   { title: 'Manage Rewards', icon: 'gift', sprint: 'M3' },
   { title: 'Points & Allowance', icon: 'wallet', sprint: 'M3' },
   { title: 'Approvals', icon: 'checkmark-circle', sprint: 'M4' },
@@ -43,11 +45,11 @@ export default function AdminHome() {
   const [pinError, setPinError] = useState<string | undefined>(undefined);
   const [toastVisible, setToastVisible] = useState(false);
   const choreInstances = useChoreStore(s => s.choreInstances);
-  const loadChores = useChoreStore(s => s.loadMockData);
+  const loadChores = useChoreStore(s => s.load);
   const redemptions = useRewardStore(s => s.redemptions);
-  const loadRewards = useRewardStore(s => s.loadMockData);
+  const loadRewards = useRewardStore(s => s.load);
   const allowancePendingCount = useAllowanceStore(s => s.pendingPayments.length);
-  const loadAllowance = useAllowanceStore(s => s.loadMockData);
+  const loadAllowance = useAllowanceStore(s => s.load);
 
   useEffect(() => {
     if (choreInstances.length === 0) loadChores();
@@ -70,6 +72,10 @@ export default function AdminHome() {
     }
     if (item.title === 'Assign Chores') {
       router.push('/(admin)/chores/assign' as Href);
+      return;
+    }
+    if (item.title === 'Requests') {
+      router.push('/(admin)/requests' as Href);
       return;
     }
     if (item.title === 'Manage Rewards') {
@@ -151,9 +157,15 @@ export default function AdminHome() {
             </Text>
             <PinInput
               key={`pin-${changePinStep}`}
-              onComplete={pin => {
+              onComplete={async pin => {
                 if (changePinStep === 'current') {
-                  if (validateMasterPin(pin)) {
+                  let ok = false;
+                  try {
+                    ok = await auth.verifyMasterPin(pin);
+                  } catch {
+                    ok = validateMasterPin(pin);
+                  }
+                  if (ok) {
                     setPinError(undefined);
                     setChangePinStep('new');
                   } else {
@@ -165,7 +177,7 @@ export default function AdminHome() {
                   setChangePinStep('confirm');
                 } else if (changePinStep === 'confirm') {
                   if (pin === newPin) {
-                    changeMasterPin(pin);
+                    await changeMasterPin(pin);
                     setChangePinStep('idle');
                     setNewPin('');
                     setPinError(undefined);

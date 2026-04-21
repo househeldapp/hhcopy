@@ -10,10 +10,10 @@ import { TransactionRow } from '../../../src/components/subscription/Transaction
 
 export default function PaymentHistory() {
   const router = useRouter();
-  const { transactions, loadMockData } = useSubscriptionStore();
+  const { transactions, load } = useSubscriptionStore();
 
   useEffect(() => {
-    loadMockData();
+    load();
   }, []);
 
   return (

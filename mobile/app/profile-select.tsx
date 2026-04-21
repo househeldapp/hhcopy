@@ -7,9 +7,18 @@ import { useRouter, Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Modal as RNModal, Alert } from 'react-native';
 import { Colors, Typography, Spacing, BorderRadius } from '../src/constants';
-import { useAuthStore, useProfileStore, useNotificationStore } from '../src/stores';
+import {
+  useAuthStore,
+  useProfileStore,
+  useNotificationStore,
+  useChoreStore,
+  useRewardStore,
+  useGamificationStore,
+  useAllowanceStore,
+} from '../src/stores';
 import { PushPermissionPrompt } from '../src/components/notifications/PushPermissionPrompt';
 import { PinInput, Avatar } from '../src/components/ui';
+import * as auth from '../src/services/auth';
 import type { Profile } from '../src/types';
 
 const CARD_GAP = Spacing.sm;
@@ -151,9 +160,23 @@ export default function ProfileSelect() {
   const pinErrorCounter = useRef(0);
 
   useEffect(() => {
-    profileStore.loadMockData();
-    notificationStore.loadMockData();
-  }, []);
+    // If we came in authenticated, load all domain data from the backend.
+    // Otherwise fall back to mocks (dev/offline).
+    if (authStore.isAuthenticated) {
+      void Promise.all([
+        useChoreStore.getState().loadFromApi(),
+        useRewardStore.getState().loadFromApi(),
+        useGamificationStore.getState().loadFromApi(),
+        useAllowanceStore.getState().loadFromApi(),
+        useNotificationStore.getState().loadFromApi(),
+      ]);
+    } else {
+      if (profileStore.profiles.length === 0) {
+        profileStore.load();
+      }
+      notificationStore.load();
+    }
+  }, [authStore.isAuthenticated]);
 
   const navigateToApp = useCallback(() => {
     router.replace('/(app)' as Href);
@@ -177,8 +200,30 @@ export default function ProfileSelect() {
     [profileStore, router]
   );
 
+  const needsVPC = useCallback((profile: Profile) => {
+    if (profile.role === 'admin') return false;
+    if (!profile.dateOfBirth) return false;
+    const dob = new Date(profile.dateOfBirth);
+    if (Number.isNaN(dob.getTime())) return false;
+    const now = new Date();
+    let age = now.getFullYear() - dob.getFullYear();
+    const monthDiff = now.getMonth() - dob.getMonth();
+    if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < dob.getDate())) age--;
+    const under13 = age < 13;
+    const verified = profile.coppaVerificationMethod && profile.coppaVerificationMethod !== 'none';
+    return under13 && !verified;
+  }, []);
+
   const handleProfilePress = useCallback(
     (profile: Profile) => {
+      if (needsVPC(profile)) {
+        const query = new URLSearchParams({
+          profile_id: profile.id,
+          name: profile.name,
+        }).toString();
+        router.push(`/(auth)/direct-notice?${query}` as Href);
+        return;
+      }
       if (profile.hasPinSet) {
         setPinProfile(profile);
         setPinError(undefined);
@@ -192,9 +237,16 @@ export default function ProfileSelect() {
   );
 
   const handlePinComplete = useCallback(
-    (pin: string) => {
+    async (pin: string) => {
       if (!pinProfile) return;
-      if (profileStore.validateProfilePin(pinProfile.id, pin)) {
+      let valid = false;
+      try {
+        valid = await auth.verifyProfilePin(pinProfile.id, pin);
+      } catch {
+        // Fall back to local validation (dev/offline)
+        valid = profileStore.validateProfilePin(pinProfile.id, pin);
+      }
+      if (valid) {
         enterProfile(pinProfile);
       } else {
         pinErrorCounter.current += 1;
@@ -210,10 +262,15 @@ export default function ProfileSelect() {
   }, []);
 
   const handleMasterPinComplete = useCallback(
-    (pin: string) => {
+    async (pin: string) => {
       if (!pinProfile) return;
-      if (profileStore.validateMasterPin(pin)) {
-        // Show "Set Your New PIN" step
+      let valid = false;
+      try {
+        valid = await auth.verifyMasterPin(pin);
+      } catch {
+        valid = profileStore.validateMasterPin(pin);
+      }
+      if (valid) {
         setShowForgotPin(false);
         setShowSetNewPin(true);
         setNewPinValue('');

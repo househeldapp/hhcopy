@@ -84,16 +84,6 @@ jobs:
           --health-timeout 5s
           --health-retries 5
 
-      redis:
-        image: redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -124,7 +114,6 @@ jobs:
           DATABASE_URL: postgresql://househeld_test:test_password@localhost:5432/househeld_test
           DJANGO_SETTINGS_MODULE: config.settings.test
           SECRET_KEY: test-secret-key-for-ci-only
-          CELERY_BROKER_URL: redis://localhost:6379/0
         run: uv run pytest --cov --cov-report=xml --cov-report=term
 
       - name: Upload coverage to Codecov

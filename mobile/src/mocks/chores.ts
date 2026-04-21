@@ -15,6 +15,7 @@ export const mockChores: Chore[] = [
     description: 'Wipe counters, clean sink, sweep floor',
     effortLevel: 2,
     rewardPoints: 20,
+    defaultRequestPoints: 0,
     requiresPhoto: true,
     requiresApproval: true,
     scheduleType: 'recurring',
@@ -48,6 +49,7 @@ export const mockChores: Chore[] = [
     description: '',
     effortLevel: 1,
     rewardPoints: 5,
+    defaultRequestPoints: 0,
     requiresPhoto: false,
     requiresApproval: false,
     scheduleType: 'recurring',
@@ -75,6 +77,7 @@ export const mockChores: Chore[] = [
     description: 'Take kitchen and bathroom trash to outdoor bin',
     effortLevel: 1,
     rewardPoints: 10,
+    defaultRequestPoints: 0,
     requiresPhoto: false,
     requiresApproval: true,
     scheduleType: 'recurring',
@@ -103,6 +106,7 @@ export const mockChores: Chore[] = [
     description: 'Vacuum all carpet areas, move furniture if needed',
     effortLevel: 3,
     rewardPoints: 30,
+    defaultRequestPoints: 0,
     requiresPhoto: true,
     requiresApproval: true,
     scheduleType: 'recurring',
@@ -131,6 +135,7 @@ export const mockChores: Chore[] = [
     description: 'Fold clean laundry from dryer and put away',
     effortLevel: 2,
     rewardPoints: 15,
+    defaultRequestPoints: 0,
     requiresPhoto: false,
     requiresApproval: true,
     scheduleType: 'recurring',
@@ -155,6 +160,7 @@ export const mockChores: Chore[] = [
     description: 'Full bathroom deep clean — scrub tub, toilet, sink, floor, mirrors',
     effortLevel: 3,
     rewardPoints: 40,
+    defaultRequestPoints: 0,
     requiresPhoto: true,
     requiresApproval: true,
     scheduleType: 'recurring',
@@ -188,6 +194,7 @@ export const mockChores: Chore[] = [
     description: 'Wash exterior, clean windows, vacuum interior',
     effortLevel: 3,
     rewardPoints: 35,
+    defaultRequestPoints: 0,
     requiresPhoto: true,
     requiresApproval: true,
     scheduleType: 'on_request',
@@ -212,6 +219,7 @@ export const mockChores: Chore[] = [
     description: 'Wipe counters, clean toilet, sweep floor',
     effortLevel: 2,
     rewardPoints: 20,
+    defaultRequestPoints: 0,
     requiresPhoto: false,
     requiresApproval: true,
     scheduleType: 'on_request',
@@ -236,6 +244,7 @@ export const mockChores: Chore[] = [
     description: 'Sort tools, sweep floor, organize shelves',
     effortLevel: 3,
     rewardPoints: 35,
+    defaultRequestPoints: 0,
     requiresPhoto: true,
     requiresApproval: true,
     scheduleType: 'on_request',
@@ -264,6 +273,7 @@ export const mockChores: Chore[] = [
     description: 'Water all indoor plants and check soil moisture',
     effortLevel: 1,
     rewardPoints: 10,
+    defaultRequestPoints: 0,
     requiresPhoto: false,
     requiresApproval: false,
     scheduleType: 'recurring',
@@ -313,6 +323,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: null,
     approvedAt: null,
     currentStreak: 3,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   {
     id: 'ci-002',
@@ -338,6 +350,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: today + 'T07:35:00Z',
     approvedAt: today + 'T07:35:00Z',
     currentStreak: 7,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   // TODAY - Jack's chores
   {
@@ -364,6 +378,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: today + 'T18:05:00Z',
     approvedAt: null,
     currentStreak: 0,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   {
     id: 'ci-004',
@@ -389,6 +405,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: null,
     approvedAt: null,
     currentStreak: 5,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   // TODAY - Dad's chore
   {
@@ -420,6 +438,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: null,
     approvedAt: null,
     currentStreak: 0,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   // TODAY - Emma's awaiting approval chore
   {
@@ -446,6 +466,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: today + 'T15:20:00Z',
     approvedAt: null,
     currentStreak: 2,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   // TODAY - Dad completing Take Out Trash (approved)
   {
@@ -472,6 +494,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: today + 'T17:30:00Z',
     approvedAt: today + 'T17:30:00Z',
     currentStreak: 1,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   // TODAY - Mom incomplete Clean Kitchen
   {
@@ -503,6 +527,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: null,
     approvedAt: null,
     currentStreak: 0,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   // TODAY - Dad incomplete Take Out Trash (second instance)
   {
@@ -529,6 +555,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: yesterday + 'T19:00:00Z',
     approvedAt: yesterday + 'T19:00:00Z',
     currentStreak: 2,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   // OVERDUE - Emma's chore from 2 days ago, still incomplete
   {
@@ -561,6 +589,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: null,
     approvedAt: null,
     currentStreak: 0,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   // YESTERDAY - Completed chores
   {
@@ -591,6 +621,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: yesterday + 'T14:30:00Z',
     approvedAt: yesterday + 'T15:00:00Z',
     currentStreak: 2,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   {
     id: 'ci-011',
@@ -616,6 +648,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: yesterday + 'T07:25:00Z',
     approvedAt: yesterday + 'T07:25:00Z',
     currentStreak: 6,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   {
     id: 'ci-012',
@@ -641,6 +675,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: yesterday + 'T19:05:00Z',
     approvedAt: null,
     currentStreak: 0,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   // TOMORROW - Upcoming
   {
@@ -667,6 +703,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: null,
     approvedAt: null,
     currentStreak: 0,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   {
     id: 'ci-021',
@@ -692,6 +730,8 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: null,
     approvedAt: null,
     currentStreak: 8,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
   // DAY AFTER TOMORROW
   {
@@ -723,5 +763,7 @@ export const mockChoreInstances: ChoreInstance[] = [
     completedAt: null,
     approvedAt: null,
     currentStreak: 1,
+    perInstanceRewardPoints: null,
+    requestedBy: null,
   },
 ];

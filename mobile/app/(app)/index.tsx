@@ -7,7 +7,6 @@ import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
 import { Card, ProgressRing } from '../../src/components/ui';
 import { Avatar } from '../../src/components/ui/Avatar';
 import { ChoreCard } from '../../src/components/home/ChoreCard';
-import { ActivityItem } from '../../src/components/home/ActivityItem';
 import {
   useProfileStore,
   useChoreStore,
@@ -16,20 +15,19 @@ import {
   useAllowanceStore,
 } from '../../src/stores';
 
-import { mockRecentActivity } from '../../src/mocks/recentActivity';
 import type { ChoreInstancePreview, Profile } from '../../src/types';
 
 export default function Home() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
   const profiles = useProfileStore(s => s.profiles);
-  const loadChoreData = useChoreStore(s => s.loadMockData);
+  const loadChoreData = useChoreStore(s => s.load);
   const choreInstances = useChoreStore(s => s.choreInstances);
   const getTodayInstances = useChoreStore(s => s.getTodayInstances);
 
   const redemptions = useRewardStore(s => s.redemptions);
   const pendingPayments = useAllowanceStore(s => s.pendingPayments);
-  const loadAllowanceData = useAllowanceStore(s => s.loadMockData);
+  const loadAllowanceData = useAllowanceStore(s => s.load);
 
   // Track collapsed sections by profileId
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
@@ -39,7 +37,7 @@ export default function Home() {
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
   const getStreaksForProfile = useGamificationStore(s => s.getStreaksForProfile);
   const familyStreak = useGamificationStore(s => s.familyStreak);
-  const loadGamificationData = useGamificationStore(s => s.loadMockData);
+  const loadGamificationData = useGamificationStore(s => s.load);
 
   // Ensure choreStore has data
   useEffect(() => {
@@ -365,14 +363,6 @@ export default function Home() {
             )}
           </View>
         )}
-
-        {/* Recent Activity Feed */}
-        <Text style={styles.activityHeading}>Recent Activity</Text>
-        <View style={styles.activityList}>
-          {mockRecentActivity.map(activity => (
-            <ActivityItem key={activity.id} activity={activity} />
-          ))}
-        </View>
       </ScrollView>
     </View>
   );

@@ -10,11 +10,11 @@ import { Button, ProgressRing } from '../../../src/components/ui';
 
 export default function SubscriptionScreen() {
   const router = useRouter();
-  const { subscription, loadMockData, cancelSubscription, getDaysRemaining, getActivePlan } =
+  const { subscription, load, cancelSubscription, getDaysRemaining, getActivePlan } =
     useSubscriptionStore();
 
   useEffect(() => {
-    loadMockData();
+    load();
   }, []);
 
   const plan = getActivePlan();

@@ -171,6 +171,12 @@ export default function CreateReward() {
             setName(template.name);
             setIcon(template.icon);
             setPointCost(template.points);
+            if (template.maxRedemptionsPerMonth === null) {
+              setLimitPeriod('unlimited');
+            } else {
+              setLimitPeriod('monthly');
+              setLimitCount(template.maxRedemptionsPerMonth);
+            }
           }}
         />
 

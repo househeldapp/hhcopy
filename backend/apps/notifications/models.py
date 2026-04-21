@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+import uuid
+
+from django.db import models
+
+
+class DeviceToken(models.Model):
+    """Expo push tokens registered per profile."""
+
+    class Platform(models.TextChoices):
+        IOS = "ios", "iOS"
+        ANDROID = "android", "Android"
+        WEB = "web", "Web"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="device_tokens")
+    token = models.TextField()
+    platform = models.CharField(max_length=10, choices=Platform.choices)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "device_tokens"
+        constraints = [
+            models.UniqueConstraint(fields=["profile", "token"], name="unique_profile_token"),
+        ]
+
+
+class Notification(models.Model):
+    class Type(models.TextChoices):
+        CHORE_APPROVED = "chore_approved", "Chore Approved"
+        CHORE_REJECTED = "chore_rejected", "Chore Rejected"
+        CHORE_ASSIGNED = "chore_assigned", "Chore Assigned"
+        CHORE_PENDING = "chore_pending", "Chore Pending Approval"
+        BADGE_EARNED = "badge_earned", "Badge Earned"
+        LEVEL_UP = "level_up", "Level Up"
+        REWARD_APPROVED = "reward_approved", "Reward Approved"
+        REWARD_DENIED = "reward_denied", "Reward Denied"
+        ALLOWANCE_PAID = "allowance_paid", "Allowance Paid"
+        DAILY_OVERVIEW = "daily_overview", "Daily Overview"
+        CUSTOM_ALERT = "custom_alert", "Custom Alert"
+        CHORE_REQUEST_RECEIVED = "chore_request_received", "Chore Request Received"
+        CHORE_REQUEST_ACCEPTED = "chore_request_accepted", "Chore Request Accepted"
+        CHORE_REQUEST_DECLINED = "chore_request_declined", "Chore Request Declined"
+        CHORE_REQUEST_ASSIGNED = "chore_request_assigned", "On-Request Chore Assigned"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="notifications")
+    type = models.CharField(max_length=24, choices=Type.choices)
+    title = models.CharField(max_length=100)
+    body = models.TextField()
+    data = models.JSONField(default=dict, blank=True)
+    is_read = models.BooleanField(default=False)
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "notifications"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["profile", "is_read"])]

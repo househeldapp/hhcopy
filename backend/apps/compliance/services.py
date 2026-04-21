@@ -1,0 +1,649 @@
+"""Compliance business logic.
+
+Primary service: Stripe-based Verifiable Parental Consent (VPC).
+
+Flow:
+  1. Parent initiates VPC for an under-13 profile → we create a Stripe
+     PaymentIntent for $0.50.
+  2. Mobile confirms the payment (Stripe PaymentSheet).
+  3. We verify the PaymentIntent succeeded, issue a refund, stamp the profile's
+     coppa_consent_given + coppa_verification_ref + coppa_verification_method,
+     and write an immutable ConsentAuditEntry.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime
+from typing import Any
+
+import stripe
+from django.conf import settings
+from django.db import transaction
+
+from apps.users.models import Profile
+
+from .models import ConsentAuditEntry, DataDeletionRequest, DataExportRequest
+
+logger = logging.getLogger(__name__)
+
+stripe.api_key = settings.STRIPE_SECRET_KEY
+
+
+# ---------------------------------------------------------------------------
+# Audit helpers
+# ---------------------------------------------------------------------------
+
+
+def log_audit(
+    *,
+    action: str,
+    actor=None,
+    subject_profile: Profile | None = None,
+    scope: dict[str, Any] | None = None,
+    ip: str | None = None,
+    user_agent: str = "",
+    metadata: dict[str, Any] | None = None,
+) -> ConsentAuditEntry:
+    return ConsentAuditEntry.objects.create(
+        actor=actor,
+        subject_profile=subject_profile,
+        action=action,
+        scope=scope or {},
+        privacy_policy_version=getattr(settings, "PRIVACY_POLICY_VERSION", "1.0.0"),
+        ip_address=ip,
+        user_agent=user_agent or "",
+        metadata=metadata or {},
+    )
+
+
+# ---------------------------------------------------------------------------
+# VPC via Stripe
+# ---------------------------------------------------------------------------
+
+
+class VPCError(Exception):
+    """Raised when VPC flow fails in a way the caller needs to handle."""
+
+
+def _stripe_key_is_placeholder() -> bool:
+    """True when STRIPE_SECRET_KEY isn't a real Stripe key (empty or dev stub)."""
+    key = (settings.STRIPE_SECRET_KEY or "").strip()
+    if not key:
+        return True
+    # Real Stripe keys are ~100 chars of random hex after sk_test_/sk_live_.
+    # Accept anything that's obviously a stub (too short, contains 'local',
+    # contains 'placeholder', etc).
+    if len(key) < 40:
+        return True
+    if "local" in key or "placeholder" in key or "stub" in key:
+        return True
+    if not (key.startswith("sk_test_") or key.startswith("sk_live_")):
+        return True
+    return False
+
+
+def initiate_stripe_vpc(
+    *,
+    actor,
+    subject_profile: Profile,
+    ip: str | None = None,
+    user_agent: str = "",
+) -> dict[str, str]:
+    """Create a Stripe PaymentIntent for the VPC charge and log the event.
+
+    Returns a dict with `payment_intent_id` and `client_secret` for the mobile
+    Stripe SDK to confirm.
+    """
+    if subject_profile.household.owner_id != actor.id:
+        raise VPCError("You can only initiate VPC for your own household's profiles.")
+
+    amount_cents = getattr(settings, "COPPA_VPC_CHARGE_CENTS", 50)
+    currency = "usd"
+
+    # Dev demo mode: skip real Stripe when no real API key is configured.
+    # Returns a sentinel intent id the mobile client can echo back to confirm.
+    if _stripe_key_is_placeholder():
+        sentinel_id = f"pi_dev_{subject_profile.id}"
+        log_audit(
+            action=ConsentAuditEntry.Action.VPC_INITIATED,
+            actor=actor,
+            subject_profile=subject_profile,
+            scope={"amount_cents": amount_cents, "currency": currency, "method": "dev_bypass"},
+            ip=ip,
+            user_agent=user_agent,
+            metadata={"payment_intent_id": sentinel_id, "note": "Stripe key not configured"},
+        )
+        return {"payment_intent_id": sentinel_id, "client_secret": "dev_bypass"}
+
+    try:
+        intent = stripe.PaymentIntent.create(
+            amount=amount_cents,
+            currency=currency,
+            description=f"COPPA VPC verification for profile {subject_profile.name}",
+            metadata={
+                "purpose": "coppa_vpc",
+                "subject_profile_id": str(subject_profile.id),
+                "household_id": str(subject_profile.household.id),
+                "actor_user_id": str(actor.id),
+            },
+            automatic_payment_methods={"enabled": True},
+        )
+    except stripe.StripeError as e:
+        log_audit(
+            action=ConsentAuditEntry.Action.VPC_FAILED,
+            actor=actor,
+            subject_profile=subject_profile,
+            ip=ip,
+            user_agent=user_agent,
+            metadata={"stage": "initiate", "stripe_error": str(e)},
+        )
+        raise VPCError(f"Stripe error initiating VPC charge: {e}") from e
+
+    log_audit(
+        action=ConsentAuditEntry.Action.VPC_INITIATED,
+        actor=actor,
+        subject_profile=subject_profile,
+        scope={"amount_cents": amount_cents, "currency": currency, "method": "stripe_charge"},
+        ip=ip,
+        user_agent=user_agent,
+        metadata={"payment_intent_id": intent.id},
+    )
+
+    return {"payment_intent_id": intent.id, "client_secret": intent.client_secret or ""}
+
+
+def initiate_stripe_checkout_vpc(
+    *,
+    actor,
+    subject_profile: Profile,
+    success_url: str,
+    cancel_url: str,
+    ip: str | None = None,
+    user_agent: str = "",
+) -> dict[str, str]:
+    """Create a Stripe Checkout session (mode=payment) for the $0.50 VPC charge.
+
+    Used by the mobile web flow (stripe-react-native is native-only). Stripe
+    redirects back to `success_url` after payment; the `payment_intent.succeeded`
+    webhook then stamps the profile's consent server-side.
+    """
+    if subject_profile.household.owner_id != actor.id:
+        raise VPCError("You can only initiate VPC for your own household's profiles.")
+
+    amount_cents = getattr(settings, "COPPA_VPC_CHARGE_CENTS", 50)
+    currency = "usd"
+
+    if _stripe_key_is_placeholder():
+        raise VPCError("Stripe is not configured on the server. Set STRIPE_SECRET_KEY to a real test key.")
+
+    metadata = {
+        "purpose": "coppa_vpc",
+        "subject_profile_id": str(subject_profile.id),
+        "household_id": str(subject_profile.household.id),
+        "actor_user_id": str(actor.id),
+    }
+
+    try:
+        session = stripe.checkout.Session.create(
+            mode="payment",
+            line_items=[
+                {
+                    "price_data": {
+                        "currency": currency,
+                        "product_data": {
+                            "name": "HouseHeld — Parental Consent Verification",
+                            "description": "Authorized and refunded immediately (FTC COPPA requirement).",
+                        },
+                        "unit_amount": amount_cents,
+                    },
+                    "quantity": 1,
+                }
+            ],
+            payment_intent_data={"metadata": metadata},
+            metadata=metadata,
+            customer_email=actor.email,
+            success_url=success_url,
+            cancel_url=cancel_url,
+        )
+    except stripe.StripeError as e:
+        log_audit(
+            action=ConsentAuditEntry.Action.VPC_FAILED,
+            actor=actor,
+            subject_profile=subject_profile,
+            ip=ip,
+            user_agent=user_agent,
+            metadata={"stage": "initiate_checkout", "stripe_error": str(e)},
+        )
+        raise VPCError(f"Stripe error creating VPC checkout session: {e}") from e
+
+    log_audit(
+        action=ConsentAuditEntry.Action.VPC_INITIATED,
+        actor=actor,
+        subject_profile=subject_profile,
+        scope={"amount_cents": amount_cents, "currency": currency, "method": "stripe_checkout"},
+        ip=ip,
+        user_agent=user_agent,
+        metadata={"checkout_session_id": session.id},
+    )
+
+    return {
+        "session_id": session.id,
+        "url": session.url or "",
+        "amount_cents": amount_cents,
+        "currency": currency,
+    }
+
+
+@transaction.atomic
+def confirm_stripe_vpc(
+    *,
+    actor,
+    subject_profile: Profile,
+    payment_intent_id: str,
+    consent_third_party_disclosure: bool = False,
+    ip: str | None = None,
+    user_agent: str = "",
+) -> Profile:
+    """Verify the Stripe PaymentIntent succeeded, issue a refund, stamp consent."""
+    if subject_profile.household.owner_id != actor.id:
+        raise VPCError("You can only confirm VPC for your own household's profiles.")
+
+    # Dev bypass: accept the sentinel id when no real Stripe key is configured.
+    if _stripe_key_is_placeholder():
+        expected = f"pi_dev_{subject_profile.id}"
+        if payment_intent_id != expected:
+            raise VPCError("Dev VPC payment intent mismatch.")
+        now = datetime.now(UTC)
+        subject_profile.coppa_consent_given = True
+        subject_profile.coppa_consent_date = now
+        subject_profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
+        subject_profile.coppa_verification_ref = payment_intent_id
+        subject_profile.consent_third_party_disclosure = bool(consent_third_party_disclosure)
+        subject_profile.save()
+        # Stamp the household so subsequent under-13 profiles inherit consent.
+        household = subject_profile.household
+        if not household.coppa_consent_at:
+            household.coppa_consent_at = now
+            household.coppa_consent_method = "stripe_charge"
+            household.save(update_fields=["coppa_consent_at", "coppa_consent_method"])
+        log_audit(
+            action=ConsentAuditEntry.Action.VPC_VERIFIED,
+            actor=actor,
+            subject_profile=subject_profile,
+            scope={"method": "dev_bypass"},
+            ip=ip,
+            user_agent=user_agent,
+            metadata={"payment_intent_id": payment_intent_id, "note": "Dev bypass — no charge"},
+        )
+        return subject_profile
+
+    try:
+        intent = stripe.PaymentIntent.retrieve(payment_intent_id)
+    except stripe.StripeError as e:
+        raise VPCError(f"Could not retrieve PaymentIntent: {e}") from e
+
+    # Sanity-check the intent is for this profile and purpose
+    meta = intent.metadata or {}
+    if meta.get("purpose") != "coppa_vpc":
+        raise VPCError("PaymentIntent is not a COPPA VPC charge.")
+    if meta.get("subject_profile_id") != str(subject_profile.id):
+        raise VPCError("PaymentIntent subject mismatch.")
+
+    if intent.status != "succeeded":
+        log_audit(
+            action=ConsentAuditEntry.Action.VPC_FAILED,
+            actor=actor,
+            subject_profile=subject_profile,
+            ip=ip,
+            user_agent=user_agent,
+            metadata={"stage": "confirm", "intent_status": intent.status, "payment_intent_id": payment_intent_id},
+        )
+        raise VPCError(f"PaymentIntent not succeeded (status={intent.status}).")
+
+    # Refund immediately (best-effort: log but don't fail verification if refund errors)
+    refund_id = None
+    refund_error = None
+    try:
+        refund = stripe.Refund.create(payment_intent=payment_intent_id, reason="requested_by_customer")
+        refund_id = refund.id
+    except stripe.StripeError as e:
+        refund_error = str(e)
+        logger.error("Refund failed for VPC PaymentIntent %s: %s", payment_intent_id, e)
+
+    # Stamp the profile
+    now = datetime.now(UTC)
+    subject_profile.coppa_consent_given = True
+    subject_profile.coppa_consent_date = now
+    subject_profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
+    subject_profile.coppa_verification_ref = payment_intent_id
+    subject_profile.consent_third_party_disclosure = bool(consent_third_party_disclosure)
+    subject_profile.save(
+        update_fields=[
+            "coppa_consent_given",
+            "coppa_consent_date",
+            "coppa_verification_method",
+            "coppa_verification_ref",
+            "consent_third_party_disclosure",
+        ]
+    )
+    # Stamp the household so subsequent under-13 profiles inherit consent.
+    household = subject_profile.household
+    if not household.coppa_consent_at:
+        household.coppa_consent_at = now
+        household.coppa_consent_method = "stripe_charge"
+        household.save(update_fields=["coppa_consent_at", "coppa_consent_method"])
+
+    # Audit
+    log_audit(
+        action=ConsentAuditEntry.Action.VPC_VERIFIED,
+        actor=actor,
+        subject_profile=subject_profile,
+        scope={
+            "method": "stripe_charge",
+            "payment_intent_id": payment_intent_id,
+            "refund_id": refund_id,
+            "refund_error": refund_error,
+            "consent_third_party_disclosure": bool(consent_third_party_disclosure),
+        },
+        ip=ip,
+        user_agent=user_agent,
+    )
+    log_audit(
+        action=ConsentAuditEntry.Action.CONSENT_GRANTED,
+        actor=actor,
+        subject_profile=subject_profile,
+        scope={
+            "method": "stripe_charge",
+            "privacy_policy_version": getattr(settings, "PRIVACY_POLICY_VERSION", "1.0.0"),
+        },
+        ip=ip,
+        user_agent=user_agent,
+    )
+    if consent_third_party_disclosure:
+        log_audit(
+            action=ConsentAuditEntry.Action.THIRD_PARTY_DISCLOSURE_CONSENT,
+            actor=actor,
+            subject_profile=subject_profile,
+            ip=ip,
+            user_agent=user_agent,
+        )
+
+    return subject_profile
+
+
+# ---------------------------------------------------------------------------
+# Parent data rights
+# ---------------------------------------------------------------------------
+
+
+def build_profile_export(profile: Profile) -> dict[str, Any]:
+    """Build a JSON-serializable export of everything stored about a profile.
+
+    Includes: profile fields, chores assigned, chore instances + completions,
+    rewards redeemed, badges, XP transactions, allowance history, notifications,
+    consent audit trail.
+    """
+    import uuid as _uuid
+    from datetime import date as _date
+    from datetime import time as _time
+    from decimal import Decimal as _Decimal
+
+    from apps.allowance.models import AllowancePayment, PointAdjustment, PointTransaction
+    from apps.chores.models import ChoreAssignment, ChoreInstance
+    from apps.gamification.models import BadgeAward, ChoreProgress, XPTransaction
+    from apps.notifications.models import DeviceToken, Notification
+    from apps.rewards.models import Redemption
+
+    def serialize(obj: Any) -> Any:
+        if obj is None:
+            return None
+        if isinstance(obj, _uuid.UUID):
+            return str(obj)
+        if isinstance(obj, datetime | _date | _time):
+            return obj.isoformat()
+        if isinstance(obj, _Decimal):
+            return str(obj)
+        if isinstance(obj, dict):
+            return {k: serialize(v) for k, v in obj.items()}
+        if isinstance(obj, list | tuple):
+            return [serialize(v) for v in obj]
+        return obj
+
+    def model_dict(instance, fields: list[str]) -> dict:
+        return {f: serialize(getattr(instance, f)) for f in fields}
+
+    export = {
+        "profile": model_dict(
+            profile,
+            [
+                "id",
+                "name",
+                "role",
+                "avatar_url",
+                "avatar_color",
+                "date_of_birth",
+                "total_xp",
+                "current_level",
+                "points_balance",
+                "allowance_amount",
+                "notifications_enabled",
+                "created_at",
+                "is_active",
+                "coppa_consent_given",
+                "coppa_consent_date",
+                "coppa_verification_method",
+                "consent_third_party_disclosure",
+            ],
+        ),
+        "chore_assignments": [
+            model_dict(a, ["id", "chore_id", "rotation_order", "times_assigned", "last_assigned", "created_at"])
+            for a in ChoreAssignment.objects.filter(profile=profile)
+        ],
+        "chore_instances": [
+            model_dict(
+                i,
+                [
+                    "id",
+                    "chore_id",
+                    "due_date",
+                    "due_time",
+                    "status",
+                    "completed_at",
+                    "approved_at",
+                    "xp_awarded",
+                    "current_streak",
+                    "checklist_completed",
+                    "photos",
+                    "rejection_feedback",
+                    "created_at",
+                ],
+            )
+            for i in ChoreInstance.objects.filter(assigned_to=profile)
+        ],
+        "badges": [
+            model_dict(b, ["id", "chore_id", "tier", "awarded_at"]) for b in BadgeAward.objects.filter(profile=profile)
+        ],
+        "chore_progress": [
+            model_dict(
+                p,
+                [
+                    "id",
+                    "chore_id",
+                    "completion_count",
+                    "current_tier",
+                    "current_streak",
+                    "longest_streak",
+                    "last_completed_date",
+                ],
+            )
+            for p in ChoreProgress.objects.filter(profile=profile)
+        ],
+        "xp_transactions": [
+            model_dict(t, ["id", "amount", "source", "reference_id", "description", "created_at"])
+            for t in XPTransaction.objects.filter(profile=profile)
+        ],
+        "redemptions": [
+            model_dict(
+                r,
+                [
+                    "id",
+                    "reward_id",
+                    "points_spent",
+                    "status",
+                    "scheduled_date",
+                    "scheduled_time",
+                    "denial_reason",
+                    "created_at",
+                    "processed_at",
+                ],
+            )
+            for r in Redemption.objects.filter(profile=profile)
+        ],
+        "allowance_payments": [
+            model_dict(p, ["id", "amount", "status", "period_label", "created_at", "processed_at"])
+            for p in AllowancePayment.objects.filter(profile=profile)
+        ],
+        "point_adjustments": [
+            model_dict(a, ["id", "amount", "reason", "created_at"])
+            for a in PointAdjustment.objects.filter(profile=profile)
+        ],
+        "point_transactions": [
+            model_dict(t, ["id", "type", "description", "amount", "reference_id", "created_at"])
+            for t in PointTransaction.objects.filter(profile=profile)
+        ],
+        "notifications": [
+            model_dict(n, ["id", "type", "title", "body", "data", "is_read", "read_at", "created_at"])
+            for n in Notification.objects.filter(profile=profile)
+        ],
+        "device_tokens": [
+            model_dict(d, ["id", "platform", "is_active", "created_at", "last_used"])
+            for d in DeviceToken.objects.filter(profile=profile)
+        ],
+        "consent_audit_log": [
+            {
+                "id": str(e.id),
+                "action": e.action,
+                "scope": e.scope,
+                "privacy_policy_version": e.privacy_policy_version,
+                "created_at": e.created_at.isoformat(),
+            }
+            for e in ConsentAuditEntry.objects.filter(subject_profile=profile).order_by("created_at")
+        ],
+    }
+    return export
+
+
+@transaction.atomic
+def export_profile_data(
+    *, actor, subject_profile: Profile, ip: str | None = None, user_agent: str = ""
+) -> DataExportRequest:
+    if subject_profile.household.owner_id != actor.id:
+        raise VPCError("You can only export your own household's profiles.")
+
+    request = DataExportRequest.objects.create(
+        actor=actor,
+        subject_profile=subject_profile,
+        status=DataExportRequest.Status.PROCESSING,
+    )
+    try:
+        payload = build_profile_export(subject_profile)
+        request.payload = payload
+        request.status = DataExportRequest.Status.COMPLETED
+        request.completed_at = datetime.now(UTC)
+        request.save()
+    except Exception as e:
+        logger.exception("Export failed for profile %s", subject_profile.id)
+        request.status = DataExportRequest.Status.FAILED
+        request.save()
+        raise VPCError(f"Export failed: {e}") from e
+
+    log_audit(
+        action=ConsentAuditEntry.Action.DATA_EXPORTED,
+        actor=actor,
+        subject_profile=subject_profile,
+        scope={"export_request_id": str(request.id)},
+        ip=ip,
+        user_agent=user_agent,
+    )
+    return request
+
+
+@transaction.atomic
+def delete_profile_data(
+    *, actor, subject_profile: Profile, ip: str | None = None, user_agent: str = ""
+) -> DataDeletionRequest:
+    """Parent-initiated full deletion of a child profile.
+
+    Captures identifiers for audit log before the cascade delete runs.
+    """
+    if subject_profile.household.owner_id != actor.id:
+        raise VPCError("You can only delete your own household's profiles.")
+
+    # Don't allow deletion of the last admin profile
+    if subject_profile.role == Profile.Role.ADMIN:
+        remaining_admins = (
+            Profile.objects.filter(
+                household=subject_profile.household,
+                role=Profile.Role.ADMIN,
+            )
+            .exclude(pk=subject_profile.pk)
+            .count()
+        )
+        if remaining_admins == 0:
+            raise VPCError("Cannot delete the last admin profile.")
+
+    request = DataDeletionRequest.objects.create(
+        actor=actor,
+        subject_profile=subject_profile,
+        type=DataDeletionRequest.Type.CHILD,
+        status=DataDeletionRequest.Status.PROCESSING,
+        subject_profile_name=subject_profile.name,
+        actor_email=actor.email,
+    )
+
+    log_audit(
+        action=ConsentAuditEntry.Action.DELETION_REQUESTED,
+        actor=actor,
+        subject_profile=subject_profile,
+        scope={"deletion_request_id": str(request.id)},
+        ip=ip,
+        user_agent=user_agent,
+    )
+
+    # Collect deletion counts before cascade
+    from apps.chores.models import ChoreInstance
+    from apps.notifications.models import Notification
+    from apps.rewards.models import Redemption
+
+    counts = {
+        "chore_instances": ChoreInstance.objects.filter(assigned_to=subject_profile).count(),
+        "redemptions": Redemption.objects.filter(profile=subject_profile).count(),
+        "notifications": Notification.objects.filter(profile=subject_profile).count(),
+    }
+
+    # TODO(DO Spaces migration): iterate ChoreInstance.photos and call bucket
+    # delete for each object key before the FK cascade. Left as a follow-up
+    # when Cloudinary → DO Spaces migration lands.
+
+    subject_profile_id = subject_profile.id
+    subject_profile.delete()
+
+    # After cascade, refresh the request from DB to drop the stale FK reference.
+    request.refresh_from_db()
+    request.deletion_log = [
+        {"step": "django_cascade_delete", "counts": counts, "profile_id": str(subject_profile_id)},
+    ]
+    request.status = DataDeletionRequest.Status.COMPLETED
+    request.completed_at = datetime.now(UTC)
+    request.save(update_fields=["deletion_log", "status", "completed_at"])
+
+    log_audit(
+        action=ConsentAuditEntry.Action.DELETION_COMPLETED,
+        actor=actor,
+        subject_profile=None,  # profile is gone now
+        scope={"deletion_request_id": str(request.id), "profile_id": str(subject_profile_id), "counts": counts},
+        ip=ip,
+        user_agent=user_agent,
+    )
+    return request

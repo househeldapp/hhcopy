@@ -19,6 +19,8 @@ interface TextInputProps {
   secureTextEntry?: boolean;
   keyboardType?: KeyboardTypeOptions;
   multiline?: boolean;
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  maxLength?: number;
 }
 
 export const TextInput: React.FC<TextInputProps> = ({
@@ -30,6 +32,8 @@ export const TextInput: React.FC<TextInputProps> = ({
   secureTextEntry = false,
   keyboardType,
   multiline = false,
+  autoCapitalize,
+  maxLength,
 }) => {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
@@ -55,7 +59,8 @@ export const TextInput: React.FC<TextInputProps> = ({
           placeholderTextColor={Colors.textTertiary}
           secureTextEntry={secureTextEntry && !isPasswordVisible}
           keyboardType={keyboardType}
-          autoCapitalize="none"
+          autoCapitalize={autoCapitalize ?? 'none'}
+          maxLength={maxLength}
           multiline={multiline}
           numberOfLines={multiline ? 3 : 1}
           textAlignVertical={multiline ? 'top' : 'center'}

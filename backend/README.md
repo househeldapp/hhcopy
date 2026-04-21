@@ -6,7 +6,6 @@ Django REST Framework API for HouseHeld family chore management app.
 
 - **Django 5.x** + Django REST Framework
 - **PostgreSQL 16** database
-- **Redis 7** for Celery task queue
 - **uv** for package management (Benmore standard)
 - **Ruff** for linting and formatting
 - **MyPy** for type checking
@@ -17,7 +16,6 @@ Django REST Framework API for HouseHeld family chore management app.
 ### Prerequisites
 - Python 3.12+
 - PostgreSQL 16+
-- Redis 7+
 - uv (install: `curl -LsSf https://astral.sh/uv/install.sh | sh`)
 
 ### Setup
@@ -69,8 +67,7 @@ backend/
 │   │   ├── prod.py        # Production
 │   │   └── test.py        # Testing
 │   ├── urls.py
-│   ├── wsgi.py
-│   └── celery.py
+│   └── wsgi.py
 ├── apps/                   # Django applications
 │   ├── users/             # Authentication, profiles
 │   ├── chores/            # Chore management

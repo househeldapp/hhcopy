@@ -4,13 +4,10 @@ import {
   AllowancePayment,
   PointAdjustment,
   PointTransaction,
-  mockAllowanceConfig,
-  mockPendingPayments,
-  mockPaymentHistory,
-  mockPointAdjustments,
-  mockTransactions,
 } from '../mocks/allowance';
 import { useProfileStore } from './profileStore';
+import { useAuthStore } from './authStore';
+import * as allowanceApi from '../services/allowance';
 
 interface AllowanceState {
   config: AllowanceConfig;
@@ -18,79 +15,131 @@ interface AllowanceState {
   paymentHistory: AllowancePayment[];
   adjustments: PointAdjustment[];
   transactions: PointTransaction[];
-  loadMockData: () => void;
-  updateConfig: (config: AllowanceConfig) => void;
-  payUser: (paymentId: string) => void;
-  declineUser: (paymentId: string) => void;
-  adjustPoints: (profileId: string, profileName: string, amount: number, reason: string) => void;
+  loading: boolean;
+
+  load: () => void;
+  loadFromApi: () => Promise<void>;
+  updateConfig: (config: AllowanceConfig) => Promise<void>;
+  payUser: (paymentId: string) => Promise<void>;
+  declineUser: (paymentId: string) => Promise<void>;
+  adjustPoints: (
+    profileId: string,
+    profileName: string,
+    amount: number,
+    reason: string
+  ) => Promise<void>;
   getTransactionsForProfile: (profileId: string) => PointTransaction[];
 }
 
+async function refreshProfile(profileId: string): Promise<void> {
+  const activeProfile = useProfileStore.getState().activeProfile;
+  if (activeProfile?.id !== profileId) return;
+  try {
+    const { useAuthStore } = await import('./authStore');
+    await useAuthStore.getState().checkStoredAuth();
+    const updated = useProfileStore.getState().profiles.find(p => p.id === profileId);
+    if (updated) useProfileStore.getState().setActiveProfile(updated);
+  } catch {
+    /* best-effort */
+  }
+}
+
+const EMPTY_CONFIG: AllowanceConfig = {
+  period: 'disabled',
+  dayOfWeek: 0,
+  dayOfMonth: 1,
+  autoPayout: false,
+  perUserAmounts: {},
+  lastPaymentDate: null,
+};
+
 export const useAllowanceStore = create<AllowanceState>((set, get) => ({
-  config: mockAllowanceConfig,
+  config: EMPTY_CONFIG,
   pendingPayments: [],
   paymentHistory: [],
   adjustments: [],
   transactions: [],
+  loading: false,
 
-  loadMockData: () =>
-    set({
-      config: mockAllowanceConfig,
-      pendingPayments: mockPendingPayments,
-      paymentHistory: mockPaymentHistory,
-      adjustments: mockPointAdjustments,
-      transactions: mockTransactions,
-    }),
-
-  updateConfig: config => set({ config }),
-
-  payUser: paymentId => {
-    const payment = get().pendingPayments.find(p => p.id === paymentId);
-    if (!payment) return;
-
-    useProfileStore.getState().updatePointsBalance(payment.profileId, payment.amount);
-
-    const processed = {
-      ...payment,
-      status: 'paid' as const,
-      processedAt: new Date().toISOString(),
-    };
-    set(state => ({
-      pendingPayments: state.pendingPayments.filter(p => p.id !== paymentId),
-      paymentHistory: [processed, ...state.paymentHistory],
-    }));
+  load: () => {
+    if (useAuthStore.getState().isAuthenticated) {
+      get().loadFromApi();
+      return;
+    }
   },
 
-  declineUser: paymentId => {
-    const payment = get().pendingPayments.find(p => p.id === paymentId);
-    if (!payment) return;
-
-    const processed = {
-      ...payment,
-      status: 'declined' as const,
-      processedAt: new Date().toISOString(),
-    };
-    set(state => ({
-      pendingPayments: state.pendingPayments.filter(p => p.id !== paymentId),
-      paymentHistory: [processed, ...state.paymentHistory],
-    }));
+  loadFromApi: async () => {
+    set({ loading: true });
+    try {
+      const [config, pending, history, adjustments, transactions] = await Promise.all([
+        allowanceApi.getConfig(),
+        allowanceApi.listPayments('pending'),
+        allowanceApi.listPayments('paid'),
+        allowanceApi.listAdjustments(),
+        allowanceApi.listTransactions(),
+      ]);
+      set({
+        config,
+        pendingPayments: pending,
+        paymentHistory: history,
+        adjustments,
+        transactions,
+        loading: false,
+      });
+    } catch {
+      set({ loading: false });
+    }
   },
 
-  adjustPoints: (profileId, profileName, amount, reason) => {
-    useProfileStore.getState().updatePointsBalance(profileId, amount);
+  updateConfig: async config => {
+    try {
+      const updated = await allowanceApi.updateConfig(config);
+      set({ config: updated });
+    } catch {
+      set({ config });
+    }
+  },
 
-    const adjustment: PointAdjustment = {
-      id: `pa-${Date.now()}`,
-      profileId,
-      profileName,
-      amount,
-      reason,
-      createdAt: new Date().toISOString(),
-    };
+  payUser: async paymentId => {
+    const activeProfile = useProfileStore.getState().activeProfile;
+    try {
+      const paid = await allowanceApi.payPayment(paymentId, activeProfile?.id);
+      set(state => ({
+        pendingPayments: state.pendingPayments.filter(p => p.id !== paymentId),
+        paymentHistory: [paid, ...state.paymentHistory],
+      }));
+      await refreshProfile(paid.profileId);
+    } catch {
+      /* ignore */
+    }
+  },
 
-    set(state => ({
-      adjustments: [adjustment, ...state.adjustments],
-    }));
+  declineUser: async paymentId => {
+    try {
+      const declined = await allowanceApi.declinePayment(paymentId);
+      set(state => ({
+        pendingPayments: state.pendingPayments.filter(p => p.id !== paymentId),
+        paymentHistory: [declined, ...state.paymentHistory],
+      }));
+    } catch {
+      /* ignore */
+    }
+  },
+
+  adjustPoints: async (profileId, _profileName, amount, reason) => {
+    const activeProfile = useProfileStore.getState().activeProfile;
+    try {
+      const created = await allowanceApi.createAdjustment(
+        profileId,
+        amount,
+        reason,
+        activeProfile?.id
+      );
+      set(state => ({ adjustments: [created, ...state.adjustments] }));
+      await refreshProfile(profileId);
+    } catch {
+      /* ignore */
+    }
   },
 
   getTransactionsForProfile: (profileId: string) => {

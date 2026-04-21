@@ -170,7 +170,7 @@ export default function Notifications() {
         </Pressable>
         <Text style={styles.headerTitle}>Notifications</Text>
         {unreadCount > 0 && (
-          <Pressable onPress={markAllRead}>
+          <Pressable onPress={() => markAllRead()}>
             <Text style={styles.markAllRead}>Mark All Read</Text>
           </Pressable>
         )}

@@ -1,45 +1,51 @@
-name: Deploy to Production
+name: Deploy
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  heroku:
+    name: Deploy backend to Heroku
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install doctl
-        uses: digitalocean/action-doctl@v2
         with:
-          token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+          fetch-depth: 0
 
-      - name: Login to DO Registry
-        run: doctl registry login --expiry-seconds 300
-
-      - name: Build and Push
+      - name: Push to Heroku
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
         run: |
-          cd backend
-          docker build --platform linux/amd64 -t registry.digitalocean.com/benmore/househeld-api:latest .
-          docker push registry.digitalocean.com/benmore/househeld-api:latest
+          git remote add heroku https://heroku:${HEROKU_API_KEY}@git.heroku.com/househeld-api.git
+          git push heroku ${{ github.sha }}:refs/heads/main --force
 
-      - name: Deploy to Server
-        uses: appleboy/ssh-action@v1
+  vercel:
+    name: Deploy mobile web to Vercel
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
         with:
-          host: 143.244.173.195
-          username: root
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: |
-            cd /opt/apps
-            docker compose pull househeld-api
-            docker compose up -d househeld-api
-            sleep 5
-            echo "=== Container status ==="
-            docker compose ps househeld-api
-            echo "=== Container logs ==="
-            docker logs househeld-api --tail 100
-            echo "=== Running migrations ==="
-            docker exec househeld-api python manage.py migrate --noinput
-            echo "=== Migration status ==="
-            docker exec househeld-api python manage.py showmigrations --list 2>&1 | head -60
+          node-version: "20"
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@latest
+
+      - name: Pull Vercel environment
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Build
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Deploy
+        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}

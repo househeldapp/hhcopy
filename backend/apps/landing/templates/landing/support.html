@@ -1,0 +1,46 @@
+{% extends "landing/_docs_shell.html" %}
+
+{% block title %}Support — HouseHeld{% endblock %}
+
+{% block doc_heading %}
+<nav class="text-xs text-gray-500 mb-5 font-medium">
+  <a href="{% url 'landing:home' %}" class="hover:text-primary">HouseHeld</a>
+  <span class="mx-2 text-gray-300">/</span>
+  <span>Support</span>
+</nav>
+<h1 class="text-4xl md:text-5xl font-bold tracking-tight text-bluedeep mb-2">Support</h1>
+<p class="text-sm text-gray-500 mb-10">Reach the right person on the team the fastest way.</p>
+{% endblock %}
+
+{% block doc_body %}
+<div class="space-y-5">
+  <div class="border border-gray-200 rounded-md p-6">
+    <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">General questions and bug reports</h2>
+    <p class="text-gray-600 mb-3">For anything that isn't privacy or billing related.</p>
+    <a href="mailto:{{ support_email }}" class="text-primary font-medium">{{ support_email }}</a>
+  </div>
+
+  <div class="border border-gray-200 rounded-md p-6">
+    <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">Privacy and data requests</h2>
+    <p class="text-gray-600 mb-3">Data access, deletion, COPPA and consent concerns.</p>
+    <a href="mailto:{{ privacy_email }}" class="text-primary font-medium">{{ privacy_email }}</a>
+    <p class="text-sm text-gray-500 mt-3">
+      For self-service, see <a href="{% url 'landing:parent-rights' %}">Parent Data Rights</a>.
+    </p>
+  </div>
+
+  <div class="border border-gray-200 rounded-md p-6">
+    <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">Billing</h2>
+    <p class="text-gray-600 mb-3">Subscription questions, refunds, invoices.</p>
+    <a href="mailto:{{ support_email }}" class="text-primary font-medium">{{ support_email }}</a>
+  </div>
+
+  <div class="border border-gray-200 rounded-md p-6">
+    <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">Mailing address</h2>
+    <p class="text-gray-700">
+      {{ company_name }}<br />
+      [COMPANY_ADDRESS]
+    </p>
+  </div>
+</div>
+{% endblock %}

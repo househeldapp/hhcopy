@@ -6,7 +6,12 @@ import { rewardTemplates, type RewardTemplate } from '../../constants/rewardTemp
 import { Modal } from '../ui';
 
 interface RewardSuggestionPickerProps {
-  onSelect: (template: { name: string; icon: string; points: number }) => void;
+  onSelect: (template: {
+    name: string;
+    icon: string;
+    points: number;
+    maxRedemptionsPerMonth: number | null;
+  }) => void;
 }
 
 const TEMPLATE_CATEGORIES = Object.keys(rewardTemplates);
@@ -24,6 +29,7 @@ export const RewardSuggestionPicker: React.FC<RewardSuggestionPickerProps> = ({ 
       name: template.name,
       icon: template.icon,
       points: template.suggestedPoints,
+      maxRedemptionsPerMonth: template.maxRedemptionsPerMonth,
     });
     setVisible(false);
   };

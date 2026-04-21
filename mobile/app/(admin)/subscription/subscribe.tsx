@@ -1,9 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Pressable, ScrollView, ActivityIndicator, StyleSheet } from 'react-native';
+import {
+  View,
+  Text,
+  Pressable,
+  ScrollView,
+  ActivityIndicator,
+  Platform,
+  StyleSheet,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import * as WebBrowser from 'expo-web-browser';
+import { Colors, Typography, Spacing } from '../../../src/constants';
 import { useSubscriptionStore } from '../../../src/stores';
 import { Button } from '../../../src/components/ui';
 import { PlanCard } from '../../../src/components/subscription/PlanCard';
@@ -11,22 +20,29 @@ import { CheckmarkAnimation } from '../../../src/components/subscription/Checkma
 import { FailureAnimation } from '../../../src/components/subscription/FailureAnimation';
 import type { BillingCycle } from '../../../src/types';
 
-type Step = 1 | 2 | 3;
+type Step = 'select' | 'redirecting' | 'result';
 type ResultType = 'success' | 'failure';
+
+function buildReturnUrl(path: string): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    return `${window.location.origin}${path}`;
+  }
+  // Native deep-link placeholder — the landing site will catch and redirect
+  // the user back into the app once a real deep link scheme is wired.
+  return `https://househeld.app${path}`;
+}
 
 export default function SubscribeScreen() {
   const router = useRouter();
-  const { plans, subscribe, loadMockData } = useSubscriptionStore();
+  const { plans, createCheckout, load } = useSubscriptionStore();
 
-  const [step, setStep] = useState<Step>(1);
+  const [step, setStep] = useState<Step>('select');
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
-  const [browserLoading, setBrowserLoading] = useState(true);
-  const [processing, setProcessing] = useState(false);
-  const [mockPaymentSuccess, setMockPaymentSuccess] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [resultType, setResultType] = useState<ResultType>('success');
 
   useEffect(() => {
-    loadMockData();
+    load();
   }, []);
 
   const selectedPlan = plans.find(p => p.id === selectedPlanId);
@@ -36,44 +52,65 @@ export default function SubscribeScreen() {
       ? 'yearly'
       : 'monthly';
 
-  const isAnnual = selectedBillingCycle === 'yearly';
-  const price = isAnnual ? (selectedPlan?.yearlyPrice ?? 0) : (selectedPlan?.monthlyPrice ?? 0);
-
-  const handleContinue = () => {
+  const handleContinue = async () => {
     if (!selectedPlan) return;
-    setBrowserLoading(true);
-    setStep(2);
-    // Simulate loading redirect
-    setTimeout(() => setBrowserLoading(false), 1000);
-  };
+    setStep('redirecting');
+    setError(null);
 
-  const handlePay = () => {
-    if (!selectedPlan) return;
-    setProcessing(true);
-    setTimeout(() => {
-      if (mockPaymentSuccess) {
-        subscribe(selectedPlan.id, selectedBillingCycle);
-        setResultType('success');
-      } else {
-        setResultType('failure');
+    const successUrl = buildReturnUrl('/(admin)/subscription?status=success');
+    const cancelUrl = buildReturnUrl('/(admin)/subscription?status=cancel');
+
+    try {
+      const { url } = await createCheckout(selectedPlan.id, {
+        successUrl,
+        cancelUrl,
+        trialDays: 14,
+      });
+
+      if (Platform.OS === 'web') {
+        if (typeof window !== 'undefined') {
+          window.location.href = url;
+        }
+        return;
       }
-      setProcessing(false);
-      setStep(3);
-    }, 1500);
+
+      const result = await WebBrowser.openAuthSessionAsync(url, successUrl);
+      await load();
+      if (result.type === 'success') {
+        setResultType('success');
+      } else if (result.type === 'dismiss' || result.type === 'cancel') {
+        setResultType('failure');
+      } else {
+        setResultType('success');
+      }
+      setStep('result');
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Could not start checkout. Please try again.';
+      setError(msg);
+      setResultType('failure');
+      setStep('result');
+    }
   };
 
-  // ---- Step 1: Plan Selection ----
-  const renderStep1 = () => (
+  // ---- Step: Plan Selection ----
+  const renderSelect = () => (
     <>
-      {plans.map(plan => (
-        <PlanCard
-          key={plan.id}
-          plan={plan}
-          billingCycle={selectedBillingCycle}
-          isSelected={selectedPlanId === plan.id}
-          onSelect={() => setSelectedPlanId(plan.id)}
-        />
-      ))}
+      {plans.length === 0 ? (
+        <View style={styles.emptyState}>
+          <ActivityIndicator color={Colors.primary} />
+          <Text style={styles.emptyText}>Loading plans…</Text>
+        </View>
+      ) : (
+        plans.map(plan => (
+          <PlanCard
+            key={plan.id}
+            plan={plan}
+            billingCycle={selectedBillingCycle}
+            isSelected={selectedPlanId === plan.id}
+            onSelect={() => setSelectedPlanId(plan.id)}
+          />
+        ))
+      )}
 
       <View style={styles.continueWrapper}>
         <Button title="Continue" onPress={handleContinue} fullWidth disabled={!selectedPlanId} />
@@ -81,92 +118,24 @@ export default function SubscribeScreen() {
     </>
   );
 
-  // ---- Step 2: Mock In-App Browser + Stripe ----
-  const renderStep2 = () => (
-    <View style={styles.browserContainer}>
-      {/* Browser chrome */}
-      <View style={styles.browserChrome}>
-        <Pressable onPress={() => setStep(1)} style={styles.browserCloseButton}>
-          <Ionicons name="close" size={22} color={Colors.textPrimary} />
-        </Pressable>
-        <View style={styles.urlBar}>
-          <Ionicons name="lock-closed" size={12} color={Colors.success} />
-          <Text style={styles.urlText}>payment.househeld.com</Text>
-        </View>
-        <View style={styles.browserCloseButton}>
-          <Ionicons name="lock-closed" size={18} color={Colors.textTertiary} />
-        </View>
-      </View>
-      <View style={styles.browserProgressBar}>
-        <View style={styles.browserProgressFill} />
-      </View>
-
-      {/* Content area */}
-      {browserLoading ? (
-        <View style={styles.browserLoadingContainer}>
-          <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={styles.browserLoadingText}>Redirecting to secure payment...</Text>
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={styles.stripeContent}>
-          <Text style={styles.stripeHeading}>Checkout</Text>
-
-          {/* Plan summary card */}
-          <View style={styles.stripeSummary}>
-            <Text style={styles.stripeSummaryLabel}>{selectedPlan?.name} Plan</Text>
-            <Text style={styles.stripeSummaryPrice}>
-              ${price.toFixed(2)}/{isAnnual ? 'year' : 'month'}
-            </Text>
-          </View>
-
-          {/* Card information */}
-          <Text style={styles.stripeFieldLabel}>Card information</Text>
-          <View style={styles.stripeCardField}>
-            <Ionicons name="card" size={18} color={Colors.textTertiary} />
-            <Text style={styles.stripeCardText}>4242 4242 4242 4242</Text>
-          </View>
-          <View style={styles.stripeCardRow}>
-            <View style={[styles.stripeCardField, styles.stripeCardHalf]}>
-              <Text style={styles.stripeCardText}>12/28</Text>
-            </View>
-            <View style={[styles.stripeCardField, styles.stripeCardHalf]}>
-              <Text style={styles.stripeCardText}>123</Text>
-            </View>
-          </View>
-
-          {/* Pay button */}
-          <View style={styles.continueWrapper}>
-            <Button
-              title={`Pay $${price.toFixed(2)}`}
-              onPress={handlePay}
-              fullWidth
-              loading={processing}
-            />
-          </View>
-
-          {/* Stripe branding */}
-          <Text style={styles.stripeBranding}>Powered by Stripe</Text>
-
-          {/* Dev toggle */}
-          <Pressable onPress={() => setMockPaymentSuccess(prev => !prev)} style={styles.devToggle}>
-            <Text style={styles.devToggleText}>
-              Toggle: {mockPaymentSuccess ? 'Success' : 'Failure'}
-            </Text>
-          </Pressable>
-        </ScrollView>
-      )}
+  // ---- Step: Redirecting to Stripe ----
+  const renderRedirecting = () => (
+    <View style={styles.centered}>
+      <ActivityIndicator size="large" color={Colors.primary} />
+      <Text style={styles.centeredTitle}>Opening secure checkout…</Text>
+      <Text style={styles.centeredSubtitle}>You&apos;ll be redirected to Stripe.</Text>
     </View>
   );
 
-  // ---- Step 3: Result ----
-  const renderStep3 = () => {
+  // ---- Step: Result ----
+  const renderResult = () => {
     if (resultType === 'success') {
       return (
         <View style={styles.confirmation}>
           <CheckmarkAnimation />
           <Text style={styles.confirmTitle}>Payment Confirmed!</Text>
           <Text style={styles.confirmSubtitle}>
-            Welcome to {selectedPlan?.name}! Your {selectedBillingCycle} subscription is active.
+            Welcome to {selectedPlan?.name ?? 'HouseHeld'}! Your subscription is active.
           </Text>
           <View style={styles.continueWrapper}>
             <Button
@@ -182,20 +151,12 @@ export default function SubscribeScreen() {
     return (
       <View style={styles.confirmation}>
         <FailureAnimation />
-        <Text style={styles.failureTitle}>Payment Failed</Text>
+        <Text style={styles.failureTitle}>Checkout Not Completed</Text>
         <Text style={styles.confirmSubtitle}>
-          There was an issue processing your payment. Please try again.
+          {error ?? 'Your subscription wasn’t started. You can try again anytime.'}
         </Text>
         <View style={styles.continueWrapper}>
-          <Button
-            title="Try Again"
-            onPress={() => {
-              setBrowserLoading(true);
-              setStep(2);
-              setTimeout(() => setBrowserLoading(false), 1000);
-            }}
-            fullWidth
-          />
+          <Button title="Try Again" onPress={() => setStep('select')} fullWidth />
         </View>
         <Pressable
           onPress={() => router.replace('/(admin)/subscription' as Href)}
@@ -209,23 +170,21 @@ export default function SubscribeScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header — only shown on step 1 */}
-      {step === 1 && (
-        <View style={styles.header}>
-          <Pressable onPress={() => router.back()} style={styles.headerBackButton}>
-            <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-          </Pressable>
-          <Text style={styles.headerTitle}>Choose a Plan</Text>
-          <View style={styles.headerBackButton} />
-        </View>
+      {step === 'select' && (
+        <>
+          <View style={styles.header}>
+            <Pressable onPress={() => router.back()} style={styles.headerBackButton}>
+              <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+            </Pressable>
+            <Text style={styles.headerTitle}>Choose a Plan</Text>
+            <View style={styles.headerBackButton} />
+          </View>
+          <ScrollView contentContainerStyle={styles.scrollContent}>{renderSelect()}</ScrollView>
+        </>
       )}
-
-      {step === 1 && (
-        <ScrollView contentContainerStyle={styles.scrollContent}>{renderStep1()}</ScrollView>
-      )}
-      {step === 2 && renderStep2()}
-      {step === 3 && (
-        <ScrollView contentContainerStyle={styles.scrollContent}>{renderStep3()}</ScrollView>
+      {step === 'redirecting' && renderRedirecting()}
+      {step === 'result' && (
+        <ScrollView contentContainerStyle={styles.scrollContent}>{renderResult()}</ScrollView>
       )}
     </SafeAreaView>
   );
@@ -261,139 +220,32 @@ const styles = StyleSheet.create({
     marginTop: Spacing.lg,
     alignSelf: 'stretch',
   },
-
-  // Browser chrome
-  browserContainer: {
-    flex: 1,
-  },
-  browserChrome: {
-    flexDirection: 'row',
+  emptyState: {
+    paddingVertical: Spacing.xl,
     alignItems: 'center',
-    backgroundColor: Colors.surfaceSecondary,
-    paddingHorizontal: Spacing.xs,
-    paddingVertical: Spacing.xs,
-    gap: Spacing.xs,
+    gap: Spacing.sm,
   },
-  browserCloseButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
+  emptyText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
   },
-  urlBar: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.sm,
-    paddingVertical: 8,
-    paddingHorizontal: Spacing.sm,
-    gap: 6,
-  },
-  urlText: {
-    ...Typography.bodySmall,
-    color: Colors.textTertiary,
-  },
-  browserProgressBar: {
-    height: 2,
-    backgroundColor: Colors.border,
-  },
-  browserProgressFill: {
-    height: 2,
-    width: '100%',
-    backgroundColor: Colors.primary,
-  },
-
-  // Browser loading
-  browserLoadingContainer: {
+  centered: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.md,
     padding: Spacing.lg,
+    gap: Spacing.md,
   },
-  browserLoadingText: {
+  centeredTitle: {
+    ...Typography.h3,
+    color: Colors.textPrimary,
+    textAlign: 'center',
+  },
+  centeredSubtitle: {
     ...Typography.body,
     color: Colors.textSecondary,
     textAlign: 'center',
   },
-
-  // Stripe checkout
-  stripeContent: {
-    padding: Spacing.md,
-    paddingBottom: Spacing.xl,
-  },
-  stripeHeading: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.md,
-  },
-  stripeSummary: {
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    marginBottom: Spacing.lg,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    ...Shadows.sm,
-  },
-  stripeSummaryLabel: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-  stripeSummaryPrice: {
-    ...Typography.h4,
-    color: Colors.primary,
-  },
-  stripeFieldLabel: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
-    fontFamily: Typography.fontFamily.semiBold,
-    marginBottom: Spacing.xs,
-  },
-  stripeCardField: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.sm,
-    paddingHorizontal: Spacing.sm,
-    height: 48,
-    marginBottom: Spacing.xs,
-  },
-  stripeCardText: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-  },
-  stripeCardRow: {
-    flexDirection: 'row',
-    gap: Spacing.xs,
-  },
-  stripeCardHalf: {
-    flex: 1,
-  },
-  stripeBranding: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
-    textAlign: 'center',
-    marginTop: Spacing.md,
-  },
-  devToggle: {
-    alignItems: 'center',
-    paddingVertical: Spacing.sm,
-    marginTop: Spacing.sm,
-  },
-  devToggleText: {
-    fontSize: 11,
-    color: Colors.textTertiary,
-  },
-
-  // Result screens
   confirmation: {
     alignItems: 'center',
     paddingTop: Spacing.xl,

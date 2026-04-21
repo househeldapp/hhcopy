@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Colors, Typography, Spacing } from '../../src/constants';
 import { Button, TextInput } from '../../src/components/ui';
-import { useAuthStore } from '../../src/stores';
+import { pendingRegistration } from '../../src/services/pendingRegistration';
 
 function getPasswordStrength(password: string) {
   const len = password.length;
@@ -35,7 +35,6 @@ function getPasswordStrength(password: string) {
 
 export default function Register() {
   const router = useRouter();
-  const register = useAuthStore(s => s.register);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -61,7 +60,7 @@ export default function Register() {
     const isConfirmValid = confirmPassword === password;
 
     if (isEmailValid && isPasswordValid && isConfirmValid) {
-      register(email, password);
+      pendingRegistration.set({ email, password });
       router.push('/(auth)/setup-household' as Href);
     }
   };

@@ -30,11 +30,10 @@ const NAV_ITEMS: NavItem[] = [
 export default function ProfileTab() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const { getLevelInfo, getBadgesForProfile, getStreaksForProfile, loadMockData } =
-    useGamificationStore();
+  const { getLevelInfo, getBadgesForProfile, getStreaksForProfile, load } = useGamificationStore();
 
   useEffect(() => {
-    loadMockData();
+    load();
   }, []);
 
   const profileStore = useProfileStore();
