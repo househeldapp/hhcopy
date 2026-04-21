@@ -8,7 +8,6 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status, viewsets
-from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -16,7 +15,7 @@ from rest_framework.views import APIView
 
 from apps.users.models import Profile
 
-from .models import ConsentAuditEntry, DataDeletionRequest, DataExportRequest
+from .models import ConsentAuditEntry
 from .serializers import (
     ConsentAuditEntrySerializer,
     DataDeletionRequestSerializer,
@@ -51,14 +50,13 @@ def _ua(request: Request) -> str:
 
 
 def _profile_in_household(request, profile_id) -> Profile:
-    return get_object_or_404(
-        Profile, pk=profile_id, household__owner=request.user
-    )
+    return get_object_or_404(Profile, pk=profile_id, household__owner=request.user)
 
 
 # ---------------------------------------------------------------------------
 # VPC endpoints
 # ---------------------------------------------------------------------------
+
 
 class VPCInitiateView(APIView):
     permission_classes = [IsAuthenticated]
@@ -76,13 +74,15 @@ class VPCInitiateView(APIView):
             )
         except VPCError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({
-            "payment_intent_id": result["payment_intent_id"],
-            "client_secret": result["client_secret"],
-            "publishable_key": settings.STRIPE_PUBLISHABLE_KEY,
-            "amount_cents": settings.COPPA_VPC_CHARGE_CENTS,
-            "currency": "usd",
-        })
+        return Response(
+            {
+                "payment_intent_id": result["payment_intent_id"],
+                "client_secret": result["client_secret"],
+                "publishable_key": settings.STRIPE_PUBLISHABLE_KEY,
+                "amount_cents": settings.COPPA_VPC_CHARGE_CENTS,
+                "currency": "usd",
+            }
+        )
 
 
 class VPCCheckoutView(APIView):
@@ -100,8 +100,12 @@ class VPCCheckoutView(APIView):
         profile = _profile_in_household(request, serializer.validated_data["profile_id"])
 
         base = (settings.PAYMENT_WEBSITE_URL or "").rstrip("/")
-        default_success = f"{base}/profile-select?vpc=success" if base else "https://househeld.app/profile-select?vpc=success"
-        default_cancel = f"{base}/profile-select?vpc=cancel" if base else "https://househeld.app/profile-select?vpc=cancel"
+        default_success = (
+            f"{base}/profile-select?vpc=success" if base else "https://househeld.app/profile-select?vpc=success"
+        )
+        default_cancel = (
+            f"{base}/profile-select?vpc=cancel" if base else "https://househeld.app/profile-select?vpc=cancel"
+        )
 
         try:
             result = initiate_stripe_checkout_vpc(
@@ -129,15 +133,14 @@ class VPCConfirmView(APIView):
                 actor=request.user,
                 subject_profile=profile,
                 payment_intent_id=serializer.validated_data["payment_intent_id"],
-                consent_third_party_disclosure=serializer.validated_data.get(
-                    "consent_third_party_disclosure", False
-                ),
+                consent_third_party_disclosure=serializer.validated_data.get("consent_third_party_disclosure", False),
                 ip=_ip(request),
                 user_agent=_ua(request),
             )
         except VPCError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         from apps.users.serializers import ProfileSerializer
+
         return Response(ProfileSerializer(updated).data)
 
 
@@ -177,6 +180,7 @@ def stripe_webhook(request):
             try:
                 profile = Profile.objects.get(pk=subject_id)
                 from django.contrib.auth import get_user_model
+
                 User = get_user_model()
                 actor = User.objects.get(pk=actor_id)
                 # Idempotent: if already verified with this PI, skip
@@ -196,6 +200,7 @@ def stripe_webhook(request):
 # ---------------------------------------------------------------------------
 # Parent rights endpoints
 # ---------------------------------------------------------------------------
+
 
 class ProfileDataExportView(APIView):
     permission_classes = [IsAuthenticated]
@@ -260,6 +265,7 @@ class ThirdPartyDisclosureConsentView(APIView):
 # ---------------------------------------------------------------------------
 # Audit log viewset (read-only)
 # ---------------------------------------------------------------------------
+
 
 class ConsentAuditEntryViewSet(viewsets.ReadOnlyModelViewSet):
     """Parent can view the immutable audit log for their household's profiles."""

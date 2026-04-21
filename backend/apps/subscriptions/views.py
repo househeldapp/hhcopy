@@ -52,6 +52,7 @@ def _cancel_url_default() -> str:
 # Plans
 # ---------------------------------------------------------------------------
 
+
 class PlanListView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -63,6 +64,7 @@ class PlanListView(APIView):
 # ---------------------------------------------------------------------------
 # Current subscription
 # ---------------------------------------------------------------------------
+
 
 class MySubscriptionView(APIView):
     permission_classes = [IsAuthenticated]
@@ -81,6 +83,7 @@ class MySubscriptionView(APIView):
 # Checkout
 # ---------------------------------------------------------------------------
 
+
 class CheckoutSessionView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -97,9 +100,7 @@ class CheckoutSessionView(APIView):
         if data.get("plan_id"):
             plan = get_object_or_404(SubscriptionPlan, pk=data["plan_id"], is_active=True)
         else:
-            plan = get_object_or_404(
-                SubscriptionPlan, stripe_price_id=data["stripe_price_id"], is_active=True
-            )
+            plan = get_object_or_404(SubscriptionPlan, stripe_price_id=data["stripe_price_id"], is_active=True)
 
         success_url = data.get("success_url") or _success_url_default()
         cancel_url = data.get("cancel_url") or _cancel_url_default()
@@ -120,6 +121,7 @@ class CheckoutSessionView(APIView):
 # ---------------------------------------------------------------------------
 # Cancel / resume
 # ---------------------------------------------------------------------------
+
 
 class CancelSubscriptionView(APIView):
     permission_classes = [IsAuthenticated]
@@ -149,6 +151,7 @@ class ResumeSubscriptionView(APIView):
 # Events / transactions
 # ---------------------------------------------------------------------------
 
+
 class TransactionListView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -164,6 +167,7 @@ class TransactionListView(APIView):
 # ---------------------------------------------------------------------------
 # Webhook
 # ---------------------------------------------------------------------------
+
 
 @csrf_exempt
 def stripe_webhook(request):

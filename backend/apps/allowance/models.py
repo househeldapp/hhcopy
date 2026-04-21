@@ -13,9 +13,7 @@ class AllowanceConfig(models.Model):
         MONTHLY = "monthly", "Monthly"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    household = models.OneToOneField(
-        "users.Household", on_delete=models.CASCADE, related_name="allowance_config"
-    )
+    household = models.OneToOneField("users.Household", on_delete=models.CASCADE, related_name="allowance_config")
     period = models.CharField(max_length=16, choices=Period.choices, default=Period.DISABLED)
     day_of_week = models.IntegerField(default=0)  # 0=Mon ... 6=Sun
     day_of_month = models.IntegerField(default=1)  # 1-28
@@ -34,9 +32,7 @@ class AllowancePayment(models.Model):
         DECLINED = "declined", "Declined"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    profile = models.ForeignKey(
-        "users.Profile", on_delete=models.CASCADE, related_name="allowance_payments"
-    )
+    profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="allowance_payments")
     amount = models.PositiveIntegerField()
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
     period_label = models.CharField(max_length=50, blank=True, default="")
@@ -57,9 +53,7 @@ class AllowancePayment(models.Model):
 
 class PointAdjustment(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    profile = models.ForeignKey(
-        "users.Profile", on_delete=models.CASCADE, related_name="point_adjustments"
-    )
+    profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="point_adjustments")
     amount = models.IntegerField()  # positive = add, negative = remove
     reason = models.CharField(max_length=200, blank=True, default="")
     created_by = models.ForeignKey(
@@ -88,9 +82,7 @@ class PointTransaction(models.Model):
         CHORE_REWARD = "chore_reward", "Chore Reward"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    profile = models.ForeignKey(
-        "users.Profile", on_delete=models.CASCADE, related_name="point_transactions"
-    )
+    profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="point_transactions")
     type = models.CharField(max_length=24, choices=Type.choices)
     description = models.CharField(max_length=200, blank=True, default="")
     amount = models.IntegerField()

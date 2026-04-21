@@ -13,7 +13,7 @@ interface TutorialState {
   shouldShow: (id: TutorialId, profileId: string) => boolean;
 }
 
-export const useTutorialStore = create<TutorialState>((set, get) => ({
+export const useTutorialStore = create<TutorialState>(set => ({
   completedTutorials: {},
   tutorialsSkipped: {},
 

@@ -199,16 +199,19 @@ class ProfileViewSet(viewsets.ModelViewSet):
             and profile.is_under_13()
         ):
             from django.utils import timezone as djtz
+
             profile.coppa_consent_given = True
             profile.coppa_consent_date = djtz.now()
             profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
             profile.coppa_verification_ref = "household_inherited"
-            profile.save(update_fields=[
-                "coppa_consent_given",
-                "coppa_consent_date",
-                "coppa_verification_method",
-                "coppa_verification_ref",
-            ])
+            profile.save(
+                update_fields=[
+                    "coppa_consent_given",
+                    "coppa_consent_date",
+                    "coppa_verification_method",
+                    "coppa_verification_ref",
+                ]
+            )
 
     def perform_destroy(self, instance):
         # Can't delete the last admin.
@@ -247,6 +250,7 @@ class ResetDemoView(APIView):
     def post(self, request: Request) -> Response:
         from django.conf import settings
         from django.core.management import call_command
+
         if getattr(settings, "DEBUG", False) is not True:
             raise PermissionDenied("Demo reset is disabled outside dev.")
         try:
@@ -274,4 +278,5 @@ class SafeTokenRefreshView(TokenRefreshView):
             raise
         except Exception:
             from rest_framework.exceptions import AuthenticationFailed
+
             raise AuthenticationFailed("Token is no longer valid.")

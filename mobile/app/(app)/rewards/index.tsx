@@ -36,15 +36,8 @@ const FILTER_OPTIONS: { value: FilterBy; label: string }[] = [
 export default function RewardShop() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const {
-    sortBy,
-    filterBy,
-    setSortBy,
-    setFilterBy,
-    getSortedFilteredRewards,
-    checkLimit,
-    load,
-  } = useRewardStore();
+  const { sortBy, filterBy, setSortBy, setFilterBy, getSortedFilteredRewards, checkLimit, load } =
+    useRewardStore();
 
   useEffect(() => {
     load();

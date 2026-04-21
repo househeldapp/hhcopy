@@ -91,9 +91,7 @@ class Profile(models.Model):
         MEMBER = "member", "Member (Child)"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    household = models.ForeignKey(
-        Household, on_delete=models.CASCADE, related_name="profiles"
-    )
+    household = models.ForeignKey(Household, on_delete=models.CASCADE, related_name="profiles")
 
     # Identity
     name = models.CharField(max_length=50)

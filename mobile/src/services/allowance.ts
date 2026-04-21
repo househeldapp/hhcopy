@@ -144,7 +144,10 @@ export async function listPayments(
   }));
 }
 
-export async function payPayment(id: string, processorProfileId?: string): Promise<AllowancePayment> {
+export async function payPayment(
+  id: string,
+  processorProfileId?: string
+): Promise<AllowancePayment> {
   const resp = await api.post<ApiPayment>(`/allowance/payments/${id}/pay/`, {
     processor_profile_id: processorProfileId,
   });

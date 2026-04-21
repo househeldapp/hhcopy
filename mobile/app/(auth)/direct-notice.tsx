@@ -1,12 +1,5 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  StyleSheet,
-  Pressable,
-  Linking,
-} from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -39,7 +32,9 @@ export default function DirectNotice() {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
         <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile-select' as Href))}
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace('/profile-select' as Href)
+          }
           style={styles.backButton}
           hitSlop={12}
         >
@@ -97,7 +92,8 @@ export default function DirectNotice() {
               color={readNotice ? Colors.primary : Colors.textSecondary}
             />
             <Text style={styles.checkText}>
-              I am the parent or legal guardian of {params.name || 'this child'} and I have read the information above.
+              I am the parent or legal guardian of {params.name || 'this child'} and I have read the
+              information above.
             </Text>
           </Pressable>
           <Pressable
@@ -110,13 +106,15 @@ export default function DirectNotice() {
               color={thirdPartyConsent ? Colors.primary : Colors.textSecondary}
             />
             <Text style={styles.checkText}>
-              (Optional) I consent to the processors above receiving my child&apos;s data for the integral purposes listed.
+              (Optional) I consent to the processors above receiving my child&apos;s data for the
+              integral purposes listed.
             </Text>
           </Pressable>
         </View>
 
         <Text style={styles.nextStepHint}>
-          Next: we&apos;ll verify your identity as a parent via a $0.50 charge to your card — refunded immediately. This is an FTC-approved method to confirm you are an adult.
+          Next: we&apos;ll verify your identity as a parent via a $0.50 charge to your card —
+          refunded immediately. This is an FTC-approved method to confirm you are an adult.
         </Text>
 
         <Button

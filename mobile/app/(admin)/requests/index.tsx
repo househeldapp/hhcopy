@@ -254,9 +254,7 @@ export default function RequestsScreen() {
               size={18}
               color={Colors.textSecondary}
             />
-            <Text style={styles.groupTitle}>
-              Outgoing — your assignments ({outgoing.length})
-            </Text>
+            <Text style={styles.groupTitle}>Outgoing — your assignments ({outgoing.length})</Text>
           </Pressable>
           {outgoingOpen && outgoing.length === 0 ? (
             <Text style={styles.emptyGroup}>No active assignments.</Text>

@@ -4,7 +4,6 @@ from rest_framework import serializers
 
 from .models import BADGE_TIERS, BadgeAward, ChoreProgress, XPTransaction
 
-
 _TIER_LOOKUP = {tier: (name, color) for tier, name, _threshold, color in BADGE_TIERS}
 
 

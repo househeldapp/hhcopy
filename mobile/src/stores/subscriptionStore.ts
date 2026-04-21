@@ -49,9 +49,7 @@ function mapPlanToUi(
   void peer;
 }
 
-function mapSubscriptionToUi(
-  s: subscriptionsService.ApiSubscriptionDetail
-): Subscription | null {
+function mapSubscriptionToUi(s: subscriptionsService.ApiSubscriptionDetail): Subscription | null {
   if (s.status === 'none' || !s.plan) return null;
   const statusMap: Record<string, Subscription['status']> = {
     trialing: 'trial',

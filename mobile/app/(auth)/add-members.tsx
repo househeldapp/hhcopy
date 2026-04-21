@@ -25,9 +25,18 @@ import * as auth from '../../src/services/auth';
 import { api } from '../../src/services/api';
 
 const AVATAR_COLORS = [
-  '#EF4444', '#F97316', '#F59E0B', '#84CC16',
-  '#22C55E', '#06B6D4', '#3B82F6', '#6366F1',
-  '#8B5CF6', '#EC4899', '#F43F5E', '#14B8A6',
+  '#EF4444',
+  '#F97316',
+  '#F59E0B',
+  '#84CC16',
+  '#22C55E',
+  '#06B6D4',
+  '#3B82F6',
+  '#6366F1',
+  '#8B5CF6',
+  '#EC4899',
+  '#F43F5E',
+  '#14B8A6',
 ];
 
 function ageFrom(iso: string): number {
@@ -96,7 +105,13 @@ export default function AddMembers() {
 
   const finish = async () => {
     const pending = pendingRegistration.get();
-    if (!pending.admin || !pending.email || !pending.password || !pending.householdName || !pending.masterPin) {
+    if (
+      !pending.admin ||
+      !pending.email ||
+      !pending.password ||
+      !pending.householdName ||
+      !pending.masterPin
+    ) {
       Alert.alert('Missing info', 'Please start from the beginning of signup.');
       router.replace('/(auth)/register' as Href);
       return;
@@ -188,7 +203,9 @@ export default function AddMembers() {
 
           {members.map((m, idx) => (
             <View key={idx} style={styles.memberRow}>
-              <View style={[styles.avatarSmall, { backgroundColor: m.avatarColor ?? Colors.border }]}>
+              <View
+                style={[styles.avatarSmall, { backgroundColor: m.avatarColor ?? Colors.border }]}
+              >
                 <Text style={styles.avatarInitial}>{m.name.charAt(0).toUpperCase()}</Text>
               </View>
               <View style={{ flex: 1 }}>
@@ -252,12 +269,7 @@ export default function AddMembers() {
               </View>
 
               <View style={styles.section}>
-                <DateWheelPicker
-                  label="Date of birth"
-                  value={dob}
-                  onChange={setDob}
-                  mode="date"
-                />
+                <DateWheelPicker label="Date of birth" value={dob} onChange={setDob} mode="date" />
               </View>
 
               {role === 'admin' ? (

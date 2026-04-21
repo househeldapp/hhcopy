@@ -107,7 +107,9 @@ export default function VPCVerification() {
       setState('presenting');
       try {
         const origin =
-          typeof window !== 'undefined' ? window.location.origin : 'https://househeld-web.vercel.app';
+          typeof window !== 'undefined'
+            ? window.location.origin
+            : 'https://househeld-web.vercel.app';
         const successUrl = `${origin}/profile-select?vpc=success&profile=${profileId}`;
         const cancelUrl = `${origin}/profile-select?vpc=cancel`;
         const resp = await compliance.initiateVPCCheckout(profileId, successUrl, cancelUrl);
@@ -180,7 +182,9 @@ export default function VPCVerification() {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
         <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile-select' as Href))}
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace('/profile-select' as Href)
+          }
           style={styles.backButton}
           hitSlop={12}
         >
@@ -208,7 +212,10 @@ export default function VPCVerification() {
         <View style={styles.infoBox}>
           <InfoRow icon="shield-checkmark-outline" text="FTC-approved verification method" />
           <InfoRow icon="refresh-outline" text={`$${amountDollars} refunded instantly`} />
-          <InfoRow icon="lock-closed-outline" text="Payment processed by Stripe; we never see your card" />
+          <InfoRow
+            icon="lock-closed-outline"
+            text="Payment processed by Stripe; we never see your card"
+          />
         </View>
 
         {errorMsg ? (
@@ -242,20 +249,10 @@ export default function VPCVerification() {
             />
           ) : null}
           {state === 'error' ? (
-            <Button
-              title="Try again"
-              onPress={prepare}
-              variant="primary"
-              fullWidth
-            />
+            <Button title="Try again" onPress={prepare} variant="primary" fullWidth />
           ) : null}
           {state === 'verified' ? (
-            <Button
-              title="Continue"
-              onPress={handleContinue}
-              variant="primary"
-              fullWidth
-            />
+            <Button title="Continue" onPress={handleContinue} variant="primary" fullWidth />
           ) : null}
           {state === 'error' ? (
             <Button

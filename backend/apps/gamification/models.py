@@ -4,7 +4,6 @@ import uuid
 
 from django.db import models
 
-
 BADGE_TIERS = [
     (1, "Common", 1, "#9ca3af"),
     (2, "Uncommon", 10, "#22c55e"),
@@ -32,12 +31,8 @@ class ChoreProgress(models.Model):
     """Per-profile per-chore completion count. Drives badge tier progression."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    profile = models.ForeignKey(
-        "users.Profile", on_delete=models.CASCADE, related_name="chore_progress"
-    )
-    chore = models.ForeignKey(
-        "chores.Chore", on_delete=models.CASCADE, related_name="progress"
-    )
+    profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="chore_progress")
+    chore = models.ForeignKey("chores.Chore", on_delete=models.CASCADE, related_name="progress")
 
     completion_count = models.PositiveIntegerField(default=0)
     current_tier = models.PositiveSmallIntegerField(default=0)
@@ -55,12 +50,8 @@ class ChoreProgress(models.Model):
 
 class BadgeAward(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    profile = models.ForeignKey(
-        "users.Profile", on_delete=models.CASCADE, related_name="badges"
-    )
-    chore = models.ForeignKey(
-        "chores.Chore", on_delete=models.CASCADE, related_name="badges_awarded"
-    )
+    profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="badges")
+    chore = models.ForeignKey("chores.Chore", on_delete=models.CASCADE, related_name="badges_awarded")
     tier = models.PositiveSmallIntegerField()
     awarded_at = models.DateTimeField(auto_now_add=True)
 
@@ -68,9 +59,7 @@ class BadgeAward(models.Model):
         db_table = "badge_awards"
         ordering = ["-awarded_at"]
         constraints = [
-            models.UniqueConstraint(
-                fields=["profile", "chore", "tier"], name="unique_profile_chore_tier"
-            ),
+            models.UniqueConstraint(fields=["profile", "chore", "tier"], name="unique_profile_chore_tier"),
         ]
 
 
@@ -81,9 +70,7 @@ class XPTransaction(models.Model):
         BADGE = "badge", "Badge"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    profile = models.ForeignKey(
-        "users.Profile", on_delete=models.CASCADE, related_name="xp_transactions"
-    )
+    profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="xp_transactions")
     amount = models.IntegerField()
     source = models.CharField(max_length=16, choices=Source.choices)
     reference_id = models.UUIDField(null=True, blank=True)

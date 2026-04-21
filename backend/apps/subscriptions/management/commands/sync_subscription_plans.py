@@ -73,9 +73,7 @@ class Command(BaseCommand):
 
             interval = (price.recurring or {}).get("interval", "month")
             interval_value = (
-                SubscriptionPlan.Interval.YEARLY
-                if interval == "year"
-                else SubscriptionPlan.Interval.MONTHLY
+                SubscriptionPlan.Interval.YEARLY if interval == "year" else SubscriptionPlan.Interval.MONTHLY
             )
             plan_name = "Annual" if interval_value == SubscriptionPlan.Interval.YEARLY else "Monthly"
 

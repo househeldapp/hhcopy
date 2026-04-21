@@ -22,7 +22,7 @@ Creds:
 from __future__ import annotations
 
 import random
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -434,11 +434,7 @@ class Command(BaseCommand):
             self.stdout.write("Deleted existing demo user + cascade.")
 
         if User.objects.filter(email=DEMO_EMAIL).exists():
-            self.stdout.write(
-                self.style.WARNING(
-                    f"Demo user {DEMO_EMAIL} already exists. Use --reset to recreate."
-                )
-            )
+            self.stdout.write(self.style.WARNING(f"Demo user {DEMO_EMAIL} already exists. Use --reset to recreate."))
             return
 
         now = djtz.now()
@@ -470,9 +466,7 @@ class Command(BaseCommand):
             for order, item in enumerate(checklist_items):
                 ChecklistItem.objects.create(chore=chore, order=order, description=item)
             for i, name in enumerate(assignees):
-                ChoreAssignment.objects.create(
-                    chore=chore, profile=profiles_by_name[name], rotation_order=i
-                )
+                ChoreAssignment.objects.create(chore=chore, profile=profiles_by_name[name], rotation_order=i)
             chores_by_name[chore.name] = chore
 
         for day_offset in range(-14, 8):
@@ -488,19 +482,13 @@ class Command(BaseCommand):
                     roll = random.random()
                     if roll < 0.05:
                         continue
-                    status = (
-                        ChoreInstance.Status.REJECTED
-                        if roll < 0.15
-                        else ChoreInstance.Status.APPROVED
-                    )
+                    status = ChoreInstance.Status.REJECTED if roll < 0.15 else ChoreInstance.Status.APPROVED
                 elif day_offset == -1:
                     if chore.requires_photo:
                         status = ChoreInstance.Status.AWAITING_APPROVAL
                     else:
                         status = (
-                            ChoreInstance.Status.APPROVED
-                            if random.random() < 0.8
-                            else ChoreInstance.Status.INCOMPLETE
+                            ChoreInstance.Status.APPROVED if random.random() < 0.8 else ChoreInstance.Status.INCOMPLETE
                         )
                 elif day_offset == 0:
                     roll = random.random()
@@ -522,7 +510,7 @@ class Command(BaseCommand):
                 )
 
                 if status == ChoreInstance.Status.APPROVED:
-                    completed_at = datetime.combine(d, time(17, 0), tzinfo=timezone.utc)
+                    completed_at = datetime.combine(d, time(17, 0), tzinfo=UTC)
                     approved_at = completed_at + timedelta(minutes=30)
                     instance.completed_at = completed_at
                     instance.approved_at = approved_at
@@ -606,8 +594,8 @@ class Command(BaseCommand):
                 status=ChoreInstance.Status.APPROVED,
                 per_instance_reward_points=50,
                 requested_by=profiles_by_name["Dad"],
-                completed_at=datetime.combine(d, time(15, 0), tzinfo=timezone.utc),
-                approved_at=datetime.combine(d, time(15, 30), tzinfo=timezone.utc),
+                completed_at=datetime.combine(d, time(15, 0), tzinfo=UTC),
+                approved_at=datetime.combine(d, time(15, 30), tzinfo=UTC),
                 approved_by=profiles_by_name["Dad"],
                 xp_awarded=50,
             )
@@ -744,17 +732,23 @@ class Command(BaseCommand):
 
         # Emma: long streak on Make Bed (tier 4), also tier 2 on Walk the Dog
         ChoreProgress.objects.create(
-            profile=emma, chore=make_bed,
-            completion_count=42, current_tier=4,
-            current_streak=11, longest_streak=18,
+            profile=emma,
+            chore=make_bed,
+            completion_count=42,
+            current_tier=4,
+            current_streak=11,
+            longest_streak=18,
             last_completed_date=today,
         )
         for tier in (1, 2, 3, 4):
             BadgeAward.objects.create(profile=emma, chore=make_bed, tier=tier)
         ChoreProgress.objects.create(
-            profile=emma, chore=walk_dog,
-            completion_count=22, current_tier=2,
-            current_streak=6, longest_streak=9,
+            profile=emma,
+            chore=walk_dog,
+            completion_count=22,
+            current_tier=2,
+            current_streak=6,
+            longest_streak=9,
             last_completed_date=today - timedelta(days=1),
         )
         for tier in (1, 2):
@@ -762,17 +756,23 @@ class Command(BaseCommand):
 
         # Jack: tier 2 on Take Out Trash, tier 2 on Make Bed
         ChoreProgress.objects.create(
-            profile=jack, chore=trash,
-            completion_count=16, current_tier=2,
-            current_streak=4, longest_streak=7,
+            profile=jack,
+            chore=trash,
+            completion_count=16,
+            current_tier=2,
+            current_streak=4,
+            longest_streak=7,
             last_completed_date=today - timedelta(days=1),
         )
         for tier in (1, 2):
             BadgeAward.objects.create(profile=jack, chore=trash, tier=tier)
         ChoreProgress.objects.create(
-            profile=jack, chore=make_bed,
-            completion_count=26, current_tier=2,
-            current_streak=8, longest_streak=14,
+            profile=jack,
+            chore=make_bed,
+            completion_count=26,
+            current_tier=2,
+            current_streak=8,
+            longest_streak=14,
             last_completed_date=today,
         )
         for tier in (1, 2):
@@ -780,16 +780,22 @@ class Command(BaseCommand):
 
         # Lily: just getting started — tier 1 on Brush Teeth + Make Bed
         ChoreProgress.objects.create(
-            profile=lily, chore=brush,
-            completion_count=8, current_tier=1,
-            current_streak=5, longest_streak=5,
+            profile=lily,
+            chore=brush,
+            completion_count=8,
+            current_tier=1,
+            current_streak=5,
+            longest_streak=5,
             last_completed_date=today,
         )
         BadgeAward.objects.create(profile=lily, chore=brush, tier=1)
         ChoreProgress.objects.create(
-            profile=lily, chore=make_bed,
-            completion_count=6, current_tier=1,
-            current_streak=3, longest_streak=4,
+            profile=lily,
+            chore=make_bed,
+            completion_count=6,
+            current_tier=1,
+            current_streak=3,
+            longest_streak=4,
             last_completed_date=today,
         )
         BadgeAward.objects.create(profile=lily, chore=make_bed, tier=1)
@@ -799,7 +805,8 @@ class Command(BaseCommand):
         for i, reward_name in enumerate(["Extra Screen Time (30m)", "Stay Up Late (30m)"]):
             r = rewards_by_name[reward_name]
             Redemption.objects.create(
-                reward=r, profile=jack,
+                reward=r,
+                profile=jack,
                 points_spent=r.user_pricing["__all__"],
                 status=Redemption.Status.APPROVED,
                 created_at=djtz.now() - timedelta(days=7 + i * 4),
@@ -809,7 +816,8 @@ class Command(BaseCommand):
         # Lily: 1 prior approved treat
         ice = rewards_by_name["Ice Cream Trip"]
         Redemption.objects.create(
-            reward=ice, profile=lily,
+            reward=ice,
+            profile=lily,
             points_spent=ice.user_pricing["__all__"],
             status=Redemption.Status.APPROVED,
             created_at=djtz.now() - timedelta(days=6),
@@ -820,46 +828,28 @@ class Command(BaseCommand):
         # --- Notifications: spread across every profile ------------------
         notifs = [
             # Mom — admin action queue
-            (mom, Notification.Type.CHORE_PENDING, "Chore awaiting approval",
-             "Emma completed 'Clean Kitchen'"),
-            (mom, Notification.Type.CHORE_REQUEST_RECEIVED, "New chore request",
-             "Emma wants to do: Wash the Car"),
-            (mom, Notification.Type.CHORE_REQUEST_RECEIVED, "New chore request",
-             "Jack wants to do: Organize Garage"),
-            (mom, Notification.Type.CHORE_PENDING, "Chore awaiting approval",
-             "Jack marked 'Take Out Trash' complete"),
+            (mom, Notification.Type.CHORE_PENDING, "Chore awaiting approval", "Emma completed 'Clean Kitchen'"),
+            (mom, Notification.Type.CHORE_REQUEST_RECEIVED, "New chore request", "Emma wants to do: Wash the Car"),
+            (mom, Notification.Type.CHORE_REQUEST_RECEIVED, "New chore request", "Jack wants to do: Organize Garage"),
+            (mom, Notification.Type.CHORE_PENDING, "Chore awaiting approval", "Jack marked 'Take Out Trash' complete"),
             # Dad — approval confirmations + reward queue
-            (dad, Notification.Type.REWARD_APPROVED, "Reward approved",
-             "You approved Emma's Ice Cream Trip"),
-            (dad, Notification.Type.CHORE_PENDING, "Chore awaiting approval",
-             "Review Emma's kitchen photo"),
-            (dad, Notification.Type.CHORE_REQUEST_RECEIVED, "New chore request",
-             "Jack wants to do: Organize Garage"),
+            (dad, Notification.Type.REWARD_APPROVED, "Reward approved", "You approved Emma's Ice Cream Trip"),
+            (dad, Notification.Type.CHORE_PENDING, "Chore awaiting approval", "Review Emma's kitchen photo"),
+            (dad, Notification.Type.CHORE_REQUEST_RECEIVED, "New chore request", "Jack wants to do: Organize Garage"),
             # Emma
-            (emma, Notification.Type.CHORE_APPROVED, "Chore approved!",
-             "You earned 20 pts for Clean Kitchen"),
-            (emma, Notification.Type.BADGE_EARNED, "New badge!",
-             "Tier 4 badge on Make Bed"),
-            (emma, Notification.Type.LEVEL_UP, "Level up!",
-             "You reached level 4"),
-            (emma, Notification.Type.REWARD_APPROVED, "Reward approved!",
-             "Enjoy your ice cream trip"),
+            (emma, Notification.Type.CHORE_APPROVED, "Chore approved!", "You earned 20 pts for Clean Kitchen"),
+            (emma, Notification.Type.BADGE_EARNED, "New badge!", "Tier 4 badge on Make Bed"),
+            (emma, Notification.Type.LEVEL_UP, "Level up!", "You reached level 4"),
+            (emma, Notification.Type.REWARD_APPROVED, "Reward approved!", "Enjoy your ice cream trip"),
             # Jack
-            (jack, Notification.Type.CHORE_REJECTED, "Chore needs redo",
-             "Forgot to empty the dish drainer."),
-            (jack, Notification.Type.ALLOWANCE_PAID, "Allowance paid",
-             "$4 for last week"),
-            (jack, Notification.Type.CHORE_REQUEST_ASSIGNED, "New chore request",
-             "Mom wants you to wash the car"),
-            (jack, Notification.Type.BADGE_EARNED, "New badge!",
-             "Tier 2 badge on Take Out Trash"),
+            (jack, Notification.Type.CHORE_REJECTED, "Chore needs redo", "Forgot to empty the dish drainer."),
+            (jack, Notification.Type.ALLOWANCE_PAID, "Allowance paid", "$4 for last week"),
+            (jack, Notification.Type.CHORE_REQUEST_ASSIGNED, "New chore request", "Mom wants you to wash the car"),
+            (jack, Notification.Type.BADGE_EARNED, "New badge!", "Tier 2 badge on Take Out Trash"),
             # Lily
-            (lily, Notification.Type.CHORE_APPROVED, "Chore approved!",
-             "You earned 5 pts for Brush Teeth"),
-            (lily, Notification.Type.ALLOWANCE_PAID, "Allowance paid",
-             "$2 for last week"),
-            (lily, Notification.Type.BADGE_EARNED, "First badge!",
-             "Tier 1 badge on Brush Teeth"),
+            (lily, Notification.Type.CHORE_APPROVED, "Chore approved!", "You earned 5 pts for Brush Teeth"),
+            (lily, Notification.Type.ALLOWANCE_PAID, "Allowance paid", "$2 for last week"),
+            (lily, Notification.Type.BADGE_EARNED, "First badge!", "Tier 1 badge on Brush Teeth"),
         ]
         for profile, typ, title, body in notifs:
             Notification.objects.create(
@@ -876,12 +866,16 @@ class Command(BaseCommand):
         # shows matching history, not a blank ledger.
         for _i in range(6):
             XPTransaction.objects.create(
-                profile=mom, amount=20, source=XPTransaction.Source.BONUS,
+                profile=mom,
+                amount=20,
+                source=XPTransaction.Source.BONUS,
                 description="Approved a chore",
             )
         for _i in range(4):
             XPTransaction.objects.create(
-                profile=dad, amount=25, source=XPTransaction.Source.BONUS,
+                profile=dad,
+                amount=25,
+                source=XPTransaction.Source.BONUS,
                 description="Processed a redemption",
             )
 

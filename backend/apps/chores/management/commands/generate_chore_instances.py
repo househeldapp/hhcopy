@@ -19,7 +19,6 @@ from django.db import transaction
 
 from apps.chores.models import Chore, ChoreInstance
 
-
 # Python weekday(): Monday=0 ... Sunday=6 — matches mobile's recurrence_days convention
 
 
@@ -78,9 +77,7 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options) -> None:
         start_date: date = (
-            datetime.strptime(options["date"], "%Y-%m-%d").date()
-            if options.get("date")
-            else date.today()
+            datetime.strptime(options["date"], "%Y-%m-%d").date() if options.get("date") else date.today()
         )
         days: int = max(1, int(options["days"]))
 
@@ -102,9 +99,7 @@ class Command(BaseCommand):
                     if not profile.is_active:
                         continue
                     # Idempotency: skip if an instance already exists.
-                    exists = ChoreInstance.objects.filter(
-                        chore=chore, assigned_to=profile, due_date=target
-                    ).exists()
+                    exists = ChoreInstance.objects.filter(chore=chore, assigned_to=profile, due_date=target).exists()
                     if exists:
                         skipped_count += 1
                         continue
@@ -118,7 +113,5 @@ class Command(BaseCommand):
                     created_count += 1
 
         self.stdout.write(
-            self.style.SUCCESS(
-                f"Generated {created_count} new instance(s), skipped {skipped_count} existing."
-            )
+            self.style.SUCCESS(f"Generated {created_count} new instance(s), skipped {skipped_count} existing.")
         )

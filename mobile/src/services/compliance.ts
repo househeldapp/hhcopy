@@ -66,9 +66,7 @@ export interface DataExportResponse {
 }
 
 export async function exportProfileData(profileId: string): Promise<DataExportResponse> {
-  const resp = await api.post<DataExportResponse>(
-    `/compliance/profiles/${profileId}/data-export/`
-  );
+  const resp = await api.post<DataExportResponse>(`/compliance/profiles/${profileId}/data-export/`);
   return resp.data;
 }
 
@@ -80,9 +78,7 @@ export interface DeletionResponse {
 }
 
 export async function deleteProfileData(profileId: string): Promise<DeletionResponse> {
-  const resp = await api.post<DeletionResponse>(
-    `/compliance/profiles/${profileId}/delete/`
-  );
+  const resp = await api.post<DeletionResponse>(`/compliance/profiles/${profileId}/delete/`);
   return resp.data;
 }
 

@@ -6,14 +6,14 @@ awards new BadgeAwards as tiers are crossed.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date, timedelta
-from typing import Iterable
 
 from django.db import transaction
 
 from apps.users.models import Profile
 
-from .models import BADGE_TIERS, BadgeAward, ChoreProgress, XPTransaction, tier_for_count
+from .models import BadgeAward, ChoreProgress, XPTransaction, tier_for_count
 
 
 @transaction.atomic
@@ -107,19 +107,18 @@ def leaderboard_for_household(household, period: str | None = None) -> Iterable[
         if period_start is None:
             xp = profile.total_xp
         else:
-            xp = sum(
-                t.amount
-                for t in profile.xp_transactions.filter(created_at__date__gte=period_start)
-            )
-        entries.append({
-            "profile_id": str(profile.id),
-            "profile_name": profile.name,
-            "avatar_url": profile.avatar_url,
-            "avatar_color": profile.avatar_color,
-            "role": profile.role,
-            "total_xp": xp,
-            "current_level": profile.current_level,
-        })
+            xp = sum(t.amount for t in profile.xp_transactions.filter(created_at__date__gte=period_start))
+        entries.append(
+            {
+                "profile_id": str(profile.id),
+                "profile_name": profile.name,
+                "avatar_url": profile.avatar_url,
+                "avatar_color": profile.avatar_color,
+                "role": profile.role,
+                "total_xp": xp,
+                "current_level": profile.current_level,
+            }
+        )
     entries.sort(key=lambda e: e["total_xp"], reverse=True)
     for rank, e in enumerate(entries, 1):
         e["rank"] = rank

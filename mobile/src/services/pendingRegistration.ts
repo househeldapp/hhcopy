@@ -41,10 +41,10 @@ export const pendingRegistration = {
   isComplete(): boolean {
     return Boolean(
       pending.email &&
-        pending.password &&
-        pending.householdName &&
-        pending.masterPin &&
-        pending.admin
+      pending.password &&
+      pending.householdName &&
+      pending.masterPin &&
+      pending.admin
     );
   },
 };

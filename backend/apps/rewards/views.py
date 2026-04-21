@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -49,9 +49,9 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         if not self.request.user.is_authenticated:
             return Redemption.objects.none()
         qs = Redemption.objects.filter(reward__household__owner=self.request.user)
-        if (profile_id := self.request.query_params.get("profile")):
+        if profile_id := self.request.query_params.get("profile"):
             qs = qs.filter(profile_id=profile_id)
-        if (status_f := self.request.query_params.get("status")):
+        if status_f := self.request.query_params.get("status"):
             qs = qs.filter(status=status_f)
         return qs
 
@@ -73,9 +73,7 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         if price is None:
             raise ValidationError("No price configured for this profile.")
         if profile.points_balance < price:
-            raise ValidationError(
-                f"Insufficient points. Needs {price}, has {profile.points_balance}."
-            )
+            raise ValidationError(f"Insufficient points. Needs {price}, has {profile.points_balance}.")
 
         # Deduct points and create redemption
         profile.points_balance -= price
@@ -85,14 +83,10 @@ class RedemptionViewSet(viewsets.ModelViewSet):
             reward=reward,
             profile=profile,
             points_spent=price,
-            status=(
-                Redemption.Status.PENDING
-                if reward.requires_approval
-                else Redemption.Status.APPROVED
-            ),
+            status=(Redemption.Status.PENDING if reward.requires_approval else Redemption.Status.APPROVED),
             scheduled_date=data.get("scheduled_date"),
             scheduled_time=data.get("scheduled_time"),
-            processed_at=datetime.now(timezone.utc) if not reward.requires_approval else None,
+            processed_at=datetime.now(UTC) if not reward.requires_approval else None,
         )
         PointTransaction.objects.create(
             profile=profile,
@@ -112,14 +106,12 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         approver_id = request.data.get("approver_profile_id")
         approver = None
         if approver_id:
-            approver = get_object_or_404(
-                Profile, id=approver_id, household__owner=request.user
-            )
+            approver = get_object_or_404(Profile, id=approver_id, household__owner=request.user)
             if not approver.is_admin:
                 raise PermissionDenied("Only admin profiles can approve redemptions.")
         redemption.status = Redemption.Status.APPROVED
         redemption.approved_by = approver
-        redemption.processed_at = datetime.now(timezone.utc)
+        redemption.processed_at = datetime.now(UTC)
         redemption.save()
         return Response(RedemptionSerializer(redemption).data)
 
@@ -139,7 +131,7 @@ class RedemptionViewSet(viewsets.ModelViewSet):
 
         redemption.status = Redemption.Status.DENIED
         redemption.denial_reason = serializer.validated_data.get("reason", "")
-        redemption.processed_at = datetime.now(timezone.utc)
+        redemption.processed_at = datetime.now(UTC)
         redemption.save()
         PointTransaction.objects.create(
             profile=profile,

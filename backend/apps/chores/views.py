@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
@@ -16,7 +16,7 @@ from apps.notifications.models import Notification
 from apps.notifications.services import notify, notify_admins
 from apps.users.models import Household, Profile
 
-from .models import Chore, ChoreAssignment, ChoreInstance
+from .models import Chore, ChoreInstance
 
 
 def _instance_reward_points(instance) -> int:
@@ -34,6 +34,8 @@ def _log_chore_reward(profile, chore, instance) -> None:
         amount=_instance_reward_points(instance),
         reference_id=instance.id,
     )
+
+
 from .serializers import (
     ChoreInstanceSerializer,
     ChoreSerializer,
@@ -56,9 +58,8 @@ class ChoreViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         if not self.request.user.is_authenticated:
             return Chore.objects.none()
-        return (
-            Chore.objects.filter(household__owner=self.request.user)
-            .prefetch_related("checklist_items", "assignments")
+        return Chore.objects.filter(household__owner=self.request.user).prefetch_related(
+            "checklist_items", "assignments"
         )
 
     def perform_create(self, serializer):
@@ -98,15 +99,13 @@ class ChoreViewSet(viewsets.ModelViewSet):
         due_time = serializer.validated_data.get("due_time") or chore.complete_by_time
         reward_points = serializer.validated_data.get("reward_points")
 
-        assignees = Profile.objects.filter(
-            id__in=assignee_ids, household=chore.household
-        )
+        assignees = Profile.objects.filter(id__in=assignee_ids, household=chore.household)
         if assignees.count() != len(assignee_ids):
             raise ValidationError("One or more assignees not in this household.")
 
-        blocked = chore.instances.filter(
-            assigned_to__in=assignees, status__in=active_statuses
-        ).values_list("assigned_to_id", flat=True)
+        blocked = chore.instances.filter(assigned_to__in=assignees, status__in=active_statuses).values_list(
+            "assigned_to_id", flat=True
+        )
         if blocked:
             raise ValidationError(
                 {"assignee_ids": f"Users already have an active instance of this chore: {list(blocked)}"}
@@ -136,9 +135,7 @@ class ChoreViewSet(viewsets.ModelViewSet):
             chore.default_request_points = reward_points
             chore.save(update_fields=["default_request_points"])
 
-        return Response(
-            ChoreInstanceSerializer(created, many=True).data, status=status.HTTP_201_CREATED
-        )
+        return Response(ChoreInstanceSerializer(created, many=True).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="kid-request")
     def kid_request(self, request: Request, pk=None) -> Response:
@@ -164,7 +161,7 @@ class ChoreViewSet(viewsets.ModelViewSet):
         if chore.instances.filter(assigned_to=profile, status__in=active_statuses).exists():
             raise ValidationError("You already have an active request for this chore.")
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         instance = ChoreInstance.objects.create(
             chore=chore,
             assigned_to=profile,
@@ -180,9 +177,7 @@ class ChoreViewSet(viewsets.ModelViewSet):
             body=f"{profile.name} wants to do: {chore.name}",
             data={"chore_instance_id": str(instance.id), "chore_id": str(chore.id)},
         )
-        return Response(
-            ChoreInstanceSerializer(instance).data, status=status.HTTP_201_CREATED
-        )
+        return Response(ChoreInstanceSerializer(instance).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="generate-on-request")
     def generate_on_request(self, request: Request, pk=None) -> Response:
@@ -204,13 +199,11 @@ class ChoreViewSet(viewsets.ModelViewSet):
                 status=ChoreInstance.Status.INCOMPLETE,
             )
             assignment.times_assigned += 1
-            assignment.last_assigned = datetime.now(timezone.utc)
+            assignment.last_assigned = datetime.now(UTC)
             assignment.save(update_fields=["times_assigned", "last_assigned"])
             created.append(instance)
 
-        return Response(
-            ChoreInstanceSerializer(created, many=True).data, status=status.HTTP_201_CREATED
-        )
+        return Response(ChoreInstanceSerializer(created, many=True).data, status=status.HTTP_201_CREATED)
 
 
 class ChoreInstanceViewSet(viewsets.ModelViewSet):
@@ -221,34 +214,32 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         if not self.request.user.is_authenticated:
             return ChoreInstance.objects.none()
-        qs = ChoreInstance.objects.filter(
-            chore__household__owner=self.request.user
-        ).select_related("chore", "assigned_to", "approved_by")
+        qs = ChoreInstance.objects.filter(chore__household__owner=self.request.user).select_related(
+            "chore", "assigned_to", "approved_by"
+        )
 
         params = self.request.query_params
-        if (profile_id := params.get("profile")):
+        if profile_id := params.get("profile"):
             qs = qs.filter(assigned_to_id=profile_id)
-        if (status_f := params.get("status")):
+        if status_f := params.get("status"):
             qs = qs.filter(status=status_f)
-        if (start := params.get("start")):
+        if start := params.get("start"):
             qs = qs.filter(due_date__gte=start)
-        if (end := params.get("end")):
+        if end := params.get("end"):
             qs = qs.filter(due_date__lte=end)
-        if (due := params.get("due_date")):
+        if due := params.get("due_date"):
             qs = qs.filter(due_date=due)
         return qs
 
     def _profile_in_household(self, profile_id):
-        return get_object_or_404(
-            Profile, pk=profile_id, household__owner=self.request.user
-        )
+        return get_object_or_404(Profile, pk=profile_id, household__owner=self.request.user)
 
     @action(detail=True, methods=["post"])
     def complete(self, request: Request, pk=None) -> Response:
         instance = self.get_object()
         serializer = CompleteInstanceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         instance.checklist_completed = serializer.validated_data["checklist_completed"]
         instance.photos = serializer.validated_data["photos"]
         instance.completed_at = now
@@ -273,8 +264,11 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             profile.total_xp += points
             profile.save(update_fields=["points_balance", "total_xp"])
             summary = award_for_chore_completion(
-                profile, instance.chore, points,
-                completion_date=now.date(), reference_id=instance.id,
+                profile,
+                instance.chore,
+                points,
+                completion_date=now.date(),
+                reference_id=instance.id,
             )
             instance.current_streak = summary["current_streak"]
             instance.save(update_fields=["current_streak"])
@@ -319,7 +313,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             approver = self._profile_in_household(approver_id)
             if not approver.is_admin:
                 raise PermissionDenied("Only admin profiles can approve chores.")
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         points = _instance_reward_points(instance)
         instance.status = ChoreInstance.Status.APPROVED
         instance.approved_at = now
@@ -331,8 +325,11 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         profile.total_xp += points
         profile.save(update_fields=["points_balance", "total_xp"])
         summary = award_for_chore_completion(
-            profile, instance.chore, points,
-            completion_date=now.date(), reference_id=instance.id,
+            profile,
+            instance.chore,
+            points,
+            completion_date=now.date(),
+            reference_id=instance.id,
         )
         instance.current_streak = summary["current_streak"]
         instance.save(update_fields=["current_streak"])

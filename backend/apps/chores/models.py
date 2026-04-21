@@ -23,9 +23,7 @@ class Chore(models.Model):
         HIGH = 3, "High"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    household = models.ForeignKey(
-        "users.Household", on_delete=models.CASCADE, related_name="chores"
-    )
+    household = models.ForeignKey("users.Household", on_delete=models.CASCADE, related_name="chores")
 
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True, default="")
@@ -37,12 +35,8 @@ class Chore(models.Model):
     requires_photo = models.BooleanField(default=False)
     requires_approval = models.BooleanField(default=True)
 
-    schedule_type = models.CharField(
-        max_length=16, choices=ScheduleType.choices, default=ScheduleType.RECURRING
-    )
-    recurrence_pattern = models.CharField(
-        max_length=16, choices=RecurrencePattern.choices, blank=True, default=""
-    )
+    schedule_type = models.CharField(max_length=16, choices=ScheduleType.choices, default=ScheduleType.RECURRING)
+    recurrence_pattern = models.CharField(max_length=16, choices=RecurrencePattern.choices, blank=True, default="")
     recurrence_days = models.JSONField(default=list, blank=True)
     monthly_days = models.JSONField(default=list, blank=True)
     monthly_rules = models.JSONField(default=list, blank=True)
@@ -79,9 +73,7 @@ class ChecklistItem(models.Model):
 class ChoreAssignment(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     chore = models.ForeignKey(Chore, on_delete=models.CASCADE, related_name="assignments")
-    profile = models.ForeignKey(
-        "users.Profile", on_delete=models.CASCADE, related_name="chore_assignments"
-    )
+    profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="chore_assignments")
     rotation_order = models.PositiveIntegerField(default=0)
     times_assigned = models.PositiveIntegerField(default=0)
     last_assigned = models.DateTimeField(null=True, blank=True)
@@ -108,9 +100,7 @@ class ChoreInstance(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     chore = models.ForeignKey(Chore, on_delete=models.CASCADE, related_name="instances")
-    assigned_to = models.ForeignKey(
-        "users.Profile", on_delete=models.CASCADE, related_name="chore_instances"
-    )
+    assigned_to = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="chore_instances")
 
     due_date = models.DateField()
     due_time = models.TimeField(default="23:59")

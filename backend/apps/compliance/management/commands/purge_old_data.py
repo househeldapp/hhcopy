@@ -26,7 +26,6 @@ from apps.compliance.models import DataExportRequest
 from apps.gamification.models import XPTransaction
 from apps.notifications.models import Notification
 
-
 # Retention windows — document these in the public privacy policy.
 CHORE_INSTANCE_RETENTION_DAYS = 365  # approved/rejected chore instances
 NOTIFICATION_RETENTION_DAYS = 90
@@ -95,8 +94,10 @@ class Command(BaseCommand):
                 status=DataExportRequest.Status.EXPIRED,
             )
 
-        self.stdout.write(self.style.SUCCESS(
-            f"\nDeleted: chore_instances={deleted_ci}, notifications={deleted_n}, "
-            f"xp_transactions={deleted_xp}, point_transactions={deleted_pt}, "
-            f"expired_exports_cleared={cleared_exports}"
-        ))
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"\nDeleted: chore_instances={deleted_ci}, notifications={deleted_n}, "
+                f"xp_transactions={deleted_xp}, point_transactions={deleted_pt}, "
+                f"expired_exports_cleared={cleared_exports}"
+            )
+        )

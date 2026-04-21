@@ -36,7 +36,5 @@ def notify_admins(
 ) -> list[Notification]:
     notifications = []
     for admin in household.profiles.filter(role=Profile.Role.ADMIN, is_active=True):
-        notifications.append(
-            notify(admin, type=type, title=title, body=body, data=data)
-        )
+        notifications.append(notify(admin, type=type, title=title, body=body, data=data))
     return notifications

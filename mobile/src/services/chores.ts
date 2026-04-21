@@ -163,7 +163,7 @@ async function getAll<T>(path: string, params?: Record<string, string>): Promise
   const results: T[] = [];
   let pageNumber = 1;
   // Loop as a safety net in case a household ever exceeds 500 rows.
-  while (true) {
+  for (;;) {
     const resp = await api.get<Paginated<T>>(path, {
       params: { page_size: '500', page: String(pageNumber), ...(params ?? {}) },
     });

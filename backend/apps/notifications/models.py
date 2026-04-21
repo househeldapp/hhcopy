@@ -14,9 +14,7 @@ class DeviceToken(models.Model):
         WEB = "web", "Web"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    profile = models.ForeignKey(
-        "users.Profile", on_delete=models.CASCADE, related_name="device_tokens"
-    )
+    profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="device_tokens")
     token = models.TextField()
     platform = models.CharField(max_length=10, choices=Platform.choices)
     is_active = models.BooleanField(default=True)
@@ -49,9 +47,7 @@ class Notification(models.Model):
         CHORE_REQUEST_ASSIGNED = "chore_request_assigned", "On-Request Chore Assigned"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    profile = models.ForeignKey(
-        "users.Profile", on_delete=models.CASCADE, related_name="notifications"
-    )
+    profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="notifications")
     type = models.CharField(max_length=24, choices=Type.choices)
     title = models.CharField(max_length=100)
     body = models.TextField()

@@ -29,7 +29,7 @@ class ChoreProgressViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = ChoreProgress.objects.filter(profile__household__owner=self.request.user)
-        if (profile_id := self.request.query_params.get("profile")):
+        if profile_id := self.request.query_params.get("profile"):
             qs = qs.filter(profile_id=profile_id)
         return qs.select_related("chore")
 
@@ -40,7 +40,7 @@ class BadgeAwardViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = BadgeAward.objects.filter(profile__household__owner=self.request.user)
-        if (profile_id := self.request.query_params.get("profile")):
+        if profile_id := self.request.query_params.get("profile"):
             qs = qs.filter(profile_id=profile_id)
         return qs.select_related("chore")
 
@@ -51,7 +51,7 @@ class XPTransactionViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = XPTransaction.objects.filter(profile__household__owner=self.request.user)
-        if (profile_id := self.request.query_params.get("profile")):
+        if profile_id := self.request.query_params.get("profile"):
             qs = qs.filter(profile_id=profile_id)
         return qs
 

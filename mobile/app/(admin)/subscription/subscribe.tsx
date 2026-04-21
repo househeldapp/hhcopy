@@ -85,10 +85,7 @@ export default function SubscribeScreen() {
       }
       setStep('result');
     } catch (e: unknown) {
-      const msg =
-        e instanceof Error
-          ? e.message
-          : 'Could not start checkout. Please try again.';
+      const msg = e instanceof Error ? e.message : 'Could not start checkout. Please try again.';
       setError(msg);
       setResultType('failure');
       setStep('result');

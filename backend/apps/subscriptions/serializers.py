@@ -65,7 +65,5 @@ class CheckoutRequestSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         if not attrs.get("plan_id") and not attrs.get("stripe_price_id"):
-            raise serializers.ValidationError(
-                "Provide either plan_id or stripe_price_id."
-            )
+            raise serializers.ValidationError("Provide either plan_id or stripe_price_id.")
         return attrs

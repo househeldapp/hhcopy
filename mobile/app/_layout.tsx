@@ -56,8 +56,7 @@ function RootLayout() {
   // Stripe publishable key is fetched from the backend on VPC initiate and
   // cached; this provider only needs any non-empty string at mount time.
   // Pulling from env lets production builds ship with a fixed key.
-  const stripePk =
-    process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || 'pk_test_placeholder';
+  const stripePk = process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || 'pk_test_placeholder';
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

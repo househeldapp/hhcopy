@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -50,12 +50,10 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "head", "options"]
 
     def get_queryset(self):
-        qs = AllowancePayment.objects.filter(
-            profile__household__owner=self.request.user
-        ).select_related("profile")
-        if (status_f := self.request.query_params.get("status")):
+        qs = AllowancePayment.objects.filter(profile__household__owner=self.request.user).select_related("profile")
+        if status_f := self.request.query_params.get("status"):
             qs = qs.filter(status=status_f)
-        if (profile_id := self.request.query_params.get("profile")):
+        if profile_id := self.request.query_params.get("profile"):
             qs = qs.filter(profile_id=profile_id)
         return qs
 
@@ -68,10 +66,8 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
         processor_id = request.data.get("processor_profile_id")
         processor = None
         if processor_id:
-            processor = get_object_or_404(
-                Profile, id=processor_id, household__owner=request.user
-            )
-        now = datetime.now(timezone.utc)
+            processor = get_object_or_404(Profile, id=processor_id, household__owner=request.user)
+        now = datetime.now(UTC)
         payment.status = AllowancePayment.Status.PAID
         payment.processed_at = now
         payment.processed_by = processor
@@ -96,7 +92,7 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
         payment = self.get_object()
         if payment.status != AllowancePayment.Status.PENDING:
             raise ValidationError("Only pending payments can be declined.")
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         payment.status = AllowancePayment.Status.DECLINED
         payment.processed_at = now
         payment.save()
@@ -117,7 +113,7 @@ class PointAdjustmentViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = PointAdjustment.objects.filter(profile__household__owner=self.request.user)
-        if (profile_id := self.request.query_params.get("profile")):
+        if profile_id := self.request.query_params.get("profile"):
             qs = qs.filter(profile_id=profile_id)
         return qs
 
@@ -151,8 +147,8 @@ class PointTransactionViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = PointTransaction.objects.filter(profile__household__owner=self.request.user)
-        if (profile_id := self.request.query_params.get("profile")):
+        if profile_id := self.request.query_params.get("profile"):
             qs = qs.filter(profile_id=profile_id)
-        if (type_f := self.request.query_params.get("type")):
+        if type_f := self.request.query_params.get("type"):
             qs = qs.filter(type=type_f)
         return qs

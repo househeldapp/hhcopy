@@ -42,6 +42,7 @@ def _stripe_key_is_placeholder() -> bool:
 # Customer management
 # ---------------------------------------------------------------------------
 
+
 def ensure_stripe_customer(household: Household) -> str:
     """Return a Stripe customer id for this household, creating it if needed."""
     sub = _get_or_create_subscription(household)
@@ -49,9 +50,7 @@ def ensure_stripe_customer(household: Household) -> str:
         return sub.stripe_customer_id
 
     if _stripe_key_is_placeholder():
-        raise SubscriptionError(
-            "Stripe is not configured on the server. Set STRIPE_SECRET_KEY to a real test key."
-        )
+        raise SubscriptionError("Stripe is not configured on the server. Set STRIPE_SECRET_KEY to a real test key.")
 
     customer = stripe.Customer.create(
         email=household.owner.email,
@@ -72,6 +71,7 @@ def _get_or_create_subscription(household: Household) -> HouseholdSubscription:
 # Checkout
 # ---------------------------------------------------------------------------
 
+
 def create_checkout_session(
     *,
     household: Household,
@@ -87,9 +87,7 @@ def create_checkout_session(
     where to redirect.
     """
     if _stripe_key_is_placeholder():
-        raise SubscriptionError(
-            "Stripe is not configured on the server. Set STRIPE_SECRET_KEY to a real test key."
-        )
+        raise SubscriptionError("Stripe is not configured on the server. Set STRIPE_SECRET_KEY to a real test key.")
 
     customer_id = ensure_stripe_customer(household)
 
@@ -121,6 +119,7 @@ def create_checkout_session(
 # ---------------------------------------------------------------------------
 # Cancel / resume
 # ---------------------------------------------------------------------------
+
 
 def cancel_at_period_end(household: Household) -> HouseholdSubscription:
     sub = _get_or_create_subscription(household)

@@ -11,7 +11,9 @@ export async function submitFeedback(opts: {
   pageUrl?: string;
 }): Promise<FeedbackSubmitResponse> {
   const appUrl =
-    Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : 'househeld-mobile';
+    Platform.OS === 'web' && typeof window !== 'undefined'
+      ? window.location.origin
+      : 'househeld-mobile';
 
   const resp = await api.post<FeedbackSubmitResponse>('/feedback/', {
     body: opts.body,

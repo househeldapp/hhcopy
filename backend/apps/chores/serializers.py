@@ -15,9 +15,7 @@ class ChecklistItemSerializer(serializers.ModelSerializer):
 
 
 class ChoreAssignmentSerializer(serializers.ModelSerializer):
-    profile_id = serializers.PrimaryKeyRelatedField(
-        source="profile", queryset=Profile.objects.all(), write_only=True
-    )
+    profile_id = serializers.PrimaryKeyRelatedField(source="profile", queryset=Profile.objects.all(), write_only=True)
     profile = serializers.UUIDField(source="profile_id", read_only=True)
 
     class Meta:
@@ -186,6 +184,7 @@ class GenerateOnRequestSerializer(serializers.Serializer):
 
 class RequestAssignmentSerializer(serializers.Serializer):
     """Parent-initiated on-request chore assignment."""
+
     assignee_ids = serializers.ListField(child=serializers.UUIDField(), min_length=1)
     due_date = serializers.DateField()
     due_time = serializers.TimeField(required=False, allow_null=True)
@@ -194,4 +193,5 @@ class RequestAssignmentSerializer(serializers.Serializer):
 
 class KidChoreRequestSerializer(serializers.Serializer):
     """Kid-initiated: 'can I do this chore?'"""
+
     profile_id = serializers.UUIDField()

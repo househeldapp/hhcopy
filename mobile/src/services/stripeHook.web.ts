@@ -13,10 +13,14 @@ export interface UseStripeVpc {
 export function useStripeVpc(): UseStripeVpc {
   return {
     initPaymentSheet: async () => ({
-      error: { message: 'Stripe PaymentSheet is not available on web. Use the iOS or Android app.' },
+      error: {
+        message: 'Stripe PaymentSheet is not available on web. Use the iOS or Android app.',
+      },
     }),
     presentPaymentSheet: async () => ({
-      error: { message: 'Stripe PaymentSheet is not available on web. Use the iOS or Android app.' },
+      error: {
+        message: 'Stripe PaymentSheet is not available on web. Use the iOS or Android app.',
+      },
     }),
   };
 }

@@ -107,9 +107,7 @@ export default function KidRequestScreen() {
             const mine = activeInstanceFor(c.id);
             const upcoming = nextDueFor(c.id);
             const busy = busyId === c.id || (mine && busyId === mine.id);
-            const countdown = upcoming
-              ? formatCountdown(upcoming.dueDate, upcoming.dueTime)
-              : null;
+            const countdown = upcoming ? formatCountdown(upcoming.dueDate, upcoming.dueTime) : null;
             return (
               <View key={c.id} style={styles.row}>
                 {c.icon ? <Text style={styles.icon}>{c.icon}</Text> : null}
@@ -117,10 +115,7 @@ export default function KidRequestScreen() {
                   <Text style={styles.rowTitle}>{c.name}</Text>
                   {countdown ? (
                     <Text
-                      style={[
-                        styles.rowSubtitle,
-                        countdown.overdue && { color: Colors.error },
-                      ]}
+                      style={[styles.rowSubtitle, countdown.overdue && { color: Colors.error }]}
                     >
                       {countdown.label}
                     </Text>

@@ -15,14 +15,23 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
-import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
+import { Colors, Typography, Spacing } from '../../src/constants';
 import { Button, TextInput, PinInput, DateWheelPicker } from '../../src/components/ui';
 import { pendingRegistration } from '../../src/services/pendingRegistration';
 
 const AVATAR_COLORS = [
-  '#EF4444', '#F97316', '#F59E0B', '#84CC16',
-  '#22C55E', '#06B6D4', '#3B82F6', '#6366F1',
-  '#8B5CF6', '#EC4899', '#F43F5E', '#14B8A6',
+  '#EF4444',
+  '#F97316',
+  '#F59E0B',
+  '#84CC16',
+  '#22C55E',
+  '#06B6D4',
+  '#3B82F6',
+  '#6366F1',
+  '#8B5CF6',
+  '#EC4899',
+  '#F43F5E',
+  '#14B8A6',
 ];
 
 export default function YouFirst() {
@@ -118,12 +127,7 @@ export default function YouFirst() {
           </View>
 
           <View style={styles.section}>
-            <DateWheelPicker
-              label="Your date of birth"
-              value={dob}
-              onChange={setDob}
-              mode="date"
-            />
+            <DateWheelPicker label="Your date of birth" value={dob} onChange={setDob} mode="date" />
           </View>
 
           <View style={styles.section}>

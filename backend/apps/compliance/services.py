@@ -14,7 +14,7 @@ Flow:
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import stripe
@@ -33,6 +33,7 @@ stripe.api_key = settings.STRIPE_SECRET_KEY
 # ---------------------------------------------------------------------------
 # Audit helpers
 # ---------------------------------------------------------------------------
+
 
 def log_audit(
     *,
@@ -59,6 +60,7 @@ def log_audit(
 # ---------------------------------------------------------------------------
 # VPC via Stripe
 # ---------------------------------------------------------------------------
+
 
 class VPCError(Exception):
     """Raised when VPC flow fails in a way the caller needs to handle."""
@@ -173,9 +175,7 @@ def initiate_stripe_checkout_vpc(
     currency = "usd"
 
     if _stripe_key_is_placeholder():
-        raise VPCError(
-            "Stripe is not configured on the server. Set STRIPE_SECRET_KEY to a real test key."
-        )
+        raise VPCError("Stripe is not configured on the server. Set STRIPE_SECRET_KEY to a real test key.")
 
     metadata = {
         "purpose": "coppa_vpc",
@@ -254,7 +254,7 @@ def confirm_stripe_vpc(
         expected = f"pi_dev_{subject_profile.id}"
         if payment_intent_id != expected:
             raise VPCError("Dev VPC payment intent mismatch.")
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         subject_profile.coppa_consent_given = True
         subject_profile.coppa_consent_date = now
         subject_profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
@@ -312,19 +312,21 @@ def confirm_stripe_vpc(
         logger.error("Refund failed for VPC PaymentIntent %s: %s", payment_intent_id, e)
 
     # Stamp the profile
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     subject_profile.coppa_consent_given = True
     subject_profile.coppa_consent_date = now
     subject_profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
     subject_profile.coppa_verification_ref = payment_intent_id
     subject_profile.consent_third_party_disclosure = bool(consent_third_party_disclosure)
-    subject_profile.save(update_fields=[
-        "coppa_consent_given",
-        "coppa_consent_date",
-        "coppa_verification_method",
-        "coppa_verification_ref",
-        "consent_third_party_disclosure",
-    ])
+    subject_profile.save(
+        update_fields=[
+            "coppa_consent_given",
+            "coppa_consent_date",
+            "coppa_verification_method",
+            "coppa_verification_ref",
+            "consent_third_party_disclosure",
+        ]
+    )
     # Stamp the household so subsequent under-13 profiles inherit consent.
     household = subject_profile.household
     if not household.coppa_consent_at:
@@ -374,6 +376,7 @@ def confirm_stripe_vpc(
 # Parent data rights
 # ---------------------------------------------------------------------------
 
+
 def build_profile_export(profile: Profile) -> dict[str, Any]:
     """Build a JSON-serializable export of everything stored about a profile.
 
@@ -381,28 +384,29 @@ def build_profile_export(profile: Profile) -> dict[str, Any]:
     rewards redeemed, badges, XP transactions, allowance history, notifications,
     consent audit trail.
     """
+    import uuid as _uuid
+    from datetime import date as _date
+    from datetime import time as _time
+    from decimal import Decimal as _Decimal
+
     from apps.allowance.models import AllowancePayment, PointAdjustment, PointTransaction
     from apps.chores.models import ChoreAssignment, ChoreInstance
     from apps.gamification.models import BadgeAward, ChoreProgress, XPTransaction
     from apps.notifications.models import DeviceToken, Notification
     from apps.rewards.models import Redemption
 
-    import uuid as _uuid
-    from datetime import date as _date, time as _time
-    from decimal import Decimal as _Decimal
-
     def serialize(obj: Any) -> Any:
         if obj is None:
             return None
-        if isinstance(obj, (_uuid.UUID,)):
+        if isinstance(obj, _uuid.UUID):
             return str(obj)
-        if isinstance(obj, (datetime, _date, _time)):
+        if isinstance(obj, datetime | _date | _time):
             return obj.isoformat()
         if isinstance(obj, _Decimal):
             return str(obj)
         if isinstance(obj, dict):
             return {k: serialize(v) for k, v in obj.items()}
-        if isinstance(obj, (list, tuple)):
+        if isinstance(obj, list | tuple):
             return [serialize(v) for v in obj]
         return obj
 
@@ -410,34 +414,69 @@ def build_profile_export(profile: Profile) -> dict[str, Any]:
         return {f: serialize(getattr(instance, f)) for f in fields}
 
     export = {
-        "profile": model_dict(profile, [
-            "id", "name", "role", "avatar_url", "avatar_color", "date_of_birth",
-            "total_xp", "current_level", "points_balance", "allowance_amount",
-            "notifications_enabled", "created_at", "is_active",
-            "coppa_consent_given", "coppa_consent_date", "coppa_verification_method",
-            "consent_third_party_disclosure",
-        ]),
+        "profile": model_dict(
+            profile,
+            [
+                "id",
+                "name",
+                "role",
+                "avatar_url",
+                "avatar_color",
+                "date_of_birth",
+                "total_xp",
+                "current_level",
+                "points_balance",
+                "allowance_amount",
+                "notifications_enabled",
+                "created_at",
+                "is_active",
+                "coppa_consent_given",
+                "coppa_consent_date",
+                "coppa_verification_method",
+                "consent_third_party_disclosure",
+            ],
+        ),
         "chore_assignments": [
             model_dict(a, ["id", "chore_id", "rotation_order", "times_assigned", "last_assigned", "created_at"])
             for a in ChoreAssignment.objects.filter(profile=profile)
         ],
         "chore_instances": [
-            model_dict(i, [
-                "id", "chore_id", "due_date", "due_time", "status",
-                "completed_at", "approved_at", "xp_awarded", "current_streak",
-                "checklist_completed", "photos", "rejection_feedback", "created_at",
-            ])
+            model_dict(
+                i,
+                [
+                    "id",
+                    "chore_id",
+                    "due_date",
+                    "due_time",
+                    "status",
+                    "completed_at",
+                    "approved_at",
+                    "xp_awarded",
+                    "current_streak",
+                    "checklist_completed",
+                    "photos",
+                    "rejection_feedback",
+                    "created_at",
+                ],
+            )
             for i in ChoreInstance.objects.filter(assigned_to=profile)
         ],
         "badges": [
-            model_dict(b, ["id", "chore_id", "tier", "awarded_at"])
-            for b in BadgeAward.objects.filter(profile=profile)
+            model_dict(b, ["id", "chore_id", "tier", "awarded_at"]) for b in BadgeAward.objects.filter(profile=profile)
         ],
         "chore_progress": [
-            model_dict(p, [
-                "id", "chore_id", "completion_count", "current_tier",
-                "current_streak", "longest_streak", "last_completed_date",
-            ])
+            model_dict(
+                p,
+                [
+                    "id",
+                    "chore_id",
+                    "completion_count",
+                    "current_tier",
+                    "current_streak",
+                    "longest_streak",
+                    "last_completed_date",
+                ],
+            )
             for p in ChoreProgress.objects.filter(profile=profile)
         ],
         "xp_transactions": [
@@ -445,11 +484,20 @@ def build_profile_export(profile: Profile) -> dict[str, Any]:
             for t in XPTransaction.objects.filter(profile=profile)
         ],
         "redemptions": [
-            model_dict(r, [
-                "id", "reward_id", "points_spent", "status",
-                "scheduled_date", "scheduled_time", "denial_reason",
-                "created_at", "processed_at",
-            ])
+            model_dict(
+                r,
+                [
+                    "id",
+                    "reward_id",
+                    "points_spent",
+                    "status",
+                    "scheduled_date",
+                    "scheduled_time",
+                    "denial_reason",
+                    "created_at",
+                    "processed_at",
+                ],
+            )
             for r in Redemption.objects.filter(profile=profile)
         ],
         "allowance_payments": [
@@ -502,7 +550,7 @@ def export_profile_data(
         payload = build_profile_export(subject_profile)
         request.payload = payload
         request.status = DataExportRequest.Status.COMPLETED
-        request.completed_at = datetime.now(timezone.utc)
+        request.completed_at = datetime.now(UTC)
         request.save()
     except Exception as e:
         logger.exception("Export failed for profile %s", subject_profile.id)
@@ -534,10 +582,14 @@ def delete_profile_data(
 
     # Don't allow deletion of the last admin profile
     if subject_profile.role == Profile.Role.ADMIN:
-        remaining_admins = Profile.objects.filter(
-            household=subject_profile.household,
-            role=Profile.Role.ADMIN,
-        ).exclude(pk=subject_profile.pk).count()
+        remaining_admins = (
+            Profile.objects.filter(
+                household=subject_profile.household,
+                role=Profile.Role.ADMIN,
+            )
+            .exclude(pk=subject_profile.pk)
+            .count()
+        )
         if remaining_admins == 0:
             raise VPCError("Cannot delete the last admin profile.")
 
@@ -583,7 +635,7 @@ def delete_profile_data(
         {"step": "django_cascade_delete", "counts": counts, "profile_id": str(subject_profile_id)},
     ]
     request.status = DataDeletionRequest.Status.COMPLETED
-    request.completed_at = datetime.now(timezone.utc)
+    request.completed_at = datetime.now(UTC)
     request.save(update_fields=["deletion_log", "status", "completed_at"])
 
     log_audit(

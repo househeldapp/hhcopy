@@ -18,9 +18,7 @@ class Reward(models.Model):
         UNLIMITED = "unlimited", "Unlimited"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    household = models.ForeignKey(
-        "users.Household", on_delete=models.CASCADE, related_name="rewards"
-    )
+    household = models.ForeignKey("users.Household", on_delete=models.CASCADE, related_name="rewards")
 
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True, default="")
@@ -32,12 +30,8 @@ class Reward(models.Model):
     # {profile_id_or "__all__" : price}
     user_pricing = models.JSONField(default=dict, blank=True)
 
-    limit_type = models.CharField(
-        max_length=20, choices=LimitType.choices, default=LimitType.PER_USER
-    )
-    limit_period = models.CharField(
-        max_length=20, choices=LimitPeriod.choices, default=LimitPeriod.UNLIMITED
-    )
+    limit_type = models.CharField(max_length=20, choices=LimitType.choices, default=LimitType.PER_USER)
+    limit_period = models.CharField(max_length=20, choices=LimitPeriod.choices, default=LimitPeriod.UNLIMITED)
     limit_count = models.PositiveIntegerField(default=0)
 
     requires_scheduling = models.BooleanField(default=True)
@@ -72,9 +66,7 @@ class Redemption(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     reward = models.ForeignKey(Reward, on_delete=models.CASCADE, related_name="redemptions")
-    profile = models.ForeignKey(
-        "users.Profile", on_delete=models.CASCADE, related_name="redemptions"
-    )
+    profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="redemptions")
 
     points_spent = models.PositiveIntegerField()
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)

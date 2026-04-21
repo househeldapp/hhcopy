@@ -1,15 +1,12 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from django.shortcuts import get_object_or_404
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-
-from apps.users.models import Profile
 
 from .models import DeviceToken, Notification
 from .serializers import DeviceTokenSerializer, NotificationSerializer
@@ -22,7 +19,7 @@ class NotificationViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = Notification.objects.filter(profile__household__owner=self.request.user)
-        if (profile_id := self.request.query_params.get("profile")):
+        if profile_id := self.request.query_params.get("profile"):
             qs = qs.filter(profile_id=profile_id)
         if self.request.query_params.get("unread") == "true":
             qs = qs.filter(is_read=False)
@@ -40,7 +37,7 @@ class NotificationViewSet(viewsets.ModelViewSet):
     def mark_read(self, request: Request, pk=None) -> Response:
         notification = self.get_object()
         notification.is_read = True
-        notification.read_at = datetime.now(timezone.utc)
+        notification.read_at = datetime.now(UTC)
         notification.save(update_fields=["is_read", "read_at"])
         return Response(NotificationSerializer(notification).data)
 
@@ -50,7 +47,7 @@ class NotificationViewSet(viewsets.ModelViewSet):
         qs = self.get_queryset().filter(is_read=False)
         if profile_id:
             qs = qs.filter(profile_id=profile_id)
-        qs.update(is_read=True, read_at=datetime.now(timezone.utc))
+        qs.update(is_read=True, read_at=datetime.now(UTC))
         return Response({"updated": qs.count()})
 
     @action(detail=False, methods=["get"], url_path="unread-count")
