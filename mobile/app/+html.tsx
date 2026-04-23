@@ -3,7 +3,7 @@ import type { PropsWithChildren } from 'react';
 
 /**
  * Desktop-only iPhone frame wrapper for Expo Web.
- * ≥768px: app root renders inside a 390×844 iPhone 14 chrome.
+ * ≥768px: app root renders inside a 390×844 iPhone 16 e chrome.
  * <768px: no frame, app fills viewport normally.
  * Native iOS/Android builds do not load this file.
  */
@@ -23,8 +23,8 @@ const DESKTOP_FRAME_CSS = `
       margin: 0;
     }
     #root {
-      width: 430px;
-      height: min(932px, calc(100vh - 80px));
+      width: 390px;
+      height: min(844px, calc(100vh - 80px));
       border-radius: 48px;
       overflow: hidden;
       box-shadow:
