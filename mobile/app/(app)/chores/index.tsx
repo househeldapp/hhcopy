@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo } from 'react';
-import { View, ScrollView, Pressable, StyleSheet, ViewStyle } from 'react-native';
+import { View, ScrollView, StyleSheet, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { format, isToday, isTomorrow, parseISO } from 'date-fns';
 
-import { Colors, Spacing, BorderRadius } from '../../../src/constants';
-import { Chip, EmptyState, Text } from '../../../src/components/ui';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Chip, EmptyState, IconButton, Text } from '../../../src/components/ui';
 import { ChoreCard } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import { getDisplayStatus, type DisplayStatus } from '../../../src/stores/choreStore';
@@ -235,7 +234,7 @@ export default function MyChoresScreen() {
     }
 
     const progress = (
-      <View style={styles.progressSection}>
+      <View style={styles.progressCard}>
         <Text variant="bodySmall" color={Colors.textSecondary} style={styles.progressText}>
           {approvedCount} of {totalToday} complete
         </Text>
@@ -339,14 +338,12 @@ export default function MyChoresScreen() {
             </Text>
           </View>
           {!isAdmin && (
-            <Pressable
+            <IconButton
+              icon="hand-left-outline"
+              size={40}
+              color={Colors.primary}
               onPress={() => router.push('/(app)/chores/request' as Href)}
-              style={styles.requestButton}
-              accessibilityRole="button"
-              accessibilityLabel="Request a chore"
-            >
-              <Ionicons name="hand-left-outline" size={22} color={Colors.primary} />
-            </Pressable>
+            />
           )}
         </View>
 
@@ -391,13 +388,6 @@ const styles = StyleSheet.create({
   heroText: {
     flexShrink: 1,
   },
-  requestButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: BorderRadius.circle,
-  },
 
   // Chip rows
   chipRow: {
@@ -423,9 +413,12 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
   },
 
-  // Progress
-  progressSection: {
-    marginBottom: Spacing.sm,
+  // Progress card
+  progressCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
+    ...Shadows.sm,
   },
   progressText: {
     marginBottom: Spacing.xs,
