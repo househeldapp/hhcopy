@@ -1,7 +1,6 @@
 import { StyleSheet, ScrollView } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { format, startOfWeek, endOfWeek } from 'date-fns';
 
 import { Colors, Spacing } from '../../../src/constants';
 import { useProfileStore, useGamificationStore } from '../../../src/stores';
@@ -35,25 +34,6 @@ const METRIC_MAP: Record<
   completions: { key: 'totalCompletions', label: '' },
 };
 
-function getPeriodDateLabel(period: PeriodOption): string {
-  const now = new Date();
-  switch (period) {
-    case 'daily':
-      return 'Today';
-    case 'weekly': {
-      const start = startOfWeek(now, { weekStartsOn: 1 });
-      const end = endOfWeek(now, { weekStartsOn: 1 });
-      return `${format(start, 'MMM d')} - ${format(end, 'MMM d')}`;
-    }
-    case 'monthly':
-      return format(now, 'MMMM yyyy');
-    case 'yearly':
-      return format(now, 'yyyy');
-    case 'allTime':
-      return 'All Time';
-  }
-}
-
 export default function Leaderboard() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
@@ -65,7 +45,6 @@ export default function Leaderboard() {
 
   const sorted = getSortedLeaderboard();
   const metric = METRIC_MAP[leaderboardSort];
-  const periodDateLabel = getPeriodDateLabel(leaderboardPeriod);
 
   const goBack = () => router.navigate('/(app)/profile' as Href);
 
@@ -106,10 +85,6 @@ export default function Leaderboard() {
           />
         ))}
       </ScrollView>
-
-      <Text variant="bodySmall" color={Colors.textSecondary} style={styles.periodLabel}>
-        {periodDateLabel}
-      </Text>
 
       {sorted.length === 0 ? (
         <Text variant="body" color={Colors.textTertiary} style={styles.emptyText}>
@@ -157,10 +132,6 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.xs,
-  },
-  periodLabel: {
-    textAlign: 'center',
-    paddingBottom: Spacing.sm,
   },
   scrollContent: {
     padding: Spacing.md,
