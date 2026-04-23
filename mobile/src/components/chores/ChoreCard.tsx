@@ -1,147 +1,133 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet, ViewStyle } from 'react-native';
-import { differenceInCalendarDays, parseISO } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
-import { Badge } from '../ui/Badge';
+import { View, Pressable, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { format, parseISO } from 'date-fns';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { Avatar } from '../ui/Avatar';
-import { EffortDots } from './EffortDots';
-import { ChoreStatusBadge } from './ChoreStatusBadge';
+import { Chip } from '../ui/Chip';
+import { EmojiIcon } from '../ui/EmojiIcon';
+import { Text } from '../ui/Text';
+import { useProfileStore } from '../../stores';
 import { getDisplayStatus } from '../../stores/choreStore';
 import type { DisplayStatus } from '../../stores/choreStore';
 import type { ChoreInstance } from '../../types';
 
-/** Convert "HH:mm" (e.g. "18:00") to "h:mm AM/PM" (e.g. "6:00 PM"). */
-function formatDueTime(time: string): string {
-  if (!time) return '';
-  const [hStr, mStr] = time.split(':');
-  let h = parseInt(hStr, 10);
-  const m = mStr ?? '00';
-  if (Number.isNaN(h)) return time;
-  const ampm = h >= 12 ? 'PM' : 'AM';
-  if (h === 0) h = 12;
-  else if (h > 12) h -= 12;
-  return `${h}:${m} ${ampm}`;
+function formatDueTime(dueTime: string): string {
+  if (!dueTime) return '';
+  try {
+    return format(parseISO(`1970-01-01T${dueTime}:00`), 'h:mm a');
+  } catch {
+    return dueTime;
+  }
 }
 
-/** Returns a due indicator label and whether it's overdue, or null if not applicable. */
-function getDueIndicator(instance: ChoreInstance): { label: string; overdue: boolean } | null {
-  if (instance.status === 'approved' || instance.status === 'awaiting_approval') return null;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const due = parseISO(instance.dueDate);
-  due.setHours(0, 0, 0, 0);
-  const diff = differenceInCalendarDays(due, today);
-  if (diff < 0)
-    return {
-      label: `${Math.abs(diff)} day${Math.abs(diff) !== 1 ? 's' : ''} overdue`,
-      overdue: true,
-    };
-  if (diff === 0) return { label: 'Due today', overdue: false };
-  if (diff === 1) return { label: 'Due tomorrow', overdue: false };
-  if (diff <= 2) return { label: `Due in ${diff} days`, overdue: false };
-  return null;
+interface StatusVisual {
+  fill: string | null; // null means empty ring
+  border: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'] | null;
+  iconColor: string;
+}
+
+function statusVisual(status: DisplayStatus): StatusVisual {
+  switch (status) {
+    case 'approved':
+      return {
+        fill: Colors.success,
+        border: Colors.success,
+        icon: 'checkmark',
+        iconColor: Colors.white,
+      };
+    case 'awaiting_approval':
+      return {
+        fill: Colors.info,
+        border: Colors.info,
+        icon: 'time-outline',
+        iconColor: Colors.white,
+      };
+    case 'rejected':
+      return { fill: null, border: Colors.warning, icon: 'close', iconColor: Colors.warning };
+    case 'overdue':
+      return { fill: null, border: Colors.error, icon: 'alert', iconColor: Colors.error };
+    case 'pending_request':
+      return {
+        fill: null,
+        border: Colors.secondary,
+        icon: 'hand-left-outline',
+        iconColor: Colors.secondary,
+      };
+    case 'upcoming':
+    case 'incomplete':
+    default:
+      return { fill: null, border: Colors.border, icon: null, iconColor: Colors.textTertiary };
+  }
 }
 
 interface ChoreCardProps {
   instance: ChoreInstance;
   onPress?: () => void;
-  compact?: boolean;
   showAssignee?: boolean;
 }
-
-const STATUS_BORDER_COLORS: Record<DisplayStatus, string> = {
-  upcoming: Colors.textTertiary,
-  incomplete: Colors.error,
-  overdue: Colors.error,
-  awaiting_approval: Colors.info,
-  approved: Colors.success,
-  rejected: Colors.warning,
-  pending_request: Colors.secondary,
-};
 
 export const ChoreCard: React.FC<ChoreCardProps> = ({
   instance,
   onPress,
-  compact = false,
   showAssignee = false,
 }) => {
-  const displayStatus = getDisplayStatus(instance);
-  const borderColor = STATUS_BORDER_COLORS[displayStatus];
-  const isApproved = instance.status === 'approved';
-  const isRejected = instance.status === 'rejected';
-  const dueIndicator = getDueIndicator(instance);
+  const profiles = useProfileStore(s => s.profiles);
+  const assignee = showAssignee ? profiles.find(p => p.id === instance.assignedTo) : null;
 
-  if (compact) {
-    return (
-      <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [
-          styles.compactCard,
-          { borderLeftColor: borderColor },
-          pressed && onPress ? styles.pressed : undefined,
-        ]}
-      >
-        <Text style={styles.compactName} numberOfLines={1}>
-          {instance.choreName}
-        </Text>
-        <Text style={styles.compactTime}>{formatDueTime(instance.dueTime)}</Text>
-      </Pressable>
-    );
-  }
+  const displayStatus = getDisplayStatus(instance);
+  const sv = statusVisual(displayStatus);
+  const done = instance.status === 'approved';
 
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.card,
-        { borderLeftColor: borderColor },
-        pressed && onPress ? styles.pressed : undefined,
-      ]}
+      style={({ pressed }) => [styles.card, pressed && onPress ? styles.pressed : undefined]}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={instance.choreName}
     >
-      <View style={styles.row}>
-        {/* Left section */}
-        <View style={styles.left}>
-          <View style={styles.nameRow}>
-            {instance.icon ? <Text style={styles.choreIcon}>{instance.icon}</Text> : null}
-            <Text style={[styles.choreName, isApproved && styles.strikethrough]} numberOfLines={1}>
-              {instance.choreName}
-            </Text>
-          </View>
-          <View style={styles.metaRow}>
-            <EffortDots level={instance.effortLevel} />
-            <Badge label={instance.room} variant="neutral" size="sm" />
-            {instance.currentStreak > 0 && (
-              <Text style={styles.streakText}>🔥 {instance.currentStreak}</Text>
-            )}
-          </View>
-          {isRejected && instance.rejectionFeedback ? (
-            <Text style={styles.rejectionText} numberOfLines={1}>
-              {instance.rejectionFeedback}
-            </Text>
-          ) : null}
-        </View>
-
-        {/* Right section */}
-        <View style={styles.right}>
-          <Text style={styles.dueTime}>{formatDueTime(instance.dueTime)}</Text>
-          <ChoreStatusBadge status={displayStatus} />
-          {dueIndicator && (
-            <View
-              style={[
-                styles.dueBadge,
-                { backgroundColor: dueIndicator.overdue ? Colors.error : Colors.warning },
-              ]}
-            >
-              <Text style={styles.dueBadgeText}>{dueIndicator.label}</Text>
-            </View>
-          )}
-          {showAssignee ? (
-            <View style={styles.avatarWrap}>
-              <Avatar name={instance.assignedTo} size="sm" />
-            </View>
-          ) : null}
-        </View>
+      <View
+        style={[
+          styles.statusCircle,
+          { borderColor: sv.border, backgroundColor: sv.fill ?? 'transparent' },
+        ]}
+      >
+        {sv.icon && <Ionicons name={sv.icon} size={14} color={sv.iconColor} />}
       </View>
+
+      <EmojiIcon
+        emoji={instance.icon || '📋'}
+        size="sm"
+        containerBg={Colors.emojiTintNeutral}
+        containerRadius="md"
+      />
+
+      <View style={styles.info}>
+        <Text
+          variant="body"
+          weight="semiBold"
+          color={done ? Colors.textTertiary : Colors.textPrimary}
+          style={done ? styles.struck : undefined}
+          numberOfLines={1}
+        >
+          {instance.choreName}
+        </Text>
+        <Text variant="bodySmall" color={Colors.textSecondary} numberOfLines={1}>
+          {formatDueTime(instance.dueTime)} · {instance.room}
+        </Text>
+      </View>
+
+      {assignee && (
+        <Avatar
+          name={assignee.name}
+          imageUrl={assignee.avatarUrl}
+          size="xs"
+          backgroundColor={assignee.avatarColor ?? undefined}
+        />
+      )}
+
+      <Chip variant="success" size="sm" label={`+${instance.rewardPoints}`} />
     </Pressable>
   );
 };
@@ -149,109 +135,30 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    borderLeftWidth: 4,
-    borderLeftColor: Colors.border,
-    ...Shadows.md,
-  } as ViewStyle,
-  compactCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.sm,
+    borderRadius: BorderRadius.lg,
+    paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    borderLeftWidth: 4,
-    borderLeftColor: Colors.border,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: Spacing.sm,
     ...Shadows.sm,
-  } as ViewStyle,
+  },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.8,
   },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  left: {
-    flex: 1,
-    marginRight: Spacing.sm,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
-  },
-  choreIcon: {
-    fontSize: 20,
-    fontFamily: 'System',
-  },
-  choreName: {
-    ...Typography.bodyLarge,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-    flex: 1,
-  },
-  strikethrough: {
-    textDecorationLine: 'line-through',
-    color: Colors.textTertiary,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  rejectionText: {
-    ...Typography.caption,
-    color: Colors.error,
-    marginTop: 4,
-  },
-  right: {
-    alignItems: 'flex-end',
-    gap: 4,
-  },
-  dueTime: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
-  },
-  pointsBadge: {
-    backgroundColor: `${Colors.secondary}26`,
+  statusCircle: {
+    width: 22,
+    height: 22,
     borderRadius: BorderRadius.circle,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  pointsText: {
-    ...Typography.caption,
-    color: Colors.secondary,
-  },
-  streakText: {
-    ...Typography.caption,
-    color: Colors.secondary,
-  },
-  dueBadge: {
-    borderRadius: BorderRadius.sm,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  dueBadgeText: {
-    ...Typography.caption,
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-  avatarWrap: {
-    marginTop: 4,
-  },
-  compactName: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.medium,
-    color: Colors.textPrimary,
+  info: {
     flex: 1,
-    marginRight: Spacing.xs,
+    minWidth: 0,
   },
-  compactTime: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
+  struck: {
+    textDecorationLine: 'line-through',
   },
 });
