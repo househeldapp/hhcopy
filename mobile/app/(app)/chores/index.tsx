@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, ViewStyle, StatusBar } from 'react-native';
+import { View, ScrollView, StyleSheet, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { format, isToday, isTomorrow, parseISO } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
-import { EmptyState } from '../../../src/components/ui';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Chip, EmptyState, IconButton, Text } from '../../../src/components/ui';
 import { ChoreCard } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import { getDisplayStatus, type DisplayStatus } from '../../../src/stores/choreStore';
@@ -15,93 +15,12 @@ import type { ChoreInstance } from '../../../src/types';
 type SubTab = 'today' | 'upcoming' | 'completed';
 type SortMode = 'status' | 'room' | 'category' | 'all';
 
-// ---------------------------------------------------------------------------
-// Progress Bar
-// ---------------------------------------------------------------------------
-const ProgressBar: React.FC<{ completed: number; total: number }> = ({ completed, total }) => {
-  const progress = total > 0 ? completed / total : 0;
-  return (
-    <View style={progressStyles.track}>
-      <View
-        style={[progressStyles.fill, { width: `${Math.round(progress * 100)}%` } as ViewStyle]}
-      />
-    </View>
-  );
-};
+const SUB_TABS: { key: SubTab; label: string }[] = [
+  { key: 'today', label: 'Today' },
+  { key: 'upcoming', label: 'Upcoming' },
+  { key: 'completed', label: 'Completed' },
+];
 
-const progressStyles = StyleSheet.create({
-  track: {
-    height: 8,
-    backgroundColor: Colors.border,
-    borderRadius: BorderRadius.circle,
-    overflow: 'hidden',
-  },
-  fill: {
-    height: 8,
-    backgroundColor: Colors.success,
-    borderRadius: BorderRadius.circle,
-  },
-});
-
-// ---------------------------------------------------------------------------
-// Segmented Control (Sub-tab bar)
-// ---------------------------------------------------------------------------
-const SegmentedControl: React.FC<{
-  tabs: { key: SubTab; label: string }[];
-  activeTab: SubTab;
-  onTabChange: (tab: SubTab) => void;
-}> = ({ tabs, activeTab, onTabChange }) => (
-  <View style={segStyles.row}>
-    {tabs.map(tab => {
-      const isActive = tab.key === activeTab;
-      return (
-        <Pressable
-          key={tab.key}
-          onPress={() => onTabChange(tab.key)}
-          style={[segStyles.pill, isActive && segStyles.pillActive]}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: isActive }}
-        >
-          <Text style={[segStyles.pillText, isActive && segStyles.pillTextActive]}>
-            {tab.label}
-          </Text>
-        </Pressable>
-      );
-    })}
-  </View>
-);
-
-const segStyles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.full,
-    padding: 4,
-    gap: 4,
-  },
-  pill: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: BorderRadius.full,
-    minHeight: 44,
-  },
-  pillActive: {
-    backgroundColor: Colors.primary,
-  },
-  pillText: {
-    ...Typography.buttonSmall,
-    color: Colors.textSecondary,
-  },
-  pillTextActive: {
-    color: Colors.white,
-  },
-});
-
-// ---------------------------------------------------------------------------
-// Sort Pills
-// ---------------------------------------------------------------------------
 const SORT_OPTIONS: { key: SortMode; label: string }[] = [
   { key: 'status', label: 'By Status' },
   { key: 'room', label: 'By Room' },
@@ -109,59 +28,8 @@ const SORT_OPTIONS: { key: SortMode; label: string }[] = [
   { key: 'all', label: 'All' },
 ];
 
-const SortPills: React.FC<{
-  active: SortMode;
-  onChange: (mode: SortMode) => void;
-}> = ({ active, onChange }) => (
-  <View style={sortStyles.row}>
-    {SORT_OPTIONS.map(opt => {
-      const isActive = opt.key === active;
-      return (
-        <Pressable
-          key={opt.key}
-          onPress={() => onChange(opt.key)}
-          style={[sortStyles.pill, isActive && sortStyles.pillActive]}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: isActive }}
-        >
-          <Text style={[sortStyles.pillText, isActive && sortStyles.pillTextActive]}>
-            {opt.label}
-          </Text>
-        </Pressable>
-      );
-    })}
-  </View>
-);
-
-const sortStyles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    gap: Spacing.xs,
-    marginTop: Spacing.sm,
-  },
-  pill: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 6,
-    borderRadius: BorderRadius.circle,
-    backgroundColor: Colors.surface,
-    minHeight: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pillActive: {
-    backgroundColor: Colors.primaryLight,
-  },
-  pillText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
-  pillTextActive: {
-    color: Colors.white,
-  },
-});
-
 // ---------------------------------------------------------------------------
-// Helpers
+// Grouping helpers
 // ---------------------------------------------------------------------------
 
 function groupBy(instances: ChoreInstance[], key: 'room' | 'category') {
@@ -202,7 +70,6 @@ function groupByStatus(instances: ChoreInstance[]) {
     if (!map.has(ds)) map.set(ds, []);
     map.get(ds)!.push(inst);
   }
-  // Sort groups by status order, within groups by dueDate+dueTime
   return STATUS_ORDER.filter(s => map.has(s)).map(s => {
     const data = map.get(s)!.sort((a, b) => {
       const da = `${a.dueDate}T${a.dueTime}`;
@@ -224,28 +91,58 @@ function groupByDate(instances: ChoreInstance[]) {
     .map(([dateStr, data]) => {
       const parsed = parseISO(dateStr);
       let title: string;
-      if (isToday(parsed)) {
-        title = 'Today';
-      } else if (isTomorrow(parsed)) {
-        title = 'Tomorrow';
-      } else {
-        title = format(parsed, 'EEEE, MMM d');
-      }
+      if (isToday(parsed)) title = 'Today';
+      else if (isTomorrow(parsed)) title = 'Tomorrow';
+      else title = format(parsed, 'EEEE, MMM d');
       return { title, data };
     });
 }
 
-function formatTimestamp(iso: string | null): string {
-  if (!iso) return '';
-  try {
-    return format(parseISO(iso), 'MMM d, h:mm a');
-  } catch {
-    return '';
-  }
+// ---------------------------------------------------------------------------
+// Progress bar
+// ---------------------------------------------------------------------------
+
+const ProgressBar: React.FC<{ completed: number; total: number }> = ({ completed, total }) => {
+  const progress = total > 0 ? completed / total : 0;
+  return (
+    <View style={styles.progressTrack}>
+      <View
+        style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` } as ViewStyle]}
+      />
+    </View>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Chip segment row
+// ---------------------------------------------------------------------------
+
+function ChipRow<T extends string>({
+  options,
+  active,
+  onChange,
+}: {
+  options: { key: T; label: string }[];
+  active: T;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <View style={styles.chipRow}>
+      {options.map(opt => (
+        <Chip
+          key={opt.key}
+          label={opt.label}
+          variant={opt.key === active ? 'primary' : 'subtle'}
+          size="sm"
+          onPress={() => onChange(opt.key)}
+        />
+      ))}
+    </View>
+  );
 }
 
 // ---------------------------------------------------------------------------
-// Main Screen
+// Screen
 // ---------------------------------------------------------------------------
 
 export default function MyChoresScreen() {
@@ -268,7 +165,6 @@ export default function MyChoresScreen() {
     load();
   }, [load]);
 
-  // ---- Data ----
   const todayInstances = useMemo(
     () => getTodayInstances(profileFilter),
     [getTodayInstances, profileFilter, choreInstances]
@@ -282,16 +178,37 @@ export default function MyChoresScreen() {
     [getCompletedInstances, profileFilter, choreInstances]
   );
 
-  // ---- Progress stats (Today tab) ----
   const approvedCount = todayInstances.filter(i => i.status === 'approved').length;
   const totalToday = todayInstances.length;
 
-  // ---- Navigation helper ----
   const handleCardPress = (instance: ChoreInstance) => {
     router.push(`/(app)/chores/${instance.id}` as Href);
   };
 
-  // ---- Render content per tab ----
+  const dateLabel = format(new Date(), 'EEEE, MMMM d');
+
+  const renderSections = (sections: { title: string; data: ChoreInstance[] }[]) => (
+    <View style={styles.sectionStack}>
+      {sections.map(section => (
+        <View key={section.title}>
+          <Text variant="h4" style={styles.sectionHeader}>
+            {section.title}
+          </Text>
+          <View style={styles.cardList}>
+            {section.data.map(instance => (
+              <ChoreCard
+                key={instance.id}
+                instance={instance}
+                onPress={() => handleCardPress(instance)}
+                showAssignee={isAdmin}
+              />
+            ))}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+
   const renderTodayContent = () => {
     if (todayInstances.length === 0) {
       return (
@@ -316,6 +233,15 @@ export default function MyChoresScreen() {
       );
     }
 
+    const progress = (
+      <View style={styles.progressCard}>
+        <Text variant="bodySmall" color={Colors.textSecondary} style={styles.progressText}>
+          {approvedCount} of {totalToday} complete
+        </Text>
+        <ProgressBar completed={approvedCount} total={totalToday} />
+      </View>
+    );
+
     if (sortBy === 'status' || sortBy === 'room' || sortBy === 'category') {
       const sections =
         sortBy === 'status'
@@ -323,42 +249,15 @@ export default function MyChoresScreen() {
           : groupBy(todayInstances, sortBy === 'room' ? 'room' : 'category');
       return (
         <View>
-          {/* Progress summary */}
-          <View style={styles.progressSection}>
-            <Text style={styles.progressText}>
-              {approvedCount} of {totalToday} complete
-            </Text>
-            <ProgressBar completed={approvedCount} total={totalToday} />
-          </View>
-
-          {sections.map(section => (
-            <View key={section.title} style={styles.groupSection}>
-              <Text style={styles.groupHeader}>{section.title}</Text>
-              <View style={styles.cardList}>
-                {section.data.map(instance => (
-                  <ChoreCard
-                    key={instance.id}
-                    instance={instance}
-                    onPress={() => handleCardPress(instance)}
-                    showAssignee={isAdmin}
-                  />
-                ))}
-              </View>
-            </View>
-          ))}
+          {progress}
+          {renderSections(sections)}
         </View>
       );
     }
 
-    // Flat list (sort="all")
     return (
       <View>
-        <View style={styles.progressSection}>
-          <Text style={styles.progressText}>
-            {approvedCount} of {totalToday} complete
-          </Text>
-          <ProgressBar completed={approvedCount} total={totalToday} />
-        </View>
+        {progress}
         <View style={styles.cardList}>
           {todayInstances.map(instance => (
             <ChoreCard
@@ -383,27 +282,7 @@ export default function MyChoresScreen() {
         />
       );
     }
-
-    const sections = groupByDate(upcomingInstances);
-    return (
-      <View>
-        {sections.map(section => (
-          <View key={section.title} style={styles.groupSection}>
-            <Text style={styles.groupHeader}>{section.title}</Text>
-            <View style={styles.cardList}>
-              {section.data.map(instance => (
-                <ChoreCard
-                  key={instance.id}
-                  instance={instance}
-                  onPress={() => handleCardPress(instance)}
-                  showAssignee={isAdmin}
-                />
-              ))}
-            </View>
-          </View>
-        ))}
-      </View>
-    );
+    return renderSections(groupByDate(upcomingInstances));
   };
 
   const renderCompletedContent = () => {
@@ -416,35 +295,15 @@ export default function MyChoresScreen() {
         />
       );
     }
-
     return (
       <View style={styles.cardList}>
         {completedInstances.map(instance => (
-          <Pressable
+          <ChoreCard
             key={instance.id}
-            style={({ pressed }) => [styles.completedCard, pressed && styles.pressed]}
+            instance={instance}
             onPress={() => handleCardPress(instance)}
-          >
-            <View style={styles.completedRow}>
-              <View style={styles.completedLeft}>
-                <Text style={styles.completedName} numberOfLines={1}>
-                  {instance.choreName}
-                </Text>
-                <Text style={styles.completedTimestamp}>
-                  {formatTimestamp(instance.completedAt)}
-                </Text>
-              </View>
-              <View style={styles.completedRight}>
-                <Text style={styles.completedPoints}>+{instance.rewardPoints} pts</Text>
-                {instance.status === 'approved' && (
-                  <Ionicons name="checkmark-circle" size={20} color={Colors.success} />
-                )}
-                {instance.status === 'rejected' && (
-                  <Ionicons name="close-circle" size={20} color={Colors.error} />
-                )}
-              </View>
-            </View>
-          </Pressable>
+            showAssignee={isAdmin}
+          />
         ))}
       </View>
     );
@@ -465,63 +324,45 @@ export default function MyChoresScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <StatusBar barStyle="dark-content" />
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>My Chores</Text>
-          <View style={styles.headerActions}>
-            {!isAdmin && (
-              <Pressable
-                onPress={() => router.push('/(app)/chores/request' as Href)}
-                style={styles.gearButton}
-                accessibilityLabel="Request a chore"
-                accessibilityRole="button"
-              >
-                <Ionicons name="hand-left-outline" size={22} color={Colors.primary} />
-              </Pressable>
-            )}
-            {isAdmin && (
-              <Pressable
-                onPress={() => router.push('/(admin)' as Href)}
-                style={styles.gearButton}
-                accessibilityLabel="Admin settings"
-                accessibilityRole="button"
-              >
-                <Ionicons name="settings-outline" size={22} color={Colors.textSecondary} />
-              </Pressable>
-            )}
+        {/* Hero */}
+        <View style={styles.hero}>
+          <View style={styles.heroText}>
+            <Text variant="h2">My Chores</Text>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              {dateLabel}
+            </Text>
           </View>
+          {!isAdmin && (
+            <IconButton
+              icon="add-circle-outline"
+              size={40}
+              color={Colors.primary}
+              onPress={() => router.push('/(app)/chores/request' as Href)}
+            />
+          )}
         </View>
 
-        {/* Sub-tab bar */}
-        <SegmentedControl
-          tabs={[
-            { key: 'today', label: 'Today' },
-            { key: 'upcoming', label: 'Upcoming' },
-            { key: 'completed', label: 'Completed' },
-          ]}
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-        />
+        {/* Sub-tab filter chips */}
+        <ChipRow options={SUB_TABS} active={activeTab} onChange={setActiveTab} />
 
-        {/* Sort controls (only for Today tab) */}
-        {activeTab === 'today' && <SortPills active={sortBy} onChange={setSortBy} />}
+        {/* Sort chips — Today tab only */}
+        {activeTab === 'today' && (
+          <View style={styles.sortRow}>
+            <ChipRow options={SORT_OPTIONS} active={sortBy} onChange={setSortBy} />
+          </View>
+        )}
 
-        {/* Tab content */}
+        {/* Content */}
         <View style={styles.contentArea}>{renderTabContent()}</View>
       </ScrollView>
     </SafeAreaView>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
 
 const styles = StyleSheet.create({
   screen: {
@@ -533,108 +374,71 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.sm,
     paddingBottom: Spacing.lg,
+    gap: Spacing.smPlus,
   },
 
-  // Header
-  header: {
+  // Hero
+  hero: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: Spacing.sm,
   },
-  headerTitle: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
+  heroText: {
+    flexShrink: 1,
   },
-  headerActions: {
+
+  // Chip rows
+  chipRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
     gap: Spacing.xs,
   },
-  gearButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: BorderRadius.circle,
+  sortRow: {
+    // spacing handled by scrollContent.gap
   },
 
-  // Content area below tabs
+  // Content
   contentArea: {
-    marginTop: Spacing.md,
-    minHeight: 300,
+    minHeight: 240,
   },
-
-  // Progress section (Today tab)
-  progressSection: {
-    marginBottom: Spacing.md,
+  sectionStack: {
+    gap: Spacing.md,
   },
-  progressText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
+  sectionHeader: {
     marginBottom: Spacing.xs,
   },
-
-  // Card list
   cardList: {
     gap: Spacing.xs,
   },
 
-  // Group sections (room/category/date headers)
-  groupSection: {
-    marginBottom: Spacing.md,
+  // Progress card
+  progressCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
+    ...Shadows.sm,
   },
-  groupHeader: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
+  progressText: {
     marginBottom: Spacing.xs,
   },
+  progressTrack: {
+    height: 6,
+    backgroundColor: Colors.border,
+    borderRadius: BorderRadius.circle,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: 6,
+    backgroundColor: Colors.success,
+    borderRadius: BorderRadius.circle,
+  },
 
-  // Centered empty state wrapper
   centeredEmpty: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: Spacing.xl,
-  },
-
-  // Completed tab cards
-  completedCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    minHeight: 44,
-  },
-  pressed: {
-    opacity: 0.85,
-  },
-  completedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  completedLeft: {
-    flex: 1,
-    marginRight: Spacing.sm,
-  },
-  completedName: {
-    ...Typography.bodyLarge,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-  },
-  completedTimestamp: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  completedRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  completedPoints: {
-    ...Typography.caption,
-    color: Colors.secondary,
   },
 });

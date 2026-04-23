@@ -1,245 +1,279 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, StatusBar } from 'react-native';
+import { View, ScrollView, Pressable, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { format, subDays } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
-import { Card, ProgressRing } from '../../src/components/ui';
-import { Avatar } from '../../src/components/ui/Avatar';
-import { ChoreCard } from '../../src/components/home/ChoreCard';
+import { format, isSameDay, parseISO, subDays } from 'date-fns';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../src/constants';
+import {
+  Avatar,
+  Chip,
+  EmojiIcon,
+  IconButton,
+  QuickActionCircle,
+  Text,
+  WeekStrip,
+} from '../../src/components/ui';
 import {
   useProfileStore,
   useChoreStore,
   useGamificationStore,
-  useRewardStore,
+  useNotificationStore,
   useAllowanceStore,
 } from '../../src/stores';
+import { useTodayStats, useTotalPendingApprovals } from '../../src/hooks';
+import type { ChoreInstance, Profile } from '../../src/types';
 
-import type { ChoreInstancePreview, Profile } from '../../src/types';
+function formatChoreTime(dueTime: string): string {
+  // dueTime is "HH:mm"; render as "h:mm AM/PM".
+  try {
+    const parsed = parseISO(`1970-01-01T${dueTime}:00`);
+    return format(parsed, 'h:mm a');
+  } catch {
+    return dueTime;
+  }
+}
 
 export default function Home() {
   const router = useRouter();
+
   const activeProfile = useProfileStore(s => s.activeProfile);
   const profiles = useProfileStore(s => s.profiles);
-  const loadChoreData = useChoreStore(s => s.load);
+
   const choreInstances = useChoreStore(s => s.choreInstances);
-  const getTodayInstances = useChoreStore(s => s.getTodayInstances);
-
-  const redemptions = useRewardStore(s => s.redemptions);
-  const pendingPayments = useAllowanceStore(s => s.pendingPayments);
-  const loadAllowanceData = useAllowanceStore(s => s.load);
-
-  // Track collapsed sections by profileId
-  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
-  const [recapExpanded, setRecapExpanded] = useState(false);
-
-  // Yesterday's Recap data
+  const loadChoreData = useChoreStore(s => s.load);
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
-  const getStreaksForProfile = useGamificationStore(s => s.getStreaksForProfile);
+
   const familyStreak = useGamificationStore(s => s.familyStreak);
   const loadGamificationData = useGamificationStore(s => s.load);
 
-  // Ensure choreStore has data
+  const unreadCount = useNotificationStore(s => s.unreadCount);
+  const loadAllowanceData = useAllowanceStore(s => s.load);
+
   useEffect(() => {
     if (choreInstances.length === 0) loadChoreData();
     loadGamificationData();
     loadAllowanceData();
   }, [choreInstances.length, loadChoreData, loadGamificationData, loadAllowanceData]);
 
-  // Get ALL today's chores (no profileId filter)
-  const todayChores = useMemo(() => {
-    return getTodayInstances();
-  }, [getTodayInstances, choreInstances]);
+  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [recapExpanded, setRecapExpanded] = useState(false);
 
-  // Group chores by assignedTo profileId
+  const isAdmin = activeProfile?.role === 'admin';
+  const activeProfileId = activeProfile?.id;
+
+  const todayStats = useTodayStats(activeProfileId);
+  const pendingApprovals = useTotalPendingApprovals();
+
+  const selectedDateStr = format(selectedDate, 'yyyy-MM-dd');
+  const selectedIsToday = isSameDay(selectedDate, new Date());
+
+  // Chores for the selected day, grouped by assignee.
   const choresByProfile = useMemo(() => {
-    const map: Record<string, ChoreInstancePreview[]> = {};
-    for (const ci of todayChores) {
+    const map: Record<string, ChoreInstance[]> = {};
+    for (const ci of getInstancesForDate(selectedDateStr)) {
       if (!map[ci.assignedTo]) map[ci.assignedTo] = [];
-      map[ci.assignedTo].push({
-        id: ci.id,
-        name: ci.choreName,
-        icon: ci.icon,
-        effortLevel: ci.effortLevel,
-        room: ci.room,
-        status: ci.status,
-        assignedTo: ci.assignedTo,
-        dueTime: ci.dueTime,
-        rewardPoints: ci.rewardPoints,
-        currentStreak: ci.currentStreak,
-      });
+      map[ci.assignedTo].push(ci);
     }
     return map;
-  }, [todayChores]);
+  }, [getInstancesForDate, selectedDateStr, choreInstances]);
 
-  // Yesterday's recap
+  // Markers for the week strip: which upcoming days have any chore?
+  const weekMarkers = useMemo(() => {
+    const markers: Record<string, boolean> = {};
+    for (const ci of choreInstances) {
+      markers[ci.dueDate] = true;
+    }
+    return markers;
+  }, [choreInstances]);
+
+  // Yesterday's recap (unchanged scope).
   const yesterdayRecap = useMemo(() => {
     const yesterdayStr = format(subDays(new Date(), 1), 'yyyy-MM-dd');
-    const isAdmin = activeProfile?.role === 'admin';
     const all = getInstancesForDate(yesterdayStr).filter(
-      ci => isAdmin || ci.assignedTo === activeProfile?.id
+      ci => isAdmin || ci.assignedTo === activeProfileId
     );
     if (all.length === 0) return null;
-
     const completed = all.filter(ci => ci.status === 'approved');
     const pointsEarned = completed.reduce((sum, ci) => sum + (ci.rewardPoints ?? 0), 0);
     const xpEarned = completed.reduce((sum, ci) => sum + (ci.xpAwarded ?? 0), 0);
     const rate = completed.length / all.length;
-
     let message: string;
     if (rate >= 1) message = 'Perfect day! You crushed it!';
     else if (rate >= 0.8) message = 'Great job yesterday!';
     else if (rate >= 0.5) message = "Good effort — let's do even better today!";
     else message = "Tough day — today's a fresh start!";
-
-    const streaks = getStreaksForProfile(activeProfile?.id ?? '');
-    const activeStreakCount = streaks.filter(s => s.currentStreak > 0).length;
-
-    return { all, completed, pointsEarned, xpEarned, activeStreakCount, message };
-  }, [
-    getInstancesForDate,
-    getStreaksForProfile,
-    activeProfile?.id,
-    activeProfile?.role,
-    choreInstances,
-  ]);
-
-  // Calculate overview stats for ALL users
-  const totalCount = todayChores.length;
-  const completedCount = todayChores.filter(c => c.status === 'approved').length;
-  const progress = totalCount > 0 ? completedCount / totalCount : 0;
-
-  // Points balance from active profile
-  const pointsBalance = activeProfile?.pointsBalance ?? 0;
-
-  // Admin: pending approval count (approvals + allowance pending)
-  const isAdmin = activeProfile?.role === 'admin';
-  const pendingApprovalCount = useMemo(() => {
-    const choresPending = choreInstances.filter(ci => ci.status === 'awaiting_approval').length;
-    const rewardsPending = redemptions.filter(r => r.status === 'pending').length;
-    return choresPending + rewardsPending;
-  }, [choreInstances, redemptions]);
-  const totalPendingCount = pendingApprovalCount + pendingPayments.length;
+    return { all, completed, pointsEarned, xpEarned, message };
+  }, [getInstancesForDate, activeProfileId, isAdmin, choreInstances]);
 
   const toggleSection = (profileId: string) => {
     setCollapsedSections(prev => ({ ...prev, [profileId]: !prev[profileId] }));
   };
 
+  const greetingName = activeProfile?.name ?? 'there';
+  const todayLabel = format(selectedDate, 'EEEE, MMMM d');
+
+  const handleSettings = () => {
+    router.push((isAdmin ? '/(admin)' : '/(app)/profile') as Href);
+  };
+
   return (
-    <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Points display */}
-        <View style={styles.pointsRow}>
-          <Ionicons name="cash" size={20} color={Colors.secondary} />
-          <Text style={styles.pointsText}>{pointsBalance} pts</Text>
-          <Text style={styles.pointsDollar}>(${(pointsBalance / 10).toFixed(2)})</Text>
-        </View>
-
-        {/* Quick Actions Row — 2 buttons */}
-        <View style={styles.quickActionsRow}>
-          <Card style={styles.quickActionCard} onPress={() => router.push('/(admin)' as Href)}>
-            <View style={styles.quickActionContent}>
-              <View style={styles.iconBadgeWrap}>
-                <Ionicons name="settings" size={28} color={Colors.primary} />
-                {isAdmin && totalPendingCount > 0 && (
-                  <View style={styles.quickActionBadge}>
-                    <Text style={styles.quickActionBadgeText}>
-                      {totalPendingCount > 9 ? '9+' : totalPendingCount}
-                    </Text>
-                  </View>
-                )}
-              </View>
-              <Text style={styles.quickActionLabel}>Settings</Text>
-            </View>
-          </Card>
-          <Card
-            style={styles.quickActionCard}
-            onPress={() => router.push('/(app)/calendar' as Href)}
-          >
-            <View style={styles.quickActionContent}>
-              <Ionicons name="calendar" size={28} color={Colors.primary} />
-              <Text style={styles.quickActionLabel}>Calendar</Text>
-            </View>
-          </Card>
-        </View>
-
-        {/* Full-width Approvals button — admin only */}
-        {isAdmin && (
+        {/* Hero row */}
+        <View style={styles.hero}>
           <Pressable
-            onPress={() => router.push('/(admin)/approvals' as Href)}
-            style={styles.approvalsButton}
+            onPress={() => router.push('/profile-select' as Href)}
+            style={styles.heroLeft}
+            accessibilityRole="button"
+            accessibilityLabel="Switch profile"
           >
-            <View style={styles.approvalsContent}>
-              <Ionicons name="shield-checkmark" size={24} color={Colors.white} />
-              <Text style={styles.approvalsButtonText}>Approvals</Text>
-            </View>
-            {pendingApprovalCount > 0 && (
-              <View style={styles.approvalsBadge}>
-                <Text style={styles.approvalsBadgeText}>
-                  {pendingApprovalCount > 9 ? '9+' : pendingApprovalCount}
-                </Text>
-              </View>
-            )}
-          </Pressable>
-        )}
-
-        {/* Today's Overview Card */}
-        <Card style={styles.overviewCard}>
-          <View style={styles.overviewRow}>
-            <ProgressRing
-              progress={progress}
-              size={64}
-              strokeWidth={6}
-              color={Colors.white}
-              trackColor="rgba(255,255,255,0.3)"
-              numerator={completedCount}
-              denominator={totalCount}
+            <Avatar
+              name={greetingName}
+              imageUrl={activeProfile?.avatarUrl}
+              size="sm"
+              backgroundColor={activeProfile?.avatarColor ?? undefined}
             />
-            <View style={styles.overviewText}>
-              <View style={styles.overviewTitleRow}>
-                <Text style={styles.overviewTitle}>Today&apos;s Tasks</Text>
-                {familyStreak.currentStreak > 0 && (
-                  <Text style={styles.streakBadge}>
-                    {'\uD83D\uDD25'} {familyStreak.currentStreak}
-                  </Text>
-                )}
-              </View>
-              <Text style={styles.overviewSubtitle}>
-                {completedCount} of {totalCount} complete
+            <View style={styles.heroText}>
+              <Text variant="h3">Hi, {greetingName}</Text>
+              <Text variant="bodySmall" color={Colors.textSecondary}>
+                {todayLabel}
               </Text>
-              <Text style={styles.overviewCaption}>{totalCount} chores to do today</Text>
             </View>
+          </Pressable>
+
+          <View style={styles.heroRight}>
+            <Chip variant="warning" size="sm" label={`${familyStreak.currentStreak} 🔥`} />
+            <View style={styles.bellWrap}>
+              <IconButton
+                icon="notifications-outline"
+                size={40}
+                color={Colors.textPrimary}
+                onPress={() => router.push('/(app)/notifications' as Href)}
+              />
+              {unreadCount > 0 && <View style={styles.bellDot} />}
+            </View>
+            <IconButton
+              icon="settings-outline"
+              size={40}
+              color={Colors.textPrimary}
+              onPress={handleSettings}
+            />
           </View>
-        </Card>
+        </View>
 
-        {/* Chore Cards Section — Grouped by User */}
-        <Text style={styles.sectionTitle}>Today&apos;s Chores</Text>
+        {/* Daily summary pill */}
+        <View style={styles.summaryRow}>
+          <Text variant="bodyLarge" color={Colors.textPrimary}>
+            {todayStats.completed}/{todayStats.total} chores today
+          </Text>
+          <Chip
+            variant="warning"
+            size="md"
+            label={`+ ${todayStats.pointsEarnedToday} pts  ·  $${todayStats.dollarsEarnedToday.toFixed(2)}`}
+          />
+        </View>
 
+        {/* Quick-action grid */}
+        <View style={styles.quickRow}>
+          {isAdmin && (
+            <QuickActionCircle
+              icon={<Ionicons name="add" size={28} color={Colors.white} />}
+              label="Add chore"
+              variant="primary"
+              onPress={() => router.push('/(app)/chores/request' as Href)}
+            />
+          )}
+          {isAdmin && (
+            <QuickActionCircle
+              icon={<Ionicons name="checkmark" size={26} color={Colors.primary} />}
+              label="Approvals"
+              tintColor={Colors.quickActionApprovalsBg}
+              badgeCount={pendingApprovals}
+              onPress={() => router.push('/(admin)/approvals' as Href)}
+            />
+          )}
+          <QuickActionCircle
+            icon={<Ionicons name="calendar-outline" size={26} color={Colors.primary} />}
+            label="Calendar"
+            tintColor={Colors.quickActionCalendarBg}
+            onPress={() => router.push('/(app)/calendar' as Href)}
+          />
+          <QuickActionCircle
+            icon={<Ionicons name="gift-outline" size={26} color={Colors.primary} />}
+            label="Rewards"
+            tintColor={Colors.quickActionRewardsBg}
+            onPress={() => router.push('/(app)/rewards' as Href)}
+          />
+        </View>
+
+        {/* Week strip */}
+        <View style={styles.weekStripWrap}>
+          <WeekStrip
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+            markers={weekMarkers}
+          />
+        </View>
+
+        {/* Section header */}
+        <View style={styles.sectionHeader}>
+          <Text variant="h4">
+            {selectedIsToday ? "Today's chores" : `${format(selectedDate, 'EEEE')}'s chores`}
+          </Text>
+          <Pressable
+            onPress={() => router.push('/(app)/chores' as Href)}
+            accessibilityRole="button"
+          >
+            <Text variant="button" color={Colors.primary}>
+              View all
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* Grouped chore list */}
         {profiles.map((profile: Profile) => {
-          const userChores = choresByProfile[profile.id] || [];
+          const userChores = choresByProfile[profile.id] ?? [];
           const userCompleted = userChores.filter(c => c.status === 'approved').length;
-          const isCollapsed = collapsedSections[profile.id] ?? false;
+          const userPoints = userChores
+            .filter(c => c.status === 'approved')
+            .reduce((sum, c) => sum + (c.rewardPoints ?? 0), 0);
+          const hasAny = userChores.length > 0;
+          const defaultCollapsed = !hasAny;
+          const isCollapsed = collapsedSections[profile.id] ?? defaultCollapsed;
 
           return (
-            <View key={profile.id} style={styles.userSection}>
-              {/* Section header */}
-              <Pressable onPress={() => toggleSection(profile.id)} style={styles.userHeader}>
+            <View key={profile.id} style={styles.groupCard}>
+              <Pressable
+                onPress={() => toggleSection(profile.id)}
+                style={styles.groupHeader}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: !isCollapsed }}
+              >
                 <Avatar
                   name={profile.name}
                   imageUrl={profile.avatarUrl}
                   size="sm"
                   backgroundColor={profile.avatarColor ?? undefined}
                 />
-                <View style={styles.userHeaderText}>
-                  <Text style={styles.userName}>{profile.name}</Text>
-                  <Text style={styles.userCount}>
-                    {userCompleted}/{userChores.length} done
+                <View style={styles.groupText}>
+                  <Text variant="bodyLarge" weight="semiBold">
+                    {profile.name}
                   </Text>
+                  <View style={styles.groupMeta}>
+                    <Text variant="bodySmall" color={Colors.textSecondary}>
+                      {userCompleted} of {userChores.length} done
+                    </Text>
+                    <Text variant="bodySmall" color={Colors.primary} weight="semiBold">
+                      {`+${userPoints} pts`}
+                    </Text>
+                  </View>
                 </View>
                 <Ionicons
                   name={isCollapsed ? 'chevron-forward' : 'chevron-down'}
@@ -248,388 +282,254 @@ export default function Home() {
                 />
               </Pressable>
 
-              {/* Chore cards or empty state */}
-              {!isCollapsed && (
-                <View style={styles.userChoresList}>
-                  {userChores.length === 0 ? (
-                    <Text style={styles.noChoresText}>No chores due today</Text>
-                  ) : (
-                    userChores.map(chore => {
-                      const isOwnChore = chore.assignedTo === activeProfile?.id;
-                      const canTap = isAdmin || isOwnChore;
-                      return (
-                        <ChoreCard
-                          key={chore.id}
-                          chore={chore}
-                          profileName={profile.name}
-                          onPress={
-                            canTap
-                              ? () =>
-                                  router.push({
-                                    pathname: '/(app)/chores/[id]',
-                                    params: { id: chore.id },
-                                  } as Href)
-                              : undefined
-                          }
+              {!isCollapsed && hasAny && (
+                <View style={styles.choreList}>
+                  {userChores.map(chore => {
+                    const done = chore.status === 'approved';
+                    const isOwn = chore.assignedTo === activeProfileId;
+                    const canTap = isAdmin || isOwn;
+                    return (
+                      <Pressable
+                        key={chore.id}
+                        onPress={
+                          canTap
+                            ? () =>
+                                router.push({
+                                  pathname: '/(app)/chores/[id]',
+                                  params: { id: chore.id },
+                                } as Href)
+                            : undefined
+                        }
+                        style={({ pressed }) => [
+                          styles.choreRow,
+                          pressed && canTap && styles.choreRowPressed,
+                        ]}
+                        accessibilityRole={canTap ? 'button' : undefined}
+                        accessibilityLabel={chore.choreName}
+                      >
+                        <View style={[styles.checkbox, done && styles.checkboxDone]}>
+                          {done && <Ionicons name="checkmark" size={14} color={Colors.white} />}
+                        </View>
+                        <EmojiIcon
+                          emoji={chore.icon || '📋'}
+                          size="sm"
+                          containerBg={Colors.emojiTintNeutral}
+                          containerRadius="md"
                         />
-                      );
-                    })
-                  )}
+                        <View style={styles.choreInfo}>
+                          <Text
+                            variant="body"
+                            weight="semiBold"
+                            color={done ? Colors.textTertiary : Colors.textPrimary}
+                            style={done ? styles.struck : undefined}
+                          >
+                            {chore.choreName}
+                          </Text>
+                          <Text variant="bodySmall" color={Colors.textSecondary}>
+                            {formatChoreTime(chore.dueTime)} · {chore.room}
+                          </Text>
+                        </View>
+                        <Chip variant="success" size="sm" label={`+${chore.rewardPoints}`} />
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+
+              {!isCollapsed && !hasAny && (
+                <View style={styles.choreList}>
+                  <Text variant="bodySmall" color={Colors.textTertiary}>
+                    No chores due {selectedIsToday ? 'today' : 'that day'}.
+                  </Text>
                 </View>
               )}
             </View>
           );
         })}
 
-        {/* Yesterday's Recap */}
+        {/* Yesterday's Recap — preserved per "functionality survives the restyle" */}
         {yesterdayRecap && (
           <View style={styles.recapCard}>
-            <Pressable onPress={() => setRecapExpanded(!recapExpanded)} style={styles.recapHeader}>
-              <Text style={styles.recapHeaderText}>Yesterday&apos;s Recap</Text>
+            <Pressable
+              onPress={() => setRecapExpanded(e => !e)}
+              style={styles.recapHeader}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: recapExpanded }}
+            >
+              <Text variant="h4">Yesterday&apos;s Recap</Text>
               <Ionicons
                 name={recapExpanded ? 'chevron-up' : 'chevron-down'}
                 size={20}
                 color={Colors.textSecondary}
               />
             </Pressable>
-
             {recapExpanded && (
-              <>
-                <View style={styles.recapDivider} />
-                {familyStreak.streakBrokenBy && familyStreak.streakBrokenBy.length > 0 && (
-                  <View style={styles.streakMessage}>
-                    <Text style={styles.streakBrokenText}>
-                      {'\uD83D\uDD25\u274C'}{' '}
-                      {familyStreak.streakBrokenBy.length === 1
-                        ? familyStreak.streakBrokenBy[0]
-                        : familyStreak.streakBrokenBy.slice(0, -1).join(', ') +
-                          ' and ' +
-                          familyStreak.streakBrokenBy[familyStreak.streakBrokenBy.length - 1]}{' '}
-                      broke the family streak
-                    </Text>
-                  </View>
-                )}
-                {!familyStreak.streakBrokenBy && familyStreak.currentStreak > 0 && (
-                  <View style={styles.streakMessage}>
-                    <Text style={styles.streakContinueText}>
-                      {'\uD83D\uDD25'} Family streak continues! Day {familyStreak.currentStreak}
-                    </Text>
-                  </View>
-                )}
-                <Text style={styles.recapStat}>
+              <View style={styles.recapBody}>
+                <Text variant="body">
                   Completed: {yesterdayRecap.completed.length}/{yesterdayRecap.all.length} chores
                 </Text>
-                <Text style={[styles.recapStat, { color: Colors.secondary }]}>
+                <Text variant="body" color={Colors.secondary}>
                   Points earned: {yesterdayRecap.pointsEarned} pts
                 </Text>
-                <Text style={[styles.recapStat, { color: Colors.accent }]}>
+                <Text variant="body" color={Colors.accent}>
                   XP earned: {yesterdayRecap.xpEarned} XP
                 </Text>
-                {yesterdayRecap.activeStreakCount > 0 && (
-                  <Text style={[styles.recapStat, { color: Colors.secondary }]}>
-                    🔥 {yesterdayRecap.activeStreakCount} active streak
-                    {yesterdayRecap.activeStreakCount !== 1 ? 's' : ''}
-                  </Text>
-                )}
-                <Text style={styles.recapMotivation}>{yesterdayRecap.message}</Text>
-
-                <View style={styles.recapDivider} />
-
-                {yesterdayRecap.all.map(ci => {
-                  const assignee = profiles.find(p => p.id === ci.assignedTo);
-                  const xpText = ci.xpAwarded > 0 ? `+${ci.xpAwarded} XP` : null;
-                  const ptsText = ci.rewardPoints > 0 ? `${ci.rewardPoints} pts` : null;
-                  const rewardLabel = [xpText, ptsText].filter(Boolean).join(', ');
-                  return (
-                    <View key={ci.id} style={styles.recapChoreRow}>
-                      <Ionicons
-                        name={ci.status === 'approved' ? 'checkmark-circle' : 'close-circle'}
-                        size={18}
-                        color={ci.status === 'approved' ? Colors.success : Colors.error}
-                      />
-                      <View style={styles.recapChoreInfo}>
-                        <Text style={styles.recapChoreName}>
-                          {ci.choreName}
-                          {assignee ? ` - ${assignee.name}` : ''}
-                        </Text>
-                        {ci.status === 'approved' && rewardLabel ? (
-                          <Text style={styles.recapRewardText}>{rewardLabel}</Text>
-                        ) : null}
-                      </View>
-                    </View>
-                  );
-                })}
-              </>
+                <Text variant="body" weight="semiBold" color={Colors.primary}>
+                  {yesterdayRecap.message}
+                </Text>
+              </View>
             )}
           </View>
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
+  safe: {
     flex: 1,
     backgroundColor: Colors.background,
   },
-  scrollView: {
+  scroll: {
     flex: 1,
   },
-  scrollContent: {
+  content: {
     paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.sm,
     paddingBottom: Spacing.lg,
+    gap: Spacing.smPlus,
   },
 
-  // Points display
-  pointsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingVertical: Spacing.xs,
-  },
-  pointsText: {
-    ...Typography.h4,
-    color: Colors.secondary,
-    marginLeft: 6,
-  },
-  pointsDollar: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
-    marginLeft: 4,
-  },
-
-  // Overview card
-  overviewCard: {
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.lg,
-  },
-  overviewRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  overviewText: {
-    flex: 1,
-    marginLeft: Spacing.md,
-  },
-  overviewTitleRow: {
+  // Hero
+  hero: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  overviewTitle: {
-    ...Typography.h3,
-    color: Colors.white,
-  },
-  streakBadge: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.bold,
-    color: Colors.secondary,
-  },
-  overviewSubtitle: {
-    ...Typography.bodyLarge,
-    color: 'rgba(255,255,255,0.8)',
-  },
-  overviewCaption: {
-    ...Typography.bodySmall,
-    color: 'rgba(255,255,255,0.6)',
-  },
-
-  // Chore cards section
-  sectionTitle: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
-    marginTop: Spacing.lg,
-    marginBottom: Spacing.sm,
-  },
-
-  // User section grouping
-  userSection: {
-    marginBottom: Spacing.sm,
-  },
-  userHeader: {
+  heroLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.xs,
+    gap: Spacing.sm,
+    flexShrink: 1,
   },
-  userHeaderText: {
-    flex: 1,
-    marginLeft: Spacing.sm,
+  heroText: {
+    flexShrink: 1,
   },
-  userName: {
-    ...Typography.bodyLarge,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
+  heroRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
-  userCount: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
+  bellWrap: {
+    position: 'relative',
   },
-  userChoresList: {
-    gap: Spacing.xs,
-    paddingLeft: Spacing.xs,
-  },
-  noChoresText: {
-    ...Typography.body,
-    color: Colors.textTertiary,
-    fontStyle: 'italic',
-    paddingVertical: Spacing.xs,
-    paddingLeft: Spacing.sm,
+  bellDot: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: Colors.accent,
+    borderWidth: 2,
+    borderColor: Colors.background,
   },
 
-  // Yesterday's Recap
+  // Daily summary
+  summaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+
+  // Quick-action grid
+  quickRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-around',
+  },
+
+  // Week strip
+  weekStripWrap: {
+    paddingVertical: Spacing.xs,
+  },
+
+  // Section header
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+
+  // Group card
+  groupCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.sm,
+    ...Shadows.sm,
+  },
+  groupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  groupText: {
+    flex: 1,
+  },
+  groupMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  choreList: {
+    marginTop: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  choreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xs,
+  },
+  choreRowPressed: {
+    opacity: 0.7,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: BorderRadius.circle,
+    borderWidth: 2,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxDone: {
+    backgroundColor: Colors.success,
+    borderColor: Colors.success,
+  },
+  choreInfo: {
+    flex: 1,
+  },
+  struck: {
+    textDecorationLine: 'line-through',
+  },
+
+  // Recap
   recapCard: {
-    marginTop: Spacing.lg,
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.lg,
     padding: Spacing.md,
+    ...Shadows.sm,
   },
   recapHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 28,
   },
-  recapHeaderText: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-  },
-  recapStat: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    marginBottom: 4,
-  },
-  recapMotivation: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.primary,
-    marginTop: Spacing.xs,
-  },
-  recapDivider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginVertical: Spacing.sm,
-  },
-  recapChoreRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 4,
-  },
-  recapChoreInfo: {
-    flex: 1,
-  },
-  recapChoreName: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-  },
-  recapRewardText: {
-    ...Typography.caption,
-    color: Colors.primary,
-  },
-  streakMessage: {
-    paddingVertical: Spacing.xs,
-    marginBottom: Spacing.xs,
-  },
-  streakBrokenText: {
-    ...Typography.bodySmall,
-    color: Colors.error,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-  streakContinueText: {
-    ...Typography.bodySmall,
-    color: Colors.success,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-
-  // Quick Actions
-  quickActionsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  recapBody: {
+    marginTop: Spacing.sm,
     gap: Spacing.xs,
-    marginBottom: Spacing.sm,
-  },
-  quickActionCard: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickActionContent: {
-    alignItems: 'center',
-  },
-  quickActionLabel: {
-    ...Typography.bodySmall,
-    color: Colors.textPrimary,
-    textAlign: 'center',
-    marginTop: 6,
-  },
-  iconBadgeWrap: {
-    position: 'relative',
-  },
-  quickActionBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -10,
-    backgroundColor: Colors.accent,
-    borderRadius: 10,
-    minWidth: 18,
-    height: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  quickActionBadgeText: {
-    color: Colors.white,
-    fontSize: 10,
-    fontFamily: Typography.fontFamily.bold,
-  },
-
-  // Full-width Approvals button
-  approvalsButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.md,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    marginBottom: Spacing.sm,
-    minHeight: 48,
-  },
-  approvalsContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  approvalsButtonText: {
-    ...Typography.button,
-    color: Colors.white,
-  },
-  approvalsBadge: {
-    backgroundColor: Colors.accent,
-    borderRadius: 12,
-    minWidth: 24,
-    height: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 6,
-    marginLeft: Spacing.xs,
-  },
-  approvalsBadgeText: {
-    color: Colors.white,
-    fontSize: 12,
-    fontFamily: Typography.fontFamily.bold,
-  },
-
-  // Activity feed
-  activityHeading: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
-    marginTop: Spacing.lg,
-    marginBottom: Spacing.sm,
-  },
-  activityList: {
-    marginBottom: Spacing.lg,
   },
 });
