@@ -59,4 +59,7 @@ export const Colors = {
 
   // Nav bar (floating pill tab bar) — active tab pill fill
   navBarActiveBg: '#EEF2FF',
+
+  // Modal backdrop dim — shared across all modals
+  modalBackdrop: 'rgba(0,0,0,0.5)',
 };

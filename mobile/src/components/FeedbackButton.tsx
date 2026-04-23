@@ -1,17 +1,9 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  TextInput,
-  StyleSheet,
-  ActivityIndicator,
-  Platform,
-} from 'react-native';
+import { View, Pressable, TextInput, StyleSheet, ActivityIndicator, Platform } from 'react-native';
 import { usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../constants';
-import { Modal, Button } from './ui';
+import { Colors, Spacing, BorderRadius, Shadows } from '../constants';
+import { Button, Modal, Text } from './ui';
 import { feedback } from '../services';
 import { useAuthStore } from '../stores';
 
@@ -75,20 +67,23 @@ export function FeedbackButton() {
         style={styles.fab}
         onPress={() => setOpen(true)}
         accessibilityLabel="Send feedback"
+        accessibilityRole="button"
         hitSlop={8}
       >
-        <Ionicons name="chatbubble-ellipses" size={20} color="#fff" />
+        <Ionicons name="chatbubble-ellipses" size={20} color={Colors.white} />
       </Pressable>
 
       <Modal visible={open} onClose={handleClose} title="Send feedback">
         {state === 'success' ? (
           <View style={styles.successBox}>
             <Ionicons name="checkmark-circle" size={48} color={Colors.success} />
-            <Text style={styles.successText}>Thanks! Feedback sent.</Text>
+            <Text variant="body">Thanks! Feedback sent.</Text>
           </View>
         ) : (
           <View style={styles.body}>
-            <Text style={styles.label}>What&apos;s up?</Text>
+            <Text variant="bodySmall" weight="semiBold" color={Colors.textSecondary}>
+              What&apos;s up?
+            </Text>
             <TextInput
               value={body}
               onChangeText={setBody}
@@ -100,10 +95,17 @@ export function FeedbackButton() {
               editable={state !== 'submitting'}
               autoFocus
             />
-            <Text style={styles.meta}>
-              Sending from: <Text style={styles.metaBold}>{pathname || '/'}</Text>
+            <Text variant="caption" color={Colors.textTertiary}>
+              Sending from:{' '}
+              <Text variant="caption" weight="medium" color={Colors.textSecondary}>
+                {pathname || '/'}
+              </Text>
             </Text>
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {error ? (
+              <Text variant="bodySmall" color={Colors.error}>
+                {error}
+              </Text>
+            ) : null}
             <View style={styles.actions}>
               <Button
                 title={state === 'submitting' ? 'Sending…' : 'Send feedback'}
@@ -112,7 +114,7 @@ export function FeedbackButton() {
                 fullWidth
               />
               {state === 'submitting' ? (
-                <ActivityIndicator style={{ marginTop: Spacing.sm }} color={Colors.primary} />
+                <ActivityIndicator style={styles.activitySpacer} color={Colors.primary} />
               ) : null}
             </View>
           </View>
@@ -129,7 +131,7 @@ const styles = StyleSheet.create({
     bottom: Spacing.md + 60, // above tab bar on native
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: BorderRadius.circle,
     backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -137,13 +139,10 @@ const styles = StyleSheet.create({
     zIndex: 1000,
   },
   body: { gap: Spacing.sm },
-  label: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
   textarea: {
-    ...Typography.body,
+    // RN TextInput can't use <Text variant>; literal 14/20 matches the body text style.
+    fontSize: 14,
+    lineHeight: 20,
     minHeight: 120,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -153,28 +152,15 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     backgroundColor: Colors.surface,
   },
-  meta: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
-  },
-  metaBold: {
-    color: Colors.textSecondary,
-    fontFamily: Typography.fontFamily.medium,
-  },
-  error: {
-    ...Typography.bodySmall,
-    color: Colors.error,
-  },
   actions: {
+    marginTop: Spacing.sm,
+  },
+  activitySpacer: {
     marginTop: Spacing.sm,
   },
   successBox: {
     alignItems: 'center',
     paddingVertical: Spacing.lg,
     gap: Spacing.sm,
-  },
-  successText: {
-    ...Typography.body,
-    color: Colors.textPrimary,
   },
 });
