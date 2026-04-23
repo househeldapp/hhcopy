@@ -26,6 +26,8 @@ export function FeedbackButton() {
   const pathname = usePathname();
 
   if (!isAuthenticated) return null;
+  // Hide on Home tab so the FAB doesn't overlap chore cards.
+  if (pathname === '/') return null;
 
   const handleSubmit = async () => {
     const trimmed = body.trim();
