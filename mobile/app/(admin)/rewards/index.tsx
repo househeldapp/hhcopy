@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
-  StatusBar,
   Pressable,
   Alert,
   TextInput as RNTextInput,
@@ -12,10 +10,11 @@ import {
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useRewardStore } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
-import { EmptyState } from '../../../src/components/ui';
+import { EmojiIcon, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
 import { Reward } from '../../../src/mocks/rewards';
 
 export default function ManageRewards() {
@@ -24,6 +23,7 @@ export default function ManageRewards() {
 
   useEffect(() => {
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,19 +42,20 @@ export default function ManageRewards() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Manage Rewards</Text>
-        <Pressable
-          onPress={() => router.push('/(admin)/rewards/create' as Href)}
-          style={styles.addButton}
-        >
-          <Ionicons name="add" size={24} color={Colors.primary} />
-        </Pressable>
-      </View>
+      <ScreenHero
+        title="Manage Rewards"
+        onBack={() => router.back()}
+        trailing={
+          <Pressable
+            onPress={() => router.push('/(admin)/rewards/create' as Href)}
+            style={styles.addButton}
+            accessibilityRole="button"
+            accessibilityLabel="Create reward"
+          >
+            <Ionicons name="add" size={24} color={Colors.primary} />
+          </Pressable>
+        }
+      />
 
       <View style={styles.searchContainer}>
         <View style={styles.searchBar}>
@@ -67,7 +68,7 @@ export default function ManageRewards() {
             onChangeText={setSearchQuery}
           />
           {searchQuery.length > 0 && (
-            <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
+            <Pressable onPress={() => setSearchQuery('')} hitSlop={8} accessibilityRole="button">
               <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
             </Pressable>
           )}
@@ -87,19 +88,21 @@ export default function ManageRewards() {
           {filteredRewards.map(reward => (
             <Pressable
               key={reward.id}
-              style={styles.rewardItem}
+              style={({ pressed }) => [styles.rewardItem, pressed && styles.itemPressed]}
               onPress={() => router.push(`/(admin)/rewards/edit/${reward.id}` as Href)}
+              accessibilityRole="button"
             >
-              <View style={styles.rewardIcon}>
-                {reward.icon ? (
-                  <Text style={{ fontSize: 24 }}>{reward.icon}</Text>
-                ) : (
-                  <Ionicons name="gift" size={24} color={Colors.primary} />
-                )}
-              </View>
+              <EmojiIcon
+                emoji={reward.icon || '🎁'}
+                size="sm"
+                containerBg={Colors.surfaceSecondary}
+                containerRadius="md"
+              />
               <View style={styles.rewardInfo}>
-                <Text style={styles.rewardName}>{reward.name}</Text>
-                <Text style={styles.rewardMeta}>
+                <Text variant="body" weight="semiBold" numberOfLines={1}>
+                  {reward.name}
+                </Text>
+                <Text variant="caption" color={Colors.textTertiary}>
                   {reward.assignedUsers.length > 0
                     ? 'Varies by user'
                     : `${getRewardPrice(reward, '__all__')} pts`}{' '}
@@ -119,6 +122,8 @@ export default function ManageRewards() {
                 <Pressable
                   style={styles.actionButton}
                   onPress={() => toggleRewardActive(reward.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={reward.isActive ? 'Pause reward' : 'Activate reward'}
                 >
                   <Ionicons
                     name={reward.isActive ? 'pause' : 'play'}
@@ -126,7 +131,12 @@ export default function ManageRewards() {
                     color={Colors.textSecondary}
                   />
                 </Pressable>
-                <Pressable style={styles.actionButton} onPress={() => handleDelete(reward)}>
+                <Pressable
+                  style={styles.actionButton}
+                  onPress={() => handleDelete(reward)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete reward"
+                >
                   <Ionicons name="trash-outline" size={18} color={Colors.error} />
                 </Pressable>
               </View>
@@ -143,28 +153,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-    flex: 1,
-    textAlign: 'center',
-  },
   addButton: {
     width: 44,
     height: 44,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'flex-end',
   },
   searchContainer: {
     paddingHorizontal: Spacing.md,
@@ -181,13 +174,16 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    ...Typography.body,
+    // RN TextInput literal — matches Typography.body (14/20)
+    fontSize: 14,
+    lineHeight: 20,
     color: Colors.textPrimary,
     height: '100%',
   },
   list: {
     padding: Spacing.md,
     paddingBottom: Spacing.xl,
+    gap: Spacing.xs,
   },
   rewardItem: {
     flexDirection: 'row',
@@ -195,39 +191,25 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     padding: Spacing.sm,
-    marginBottom: Spacing.xs,
+    gap: Spacing.sm,
     ...Shadows.sm,
   },
-  rewardIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: BorderRadius.sm,
-    backgroundColor: Colors.surfaceSecondary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: Spacing.xs,
+  itemPressed: {
+    opacity: 0.85,
   },
   rewardInfo: {
     flex: 1,
-  },
-  rewardName: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-  },
-  rewardMeta: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
+    minWidth: 0,
   },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: Spacing.xs,
   },
   statusDot: {
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: BorderRadius.circle,
   },
   actionButton: {
     width: 36,
