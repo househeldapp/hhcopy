@@ -1,22 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  StatusBar,
-  Pressable,
-  TextInput as RNTextInput,
-} from 'react-native';
+import { View, ScrollView, Pressable, StyleSheet, TextInput as RNTextInput } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Chip, EmptyState, EmojiIcon, IconButton, Text } from '../../../src/components/ui';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
+import { getRewardPrice } from '../../../src/stores/rewardStore';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
-import { PointsBalanceBar } from '../../../src/components/rewards/PointsBalanceBar';
-import { RewardCard } from '../../../src/components/rewards/RewardCard';
-import { EmptyState } from '../../../src/components/ui';
 
 type SortBy = 'lowest' | 'highest' | 'newest';
 type FilterBy = 'all' | 'available' | 'unavailable';
@@ -36,12 +28,17 @@ const FILTER_OPTIONS: { value: FilterBy; label: string }[] = [
 export default function RewardShop() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const { sortBy, filterBy, setSortBy, setFilterBy, getSortedFilteredRewards, checkLimit, load } =
-    useRewardStore();
+  const sortBy = useRewardStore(s => s.sortBy);
+  const filterBy = useRewardStore(s => s.filterBy);
+  const setSortBy = useRewardStore(s => s.setSortBy);
+  const setFilterBy = useRewardStore(s => s.setFilterBy);
+  const getSortedFilteredRewards = useRewardStore(s => s.getSortedFilteredRewards);
+  const checkLimit = useRewardStore(s => s.checkLimit);
+  const load = useRewardStore(s => s.load);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -53,196 +50,280 @@ export default function RewardShop() {
     return allRewards.filter(r => r.name.toLowerCase().includes(q));
   }, [allRewards, searchQuery]);
 
-  return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.topRow}>
-        <View style={styles.topRowBalance}>
-          <PointsBalanceBar points={pointsBalance} />
-        </View>
-        {activeProfile?.role === 'admin' && (
-          <Pressable
-            style={styles.manageButton}
-            onPress={() => router.push('/(admin)/rewards' as Href)}
-            accessibilityLabel="Manage rewards"
-          >
-            <Ionicons name="settings-outline" size={20} color={Colors.textSecondary} />
-          </Pressable>
-        )}
-      </View>
+  const isAdmin = activeProfile?.role === 'admin';
+  const greetingName = activeProfile?.name ?? '';
 
-      <View style={styles.searchContainer}>
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Hero */}
+        <View style={styles.hero}>
+          <View style={styles.heroText}>
+            <Text variant="h2">Rewards</Text>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              {greetingName}
+              {greetingName ? ' · ' : ''}
+              {pointsBalance} pts available
+            </Text>
+          </View>
+          {isAdmin && (
+            <IconButton
+              icon="settings-outline"
+              size={40}
+              color={Colors.textSecondary}
+              onPress={() => router.push('/(admin)/rewards' as Href)}
+            />
+          )}
+        </View>
+
+        {/* Search */}
         <View style={styles.searchBar}>
-          <Ionicons name="search" size={18} color={Colors.textTertiary} />
+          <Ionicons name="search-outline" size={20} color={Colors.textSecondary} />
           <RNTextInput
             style={styles.searchInput}
             placeholder="Search rewards..."
             placeholderTextColor={Colors.textTertiary}
             value={searchQuery}
             onChangeText={setSearchQuery}
+            autoCapitalize="none"
+            autoCorrect={false}
           />
           {searchQuery.length > 0 && (
-            <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
+            <Pressable
+              onPress={() => setSearchQuery('')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
               <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
             </Pressable>
           )}
         </View>
-      </View>
 
-      <View style={styles.controls}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pills}>
+        {/* Filter chips — one horizontal row, sort + filter with a visual gap */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipsScrollContent}
+        >
           {SORT_OPTIONS.map(opt => (
-            <Pressable
+            <Chip
               key={opt.value}
-              style={[styles.pill, sortBy === opt.value && styles.pillActive]}
+              label={opt.label}
+              size="sm"
+              variant={sortBy === opt.value ? 'primary' : 'subtle'}
               onPress={() => setSortBy(opt.value)}
-            >
-              <Text style={[styles.pillText, sortBy === opt.value && styles.pillTextActive]}>
-                {opt.label}
-              </Text>
-            </Pressable>
+            />
           ))}
-          <View style={styles.divider} />
+          <View style={styles.chipDivider} />
           {FILTER_OPTIONS.map(opt => (
-            <Pressable
+            <Chip
               key={opt.value}
-              style={[styles.pill, filterBy === opt.value && styles.pillActive]}
+              label={opt.label}
+              size="sm"
+              variant={filterBy === opt.value ? 'primary' : 'subtle'}
               onPress={() => setFilterBy(opt.value)}
-            >
-              <Text style={[styles.pillText, filterBy === opt.value && styles.pillTextActive]}>
-                {opt.label}
-              </Text>
-            </Pressable>
+            />
           ))}
         </ScrollView>
-      </View>
 
-      {rewards.length === 0 ? (
-        <EmptyState
-          icon={searchQuery ? 'search-outline' : 'gift-outline'}
-          title={searchQuery ? 'No rewards found' : 'No rewards yet!'}
-          message={
-            searchQuery ? `No rewards match "${searchQuery}"` : 'Ask your parents to create some.'
-          }
-        />
-      ) : (
-        <ScrollView contentContainerStyle={styles.grid}>
-          {rewards.map(reward => {
-            const limitCheck = checkLimit(reward.id, activeProfile?.id ?? '');
-            return (
-              <RewardCard
-                key={reward.id}
-                reward={reward}
-                pointsBalance={pointsBalance}
-                limitReached={!limitCheck.allowed}
-                onPress={() => router.push(`/(app)/rewards/${reward.id}` as Href)}
-              />
-            );
-          })}
-        </ScrollView>
-      )}
+        {/* Reward rows */}
+        {rewards.length === 0 ? (
+          <EmptyState
+            icon={searchQuery ? 'search-outline' : 'gift-outline'}
+            title={searchQuery ? 'No rewards found' : 'No rewards yet!'}
+            message={
+              searchQuery ? `No rewards match "${searchQuery}"` : 'Ask your parents to create some.'
+            }
+          />
+        ) : (
+          <View style={styles.rewardList}>
+            {rewards.map(reward => {
+              const price = getRewardPrice(reward, activeProfile?.id ?? '');
+              const canAfford = pointsBalance >= price;
+              const deficit = price - pointsBalance;
+              const limitCheck = checkLimit(reward.id, activeProfile?.id ?? '');
+              const limitReached = !limitCheck.allowed;
+              const dim = !canAfford && !limitReached;
 
-      <Pressable
-        style={styles.historyLink}
-        onPress={() => router.push('/(app)/rewards/history' as Href)}
-      >
-        <Text style={styles.historyText}>View Redemption History</Text>
-        <Ionicons name="arrow-forward" size={16} color={Colors.primary} />
-      </Pressable>
+              // Subtitle: prefer description; fall back to "Need X more pts" when locked.
+              const subtitle = limitReached
+                ? limitCheck.message || 'Limit reached'
+                : !canAfford
+                  ? `Need ${deficit} more pts`
+                  : reward.description;
+
+              return (
+                <Pressable
+                  key={reward.id}
+                  onPress={() => router.push(`/(app)/rewards/${reward.id}` as Href)}
+                  style={({ pressed }) => [
+                    styles.rewardRow,
+                    dim && styles.rewardRowDim,
+                    pressed && styles.rewardRowPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={reward.name}
+                >
+                  <EmojiIcon
+                    emoji={reward.icon || '🎁'}
+                    size="sm"
+                    containerBg={Colors.emojiTintNeutral}
+                    containerRadius="md"
+                  />
+                  <View style={styles.rewardInfo}>
+                    <View style={styles.rewardNameRow}>
+                      <Text
+                        variant="body"
+                        weight="semiBold"
+                        numberOfLines={1}
+                        style={styles.rewardName}
+                      >
+                        {reward.name}
+                      </Text>
+                      {reward.requiresScheduling && (
+                        <Ionicons name="calendar-outline" size={14} color={Colors.textTertiary} />
+                      )}
+                    </View>
+                    {subtitle ? (
+                      <Text
+                        variant="bodySmall"
+                        color={!canAfford || limitReached ? Colors.error : Colors.textSecondary}
+                        numberOfLines={1}
+                      >
+                        {subtitle}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {limitReached ? (
+                    <Chip variant="subtle" size="sm" label="Limit reached" />
+                  ) : (
+                    <Chip variant="warning" size="sm" label={`${price} pts`} />
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        {/* History link */}
+        <Pressable
+          style={styles.historyLink}
+          onPress={() => router.push('/(app)/rewards/history' as Href)}
+          accessibilityRole="button"
+          accessibilityLabel="View redemption history"
+        >
+          <Text variant="button" color={Colors.primary}>
+            View Redemption History
+          </Text>
+          <Ionicons name="arrow-forward" size={16} color={Colors.primary} />
+        </Pressable>
+      </ScrollView>
       <TutorialPopup tutorialId="reward_shop" />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  safe: {
     flex: 1,
     backgroundColor: Colors.background,
   },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  topRowBalance: {
+  scroll: {
     flex: 1,
   },
-  manageButton: {
+  content: {
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    justifyContent: 'center',
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.lg,
+    gap: Spacing.smPlus,
+  },
+
+  // Hero
+  hero: {
+    flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 44,
-    minWidth: 44,
+    justifyContent: 'space-between',
   },
-  searchContainer: {
-    paddingHorizontal: Spacing.md,
-    marginBottom: Spacing.xs,
+  heroText: {
+    flexShrink: 1,
   },
+
+  // Search
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    height: 44,
     backgroundColor: Colors.surfaceSecondary,
     borderRadius: BorderRadius.full,
-    height: 44,
-    paddingHorizontal: Spacing.sm,
-    gap: Spacing.xs,
   },
   searchInput: {
     flex: 1,
-    ...Typography.body,
-    color: Colors.textPrimary,
     height: '100%',
+    color: Colors.textPrimary,
+    fontSize: 14,
+    lineHeight: 20,
   },
-  controls: {
-    paddingHorizontal: Spacing.md,
-    marginBottom: Spacing.xs,
-  },
-  pills: {
+
+  // Chip row
+  chipsScrollContent: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
   },
-  pill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.surfaceSecondary,
-    marginRight: 8,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  pillActive: {
-    backgroundColor: Colors.primary,
-  },
-  pillText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
-  pillTextActive: {
-    color: Colors.white,
-  },
-  divider: {
+  chipDivider: {
     width: 1,
+    height: 16,
     backgroundColor: Colors.border,
-    marginRight: 8,
+    marginHorizontal: Spacing.xs,
   },
-  grid: {
+
+  // Reward rows
+  rewardList: {
+    gap: Spacing.xs,
+  },
+  rewardRow: {
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.lg,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
+    alignItems: 'center',
     gap: Spacing.sm,
-    paddingBottom: 80,
+    ...Shadows.sm,
   },
+  rewardRowDim: {
+    opacity: 0.55,
+  },
+  rewardRowPressed: {
+    opacity: 0.8,
+  },
+  rewardInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  rewardNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  rewardName: {
+    flexShrink: 1,
+  },
+
+  // History link
   historyLink: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: Spacing.sm,
     gap: 4,
+    paddingVertical: Spacing.sm,
     minHeight: 44,
-  },
-  historyText: {
-    ...Typography.body,
-    color: Colors.primary,
-    fontFamily: Typography.fontFamily.semiBold,
   },
 });
