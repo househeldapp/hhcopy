@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useGamificationStore } from '../../../src/stores';
-import { Avatar, Chip, EmojiIcon, Modal, PinInput, Text } from '../../../src/components/ui';
+import { Avatar, Button, Chip, EmojiIcon, Modal, PinInput, Text } from '../../../src/components/ui';
 import { LevelProgress } from '../../../src/components/gamification/LevelProgress';
 import { StatsCard } from '../../../src/components/gamification/StatsCard';
 import { PointsBalanceBar } from '../../../src/components/rewards/PointsBalanceBar';
@@ -256,15 +256,14 @@ export default function ProfileTab() {
             onComplete={handlePinStepComplete}
             error={pinError}
           />
-          <Pressable
-            onPress={() => setPinModalVisible(false)}
-            style={styles.pinCancelButton}
-            accessibilityRole="button"
-          >
-            <Text variant="body" color={Colors.textTertiary}>
-              Cancel
-            </Text>
-          </Pressable>
+          <View style={styles.pinCancelWrap}>
+            <Button
+              title="Cancel"
+              variant="ghost"
+              fullWidth
+              onPress={() => setPinModalVisible(false)}
+            />
+          </View>
         </View>
       </Modal>
 
@@ -356,10 +355,9 @@ const styles = StyleSheet.create({
   pinModalContent: {
     alignItems: 'center',
     paddingTop: Spacing.sm,
+    gap: Spacing.md,
   },
-  pinCancelButton: {
-    marginTop: Spacing.md,
-    minHeight: 44,
-    justifyContent: 'center',
+  pinCancelWrap: {
+    width: '100%',
   },
 });
