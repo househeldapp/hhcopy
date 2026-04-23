@@ -10,7 +10,7 @@ import type { PropsWithChildren } from 'react';
 const DESKTOP_FRAME_CSS = `
   @media (min-width: 768px) {
     html {
-      background: radial-gradient(ellipse at top, #1e293b 0%, #0f172a 70%);
+      background: #0f172a;
       height: 100%;
     }
     body {
@@ -25,12 +25,12 @@ const DESKTOP_FRAME_CSS = `
     #root {
       width: 390px;
       height: min(844px, calc(100vh - 80px));
-      border: 14px solid #0a0a0a;
-      border-radius: 54px;
+      border: 8px solid #0a0a0a;
+      border-radius: 48px;
       overflow: hidden;
       box-shadow:
-        0 40px 100px rgba(0, 0, 0, 0.6),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+        0 25px 60px rgba(0, 0, 0, 0.5),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.04);
       position: relative;
       isolation: isolate;
       background: #ffffff;
@@ -38,11 +38,11 @@ const DESKTOP_FRAME_CSS = `
     #root::before {
       content: '';
       position: absolute;
-      top: 12px;
+      top: 10px;
       left: 50%;
       transform: translateX(-50%);
-      width: 120px;
-      height: 32px;
+      width: 100px;
+      height: 26px;
       background: #000;
       border-radius: 20px;
       z-index: 9999;
