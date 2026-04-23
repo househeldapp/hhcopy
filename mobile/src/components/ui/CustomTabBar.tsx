@@ -17,7 +17,7 @@ interface TabMeta {
 // Tabs.Screen) are filtered out by the href check below as well.
 const TAB_META: Record<string, TabMeta> = {
   index: { label: 'Home', icon: 'home-outline' },
-  'chores/index': { label: 'My Chores', icon: 'list-outline' },
+  'chores/index': { label: 'My Chores', icon: 'reorder-three-outline' },
   'rewards/index': { label: 'Rewards', icon: 'gift-outline' },
   'profile/index': { label: 'Profile', icon: 'person-outline' },
 };
@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: 'row',
     backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.circle,
+    borderRadius: BorderRadius.navPill,
     padding: Spacing.xs,
     gap: Spacing.xs,
     ...Shadows.md,
@@ -117,9 +117,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: Spacing.xs,
+    // Tighter vertical inset per spec; explicit literal since no Spacing token
+    // below xs (8) exists and the gap is deliberately fine-grained here.
+    paddingVertical: 6,
     paddingHorizontal: Spacing.xs,
-    borderRadius: BorderRadius.circle,
+    borderRadius: BorderRadius.full,
     gap: 2,
   },
   tabActive: {
