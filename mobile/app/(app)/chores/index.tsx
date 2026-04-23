@@ -339,7 +339,7 @@ export default function MyChoresScreen() {
           </View>
           {!isAdmin && (
             <IconButton
-              icon="hand-left-outline"
+              icon="add-circle-outline"
               size={40}
               color={Colors.primary}
               onPress={() => router.push('/(app)/chores/request' as Href)}
