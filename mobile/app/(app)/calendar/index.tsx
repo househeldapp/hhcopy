@@ -1,11 +1,11 @@
 import React, { useEffect, useCallback } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, StatusBar } from 'react-native';
+import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
+
+import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { CalendarMonth, CalendarWeekView } from '../../../src/components/calendar';
-import { Avatar } from '../../../src/components/ui';
+import { Avatar, Chip, ScreenHero, Text } from '../../../src/components/ui';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../../src/stores';
 
 type ViewMode = 'month' | 'week';
@@ -41,112 +41,104 @@ export default function CalendarScreen() {
   const handleSelectAll = useCallback(() => {
     setSelectedProfileIds([]);
   }, [setSelectedProfileIds]);
+
   const viewModes = isAdmin
     ? [...BASE_VIEW_MODES, { key: 'chart' as const, label: 'Chart' }]
     : BASE_VIEW_MODES;
 
-  // Ensure mock data is loaded
   useEffect(() => {
-    if (choreInstances.length === 0) {
-      load();
-    }
+    if (choreInstances.length === 0) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.screen}>
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.headerRow}>
-            <Pressable onPress={() => router.back()} style={styles.backButton} hitSlop={8}>
-              <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-            </Pressable>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.title}>Chore Calendar</Text>
-              <Text style={styles.subtitle}>View your upcoming chores</Text>
-            </View>
-          </View>
-        </View>
+      <ScreenHero
+        title="Chore Calendar"
+        subtitle="View your upcoming chores"
+        onBack={() => router.back()}
+      />
 
-        {/* View mode segmented control */}
-        <View style={styles.segmentedControl}>
-          {viewModes.map(mode => {
-            const isActive = mode.key !== 'chart' && viewMode === mode.key;
-            return (
-              <Pressable
-                key={mode.key}
-                onPress={() => {
-                  if (mode.key === 'chart') {
-                    router.push('/(app)/calendar/chart' as Href);
-                  } else {
-                    setViewMode(mode.key);
-                  }
-                }}
-                style={[styles.segment, isActive && styles.segmentActive]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: isActive }}
-              >
-                <Text style={[styles.segmentText, isActive && styles.segmentTextActive]}>
-                  {mode.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {/* Profile filter chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.filterRow}
-          contentContainerStyle={styles.filterContent}
-        >
-          <Pressable
-            onPress={handleSelectAll}
-            style={[styles.filterChip, selectedProfileIds.length === 0 && styles.filterChipActive]}
-          >
-            <Text
-              style={[
-                styles.filterChipText,
-                selectedProfileIds.length === 0 && styles.filterChipTextActive,
-              ]}
-            >
-              All
-            </Text>
-          </Pressable>
-          {profiles.map(profile => {
-            const isSelected = selectedProfileIds.includes(profile.id);
-            return (
-              <Pressable
-                key={profile.id}
-                onPress={() => handleToggleProfile(profile.id)}
-                style={[styles.filterChip, isSelected && styles.filterChipActive]}
-              >
-                <Avatar
-                  name={profile.name}
-                  size="xs"
-                  backgroundColor={profile.avatarColor ?? undefined}
-                  imageUrl={profile.avatarUrl}
-                />
-                <Text style={[styles.filterChipText, isSelected && styles.filterChipTextActive]}>
-                  {profile.name.split(' ')[0]}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        {/* Calendar content */}
-        <ScrollView
-          style={styles.scrollContainer}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {viewMode === 'month' && <CalendarMonth />}
-          {viewMode === 'week' && <CalendarWeekView />}
-        </ScrollView>
+      {/* View mode chips */}
+      <View style={styles.chipRow}>
+        {viewModes.map(mode => {
+          const isActive = mode.key !== 'chart' && viewMode === mode.key;
+          return (
+            <Chip
+              key={mode.key}
+              label={mode.label}
+              size="sm"
+              variant={isActive ? 'primary' : 'subtle'}
+              onPress={() => {
+                if (mode.key === 'chart') {
+                  router.push('/(app)/calendar/chart' as Href);
+                } else {
+                  setViewMode(mode.key);
+                }
+              }}
+            />
+          );
+        })}
       </View>
+
+      {/* Profile filter chips */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.filterRow}
+        contentContainerStyle={styles.filterContent}
+      >
+        <Pressable
+          onPress={handleSelectAll}
+          style={[
+            styles.filterChip,
+            selectedProfileIds.length === 0 && styles.filterChipActive,
+          ]}
+          accessibilityRole="button"
+        >
+          <Text
+            variant="caption"
+            weight={selectedProfileIds.length === 0 ? 'semiBold' : 'regular'}
+            color={selectedProfileIds.length === 0 ? Colors.white : Colors.textSecondary}
+          >
+            All
+          </Text>
+        </Pressable>
+        {profiles.map(profile => {
+          const isSelected = selectedProfileIds.includes(profile.id);
+          return (
+            <Pressable
+              key={profile.id}
+              onPress={() => handleToggleProfile(profile.id)}
+              style={[styles.filterChip, isSelected && styles.filterChipActive]}
+              accessibilityRole="button"
+            >
+              <Avatar
+                name={profile.name}
+                size="xs"
+                backgroundColor={profile.avatarColor ?? undefined}
+                imageUrl={profile.avatarUrl}
+              />
+              <Text
+                variant="caption"
+                weight={isSelected ? 'semiBold' : 'regular'}
+                color={isSelected ? Colors.white : Colors.textSecondary}
+              >
+                {profile.name.split(' ')[0]}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      <ScrollView
+        style={styles.scrollContainer}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {viewMode === 'month' && <CalendarMonth />}
+        {viewMode === 'week' && <CalendarWeekView />}
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -156,68 +148,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  screen: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  header: {
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xs,
-  },
-  headerRow: {
+  chipRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.sm,
   },
-  backButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-  },
-  subtitle: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-
-  // Segmented control
-  segmentedControl: {
-    flexDirection: 'row',
-    marginHorizontal: Spacing.md,
-    marginTop: Spacing.sm,
-    backgroundColor: Colors.surfaceSecondary,
-    borderRadius: BorderRadius.full,
-    padding: 3,
-  },
-  segment: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderRadius: BorderRadius.full,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  segmentActive: {
-    backgroundColor: Colors.primary,
-  },
-  segmentText: {
-    ...Typography.buttonSmall,
-    color: Colors.textSecondary,
-  },
-  segmentTextActive: {
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-
-  // Filter chips
   filterRow: {
-    marginTop: Spacing.xs,
     maxHeight: 48,
   },
   filterContent: {
@@ -237,16 +174,6 @@ const styles = StyleSheet.create({
   filterChipActive: {
     backgroundColor: Colors.primary,
   },
-  filterChipText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
-  filterChipTextActive: {
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-
-  // Scroll content
   scrollContainer: {
     flex: 1,
   },
