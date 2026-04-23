@@ -41,4 +41,19 @@ export const Colors = {
   errorLight: '#fee2e2',
   warningLight: '#fef3c7',
   infoLight: '#dbeafe',
+
+  // Quick-action soft tints (UR-1)
+  quickActionApprovalsBg: '#EEF2FF',
+  quickActionCalendarBg: '#EEF2FF',
+  quickActionRewardsBg: '#EEF2FF',
+
+  // Streak chip (UR-1) — amber pill in hero row
+  streakChipBg: '#FEF3C7',
+  streakChipText: '#B45309',
+
+  // Chore row emoji icon tint (UR-1) — soft cream behind emoji
+  emojiTintNeutral: '#FEF3C7',
+
+  // Week strip dot marker (UR-1) — subtle blue dot under days with chores
+  weekStripMarker: '#2563EB',
 };

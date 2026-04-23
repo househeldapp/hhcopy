@@ -1,18 +1,17 @@
-import { Tabs, useRouter, Href } from 'expo-router';
+import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { Colors, Typography } from '../../src/constants';
 import { Avatar } from '../../src/components/ui';
-import { useProfileStore, useNotificationStore } from '../../src/stores';
+import { useProfileStore } from '../../src/stores';
 
 export default function AppLayout() {
-  const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const unreadCount = useNotificationStore(s => s.unreadCount);
 
   return (
     <Tabs
       screenOptions={{
+        headerShown: false,
         tabBarActiveTintColor: Colors.primary,
         tabBarInactiveTintColor: Colors.textTertiary,
         tabBarStyle: {
@@ -24,38 +23,6 @@ export default function AppLayout() {
           fontFamily: Typography.fontFamily.medium,
           fontSize: 11,
         },
-        headerStyle: {
-          backgroundColor: Colors.surface,
-        },
-        headerShadowVisible: false,
-        headerTitle: () => (
-          <Pressable
-            onPress={() => router.push('/profile-select' as Href)}
-            style={styles.headerLeft}
-          >
-            <Avatar
-              name={activeProfile?.name || '?'}
-              imageUrl={activeProfile?.avatarUrl}
-              size="sm"
-              backgroundColor={activeProfile?.avatarColor ?? undefined}
-            />
-            <Text style={styles.greeting}>Hi, {activeProfile?.name || 'there'}!</Text>
-            <Ionicons name="swap-horizontal" size={16} color={Colors.textTertiary} />
-          </Pressable>
-        ),
-        headerRight: () => (
-          <Pressable
-            onPress={() => router.push('/(app)/notifications' as Href)}
-            style={styles.headerRight}
-          >
-            <Ionicons name="notifications-outline" size={24} color={Colors.textPrimary} />
-            {unreadCount > 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
-              </View>
-            )}
-          </Pressable>
-        ),
       }}
     >
       <Tabs.Screen
@@ -156,36 +123,6 @@ export default function AppLayout() {
 }
 
 const styles = StyleSheet.create({
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  greeting: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-  },
-  headerRight: {
-    marginRight: 16,
-    position: 'relative',
-  },
-  badge: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    backgroundColor: Colors.accent,
-    borderRadius: 10,
-    minWidth: 18,
-    height: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  badgeText: {
-    color: Colors.white,
-    fontSize: 10,
-    fontFamily: Typography.fontFamily.bold,
-  },
   tabAvatar: {
     width: 30,
     height: 30,

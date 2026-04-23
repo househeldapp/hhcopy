@@ -13,3 +13,8 @@ export { PointStepper } from './PointStepper';
 export { DateWheelPicker } from './DateWheelPicker';
 export { CalendarDatePicker } from './CalendarDatePicker';
 export { EmojiPicker } from './EmojiPicker';
+export { Text } from './Text';
+export { Chip } from './Chip';
+export { EmojiIcon } from './EmojiIcon';
+export { WeekStrip } from './WeekStrip';
+export { QuickActionCircle } from './QuickActionCircle';
