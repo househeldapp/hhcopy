@@ -137,7 +137,7 @@ export default function Home() {
             <Avatar
               name={greetingName}
               imageUrl={activeProfile?.avatarUrl}
-              size="md"
+              size="sm"
               backgroundColor={activeProfile?.avatarColor ?? undefined}
             />
             <View style={styles.heroText}>
@@ -149,14 +149,12 @@ export default function Home() {
           </Pressable>
 
           <View style={styles.heroRight}>
-            {familyStreak.currentStreak > 0 && (
-              <Chip
-                variant="warning"
-                size="sm"
-                label={String(familyStreak.currentStreak)}
-                trailing={<Text style={styles.streakEmoji}>🔥</Text>}
-              />
-            )}
+            <Chip
+              variant="warning"
+              size="sm"
+              label={String(familyStreak.currentStreak)}
+              trailing={<Text style={styles.streakEmoji}>🔥</Text>}
+            />
             <View style={styles.bellWrap}>
               <IconButton
                 icon="notifications-outline"
@@ -266,7 +264,7 @@ export default function Home() {
                 <Avatar
                   name={profile.name}
                   imageUrl={profile.avatarUrl}
-                  size="md"
+                  size="sm"
                   backgroundColor={profile.avatarColor ?? undefined}
                 />
                 <View style={styles.groupText}>

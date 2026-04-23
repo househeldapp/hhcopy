@@ -24,7 +24,8 @@ const DESKTOP_FRAME_CSS = `
     }
     #root {
       width: 390px;
-      height: min(844px, calc(100vh - 80px));
+      height: calc(100vh - 40px);
+      max-height: 980px;
       border-radius: 48px;
       overflow: hidden;
       box-shadow:
@@ -33,19 +34,6 @@ const DESKTOP_FRAME_CSS = `
       position: relative;
       isolation: isolate;
       background: #ffffff;
-    }
-    #root::before {
-      content: '';
-      position: absolute;
-      top: 10px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 100px;
-      height: 26px;
-      background: #000;
-      border-radius: 20px;
-      z-index: 9999;
-      pointer-events: none;
     }
   }
 `;
