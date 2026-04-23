@@ -1,11 +1,18 @@
 import { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
-import { Avatar, Button, PointStepper, TextInput } from '../../../src/components/ui';
+import {
+  Avatar,
+  Button,
+  PointStepper,
+  ScreenHero,
+  Text,
+  TextInput,
+} from '../../../src/components/ui';
 
 type AdjustType = 'add' | 'remove';
 
@@ -25,6 +32,7 @@ export default function ManualPointAdjustment() {
   const currentBalance = selectedProfile?.pointsBalance ?? 0;
   const delta = adjustType === 'add' ? amount : -amount;
   const newBalance = Math.max(0, currentBalance + delta);
+
   const handleConfirm = () => {
     Alert.alert(
       `${adjustType === 'add' ? 'Add' : 'Remove'} ${amount} points?`,
@@ -45,18 +53,12 @@ export default function ManualPointAdjustment() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Adjust Points</Text>
-        <View style={{ width: 44 }} />
-      </View>
+      <ScreenHero title="Adjust Points" onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
-        {/* User selector */}
-        <Text style={styles.sectionTitle}>Select User</Text>
+        <Text variant="h4" style={styles.sectionTitleSpacing}>
+          Select User
+        </Text>
         <View style={styles.userList}>
           {members.map(member => (
             <Pressable
@@ -66,6 +68,7 @@ export default function ManualPointAdjustment() {
                 selectedProfileId === member.id && styles.userOptionActive,
               ]}
               onPress={() => setSelectedProfileId(member.id)}
+              accessibilityRole="button"
             >
               <Avatar
                 name={member.name}
@@ -74,10 +77,10 @@ export default function ManualPointAdjustment() {
                 backgroundColor={member.avatarColor ?? undefined}
               />
               <Text
-                style={[
-                  styles.userOptionName,
-                  selectedProfileId === member.id && styles.userOptionNameActive,
-                ]}
+                variant="caption"
+                weight={selectedProfileId === member.id ? 'semiBold' : 'regular'}
+                color={selectedProfileId === member.id ? Colors.primary : Colors.textSecondary}
+                style={styles.userOptionName}
               >
                 {member.name}
               </Text>
@@ -85,32 +88,41 @@ export default function ManualPointAdjustment() {
           ))}
         </View>
 
-        {/* Adjustment type */}
-        <Text style={styles.sectionTitle}>Adjustment Type</Text>
+        <Text variant="h4" style={styles.sectionTitleSpacing}>
+          Adjustment Type
+        </Text>
         <View style={styles.segmentedControl}>
           <Pressable
-            style={[styles.segment, adjustType === 'add' && styles.segmentAdd]}
+            style={[styles.segment, adjustType === 'add' && { backgroundColor: Colors.success }]}
             onPress={() => setAdjustType('add')}
+            accessibilityRole="button"
           >
-            <Text style={[styles.segmentText, adjustType === 'add' && styles.segmentTextActive]}>
+            <Text
+              variant="buttonSmall"
+              color={adjustType === 'add' ? Colors.white : Colors.textSecondary}
+            >
               Add Points
             </Text>
           </Pressable>
           <Pressable
-            style={[styles.segment, adjustType === 'remove' && styles.segmentRemove]}
+            style={[styles.segment, adjustType === 'remove' && { backgroundColor: Colors.error }]}
             onPress={() => setAdjustType('remove')}
+            accessibilityRole="button"
           >
-            <Text style={[styles.segmentText, adjustType === 'remove' && styles.segmentTextActive]}>
+            <Text
+              variant="buttonSmall"
+              color={adjustType === 'remove' ? Colors.white : Colors.textSecondary}
+            >
               Remove Points
             </Text>
           </Pressable>
         </View>
 
-        {/* Amount */}
-        <Text style={styles.sectionTitle}>Amount</Text>
+        <Text variant="h4" style={styles.sectionTitleSpacing}>
+          Amount
+        </Text>
         <PointStepper value={amount} onChange={setAmount} step={10} />
 
-        {/* Reason */}
         <TextInput
           label="Reason (optional)"
           value={reason}
@@ -118,10 +130,11 @@ export default function ManualPointAdjustment() {
           placeholder="Why are you adjusting?"
         />
 
-        {/* Preview */}
         <View style={styles.previewCard}>
-          <Text style={styles.previewLabel}>{selectedProfile?.name}&apos;s balance:</Text>
-          <Text style={styles.previewChange}>
+          <Text variant="bodySmall" color={Colors.textSecondary}>
+            {selectedProfile?.name}&apos;s balance:
+          </Text>
+          <Text variant="h4" style={styles.previewChangeSpacing}>
             {currentBalance} pts → {newBalance} pts
           </Text>
         </View>
@@ -139,22 +152,12 @@ export default function ManualPointAdjustment() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  backButton: { width: 44, height: 44, justifyContent: 'center' },
-  headerTitle: { ...Typography.h4, color: Colors.textPrimary, flex: 1, textAlign: 'center' },
   form: { padding: Spacing.md, paddingBottom: Spacing.xl },
-  sectionTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
+  sectionTitleSpacing: {
     marginTop: Spacing.md,
     marginBottom: Spacing.xs,
   },
-  userList: { flexDirection: 'row', gap: Spacing.xs },
+  userList: { flexDirection: 'row', gap: Spacing.xs, flexWrap: 'wrap' },
   userOption: {
     alignItems: 'center',
     padding: Spacing.sm,
@@ -164,8 +167,7 @@ const styles = StyleSheet.create({
     ...Shadows.sm,
   },
   userOptionActive: { borderWidth: 2, borderColor: Colors.primary },
-  userOptionName: { ...Typography.caption, color: Colors.textSecondary, marginTop: 4 },
-  userOptionNameActive: { color: Colors.primary, fontFamily: Typography.fontFamily.semiBold },
+  userOptionName: { marginTop: 4 },
   segmentedControl: {
     flexDirection: 'row',
     backgroundColor: Colors.surfaceSecondary,
@@ -180,10 +182,6 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
   },
-  segmentAdd: { backgroundColor: Colors.success },
-  segmentRemove: { backgroundColor: Colors.error },
-  segmentText: { ...Typography.buttonSmall, color: Colors.textSecondary },
-  segmentTextActive: { color: Colors.white },
   previewCard: {
     backgroundColor: Colors.surfaceSecondary,
     borderRadius: BorderRadius.md,
@@ -191,6 +189,7 @@ const styles = StyleSheet.create({
     marginVertical: Spacing.md,
     alignItems: 'center',
   },
-  previewLabel: { ...Typography.bodySmall, color: Colors.textSecondary },
-  previewChange: { ...Typography.h4, color: Colors.textPrimary, marginTop: 4 },
+  previewChangeSpacing: {
+    marginTop: 4,
+  },
 });

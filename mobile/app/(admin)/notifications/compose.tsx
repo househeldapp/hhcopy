@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing } from '../../../src/constants';
+
+import { Colors, Spacing } from '../../../src/constants';
 import { useProfileStore, useNotificationStore } from '../../../src/stores';
-import { Avatar, Button, Toast } from '../../../src/components/ui';
-import { TextInput } from '../../../src/components/ui/TextInput';
+import { Avatar, Button, ScreenHero, Text, TextInput, Toast } from '../../../src/components/ui';
 
 export default function ComposeNotification() {
   const router = useRouter();
@@ -32,11 +32,8 @@ export default function ComposeNotification() {
   const toggleProfile = (id: string) => {
     setSelectedIds(prev => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   };
@@ -67,17 +64,9 @@ export default function ComposeNotification() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Send Notification</Text>
-        <View style={styles.backButton} />
-      </View>
+      <ScreenHero title="Send Notification" onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        {/* Form */}
         <TextInput
           label="Title"
           value={title}
@@ -93,16 +82,24 @@ export default function ComposeNotification() {
           multiline
         />
 
-        {/* Recipient picker */}
-        <Text style={styles.sectionTitle}>Recipients</Text>
+        <Text variant="h3" style={styles.sectionTitleSpacing}>
+          Recipients
+        </Text>
 
-        <Pressable style={styles.selectAllRow} onPress={toggleSelectAll}>
+        <Pressable
+          style={styles.selectAllRow}
+          onPress={toggleSelectAll}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: allSelected }}
+        >
           <Ionicons
             name={allSelected ? 'checkbox' : 'square-outline'}
             size={24}
             color={allSelected ? Colors.primary : Colors.textTertiary}
           />
-          <Text style={styles.selectAllText}>Select All</Text>
+          <Text variant="body" weight="semiBold">
+            Select All
+          </Text>
         </Pressable>
 
         {profiles.map(profile => {
@@ -113,6 +110,8 @@ export default function ComposeNotification() {
               style={[styles.recipientRow, allSelected && styles.recipientRowDisabled]}
               onPress={() => !allSelected && toggleProfile(profile.id)}
               disabled={allSelected}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: isSelected }}
             >
               <Avatar
                 name={profile.name}
@@ -120,8 +119,10 @@ export default function ComposeNotification() {
                 backgroundColor={profile.avatarColor ?? undefined}
               />
               <View style={styles.recipientInfo}>
-                <Text style={styles.recipientName}>{profile.name}</Text>
-                <Text style={styles.recipientRole}>
+                <Text variant="body" weight="medium">
+                  {profile.name}
+                </Text>
+                <Text variant="caption" color={Colors.textSecondary}>
                   {profile.role === 'admin' ? 'Parent' : 'Child'}
                 </Text>
               </View>
@@ -154,33 +155,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-  },
   scrollContent: {
     padding: Spacing.md,
     paddingBottom: Spacing.lg,
   },
-  spacer: {
-    height: Spacing.sm,
-  },
-  sectionTitle: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
+  spacer: { height: Spacing.sm },
+  sectionTitleSpacing: {
     marginTop: Spacing.lg,
     marginBottom: Spacing.sm,
   },
@@ -193,11 +173,6 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.border,
     minHeight: 44,
   },
-  selectAllText: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
   recipientRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -207,22 +182,7 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.border,
     minHeight: 44,
   },
-  recipientRowDisabled: {
-    opacity: 0.5,
-  },
-  recipientInfo: {
-    flex: 1,
-  },
-  recipientName: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.medium,
-  },
-  recipientRole: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
-  sendButtonWrapper: {
-    marginTop: Spacing.lg,
-  },
+  recipientRowDisabled: { opacity: 0.5 },
+  recipientInfo: { flex: 1 },
+  sendButtonWrapper: { marginTop: Spacing.lg },
 });

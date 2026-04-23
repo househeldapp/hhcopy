@@ -1,12 +1,13 @@
 import React, { useEffect } from 'react';
-import { View, Text, Pressable, ScrollView, Alert, StyleSheet } from 'react-native';
+import { View, Pressable, ScrollView, Alert, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useSubscriptionStore } from '../../../src/stores';
-import { Button, ProgressRing } from '../../../src/components/ui';
+import { Button, ProgressRing, ScreenHero, Text } from '../../../src/components/ui';
 
 export default function SubscriptionScreen() {
   const router = useRouter();
@@ -15,6 +16,7 @@ export default function SubscriptionScreen() {
 
   useEffect(() => {
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const plan = getActivePlan();
@@ -47,8 +49,12 @@ export default function SubscriptionScreen() {
         return (
           <View style={[styles.statusCard, { backgroundColor: Colors.surfaceSecondary }]}>
             <Ionicons name="card-outline" size={40} color={Colors.textTertiary} />
-            <Text style={styles.statusTitle}>No Active Subscription</Text>
-            <Text style={styles.statusSubtitle}>Subscribe to unlock all features</Text>
+            <Text variant="h3" style={styles.statusTitleSpacing}>
+              No Active Subscription
+            </Text>
+            <Text variant="body" color={Colors.textSecondary} style={styles.statusSubtitleSpacing}>
+              Subscribe to unlock all features
+            </Text>
             <View style={styles.statusAction}>
               <Button
                 title="Subscribe Now"
@@ -72,8 +78,10 @@ export default function SubscriptionScreen() {
               numerator={daysRemaining}
               denominator={14}
             />
-            <Text style={styles.statusTitle}>{plan?.name ?? 'Trial'}</Text>
-            <Text style={styles.statusSubtitle}>
+            <Text variant="h3" style={styles.statusTitleSpacing}>
+              {plan?.name ?? 'Trial'}
+            </Text>
+            <Text variant="body" color={Colors.textSecondary} style={styles.statusSubtitleSpacing}>
               Trial ends in {daysRemaining} day{daysRemaining !== 1 ? 's' : ''}
             </Text>
             <View style={styles.statusAction}>
@@ -90,8 +98,10 @@ export default function SubscriptionScreen() {
         return (
           <View style={[styles.statusCard, { backgroundColor: Colors.successLight }]}>
             <Ionicons name="checkmark-circle" size={40} color={Colors.success} />
-            <Text style={styles.statusTitle}>{plan?.name ?? 'Active'}</Text>
-            <Text style={styles.statusSubtitle}>
+            <Text variant="h3" style={styles.statusTitleSpacing}>
+              {plan?.name ?? 'Active'}
+            </Text>
+            <Text variant="body" color={Colors.textSecondary} style={styles.statusSubtitleSpacing}>
               Renews {formatDate(subscription?.renewsAt ?? null)}
             </Text>
             <View style={styles.statusAction}>
@@ -109,8 +119,10 @@ export default function SubscriptionScreen() {
         return (
           <View style={[styles.statusCard, { backgroundColor: Colors.warningLight }]}>
             <Ionicons name="alert-circle" size={40} color={Colors.warning} />
-            <Text style={styles.statusTitle}>Cancelled</Text>
-            <Text style={styles.statusSubtitle}>
+            <Text variant="h3" style={styles.statusTitleSpacing}>
+              Cancelled
+            </Text>
+            <Text variant="body" color={Colors.textSecondary} style={styles.statusSubtitleSpacing}>
               Access until {formatDate(subscription?.renewsAt ?? null)}
             </Text>
             <View style={styles.statusAction}>
@@ -127,8 +139,12 @@ export default function SubscriptionScreen() {
         return (
           <View style={[styles.statusCard, { backgroundColor: Colors.errorLight }]}>
             <Ionicons name="close-circle" size={40} color={Colors.error} />
-            <Text style={styles.statusTitle}>Expired</Text>
-            <Text style={styles.statusSubtitle}>Your subscription has expired</Text>
+            <Text variant="h3" style={styles.statusTitleSpacing}>
+              Expired
+            </Text>
+            <Text variant="body" color={Colors.textSecondary} style={styles.statusSubtitleSpacing}>
+              Your subscription has expired
+            </Text>
             <View style={styles.statusAction}>
               <Button
                 title="Resubscribe"
@@ -143,33 +159,32 @@ export default function SubscriptionScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Subscription</Text>
-        <View style={styles.backButton} />
-      </View>
+      <ScreenHero title="Subscription" onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {renderStatusCard()}
 
         {/* Navigation links */}
         <Pressable
-          style={styles.navRow}
+          style={({ pressed }) => [styles.navRow, pressed && styles.navRowPressed]}
           onPress={() => router.push('/(admin)/subscription/history' as Href)}
+          accessibilityRole="button"
         >
           <Ionicons name="receipt-outline" size={22} color={Colors.textPrimary} />
-          <Text style={styles.navText}>Payment History</Text>
+          <Text variant="body" weight="semiBold" style={styles.navText}>
+            Payment History
+          </Text>
           <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
         </Pressable>
         <Pressable
-          style={styles.navRow}
+          style={({ pressed }) => [styles.navRow, pressed && styles.navRowPressed]}
           onPress={() => router.push('/(admin)/subscription/subscribe' as Href)}
+          accessibilityRole="button"
         >
           <Ionicons name="swap-horizontal-outline" size={22} color={Colors.textPrimary} />
-          <Text style={styles.navText}>Change Plan</Text>
+          <Text variant="body" weight="semiBold" style={styles.navText}>
+            Change Plan
+          </Text>
           <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
         </Pressable>
       </ScrollView>
@@ -182,23 +197,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-  },
   scrollContent: {
     padding: Spacing.md,
     paddingBottom: Spacing.lg,
@@ -210,14 +208,10 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
     ...Shadows.sm,
   },
-  statusTitle: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
+  statusTitleSpacing: {
     marginTop: Spacing.sm,
   },
-  statusSubtitle: {
-    ...Typography.body,
-    color: Colors.textSecondary,
+  statusSubtitleSpacing: {
     marginTop: 4,
     textAlign: 'center',
   },
@@ -236,10 +230,10 @@ const styles = StyleSheet.create({
     minHeight: 52,
     ...Shadows.sm,
   },
+  navRowPressed: {
+    opacity: 0.85,
+  },
   navText: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.semiBold,
     flex: 1,
   },
 });

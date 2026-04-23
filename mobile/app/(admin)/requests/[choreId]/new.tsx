@@ -1,17 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../../src/constants';
+
+import { Colors, Spacing, BorderRadius } from '../../../../src/constants';
 import {
+  Avatar,
   Button,
   CalendarDatePicker,
   DateWheelPicker,
+  ScreenHero,
+  Text,
   TextInput,
 } from '../../../../src/components/ui';
-import { Avatar } from '../../../../src/components/ui/Avatar';
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import type { ChoreInstance } from '../../../../src/types';
 
@@ -51,7 +54,6 @@ export default function NewRequestScreen() {
 
   const assignees = useMemo(() => profiles.filter(p => p.isActive), [profiles]);
 
-  // Which profiles already have an active instance of this chore?
   const blockedIds = useMemo(() => {
     const set = new Set<string>();
     for (const ci of choreInstances) {
@@ -105,29 +107,17 @@ export default function NewRequestScreen() {
   if (!chore) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
-        <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={8}>
-            <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
-          </Pressable>
-          <Text style={styles.title}>New Request</Text>
-          <View style={{ width: 24 }} />
-        </View>
-        <Text style={styles.emptyText}>Chore not found</Text>
+        <ScreenHero title="New Request" onBack={() => router.back()} />
+        <Text variant="body" color={Colors.textSecondary} style={styles.emptyText}>
+          Chore not found
+        </Text>
       </SafeAreaView>
     );
   }
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
-          <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.title} numberOfLines={1}>
-          Request · {chore.name}
-        </Text>
-        <View style={{ width: 24 }} />
-      </View>
+      <ScreenHero title={`Request · ${chore.name}`} onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.content}>
         <CalendarDatePicker
@@ -146,13 +136,15 @@ export default function NewRequestScreen() {
             keyboardType="number-pad"
             placeholder="0"
           />
-          <Text style={styles.hint}>
+          <Text variant="caption" color={Colors.textTertiary}>
             Defaults to last value used for this chore. One value applies to everyone in this
             request.
           </Text>
         </View>
 
-        <Text style={styles.sectionHeader}>Assign To</Text>
+        <Text variant="caption" color={Colors.textSecondary} style={styles.sectionHeader}>
+          Assign To
+        </Text>
         {assignees.map(p => {
           const isBlocked = blockedIds.has(p.id);
           const isSelected = selected.has(p.id);
@@ -167,6 +159,8 @@ export default function NewRequestScreen() {
                 isBlocked && styles.rowBlocked,
                 pressed && !isBlocked && styles.rowPressed,
               ]}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: isSelected, disabled: isBlocked }}
             >
               <Avatar
                 name={p.name}
@@ -175,8 +169,10 @@ export default function NewRequestScreen() {
                 imageUrl={p.avatarUrl}
               />
               <View style={styles.rowText}>
-                <Text style={styles.rowName}>{p.name}</Text>
-                <Text style={styles.rowMeta}>
+                <Text variant="body" weight="semiBold">
+                  {p.name}
+                </Text>
+                <Text variant="caption" color={Colors.textSecondary}>
                   Completed {count} time{count === 1 ? '' : 's'}
                   {isBlocked ? ' · has active request' : ''}
                 </Text>
@@ -202,6 +198,7 @@ export default function NewRequestScreen() {
           title={`Send Request (${selected.size})`}
           onPress={handleSubmit}
           disabled={!canSubmit}
+          fullWidth
         />
       </View>
     </SafeAreaView>
@@ -210,20 +207,9 @@ export default function NewRequestScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  title: { ...Typography.h3, color: Colors.textPrimary, flex: 1, marginHorizontal: Spacing.sm },
   content: { padding: Spacing.md, gap: Spacing.md, paddingBottom: Spacing.xl },
   field: { gap: Spacing.xs },
-  hint: { ...Typography.caption, color: Colors.textTertiary },
   sectionHeader: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginTop: Spacing.sm,
@@ -233,22 +219,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.sm,
     padding: Spacing.md,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     borderWidth: 1,
     borderColor: Colors.border,
   },
   rowPressed: { opacity: 0.7 },
-  rowSelected: { borderColor: Colors.primary, backgroundColor: `${Colors.primary}0D` },
+  rowSelected: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.navBarActiveBg,
+  },
   rowBlocked: { opacity: 0.5 },
   rowText: { flex: 1 },
-  rowName: { ...Typography.body, color: Colors.textPrimary, fontWeight: '600' },
-  rowMeta: { ...Typography.caption, color: Colors.textSecondary },
   footer: {
     padding: Spacing.md,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
   },
-  emptyText: { ...Typography.body, color: Colors.textSecondary, textAlign: 'center' },
+  emptyText: { textAlign: 'center', padding: Spacing.xl },
 });

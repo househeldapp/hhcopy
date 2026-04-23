@@ -16,7 +16,6 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   Colors,
-  Typography,
   Spacing,
   BorderRadius,
   Shadows,
@@ -133,12 +132,15 @@ const accordionStyles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
   },
   summary: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
     maxWidth: '40%',
   },
@@ -644,7 +646,7 @@ export default function ChoreDetailEditScreen() {
                   <Text
                     style={[
                       styles.effortLabel,
-                      selected && { color: opt.color, fontFamily: Typography.fontFamily.semiBold },
+                      selected && { color: opt.color, fontFamily: 'Inter_600SemiBold' },
                     ]}
                   >
                     {opt.label}
@@ -848,7 +850,9 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   notFoundText: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
   },
 
@@ -873,11 +877,15 @@ const styles = StyleSheet.create({
     marginHorizontal: Spacing.xs,
   },
   headerLabel: {
-    ...Typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textSecondary,
   },
   headerTitle: {
-    ...Typography.h4,
+    fontSize: 18,
+    lineHeight: 24,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
   },
   deleteButton: {
@@ -898,8 +906,9 @@ const styles = StyleSheet.create({
 
   // -- Form fields ----------------------------------------------------------
   fieldLabel: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textSecondary,
     marginBottom: 4,
   },
@@ -911,7 +920,9 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.sm,
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textPrimary,
     minHeight: 44,
   },
@@ -938,12 +949,14 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   pillText: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
   },
   pillTextActive: {
     color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontFamily: 'Inter_600SemiBold',
   },
 
   // -- Assignees ------------------------------------------------------------
@@ -957,12 +970,16 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   assigneeName: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textPrimary,
     flex: 1,
   },
   assigneeRole: {
-    ...Typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textTertiary,
   },
   reorderArrowBtn: {
@@ -974,7 +991,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyAssignees: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textTertiary,
     fontStyle: 'italic',
     paddingVertical: Spacing.xs,
@@ -987,9 +1006,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
   },
   selectAssigneesText: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.primary,
-    fontFamily: Typography.fontFamily.semiBold,
   },
 
   // -- Rotation mode toggle ------------------------------------------------
@@ -998,8 +1018,9 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
   },
   rotationLabel: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textSecondary,
     marginBottom: 4,
   },
@@ -1023,12 +1044,14 @@ const styles = StyleSheet.create({
     ...Shadows.sm,
   } as ViewStyle,
   rotationSegmentText: {
-    ...Typography.buttonSmall,
+    fontSize: 14,
+    lineHeight: 18,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textSecondary,
   },
   rotationSegmentTextActive: {
     color: Colors.primary,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontFamily: 'Inter_600SemiBold',
   },
   rotationInfoRow: {
     flexDirection: 'row',
@@ -1037,7 +1060,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   rotationInfoText: {
-    ...Typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
     color: Colors.info,
     flex: 1,
   },
@@ -1060,12 +1085,16 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   effortLabel: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
   },
 
   infoText: {
-    ...Typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
     color: Colors.info,
     marginTop: 2,
   },
@@ -1078,7 +1107,9 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   toggleLabel: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textPrimary,
     flex: 1,
   },
@@ -1102,12 +1133,14 @@ const styles = StyleSheet.create({
     ...Shadows.sm,
   } as ViewStyle,
   scheduleTypeText: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
   },
   scheduleTypeTextActive: {
     color: Colors.primary,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontFamily: 'Inter_600SemiBold',
   },
 
   // -- Save button ----------------------------------------------------------
@@ -1123,7 +1156,9 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   saveButtonText: {
-    ...Typography.button,
+    fontSize: 16,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.white,
   },
 
@@ -1148,11 +1183,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   iconLabelSelected: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.primary,
   },
   iconPlaceholderText: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textTertiary,
   },
 
@@ -1169,7 +1208,9 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   pickerName: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textPrimary,
     flex: 1,
   },

@@ -1,10 +1,10 @@
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useAllowanceStore } from '../../../src/stores';
-import { Avatar } from '../../../src/components/ui';
+import { Avatar, Chip, ScreenHero, Text } from '../../../src/components/ui';
 
 export default function AllowanceDistribution() {
   const router = useRouter();
@@ -22,36 +22,36 @@ export default function AllowanceDistribution() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Allowance Distribution</Text>
-        <View style={{ width: 44 }} />
-      </View>
+      <ScreenHero title="Allowance Distribution" onBack={() => router.back()} />
 
-      <Text style={styles.periodLabel}>{periodLabel}</Text>
+      <Text variant="bodySmall" color={Colors.textTertiary} style={styles.periodLabel}>
+        {periodLabel}
+      </Text>
 
-      {/* Status banner */}
       {config.autoPayout ? (
-        <View style={[styles.banner, styles.bannerBlue]}>
-          <Text style={styles.bannerText}>
+        <View style={[styles.banner, { backgroundColor: Colors.infoLight }]}>
+          <Text variant="bodySmall" style={styles.bannerText}>
             Auto-payout enabled. Allowances distributed automatically.
           </Text>
         </View>
       ) : hasPending ? (
-        <View style={[styles.banner, styles.bannerYellow]}>
-          <Text style={styles.bannerText}>Distribution pending — review below</Text>
+        <View style={[styles.banner, { backgroundColor: Colors.warningLight }]}>
+          <Text variant="bodySmall" style={styles.bannerText}>
+            Distribution pending — review below
+          </Text>
         </View>
       ) : allProcessed ? (
-        <View style={[styles.banner, styles.bannerGreen]}>
-          <Text style={styles.bannerText}>All allowances processed for this period</Text>
+        <View style={[styles.banner, { backgroundColor: Colors.successLight }]}>
+          <Text variant="bodySmall" style={styles.bannerText}>
+            All allowances processed for this period
+          </Text>
         </View>
       ) : null}
 
       <ScrollView contentContainerStyle={styles.list}>
-        <Text style={styles.sectionTitle}>Current Period</Text>
+        <Text variant="h4" style={styles.sectionTitleSpacing}>
+          Current Period
+        </Text>
         {pendingPayments.map(payment => {
           const dollarValue = (payment.amount / 10).toFixed(2);
           return (
@@ -59,49 +59,43 @@ export default function AllowanceDistribution() {
               <View style={styles.paymentHeader}>
                 <Avatar name={payment.profileName} size="sm" />
                 <View style={styles.paymentInfo}>
-                  <Text style={styles.paymentName}>{payment.profileName}</Text>
-                  <Text style={styles.paymentAmount}>
+                  <Text variant="body" weight="semiBold">
+                    {payment.profileName}
+                  </Text>
+                  <Text variant="bodySmall" color={Colors.textSecondary}>
                     {payment.amount} pts (${dollarValue})
                   </Text>
                 </View>
               </View>
-
               {payment.status === 'pending' ? (
                 <View style={styles.actionRow}>
                   <Pressable
-                    style={[styles.actionButton, styles.payButton]}
+                    style={[styles.actionButton, { backgroundColor: Colors.success }]}
                     onPress={() => payUser(payment.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Pay"
                   >
-                    <Text style={styles.payButtonText}>Pay</Text>
+                    <Text variant="button" color={Colors.white}>
+                      Pay
+                    </Text>
                   </Pressable>
                   <Pressable
-                    style={[styles.actionButton, styles.declineButton]}
+                    style={[styles.actionButton, { borderWidth: 1, borderColor: Colors.error }]}
                     onPress={() => declineUser(payment.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Decline"
                   >
-                    <Text style={styles.declineButtonText}>Decline</Text>
+                    <Text variant="button" color={Colors.error}>
+                      Decline
+                    </Text>
                   </Pressable>
                 </View>
               ) : (
-                <View
-                  style={[
-                    styles.statusBadge,
-                    {
-                      backgroundColor:
-                        payment.status === 'paid' ? Colors.successLight : Colors.errorLight,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.statusText,
-                      {
-                        color: payment.status === 'paid' ? Colors.success : Colors.error,
-                      },
-                    ]}
-                  >
-                    {payment.status === 'paid' ? 'Paid' : 'Declined'}
-                  </Text>
-                </View>
+                <Chip
+                  variant={payment.status === 'paid' ? 'success' : 'default'}
+                  size="sm"
+                  label={payment.status === 'paid' ? 'Paid' : 'Declined'}
+                />
               )}
             </View>
           );
@@ -109,34 +103,24 @@ export default function AllowanceDistribution() {
 
         {paymentHistory.length > 0 && (
           <>
-            <Text style={[styles.sectionTitle, { marginTop: Spacing.md }]}>Past Distributions</Text>
+            <Text variant="h4" style={[styles.sectionTitleSpacing, styles.historySectionSpacing]}>
+              Past Distributions
+            </Text>
             {paymentHistory.map(payment => (
               <View key={payment.id} style={styles.historyCard}>
                 <View style={styles.historyLeft}>
-                  <Text style={styles.historyName}>{payment.profileName}</Text>
-                  <Text style={styles.historyMeta}>
+                  <Text variant="body" weight="semiBold">
+                    {payment.profileName}
+                  </Text>
+                  <Text variant="caption" color={Colors.textTertiary}>
                     {payment.amount} pts &middot; {payment.periodLabel}
                   </Text>
                 </View>
-                <View
-                  style={[
-                    styles.statusBadge,
-                    {
-                      backgroundColor:
-                        payment.status === 'paid' ? Colors.successLight : Colors.errorLight,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      ...Typography.caption,
-                      fontFamily: Typography.fontFamily.semiBold,
-                      color: payment.status === 'paid' ? Colors.success : Colors.error,
-                    }}
-                  >
-                    {payment.status === 'paid' ? 'Paid' : 'Declined'}
-                  </Text>
-                </View>
+                <Chip
+                  variant={payment.status === 'paid' ? 'success' : 'default'}
+                  size="sm"
+                  label={payment.status === 'paid' ? 'Paid' : 'Declined'}
+                />
               </View>
             ))}
           </>
@@ -148,17 +132,7 @@ export default function AllowanceDistribution() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  backButton: { width: 44, height: 44, justifyContent: 'center' },
-  headerTitle: { ...Typography.h4, color: Colors.textPrimary, flex: 1, textAlign: 'center' },
   periodLabel: {
-    ...Typography.bodySmall,
-    color: Colors.textTertiary,
     textAlign: 'center',
     marginBottom: Spacing.xs,
   },
@@ -168,12 +142,16 @@ const styles = StyleSheet.create({
     padding: Spacing.sm,
     marginBottom: Spacing.sm,
   },
-  bannerYellow: { backgroundColor: Colors.warningLight },
-  bannerGreen: { backgroundColor: Colors.successLight },
-  bannerBlue: { backgroundColor: Colors.infoLight },
-  bannerText: { ...Typography.bodySmall, color: Colors.textPrimary, textAlign: 'center' },
+  bannerText: {
+    textAlign: 'center',
+  },
   list: { padding: Spacing.md, paddingBottom: Spacing.xl },
-  sectionTitle: { ...Typography.h4, color: Colors.textPrimary, marginBottom: Spacing.xs },
+  sectionTitleSpacing: {
+    marginBottom: Spacing.xs,
+  },
+  historySectionSpacing: {
+    marginTop: Spacing.md,
+  },
   paymentCard: {
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
@@ -183,13 +161,7 @@ const styles = StyleSheet.create({
   },
   paymentHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   paymentInfo: { marginLeft: Spacing.xs, flex: 1 },
-  paymentName: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-  },
-  paymentAmount: { ...Typography.bodySmall, color: Colors.textSecondary },
-  actionRow: { flexDirection: 'row', gap: 8 },
+  actionRow: { flexDirection: 'row', gap: Spacing.xs },
   actionButton: {
     flex: 1,
     paddingVertical: 10,
@@ -198,17 +170,6 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
   },
-  payButton: { backgroundColor: Colors.success },
-  payButtonText: { ...Typography.button, color: Colors.white },
-  declineButton: { borderWidth: 1, borderColor: Colors.error },
-  declineButtonText: { ...Typography.button, color: Colors.error },
-  statusBadge: {
-    borderRadius: BorderRadius.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    alignSelf: 'flex-start',
-  },
-  statusText: { ...Typography.caption, fontFamily: Typography.fontFamily.semiBold },
   historyCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -219,10 +180,4 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   historyLeft: { flex: 1 },
-  historyName: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-  },
-  historyMeta: { ...Typography.caption, color: Colors.textTertiary },
 });

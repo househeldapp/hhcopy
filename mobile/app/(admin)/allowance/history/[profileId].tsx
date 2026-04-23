@@ -1,11 +1,13 @@
 import { useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../../src/constants';
+
+import { Colors, Spacing, BorderRadius } from '../../../../src/constants';
 import { useAllowanceStore, useProfileStore } from '../../../../src/stores';
+import { ScreenHero, Text } from '../../../../src/components/ui';
 
 export default function AllowanceHistoryScreen() {
   const router = useRouter();
@@ -15,36 +17,27 @@ export default function AllowanceHistoryScreen() {
 
   useEffect(() => {
     load();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const profile = profiles.find(p => p.id === profileId);
   const transactions = getTransactionsForProfile(profileId ?? '');
-
   const headerTitle = profile ? `${profile.name}'s History` : 'Transaction History';
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar barStyle="dark-content" />
-
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>
-          {headerTitle}
-        </Text>
-        <View style={{ width: 44 }} />
-      </View>
+      <ScreenHero title={headerTitle} onBack={() => router.back()} />
 
       {transactions.length === 0 ? (
         <View style={styles.emptyState}>
           <Ionicons name="receipt-outline" size={48} color={Colors.textTertiary} />
-          <Text style={styles.emptyText}>No transactions yet</Text>
+          <Text variant="body" color={Colors.textTertiary}>
+            No transactions yet
+          </Text>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scrollContent}>
-          {transactions.map((tx, index) => {
+          {transactions.map(tx => {
             const isPositive = tx.amount > 0;
             const isNegative = tx.amount < 0;
             const amountColor = isPositive
@@ -59,20 +52,16 @@ export default function AllowanceHistoryScreen() {
                 : '0 pts';
 
             return (
-              <View
-                key={tx.id}
-                style={[
-                  styles.transactionRow,
-                  index < transactions.length - 1 && styles.transactionRowBorder,
-                ]}
-              >
+              <View key={tx.id} style={styles.transactionRow}>
                 <View style={styles.transactionInfo}>
-                  <Text style={styles.transactionDescription}>{tx.description}</Text>
-                  <Text style={styles.transactionDate}>
+                  <Text variant="body" weight="medium">
+                    {tx.description}
+                  </Text>
+                  <Text variant="caption" color={Colors.textTertiary} style={styles.dateSpacing}>
                     {format(parseISO(tx.createdAt), 'MMM d, yyyy')}
                   </Text>
                 </View>
-                <Text style={[styles.transactionAmount, { color: amountColor }]}>
+                <Text variant="body" weight="bold" color={amountColor}>
                   {amountLabel}
                 </Text>
               </View>
@@ -86,19 +75,6 @@ export default function AllowanceHistoryScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  backButton: { width: 44, height: 44, justifyContent: 'center' },
-  headerTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-    flex: 1,
-    textAlign: 'center',
-  },
   scrollContent: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.xl,
@@ -110,10 +86,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.sm,
   },
-  emptyText: {
-    ...Typography.body,
-    color: Colors.textTertiary,
-  },
   transactionRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -124,25 +96,11 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.md,
     marginBottom: Spacing.xs,
   },
-  transactionRowBorder: {
-    // kept for potential future use; rows are card-like with marginBottom
-  },
   transactionInfo: {
     flex: 1,
     marginRight: Spacing.sm,
   },
-  transactionDescription: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.medium,
-  },
-  transactionDate: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
+  dateSpacing: {
     marginTop: 2,
-  },
-  transactionAmount: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.bold,
   },
 });

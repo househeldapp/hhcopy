@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, ViewStyle } from 'react-native';
+import { View, Pressable, ScrollView, StyleSheet, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { choreTemplates, type ChoreTemplate } from '../../mocks/choreTemplates';
 import { EffortDots } from './EffortDots';
-import { Modal } from '../ui';
+import { Modal, Text } from '../ui';
 
 interface SuggestionPickerProps {
   onSelect: (template: {
@@ -39,18 +40,20 @@ export const SuggestionPicker: React.FC<SuggestionPickerProps> = ({ onSelect }) 
     setVisible(false);
   };
 
-  const handleBlankTemplate = () => {
-    setVisible(false);
-  };
+  const handleBlankTemplate = () => setVisible(false);
 
   return (
     <View>
       <Pressable
         onPress={() => setVisible(true)}
         style={({ pressed }) => [styles.trigger, pressed && styles.triggerPressed]}
+        accessibilityRole="button"
+        accessibilityLabel="Choose a chore template"
       >
         <Ionicons name="bulb-outline" size={20} color={Colors.primary} />
-        <Text style={styles.triggerText}>Start from suggestion</Text>
+        <Text variant="body" color={Colors.primary} style={styles.triggerText}>
+          Start from suggestion
+        </Text>
         <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
       </Pressable>
 
@@ -60,45 +63,56 @@ export const SuggestionPicker: React.FC<SuggestionPickerProps> = ({ onSelect }) 
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Blank Template option */}
           <Pressable
             onPress={handleBlankTemplate}
             style={({ pressed }) => [styles.blankOption, pressed && styles.itemPressed]}
+            accessibilityRole="button"
           >
             <Ionicons name="document-outline" size={20} color={Colors.textSecondary} />
-            <Text style={styles.blankText}>Blank Template</Text>
+            <Text variant="body" color={Colors.textSecondary}>
+              Blank Template
+            </Text>
           </Pressable>
 
-          {/* Category groups */}
           {TEMPLATE_CATEGORIES.map(cat => {
             const isOpen = expandedCategories[cat] ?? false;
             const templates = choreTemplates[cat];
-
             return (
               <View key={cat} style={styles.categoryBlock}>
-                <Pressable onPress={() => toggleCategory(cat)} style={styles.categoryHeader}>
+                <Pressable
+                  onPress={() => toggleCategory(cat)}
+                  style={styles.categoryHeader}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: isOpen }}
+                >
                   <Ionicons
                     name={isOpen ? 'chevron-down' : 'chevron-forward'}
                     size={16}
                     color={Colors.textSecondary}
                   />
-                  <Text style={styles.categoryName}>{cat}</Text>
-                  <Text style={styles.categoryCount}>({templates.length})</Text>
+                  <Text variant="body" weight="semiBold">
+                    {cat}
+                  </Text>
+                  <Text variant="caption" color={Colors.textTertiary}>
+                    ({templates.length})
+                  </Text>
                 </Pressable>
-
                 {isOpen &&
                   templates.map(tmpl => (
                     <Pressable
                       key={tmpl.name}
                       onPress={() => handleSelect(tmpl)}
                       style={({ pressed }) => [styles.templateItem, pressed && styles.itemPressed]}
+                      accessibilityRole="button"
                     >
                       <View style={styles.templateLeft}>
-                        <Text style={styles.templateName}>{tmpl.name}</Text>
+                        <Text variant="body">{tmpl.name}</Text>
                       </View>
                       <View style={styles.templateRight}>
                         <EffortDots level={tmpl.suggestedEffort} size={6} />
-                        <Text style={styles.templatePoints}>{tmpl.suggestedPoints} pts</Text>
+                        <Text variant="caption" color={Colors.textSecondary}>
+                          {tmpl.suggestedPoints} pts
+                        </Text>
                       </View>
                     </Pressable>
                   ))}
@@ -124,17 +138,9 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     ...Shadows.sm,
   } as ViewStyle,
-  triggerPressed: {
-    opacity: 0.7,
-  },
-  triggerText: {
-    ...Typography.body,
-    color: Colors.primary,
-    flex: 1,
-  },
-  modalScroll: {
-    maxHeight: 400,
-  },
+  triggerPressed: { opacity: 0.7 },
+  triggerText: { flex: 1 },
+  modalScroll: { maxHeight: 400 },
   blankOption: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -145,31 +151,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
-  blankText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-  },
-  itemPressed: {
-    backgroundColor: Colors.surfaceSecondary,
-  },
-  categoryBlock: {
-    marginTop: Spacing.xs,
-  },
+  itemPressed: { backgroundColor: Colors.surfaceSecondary },
+  categoryBlock: { marginTop: Spacing.xs },
   categoryHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: Spacing.xs,
     minHeight: 44,
     gap: Spacing.xs,
-  },
-  categoryName: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-  },
-  categoryCount: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
   },
   templateItem: {
     flexDirection: 'row',
@@ -182,21 +171,10 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },
-  templateLeft: {
-    flex: 1,
-    marginRight: Spacing.xs,
-  },
-  templateName: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-  },
+  templateLeft: { flex: 1, marginRight: Spacing.xs },
   templateRight: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.xs,
-  },
-  templatePoints: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
   },
 });
