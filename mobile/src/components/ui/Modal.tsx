@@ -2,14 +2,14 @@ import React from 'react';
 import {
   Modal as RNModal,
   View,
-  Text,
   Pressable,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
+import { Colors, Spacing, BorderRadius } from '../../constants';
+import { IconButton } from './IconButton';
+import { Text } from './Text';
 
 interface ModalProps {
   visible: boolean;
@@ -39,21 +39,13 @@ export const Modal: React.FC<ModalProps> = ({ visible, onClose, title, children 
             {/* Header */}
             <View style={styles.header}>
               {title ? (
-                <Text style={styles.title} numberOfLines={2}>
+                <Text variant="h3" numberOfLines={2} style={styles.title}>
                   {title}
                 </Text>
               ) : (
-                <View />
+                <View style={styles.title} />
               )}
-              <Pressable
-                onPress={onClose}
-                style={styles.closeButton}
-                hitSlop={8}
-                accessibilityLabel="Close"
-                accessibilityRole="button"
-              >
-                <Ionicons name="close" size={22} color={Colors.textSecondary} />
-              </Pressable>
+              <IconButton icon="close" size={40} color={Colors.textSecondary} onPress={onClose} />
             </View>
 
             {/* Content */}
@@ -68,7 +60,7 @@ export const Modal: React.FC<ModalProps> = ({ visible, onClose, title, children 
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: Colors.modalBackdrop,
   },
   centered: {
     flex: 1,
@@ -87,20 +79,12 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     marginBottom: Spacing.sm,
   },
   title: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
     flex: 1,
     marginRight: Spacing.xs,
-  },
-  closeButton: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   content: {
     flexShrink: 1,
