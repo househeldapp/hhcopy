@@ -152,8 +152,7 @@ export default function Home() {
             <Chip
               variant="warning"
               size="sm"
-              label={String(familyStreak.currentStreak)}
-              trailing={<Text style={styles.streakEmoji}>🔥</Text>}
+              label={`${familyStreak.currentStreak} 🔥`}
             />
             <View style={styles.bellWrap}>
               <IconButton
@@ -425,9 +424,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-  },
-  streakEmoji: {
-    fontSize: 14,
   },
   bellWrap: {
     position: 'relative',
