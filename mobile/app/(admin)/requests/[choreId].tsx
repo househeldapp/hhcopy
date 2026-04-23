@@ -88,11 +88,7 @@ export default function RequestDetailScreen() {
       />
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Text
-          variant="caption"
-          color={Colors.textSecondary}
-          style={styles.sectionHeader}
-        >
+        <Text variant="caption" color={Colors.textSecondary} style={styles.sectionHeader}>
           Active Requests {loading ? '(loading…)' : `(${activeRequests.length})`}
         </Text>
 
@@ -115,9 +111,7 @@ export default function RequestDetailScreen() {
               </View>
               <Text variant="caption" color={Colors.textTertiary} style={styles.cardMetaSpacing}>
                 Due {format(parseISO(`${ci.dueDate}T${ci.dueTime}:00`), 'MMM d, h:mma')}
-                {ci.perInstanceRewardPoints != null
-                  ? ` · ${ci.perInstanceRewardPoints} pts`
-                  : ''}
+                {ci.perInstanceRewardPoints != null ? ` · ${ci.perInstanceRewardPoints} pts` : ''}
               </Text>
 
               <View style={styles.actions}>

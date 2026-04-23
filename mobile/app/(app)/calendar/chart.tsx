@@ -35,10 +35,7 @@ export default function ChartScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
-      <ScreenHero
-        title="Chore Chart"
-        onBack={() => router.navigate('/(app)/calendar' as Href)}
-      />
+      <ScreenHero title="Chore Chart" onBack={() => router.navigate('/(app)/calendar' as Href)} />
 
       {/* Group toggle chips */}
       <View style={styles.chipRow}>

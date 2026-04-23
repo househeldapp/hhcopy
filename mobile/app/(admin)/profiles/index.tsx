@@ -29,7 +29,12 @@ export default function ManageProfiles() {
         title="Manage Profiles"
         onBack={() => router.back()}
         trailing={
-          <Pressable onPress={handleAddProfile} accessibilityRole="button" accessibilityLabel="Add profile" style={styles.headerAddButton}>
+          <Pressable
+            onPress={handleAddProfile}
+            accessibilityRole="button"
+            accessibilityLabel="Add profile"
+            style={styles.headerAddButton}
+          >
             <Ionicons name="add" size={24} color={Colors.primary} />
           </Pressable>
         }

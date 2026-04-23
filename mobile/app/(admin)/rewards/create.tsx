@@ -14,13 +14,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import {
-  Colors,
-  Typography,
-  Spacing,
-  BorderRadius,
-  REWARD_ICON_CATEGORIES,
-} from '../../../src/constants';
+import { Colors, Spacing, BorderRadius, REWARD_ICON_CATEGORIES } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
 import { Button, PointStepper, TextInput, EmojiPicker, Avatar } from '../../../src/components/ui';
 import { RewardSuggestionPicker } from '../../../src/components/rewards/RewardSuggestionPicker';
@@ -474,11 +468,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cancelText: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
   },
   headerTitle: {
-    ...Typography.h4,
+    fontSize: 18,
+    lineHeight: 24,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
     flex: 1,
     textAlign: 'center',
@@ -488,14 +486,17 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.xl,
   },
   sectionTitle: {
-    ...Typography.h4,
+    fontSize: 18,
+    lineHeight: 24,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
     marginTop: Spacing.md,
     marginBottom: Spacing.xs,
   },
   label: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textSecondary,
     marginTop: Spacing.sm,
     marginBottom: 4,
@@ -512,7 +513,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   imagePickerText: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textTertiary,
     marginTop: 4,
   },
@@ -537,11 +540,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   stepperValueText: {
-    ...Typography.h3,
+    fontSize: 20,
+    lineHeight: 28,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
   },
   helperText: {
-    ...Typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textTertiary,
     textAlign: 'center',
     marginBottom: Spacing.xs,
@@ -564,12 +571,14 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   segmentText: {
-    ...Typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textSecondary,
   },
   segmentTextActive: {
     color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontFamily: 'Inter_600SemiBold',
   },
   toggleRow: {
     flexDirection: 'row',
@@ -583,16 +592,21 @@ const styles = StyleSheet.create({
     marginRight: Spacing.sm,
   },
   toggleLabel: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
   },
   toggleHelper: {
-    ...Typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textTertiary,
   },
   noteText: {
-    ...Typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textTertiary,
     fontStyle: 'italic',
     marginBottom: Spacing.md,
@@ -617,11 +631,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   iconLabelSelected: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.primary,
   },
   iconPlaceholderText: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textTertiary,
   },
   // Member pricing
@@ -650,7 +668,9 @@ const styles = StyleSheet.create({
     borderColor: Colors.primary,
   },
   memberName: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textPrimary,
     flex: 1,
   },
@@ -679,9 +699,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   dayChipText: {
-    ...Typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textSecondary,
-    fontFamily: Typography.fontFamily.semiBold,
   },
   dayChipTextActive: {
     color: Colors.white,

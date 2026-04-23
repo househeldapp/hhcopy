@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
 import { Avatar, Toast, EmptyState } from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
@@ -625,7 +625,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: {
-    ...Typography.h2,
+    fontSize: 24,
+    lineHeight: 32,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
   },
   segmentedControl: {
@@ -648,9 +650,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   segmentText: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textSecondary,
-    fontFamily: Typography.fontFamily.semiBold,
   },
   segmentTextActive: {
     color: Colors.white,
@@ -685,12 +688,15 @@ const styles = StyleSheet.create({
     marginRight: Spacing.xs,
   },
   listRowTitle: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.semiBold,
   },
   listRowSub: {
-    ...Typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textSecondary,
     marginTop: 2,
   },
@@ -710,12 +716,15 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   cardAssignee: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textSecondary,
-    fontFamily: Typography.fontFamily.medium,
   },
   cardTitle: {
-    ...Typography.h4,
+    fontSize: 18,
+    lineHeight: 24,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
     marginBottom: 4,
   },
@@ -726,13 +735,16 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   cardMetaText: {
-    ...Typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textSecondary,
   },
   cardPoints: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.secondary,
-    fontFamily: Typography.fontFamily.semiBold,
   },
   checklistRow: {
     flexDirection: 'row',
@@ -741,7 +753,9 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   checklistText: {
-    ...Typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textSecondary,
   },
   photoRow: {
@@ -826,7 +840,9 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   popupTitle: {
-    ...Typography.h3,
+    fontSize: 20,
+    lineHeight: 28,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
     flex: 1,
     marginRight: Spacing.xs,
@@ -857,13 +873,16 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   detailLabel: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
   },
   detailValue: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.medium,
   },
   detailValueRow: {
     flexDirection: 'row',
@@ -878,7 +897,9 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   popupChecklistText: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
   },
   popupXpRow: {
@@ -889,9 +910,10 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   popupXpText: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.secondary,
-    fontFamily: Typography.fontFamily.semiBold,
   },
   popupActions: {
     flexDirection: 'row',
@@ -915,7 +937,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   actionButtonText: {
-    ...Typography.button,
+    fontSize: 16,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.white,
   },
   rejectModeContainer: {
@@ -935,7 +959,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   cancelLinkText: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
   },
 });

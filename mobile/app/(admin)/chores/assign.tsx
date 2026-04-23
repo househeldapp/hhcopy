@@ -3,7 +3,7 @@ import { View, Text, Pressable, StyleSheet, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import { AssignmentGrid } from '../../../src/components/chores';
 import { Toast } from '../../../src/components/ui';
@@ -250,7 +250,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: {
-    ...Typography.h3,
+    fontSize: 20,
+    lineHeight: 28,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
     flex: 1,
     textAlign: 'center',
@@ -266,7 +268,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   newChoreButtonText: {
-    ...Typography.buttonSmall,
+    fontSize: 14,
+    lineHeight: 18,
+    fontFamily: 'Inter_500Medium',
     color: Colors.white,
   },
 
@@ -292,12 +296,14 @@ const styles = StyleSheet.create({
     ...Shadows.sm,
   } as ViewStyle,
   tabText: {
-    ...Typography.buttonSmall,
+    fontSize: 14,
+    lineHeight: 18,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textSecondary,
   },
   tabTextActive: {
     color: Colors.primary,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontFamily: 'Inter_600SemiBold',
   },
 
   // -- Sort control ----------------------------------------------------------
@@ -309,7 +315,9 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
   },
   sortLabel: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
   },
   sortButton: {
@@ -320,8 +328,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xs,
   },
   sortButtonText: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.primary,
   },
 
@@ -349,12 +358,14 @@ const styles = StyleSheet.create({
     backgroundColor: `${Colors.primary}10`,
   },
   sortOptionText: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textPrimary,
   },
   sortOptionTextActive: {
     color: Colors.primary,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontFamily: 'Inter_600SemiBold',
   },
 
   // -- Grid container --------------------------------------------------------
@@ -385,7 +396,9 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   applyButtonText: {
-    ...Typography.button,
+    fontSize: 16,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.white,
   },
 });

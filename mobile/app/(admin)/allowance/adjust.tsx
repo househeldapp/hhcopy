@@ -5,7 +5,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
-import { Avatar, Button, PointStepper, ScreenHero, Text, TextInput } from '../../../src/components/ui';
+import {
+  Avatar,
+  Button,
+  PointStepper,
+  ScreenHero,
+  Text,
+  TextInput,
+} from '../../../src/components/ui';
 
 type AdjustType = 'add' | 'remove';
 
@@ -86,10 +93,7 @@ export default function ManualPointAdjustment() {
         </Text>
         <View style={styles.segmentedControl}>
           <Pressable
-            style={[
-              styles.segment,
-              adjustType === 'add' && { backgroundColor: Colors.success },
-            ]}
+            style={[styles.segment, adjustType === 'add' && { backgroundColor: Colors.success }]}
             onPress={() => setAdjustType('add')}
             accessibilityRole="button"
           >
@@ -101,10 +105,7 @@ export default function ManualPointAdjustment() {
             </Text>
           </Pressable>
           <Pressable
-            style={[
-              styles.segment,
-              adjustType === 'remove' && { backgroundColor: Colors.error },
-            ]}
+            style={[styles.segment, adjustType === 'remove' && { backgroundColor: Colors.error }]}
             onPress={() => setAdjustType('remove')}
             accessibilityRole="button"
           >

@@ -90,10 +90,7 @@ export default function CalendarScreen() {
       >
         <Pressable
           onPress={handleSelectAll}
-          style={[
-            styles.filterChip,
-            selectedProfileIds.length === 0 && styles.filterChipActive,
-          ]}
+          style={[styles.filterChip, selectedProfileIds.length === 0 && styles.filterChipActive]}
           accessibilityRole="button"
         >
           <Text

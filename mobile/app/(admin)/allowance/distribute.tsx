@@ -80,10 +80,7 @@ export default function AllowanceDistribution() {
                     </Text>
                   </Pressable>
                   <Pressable
-                    style={[
-                      styles.actionButton,
-                      { borderWidth: 1, borderColor: Colors.error },
-                    ]}
+                    style={[styles.actionButton, { borderWidth: 1, borderColor: Colors.error }]}
                     onPress={() => declineUser(payment.id)}
                     accessibilityRole="button"
                     accessibilityLabel="Decline"
