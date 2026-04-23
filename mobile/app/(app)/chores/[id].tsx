@@ -12,7 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
-import { Card, Button, Modal } from '../../../src/components/ui';
+import { Card, Button, Modal, Text as UIText } from '../../../src/components/ui';
 import { EffortDots, ChecklistView, PhotoCapture } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore, getDisplayStatus } from '../../../src/stores';
 import type { ChoreStatus } from '../../../src/types';
@@ -530,9 +530,12 @@ export default function ChoreDetailScreen() {
                   size={20}
                   color={allChecklistDone ? Colors.success : Colors.error}
                 />
-                <Text style={[styles.requirementText, allChecklistDone && styles.requirementMet]}>
+                <UIText
+                  variant="body"
+                  color={allChecklistDone ? Colors.success : Colors.textPrimary}
+                >
                   Complete all steps
-                </Text>
+                </UIText>
               </View>
             )}
             {requiresPhoto && (
@@ -542,9 +545,9 @@ export default function ChoreDetailScreen() {
                   size={20}
                   color={hasPhotos ? Colors.success : Colors.error}
                 />
-                <Text style={[styles.requirementText, hasPhotos && styles.requirementMet]}>
+                <UIText variant="body" color={hasPhotos ? Colors.success : Colors.textPrimary}>
                   Add at least one photo
-                </Text>
+                </UIText>
               </View>
             )}
           </View>
@@ -561,13 +564,12 @@ export default function ChoreDetailScreen() {
               fullWidth
               disabled={!canComplete}
             />
-            <Pressable
+            <Button
+              title="Cancel"
+              variant="ghost"
+              fullWidth
               onPress={() => setCompletionModalVisible(false)}
-              style={styles.cancelButton}
-              accessibilityRole="button"
-            >
-              <Text style={styles.cancelText}>Cancel</Text>
-            </Pressable>
+            />
           </View>
         </ScrollView>
       </Modal>
@@ -581,7 +583,9 @@ export default function ChoreDetailScreen() {
         }}
         title="Reject Chore"
       >
-        <Text style={styles.rejectLabel}>Feedback for the assignee:</Text>
+        <UIText variant="body" style={styles.rejectLabelSpacing}>
+          Feedback for the assignee:
+        </UIText>
         <RNTextInput
           style={styles.rejectInput}
           value={rejectFeedback}
@@ -599,16 +603,15 @@ export default function ChoreDetailScreen() {
             fullWidth
             disabled={rejectFeedback.trim().length === 0}
           />
-          <Pressable
+          <Button
+            title="Cancel"
+            variant="ghost"
+            fullWidth
             onPress={() => {
               setRejectModalVisible(false);
               setRejectFeedback('');
             }}
-            style={styles.cancelButton}
-            accessibilityRole="button"
-          >
-            <Text style={styles.cancelText}>Cancel</Text>
-          </Pressable>
+          />
         </View>
       </Modal>
     </SafeAreaView>
@@ -801,32 +804,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.xs,
   },
-  requirementText: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-  },
-  requirementMet: {
-    color: Colors.success,
-  },
   modalActions: {
     gap: Spacing.sm,
     marginTop: Spacing.xs,
   },
-  cancelButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 44,
-    paddingVertical: Spacing.sm,
-  },
-  cancelText: {
-    ...Typography.button,
-    color: Colors.textSecondary,
-  },
 
   // Reject modal
-  rejectLabel: {
-    ...Typography.body,
-    color: Colors.textPrimary,
+  rejectLabelSpacing: {
     marginBottom: Spacing.xs,
   },
   rejectInput: {
@@ -835,7 +819,9 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.md,
     padding: Spacing.sm,
     minHeight: 80,
-    ...Typography.body,
+    // RN TextInput can't use <Text variant>; literal 14/20 matches the body text style.
+    fontSize: 14,
+    lineHeight: 20,
     color: Colors.textPrimary,
     marginBottom: Spacing.md,
   },
