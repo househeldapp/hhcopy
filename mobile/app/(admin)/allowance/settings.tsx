@@ -4,7 +4,7 @@ import { addDays, addMonths, parseISO } from 'date-fns';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
 import { Avatar, Button } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
@@ -73,7 +73,9 @@ const scheduleStyles = StyleSheet.create({
     gap: Spacing.xs,
   },
   title: {
-    ...Typography.h4,
+    fontSize: 18,
+    lineHeight: 24,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
     marginBottom: 4,
   },
@@ -84,18 +86,22 @@ const scheduleStyles = StyleSheet.create({
     minHeight: 28,
   },
   label: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
   },
   date: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.medium,
   },
   nextDate: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.info,
-    fontFamily: Typography.fontFamily.semiBold,
   },
 });
 
@@ -336,7 +342,14 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
   },
   backButton: { width: 44, height: 44, justifyContent: 'center' },
-  headerTitle: { ...Typography.h4, color: Colors.textPrimary, flex: 1, textAlign: 'center' },
+  headerTitle: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontFamily: 'Inter_600SemiBold',
+    color: Colors.textPrimary,
+    flex: 1,
+    textAlign: 'center',
+  },
   form: { padding: Spacing.md, paddingBottom: Spacing.xl },
   pendingBanner: {
     flexDirection: 'row',
@@ -348,20 +361,25 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   pendingText: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.warning,
-    fontFamily: Typography.fontFamily.semiBold,
+
     flex: 1,
   },
   sectionTitle: {
-    ...Typography.h4,
+    fontSize: 18,
+    lineHeight: 24,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
     marginTop: Spacing.md,
     marginBottom: Spacing.xs,
   },
   label: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textSecondary,
     marginTop: Spacing.sm,
     marginBottom: 4,
@@ -381,8 +399,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   segmentActive: { backgroundColor: Colors.primary },
-  segmentText: { ...Typography.caption, color: Colors.textSecondary },
-  segmentTextActive: { color: Colors.white, fontFamily: Typography.fontFamily.semiBold },
+  segmentText: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
+    color: Colors.textSecondary,
+  },
+  segmentTextActive: { color: Colors.white, fontFamily: 'Inter_600SemiBold' },
   dayRow: { flexDirection: 'row', marginVertical: Spacing.xs },
   dayPill: {
     paddingHorizontal: 14,
@@ -394,7 +417,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dayPillActive: { backgroundColor: Colors.primary },
-  dayPillText: { ...Typography.bodySmall, color: Colors.textSecondary },
+  dayPillText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
+    color: Colors.textSecondary,
+  },
   dayPillTextActive: { color: Colors.white },
   stepperRow: {
     flexDirection: 'row',
@@ -411,7 +439,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  stepperValueText: { ...Typography.h3, color: Colors.textPrimary },
+  stepperValueText: {
+    fontSize: 20,
+    lineHeight: 28,
+    fontFamily: 'Inter_600SemiBold',
+    color: Colors.textPrimary,
+  },
   toggleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -422,11 +455,17 @@ const styles = StyleSheet.create({
   },
   toggleInfo: { flex: 1, marginRight: Spacing.sm },
   toggleLabel: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
   },
-  toggleHelper: { ...Typography.caption, color: Colors.textTertiary },
+  toggleHelper: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
+    color: Colors.textTertiary,
+  },
   userRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -437,8 +476,9 @@ const styles = StyleSheet.create({
     ...Shadows.sm,
   },
   userName: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
     flex: 1,
     marginLeft: Spacing.xs,
@@ -454,11 +494,17 @@ const styles = StyleSheet.create({
   },
   amountDisplay: { alignItems: 'center', minWidth: 60 },
   amountText: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.bold,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_700Bold',
     color: Colors.textPrimary,
   },
-  amountDollar: { ...Typography.caption, color: Colors.secondary },
+  amountDollar: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Inter_500Medium',
+    color: Colors.secondary,
+  },
   infoBox: {
     flexDirection: 'row',
     gap: 8,
@@ -467,7 +513,13 @@ const styles = StyleSheet.create({
     padding: Spacing.sm,
     marginTop: Spacing.sm,
   },
-  infoText: { ...Typography.bodySmall, color: Colors.textSecondary, flex: 1 },
+  infoText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
+    color: Colors.textSecondary,
+    flex: 1,
+  },
   navLinks: { marginTop: Spacing.md, marginBottom: Spacing.md },
   navLink: {
     flexDirection: 'row',
@@ -479,8 +531,9 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   navLinkText: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.primary,
-    fontFamily: Typography.fontFamily.semiBold,
   },
 });

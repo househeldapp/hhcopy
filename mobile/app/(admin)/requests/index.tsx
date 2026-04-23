@@ -8,14 +8,15 @@
 // Footer: Send custom notification.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { Href } from 'expo-router';
 import { parseISO, differenceInCalendarDays } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
-import { TextInput } from '../../../src/components/ui';
+
+import { Colors, Spacing, BorderRadius } from '../../../src/constants';
+import { Button, Chip, EmojiIcon, ScreenHero, Text, TextInput } from '../../../src/components/ui';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import type { ChoreInstance } from '../../../src/types';
 
@@ -110,19 +111,21 @@ export default function RequestsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
-          <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.title}>Requests</Text>
-        <Pressable
-          onPress={() => router.push('/(admin)/chores/create?scheduleType=on_request' as Href)}
-          hitSlop={8}
-          accessibilityLabel="Add on-request chore"
-        >
-          <Ionicons name="add-circle" size={26} color={Colors.primary} />
-        </Pressable>
-      </View>
+      <ScreenHero
+        title="Requests"
+        onBack={() => router.back()}
+        trailing={
+          <Pressable
+            onPress={() => router.push('/(admin)/chores/create?scheduleType=on_request' as Href)}
+            hitSlop={8}
+            accessibilityLabel="Add on-request chore"
+            accessibilityRole="button"
+            style={styles.trailingButton}
+          >
+            <Ionicons name="add-circle" size={26} color={Colors.primary} />
+          </Pressable>
+        }
+      />
 
       {/* Tabs */}
       <View style={styles.tabs}>
@@ -132,13 +135,13 @@ export default function RequestsScreen() {
             { key: 'requests', label: `Requests (${incoming.length + outgoing.length})` },
           ] as const
         ).map(t => (
-          <Pressable
+          <Chip
             key={t.key}
+            label={t.label}
+            size="md"
+            variant={tab === t.key ? 'primary' : 'subtle'}
             onPress={() => setTab(t.key)}
-            style={[styles.tab, tab === t.key && styles.tabActive]}
-          >
-            <Text style={[styles.tabText, tab === t.key && styles.tabTextActive]}>{t.label}</Text>
-          </Pressable>
+          />
         ))}
       </View>
 
@@ -155,8 +158,12 @@ export default function RequestsScreen() {
             {onRequestChores.length === 0 ? (
               <View style={styles.empty}>
                 <Ionicons name="hand-left-outline" size={48} color={Colors.textTertiary} />
-                <Text style={styles.emptyText}>No on-request chores yet</Text>
-                <Text style={styles.emptyHint}>Tap + above to create one</Text>
+                <Text variant="body" color={Colors.textSecondary}>
+                  No on-request chores yet
+                </Text>
+                <Text variant="caption" color={Colors.textTertiary}>
+                  Tap + above to create one
+                </Text>
               </View>
             ) : (
               onRequestChores.map(c => {
@@ -166,34 +173,42 @@ export default function RequestsScreen() {
                   : null;
                 return (
                   <View key={c.id} style={styles.choreRow}>
-                    {c.icon ? <Text style={styles.choreIcon}>{c.icon}</Text> : null}
+                    {c.icon ? (
+                      <EmojiIcon
+                        emoji={c.icon}
+                        size="sm"
+                        containerBg={Colors.surfaceSecondary}
+                        containerRadius="md"
+                      />
+                    ) : null}
                     <View style={styles.choreText}>
-                      <Text style={styles.choreTitle}>{c.name}</Text>
+                      <Text variant="body" weight="semiBold">
+                        {c.name}
+                      </Text>
                       {countdown ? (
                         <Text
-                          style={[
-                            styles.choreSubtitle,
-                            countdown.overdue && { color: Colors.error },
-                          ]}
+                          variant="caption"
+                          color={countdown.overdue ? Colors.error : Colors.textSecondary}
                         >
                           {countdown.label}
                           {upcoming ? ` · ${profileName(upcoming.assignedTo)}` : ''}
                         </Text>
                       ) : (
-                        <Text style={styles.choreSubtitle}>No active requests</Text>
+                        <Text variant="caption" color={Colors.textSecondary}>
+                          No active requests
+                        </Text>
                       )}
                     </View>
-                    <Pressable
-                      style={styles.requestBtn}
+                    <Button
+                      title="Request"
+                      variant="primary"
                       onPress={() =>
                         router.push({
                           pathname: '/(admin)/requests/[choreId]/new',
                           params: { choreId: c.id },
                         } as unknown as Href)
                       }
-                    >
-                      <Text style={styles.requestBtnText}>Request</Text>
-                    </Pressable>
+                    />
                   </View>
                 );
               })
@@ -202,16 +217,25 @@ export default function RequestsScreen() {
         </>
       ) : (
         <ScrollView contentContainerStyle={styles.listContent}>
-          <Pressable onPress={() => setIncomingOpen(v => !v)} style={styles.groupHeader}>
+          <Pressable
+            onPress={() => setIncomingOpen(v => !v)}
+            style={styles.groupHeader}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: incomingOpen }}
+          >
             <Ionicons
               name={incomingOpen ? 'chevron-down' : 'chevron-forward'}
               size={18}
               color={Colors.textSecondary}
             />
-            <Text style={styles.groupTitle}>Incoming — from kids ({incoming.length})</Text>
+            <Text variant="bodySmall" weight="semiBold" color={Colors.textSecondary}>
+              Incoming — from kids ({incoming.length})
+            </Text>
           </Pressable>
           {incomingOpen && incoming.length === 0 ? (
-            <Text style={styles.emptyGroup}>No incoming requests.</Text>
+            <Text variant="caption" color={Colors.textTertiary} style={styles.emptyGroup}>
+              No incoming requests.
+            </Text>
           ) : null}
           {incomingOpen &&
             incoming.map(ci => {
@@ -221,22 +245,35 @@ export default function RequestsScreen() {
               return (
                 <View key={ci.id} style={styles.instanceCard}>
                   <View style={styles.instanceRow}>
-                    {icon ? <Text style={styles.instanceIcon}>{icon}</Text> : null}
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.instanceTitle}>{what}</Text>
-                      <Text style={styles.instanceMeta}>{who} wants to do this chore</Text>
+                    {icon ? (
+                      <EmojiIcon
+                        emoji={icon}
+                        size="sm"
+                        containerBg={Colors.surfaceSecondary}
+                        containerRadius="md"
+                      />
+                    ) : null}
+                    <View style={styles.instanceInfo}>
+                      <Text variant="body" weight="semiBold">
+                        {what}
+                      </Text>
+                      <Text variant="caption" color={Colors.textSecondary}>
+                        {who} wants to do this chore
+                      </Text>
                     </View>
                     <Pressable
-                      style={[styles.iconBtn, styles.approveBtn]}
+                      style={[styles.iconBtn, { backgroundColor: Colors.success }]}
                       onPress={() => acceptKidRequest(ci.id, null)}
                       accessibilityLabel="Accept"
+                      accessibilityRole="button"
                     >
                       <Ionicons name="checkmark" size={18} color={Colors.white} />
                     </Pressable>
                     <Pressable
-                      style={[styles.iconBtn, styles.rejectBtn]}
+                      style={[styles.iconBtn, { backgroundColor: Colors.warning }]}
                       onPress={() => confirmDecline(ci.id, who, what)}
                       accessibilityLabel="Decline"
+                      accessibilityRole="button"
                     >
                       <Ionicons name="close" size={18} color={Colors.white} />
                     </Pressable>
@@ -247,17 +284,23 @@ export default function RequestsScreen() {
 
           <Pressable
             onPress={() => setOutgoingOpen(v => !v)}
-            style={[styles.groupHeader, { marginTop: Spacing.md }]}
+            style={[styles.groupHeader, styles.outgoingHeaderSpacing]}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: outgoingOpen }}
           >
             <Ionicons
               name={outgoingOpen ? 'chevron-down' : 'chevron-forward'}
               size={18}
               color={Colors.textSecondary}
             />
-            <Text style={styles.groupTitle}>Outgoing — your assignments ({outgoing.length})</Text>
+            <Text variant="bodySmall" weight="semiBold" color={Colors.textSecondary}>
+              Outgoing — your assignments ({outgoing.length})
+            </Text>
           </Pressable>
           {outgoingOpen && outgoing.length === 0 ? (
-            <Text style={styles.emptyGroup}>No active assignments.</Text>
+            <Text variant="caption" color={Colors.textTertiary} style={styles.emptyGroup}>
+              No active assignments.
+            </Text>
           ) : null}
           {outgoingOpen &&
             outgoing.map(ci => {
@@ -268,12 +311,24 @@ export default function RequestsScreen() {
               return (
                 <View key={ci.id} style={styles.instanceCard}>
                   <View style={styles.instanceRow}>
-                    {icon ? <Text style={styles.instanceIcon}>{icon}</Text> : null}
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.instanceTitle}>{what}</Text>
-                      <Text style={styles.instanceMeta}>
+                    {icon ? (
+                      <EmojiIcon
+                        emoji={icon}
+                        size="sm"
+                        containerBg={Colors.surfaceSecondary}
+                        containerRadius="md"
+                      />
+                    ) : null}
+                    <View style={styles.instanceInfo}>
+                      <Text variant="body" weight="semiBold">
+                        {what}
+                      </Text>
+                      <Text variant="caption" color={Colors.textSecondary}>
                         {who} ·{' '}
-                        <Text style={countdown.overdue ? { color: Colors.error } : undefined}>
+                        <Text
+                          variant="caption"
+                          color={countdown.overdue ? Colors.error : Colors.textSecondary}
+                        >
                           {countdown.label}
                         </Text>
                         {ci.perInstanceRewardPoints != null
@@ -283,9 +338,10 @@ export default function RequestsScreen() {
                       </Text>
                     </View>
                     <Pressable
-                      style={[styles.iconBtn, styles.cancelBtn]}
+                      style={[styles.iconBtn, { backgroundColor: Colors.error }]}
                       onPress={() => confirmCancel(ci.id, who, what)}
                       accessibilityLabel="Cancel"
+                      accessibilityRole="button"
                     >
                       <Ionicons name="close" size={18} color={Colors.white} />
                     </Pressable>
@@ -297,13 +353,12 @@ export default function RequestsScreen() {
       )}
 
       <View style={styles.footer}>
-        <Pressable
+        <Button
+          title="Send Custom Notification"
+          variant="primary"
+          fullWidth
           onPress={() => router.push('/(admin)/notifications/compose' as Href)}
-          style={({ pressed }) => [styles.footerButton, pressed && styles.footerPressed]}
-        >
-          <Ionicons name="megaphone" size={18} color={Colors.white} />
-          <Text style={styles.footerText}>Send Custom Notification</Text>
-        </Pressable>
+        />
       </View>
     </SafeAreaView>
   );
@@ -311,55 +366,31 @@ export default function RequestsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    flexDirection: 'row',
+  trailingButton: {
+    width: 44,
+    height: 44,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
+    justifyContent: 'center',
   },
-  title: { ...Typography.h3, color: Colors.textPrimary },
   tabs: {
     flexDirection: 'row',
     gap: Spacing.xs,
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.sm,
   },
-  tab: {
-    flex: 1,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.md,
-    alignItems: 'center',
-    backgroundColor: Colors.surfaceSecondary,
-  },
-  tabActive: { backgroundColor: Colors.primary },
-  tabText: { ...Typography.body, color: Colors.textSecondary, fontWeight: '600' },
-  tabTextActive: { color: Colors.white },
   searchRow: { paddingHorizontal: Spacing.md, paddingBottom: Spacing.sm },
   listContent: { padding: Spacing.md, paddingBottom: Spacing.xl, gap: Spacing.sm },
   empty: { alignItems: 'center', paddingTop: Spacing.xl, gap: Spacing.xs },
-  emptyText: { ...Typography.body, color: Colors.textSecondary },
-  emptyHint: { ...Typography.caption, color: Colors.textTertiary },
-  emptyGroup: { ...Typography.caption, color: Colors.textTertiary, paddingLeft: Spacing.md },
+  emptyGroup: { paddingLeft: Spacing.md },
   choreRow: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: Spacing.md,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     gap: Spacing.sm,
   },
-  choreIcon: { fontSize: 28 },
-  choreText: { flex: 1 },
-  choreTitle: { ...Typography.body, color: Colors.textPrimary, fontWeight: '600' },
-  choreSubtitle: { ...Typography.caption, color: Colors.textSecondary },
-  requestBtn: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.md,
-  },
-  requestBtnText: { ...Typography.caption, color: Colors.white, fontWeight: '600' },
+  choreText: { flex: 1, minWidth: 0 },
   groupHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -367,45 +398,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xs,
     paddingVertical: Spacing.xs,
   },
-  groupTitle: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
-    fontWeight: '600',
-  },
+  outgoingHeaderSpacing: { marginTop: Spacing.md },
   instanceCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     padding: Spacing.sm,
   },
   instanceRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  instanceIcon: { fontSize: 22 },
-  instanceTitle: { ...Typography.body, color: Colors.textPrimary, fontWeight: '600' },
-  instanceMeta: { ...Typography.caption, color: Colors.textSecondary },
+  instanceInfo: { flex: 1, minWidth: 0 },
   iconBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: BorderRadius.circle,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  approveBtn: { backgroundColor: Colors.success },
-  rejectBtn: { backgroundColor: Colors.warning },
-  cancelBtn: { backgroundColor: Colors.error },
   footer: {
     padding: Spacing.md,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
   },
-  footerButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.xs,
-    backgroundColor: Colors.primary,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.md,
-  },
-  footerPressed: { opacity: 0.85 },
-  footerText: { ...Typography.body, color: Colors.white, fontWeight: '600' },
 });

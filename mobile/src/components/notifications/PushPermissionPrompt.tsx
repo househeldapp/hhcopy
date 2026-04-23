@@ -1,9 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing } from '../../constants';
-import { Modal } from '../ui/Modal';
-import { Button } from '../ui/Button';
+
+import { Colors, Spacing } from '../../constants';
+import { Button, Modal, Text } from '../ui';
 
 interface PushPermissionPromptProps {
   visible: boolean;
@@ -20,8 +20,10 @@ export const PushPermissionPrompt: React.FC<PushPermissionPromptProps> = ({
     <Modal visible={visible} onClose={onDismiss}>
       <View style={styles.container}>
         <Ionicons name="notifications" size={48} color={Colors.primary} />
-        <Text style={styles.heading}>Stay in the Loop!</Text>
-        <Text style={styles.body}>
+        <Text variant="h3" style={styles.headingSpacing}>
+          Stay in the Loop!
+        </Text>
+        <Text variant="body" color={Colors.textSecondary} style={styles.bodySpacing}>
           Get notified when chores are approved, badges are earned, and more!
         </Text>
         <Button title="Enable Notifications" onPress={onEnable} fullWidth />
@@ -38,16 +40,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: Spacing.xs,
   },
-  heading: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
+  headingSpacing: {
     textAlign: 'center',
     marginTop: Spacing.sm,
     marginBottom: Spacing.sm,
   },
-  body: {
-    ...Typography.body,
-    color: Colors.textSecondary,
+  bodySpacing: {
     textAlign: 'center',
     marginBottom: Spacing.md,
   },

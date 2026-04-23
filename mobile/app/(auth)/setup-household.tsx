@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
-import { Colors, Typography, Spacing } from '../../src/constants';
-import { Button, TextInput, PinInput } from '../../src/components/ui';
+
+import { Colors, Spacing, BorderRadius } from '../../src/constants';
+import { Button, PinInput, Text, TextInput } from '../../src/components/ui';
 import { pendingRegistration } from '../../src/services/pendingRegistration';
 
 export default function SetupHousehold() {
@@ -47,14 +48,18 @@ export default function SetupHousehold() {
         >
           {/* Progress indicator */}
           <View style={styles.progressSection}>
-            <Text style={styles.stepText}>Step 1 of 2</Text>
+            <Text variant="caption" color={Colors.textSecondary} style={styles.stepSpacing}>
+              Step 1 of 2
+            </Text>
             <View style={styles.progressBar}>
               <View style={styles.progressFill} />
             </View>
           </View>
 
           {/* Heading */}
-          <Text style={styles.heading}>Name Your Household</Text>
+          <Text variant="h2" style={styles.headingSpacing}>
+            Name Your Household
+          </Text>
 
           {/* Household name input */}
           <TextInput
@@ -67,25 +72,41 @@ export default function SetupHousehold() {
 
           {/* Set Master PIN section */}
           <View style={styles.sectionGap}>
-            <Text style={styles.subheading}>Set Master PIN</Text>
-            <Text style={styles.explanation}>This PIN protects parent-only settings</Text>
+            <Text variant="h4">Set Master PIN</Text>
+            <Text
+              variant="bodySmall"
+              color={Colors.textSecondary}
+              style={styles.explanationSpacing}
+            >
+              This PIN protects parent-only settings
+            </Text>
             <View style={styles.pinWrapper}>
               <PinInput onComplete={value => setPin(value)} error={pinError} />
             </View>
-            <Text style={styles.pinHint}>PIN must be 4 digits</Text>
+            <Text variant="caption" color={Colors.textTertiary} style={styles.centeredText}>
+              PIN must be 4 digits
+            </Text>
           </View>
 
           {/* Confirm PIN section */}
           <View style={styles.confirmSection}>
-            <Text style={styles.subheading}>Confirm Master PIN</Text>
+            <Text variant="h4">Confirm Master PIN</Text>
             <View style={styles.pinWrapper}>
               <PinInput onComplete={value => setConfirmPin(value)} />
             </View>
-            {pinMismatch ? <Text style={styles.mismatchError}>PINs do not match</Text> : null}
+            {pinMismatch ? (
+              <Text variant="bodySmall" color={Colors.error} style={styles.centeredText}>
+                PINs do not match
+              </Text>
+            ) : null}
           </View>
 
           {/* Master PIN explanation */}
-          <Text style={styles.masterPinExplanation}>
+          <Text
+            variant="bodySmall"
+            color={Colors.textSecondary}
+            style={styles.masterPinExplanation}
+          >
             This is your household&apos;s master PIN. It protects admin settings and can unlock any
             profile. Each family member can also set their own personal PIN in their profile
             settings.
@@ -118,58 +139,39 @@ const styles = StyleSheet.create({
   progressSection: {
     marginBottom: Spacing.lg,
   },
-  stepText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
+  stepSpacing: {
     marginBottom: Spacing.xs,
   },
   progressBar: {
     height: 4,
-    borderRadius: 2,
+    borderRadius: BorderRadius.sm,
     backgroundColor: Colors.border,
   },
   progressFill: {
     width: '50%',
     height: 4,
-    borderRadius: 2,
+    borderRadius: BorderRadius.sm,
     backgroundColor: Colors.primary,
   },
-  heading: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
+  headingSpacing: {
     marginBottom: Spacing.md,
   },
   sectionGap: {
     marginTop: Spacing.lg,
   },
-  subheading: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-  },
-  explanation: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
+  explanationSpacing: {
     marginTop: 4,
   },
   pinWrapper: {
     marginTop: Spacing.sm,
   },
-  pinHint: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
+  centeredText: {
     textAlign: 'center',
   },
   confirmSection: {
     marginTop: Spacing.md,
   },
-  mismatchError: {
-    ...Typography.bodySmall,
-    color: Colors.error,
-    textAlign: 'center',
-  },
   masterPinExplanation: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
     marginTop: Spacing.sm,
     textAlign: 'center',
   },

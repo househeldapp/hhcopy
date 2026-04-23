@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO, addDays, addWeeks, addMonths } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useAllowanceStore, useProfileStore } from '../../../src/stores';
-import { Avatar } from '../../../src/components/ui';
+import { Avatar, Chip, ScreenHero, Text } from '../../../src/components/ui';
 import { AllowancePeriod } from '../../../src/mocks/allowance';
 
 function computeNextPaymentDate(lastDate: Date, period: AllowancePeriod): Date {
@@ -29,7 +30,8 @@ export default function AllowanceLandingScreen() {
 
   useEffect(() => {
     load();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const members = profiles.filter(p => p.role === 'member');
 
@@ -46,31 +48,22 @@ export default function AllowanceLandingScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar barStyle="dark-content" />
-
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Points & Allowance</Text>
-        <View style={{ width: 44 }} />
-      </View>
+      <ScreenHero title="Points & Allowance" onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Pending Payments */}
         <View style={styles.section}>
           <View style={styles.sectionTitleRow}>
-            <Text style={styles.sectionTitle}>Pending Payments</Text>
+            <Text variant="h4">Pending Payments</Text>
             {pendingPayments.length > 0 && (
-              <View style={styles.countBadge}>
-                <Text style={styles.countBadgeText}>{pendingPayments.length}</Text>
-              </View>
+              <Chip variant="warning" size="sm" label={String(pendingPayments.length)} />
             )}
           </View>
 
           {pendingPayments.length === 0 ? (
-            <Text style={styles.emptyText}>No pending payments</Text>
+            <Text variant="body" color={Colors.textTertiary} style={styles.emptyText}>
+              No pending payments
+            </Text>
           ) : (
             pendingPayments.map(payment => {
               const profile = profiles.find(p => p.id === payment.profileId);
@@ -83,24 +76,38 @@ export default function AllowanceLandingScreen() {
                     backgroundColor={profile?.avatarColor ?? undefined}
                   />
                   <View style={styles.paymentInfo}>
-                    <Text style={styles.paymentName}>{payment.profileName}</Text>
-                    <Text style={styles.paymentAmount}>{payment.amount} pts</Text>
+                    <Text variant="body" weight="semiBold">
+                      {payment.profileName}
+                    </Text>
+                    <Text variant="bodySmall" color={Colors.textSecondary}>
+                      {payment.amount} pts
+                    </Text>
                     {payment.periodLabel ? (
-                      <Text style={styles.paymentPeriod}>{payment.periodLabel}</Text>
+                      <Text variant="caption" color={Colors.textSecondary}>
+                        {payment.periodLabel}
+                      </Text>
                     ) : null}
                   </View>
                   <View style={styles.paymentActions}>
                     <Pressable
-                      style={[styles.actionButton, styles.payButton]}
+                      style={[styles.actionButton, { backgroundColor: Colors.success }]}
                       onPress={() => payUser(payment.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Pay"
                     >
-                      <Text style={styles.payButtonText}>Pay</Text>
+                      <Text variant="bodySmall" weight="semiBold" color={Colors.white}>
+                        Pay
+                      </Text>
                     </Pressable>
                     <Pressable
-                      style={[styles.actionButton, styles.declineButton]}
+                      style={[styles.actionButton, { backgroundColor: Colors.errorLight }]}
                       onPress={() => declineUser(payment.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Decline"
                     >
-                      <Text style={styles.declineButtonText}>Decline</Text>
+                      <Text variant="bodySmall" weight="semiBold" color={Colors.error}>
+                        Decline
+                      </Text>
                     </Pressable>
                   </View>
                 </View>
@@ -111,67 +118,92 @@ export default function AllowanceLandingScreen() {
 
         {/* Payment Schedule */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Payment Schedule</Text>
+          <Text variant="h4" style={styles.sectionTitleSpacing}>
+            Payment Schedule
+          </Text>
           <View style={styles.card}>
             <View style={styles.scheduleRow}>
-              <Text style={styles.scheduleLabel}>Last Payment</Text>
-              <Text style={styles.scheduleValue}>
+              <Text variant="body" color={Colors.textSecondary}>
+                Last Payment
+              </Text>
+              <Text variant="body" weight="medium">
                 {lastPayment ? format(lastPayment, 'MMM d, yyyy') : 'None yet'}
               </Text>
             </View>
             <View style={styles.scheduleDivider} />
             <View style={styles.scheduleRow}>
-              <Text style={styles.scheduleLabel}>Next Payment</Text>
+              <Text variant="body" color={Colors.textSecondary}>
+                Next Payment
+              </Text>
               <Text
-                style={[styles.scheduleValue, nextPayment ? styles.scheduleValueHighlight : null]}
+                variant="body"
+                weight={nextPayment ? 'semiBold' : 'medium'}
+                color={nextPayment ? Colors.info : Colors.textPrimary}
               >
                 {nextPayment ? format(nextPayment, 'MMM d, yyyy') : '—'}
               </Text>
             </View>
             <View style={styles.scheduleDivider} />
             <View style={styles.scheduleRow}>
-              <Text style={styles.scheduleLabel}>Period</Text>
-              <Text style={styles.scheduleValue}>{periodLabel}</Text>
+              <Text variant="body" color={Colors.textSecondary}>
+                Period
+              </Text>
+              <Text variant="body" weight="medium">
+                {periodLabel}
+              </Text>
             </View>
           </View>
         </View>
 
         {/* Navigation Cards */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Manage</Text>
+          <Text variant="h4" style={styles.sectionTitleSpacing}>
+            Manage
+          </Text>
           <Pressable
-            style={styles.navCard}
+            style={({ pressed }) => [styles.navCard, pressed && styles.navCardPressed]}
             onPress={() => router.push('/(admin)/allowance/adjust' as Href)}
+            accessibilityRole="button"
           >
             <View style={styles.navCardIcon}>
               <Ionicons name="options" size={22} color={Colors.primary} />
             </View>
-            <Text style={styles.navCardText}>Adjust Points</Text>
+            <Text variant="body" weight="semiBold" style={styles.navCardText}>
+              Adjust Points
+            </Text>
             <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
           </Pressable>
           <Pressable
-            style={styles.navCard}
+            style={({ pressed }) => [styles.navCard, pressed && styles.navCardPressed]}
             onPress={() => router.push('/(admin)/allowance/settings' as Href)}
+            accessibilityRole="button"
           >
             <View style={styles.navCardIcon}>
               <Ionicons name="settings-outline" size={22} color={Colors.primary} />
             </View>
-            <Text style={styles.navCardText}>Allowance Settings</Text>
+            <Text variant="body" weight="semiBold" style={styles.navCardText}>
+              Allowance Settings
+            </Text>
             <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
           </Pressable>
         </View>
 
         {/* Payment History per member */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Payment History</Text>
+          <Text variant="h4" style={styles.sectionTitleSpacing}>
+            Payment History
+          </Text>
           {members.length === 0 ? (
-            <Text style={styles.emptyText}>No members yet</Text>
+            <Text variant="body" color={Colors.textTertiary} style={styles.emptyText}>
+              No members yet
+            </Text>
           ) : (
             members.map(member => (
               <Pressable
                 key={member.id}
-                style={styles.memberHistoryRow}
+                style={({ pressed }) => [styles.memberHistoryRow, pressed && styles.navCardPressed]}
                 onPress={() => router.push(`/(admin)/allowance/history/${member.id}` as Href)}
+                accessibilityRole="button"
               >
                 <Avatar
                   name={member.name}
@@ -179,8 +211,12 @@ export default function AllowanceLandingScreen() {
                   size="sm"
                   backgroundColor={member.avatarColor ?? undefined}
                 />
-                <Text style={styles.memberHistoryName}>{member.name}</Text>
-                <Text style={styles.viewHistoryText}>View History</Text>
+                <Text variant="body" weight="semiBold" style={styles.memberHistoryName}>
+                  {member.name}
+                </Text>
+                <Text variant="bodySmall" weight="medium" color={Colors.primary}>
+                  View History
+                </Text>
                 <Ionicons name="chevron-forward" size={16} color={Colors.textTertiary} />
               </Pressable>
             ))
@@ -193,14 +229,6 @@ export default function AllowanceLandingScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  backButton: { width: 44, height: 44, justifyContent: 'center' },
-  headerTitle: { ...Typography.h4, color: Colors.textPrimary, flex: 1, textAlign: 'center' },
   scrollContent: { padding: Spacing.md, paddingBottom: Spacing.xl },
   section: { marginBottom: Spacing.lg },
   sectionTitleRow: {
@@ -209,29 +237,10 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
     gap: Spacing.xs,
   },
-  sectionTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
+  sectionTitleSpacing: {
     marginBottom: Spacing.sm,
-  },
-  countBadge: {
-    backgroundColor: Colors.accent,
-    borderRadius: BorderRadius.circle,
-    minWidth: 20,
-    height: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 6,
-    marginBottom: Spacing.sm,
-  },
-  countBadgeText: {
-    color: Colors.white,
-    fontSize: 11,
-    fontFamily: Typography.fontFamily.bold,
   },
   emptyText: {
-    ...Typography.body,
-    color: Colors.textTertiary,
     textAlign: 'center',
     paddingVertical: Spacing.md,
   },
@@ -243,25 +252,11 @@ const styles = StyleSheet.create({
     padding: Spacing.sm,
     marginBottom: Spacing.xs,
     ...Shadows.sm,
+    gap: Spacing.sm,
   },
   paymentInfo: {
     flex: 1,
-    marginLeft: Spacing.sm,
-  },
-  paymentName: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-  },
-  paymentAmount: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  paymentPeriod: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    marginTop: 2,
+    minWidth: 0,
   },
   paymentActions: {
     flexDirection: 'row',
@@ -274,22 +269,6 @@ const styles = StyleSheet.create({
     minHeight: 32,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  payButton: {
-    backgroundColor: Colors.success,
-  },
-  payButtonText: {
-    ...Typography.bodySmall,
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-  declineButton: {
-    backgroundColor: Colors.errorLight,
-  },
-  declineButtonText: {
-    ...Typography.bodySmall,
-    color: Colors.error,
-    fontFamily: Typography.fontFamily.semiBold,
   },
   card: {
     backgroundColor: Colors.surface,
@@ -308,19 +287,6 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: Colors.border,
   },
-  scheduleLabel: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-  },
-  scheduleValue: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.medium,
-  },
-  scheduleValueHighlight: {
-    color: Colors.info,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
   navCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -330,6 +296,9 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
     ...Shadows.sm,
     minHeight: 56,
+  },
+  navCardPressed: {
+    opacity: 0.85,
   },
   navCardIcon: {
     width: 36,
@@ -341,9 +310,6 @@ const styles = StyleSheet.create({
     marginRight: Spacing.sm,
   },
   navCardText: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
     flex: 1,
   },
   memberHistoryRow: {
@@ -355,18 +321,9 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
     ...Shadows.sm,
     minHeight: 52,
+    gap: Spacing.sm,
   },
   memberHistoryName: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
     flex: 1,
-    marginLeft: Spacing.sm,
-  },
-  viewHistoryText: {
-    ...Typography.bodySmall,
-    color: Colors.primary,
-    fontFamily: Typography.fontFamily.medium,
-    marginRight: 4,
   },
 });

@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView, Alert, Text as RNText } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import type { Href } from 'expo-router';
 import { format, parseISO } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
+
+import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
+import { Button, ScreenHero, Text } from '../../../src/components/ui';
 import type { ChoreInstance } from '../../../src/types';
 
 const ACTIVE_STATUSES: ChoreInstance['status'][] = [
@@ -67,48 +68,48 @@ export default function RequestDetailScreen() {
   if (!chore) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
-        <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={8}>
-            <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
-          </Pressable>
-          <Text style={styles.title}>Requests</Text>
-          <View style={{ width: 24 }} />
+        <ScreenHero title="Requests" onBack={() => router.back()} />
+        <View style={styles.empty}>
+          <Text variant="body" color={Colors.textSecondary}>
+            Chore not found
+          </Text>
         </View>
-        <Text style={styles.empty}>Chore not found</Text>
       </SafeAreaView>
     );
   }
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
-          <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <View style={styles.headerText}>
-          {chore.icon ? <Text style={styles.icon}>{chore.icon}</Text> : null}
-          <Text style={styles.title}>{chore.name}</Text>
-        </View>
-        <View style={{ width: 24 }} />
-      </View>
+      <ScreenHero
+        title={chore.name}
+        subtitle={chore.icon ? undefined : undefined}
+        onBack={() => router.back()}
+        trailing={chore.icon ? <RNText style={styles.icon}>{chore.icon}</RNText> : null}
+      />
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.sectionHeader}>
+        <Text variant="caption" color={Colors.textSecondary} style={styles.sectionHeader}>
           Active Requests {loading ? '(loading…)' : `(${activeRequests.length})`}
         </Text>
 
         {activeRequests.length === 0 ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyText}>No active requests.</Text>
+            <Text variant="body" color={Colors.textSecondary}>
+              No active requests.
+            </Text>
           </View>
         ) : (
           activeRequests.map(ci => (
             <View key={ci.id} style={styles.card}>
               <View style={styles.cardTop}>
-                <Text style={styles.cardName}>{nameFor(ci.assignedTo)}</Text>
-                <Text style={styles.cardStatus}>{statusLabel(ci.status)}</Text>
+                <Text variant="body" weight="semiBold">
+                  {nameFor(ci.assignedTo)}
+                </Text>
+                <Text variant="caption" color={Colors.textSecondary}>
+                  {statusLabel(ci.status)}
+                </Text>
               </View>
-              <Text style={styles.cardMeta}>
+              <Text variant="caption" color={Colors.textTertiary} style={styles.cardMetaSpacing}>
                 Due {format(parseISO(`${ci.dueDate}T${ci.dueTime}:00`), 'MMM d, h:mma')}
                 {ci.perInstanceRewardPoints != null ? ` · ${ci.perInstanceRewardPoints} pts` : ''}
               </Text>
@@ -117,39 +118,54 @@ export default function RequestDetailScreen() {
                 {ci.status === 'pending_request' ? (
                   <>
                     <Pressable
-                      style={[styles.action, styles.approve]}
+                      style={[styles.action, { backgroundColor: Colors.success }]}
                       onPress={() => handleAccept(ci.id)}
+                      accessibilityRole="button"
                     >
-                      <Text style={styles.actionText}>Accept</Text>
+                      <Text variant="caption" weight="semiBold" color={Colors.white}>
+                        Accept
+                      </Text>
                     </Pressable>
                     <Pressable
-                      style={[styles.action, styles.reject]}
+                      style={[styles.action, { backgroundColor: Colors.warning }]}
                       onPress={() => handleDecline(ci.id)}
+                      accessibilityRole="button"
                     >
-                      <Text style={styles.actionText}>Decline</Text>
+                      <Text variant="caption" weight="semiBold" color={Colors.white}>
+                        Decline
+                      </Text>
                     </Pressable>
                   </>
                 ) : ci.status === 'awaiting_approval' ? (
                   <>
                     <Pressable
-                      style={[styles.action, styles.approve]}
+                      style={[styles.action, { backgroundColor: Colors.success }]}
                       onPress={() => handleApprove(ci.id)}
+                      accessibilityRole="button"
                     >
-                      <Text style={styles.actionText}>Approve</Text>
+                      <Text variant="caption" weight="semiBold" color={Colors.white}>
+                        Approve
+                      </Text>
                     </Pressable>
                     <Pressable
-                      style={[styles.action, styles.reject]}
+                      style={[styles.action, { backgroundColor: Colors.warning }]}
                       onPress={() => handleReject(ci.id)}
+                      accessibilityRole="button"
                     >
-                      <Text style={styles.actionText}>Reject</Text>
+                      <Text variant="caption" weight="semiBold" color={Colors.white}>
+                        Reject
+                      </Text>
                     </Pressable>
                   </>
                 ) : null}
                 <Pressable
-                  style={[styles.action, styles.cancel]}
+                  style={[styles.action, { backgroundColor: Colors.error }]}
                   onPress={() => handleCancel(ci.id)}
+                  accessibilityRole="button"
                 >
-                  <Text style={styles.actionText}>Cancel</Text>
+                  <Text variant="caption" weight="semiBold" color={Colors.white}>
+                    Cancel
+                  </Text>
                 </Pressable>
               </View>
             </View>
@@ -158,18 +174,17 @@ export default function RequestDetailScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
-        <Pressable
+        <Button
+          title="New Request"
+          variant="primary"
+          fullWidth
           onPress={() =>
             router.push({
               pathname: '/(admin)/requests/[choreId]/new',
               params: { choreId: chore.id },
             } as unknown as Href)
           }
-          style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
-        >
-          <Ionicons name="add" size={20} color={Colors.white} />
-          <Text style={styles.ctaText}>New Request</Text>
-        </Pressable>
+        />
       </View>
     </SafeAreaView>
   );
@@ -194,36 +209,28 @@ function statusLabel(s: ChoreInstance['status']): string {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  headerText: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  title: { ...Typography.h3, color: Colors.textPrimary },
   icon: { fontSize: 22 },
   content: { padding: Spacing.md, paddingBottom: Spacing.xl, gap: Spacing.sm },
   sectionHeader: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: Spacing.xs,
   },
   empty: { alignItems: 'center', padding: Spacing.xl },
-  emptyText: { ...Typography.body, color: Colors.textSecondary },
   card: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     padding: Spacing.md,
     marginBottom: Spacing.sm,
   },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  cardName: { ...Typography.body, fontWeight: '600', color: Colors.textPrimary },
-  cardStatus: { ...Typography.caption, color: Colors.textSecondary },
-  cardMeta: { ...Typography.caption, color: Colors.textTertiary, marginBottom: Spacing.sm },
+  cardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  cardMetaSpacing: {
+    marginBottom: Spacing.sm,
+  },
   actions: { flexDirection: 'row', gap: Spacing.xs },
   action: {
     flex: 1,
@@ -231,25 +238,10 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.sm,
     alignItems: 'center',
   },
-  approve: { backgroundColor: Colors.success },
-  reject: { backgroundColor: Colors.warning },
-  cancel: { backgroundColor: Colors.error },
-  actionText: { ...Typography.caption, color: Colors.white, fontWeight: '600' },
   footer: {
     padding: Spacing.md,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
   },
-  cta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.xs,
-    backgroundColor: Colors.primary,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.md,
-  },
-  ctaPressed: { opacity: 0.85 },
-  ctaText: { ...Typography.body, color: Colors.white, fontWeight: '600' },
 });

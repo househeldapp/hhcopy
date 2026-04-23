@@ -1,21 +1,13 @@
 import React, { useMemo, useCallback, useState } from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  SectionList,
-  LayoutAnimation,
-  StyleSheet,
-  StatusBar,
-} from 'react-native';
+import { View, Pressable, SectionList, LayoutAnimation, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+
 import { useNotificationStore, useProfileStore } from '../../src/stores';
-import { Toast } from '../../src/components/ui';
-import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
+import { Button, Chip, EmptyState, ScreenHero, Text, Toast } from '../../src/components/ui';
+import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import { NotificationItem } from '../../src/components/notifications/NotificationItem';
-import { EmptyState } from '../../src/components/ui/EmptyState';
 import { TutorialPopup } from '../../src/components/tutorial/TutorialPopup';
 import type { AppNotification, NotificationType } from '../../src/types';
 
@@ -49,7 +41,6 @@ function groupNotificationsByTime(notifications: AppNotification[]) {
   return groups;
 }
 
-// --- By Type grouping ---
 interface TypeGroup {
   key: string;
   title: string;
@@ -162,36 +153,27 @@ export default function Notifications() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <StatusBar barStyle="dark-content" />
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton} hitSlop={8}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Notifications</Text>
-        {unreadCount > 0 && (
-          <Pressable onPress={() => markAllRead()}>
-            <Text style={styles.markAllRead}>Mark All Read</Text>
-          </Pressable>
-        )}
-      </View>
+      <ScreenHero
+        title="Notifications"
+        onBack={() => router.back()}
+        trailing={
+          unreadCount > 0 ? (
+            <Button title="Mark all read" variant="ghost" onPress={() => markAllRead()} />
+          ) : null
+        }
+      />
 
-      {/* View mode toggle */}
-      <View style={styles.segmentedControl}>
-        {(['time', 'type'] as ViewMode[]).map(mode => {
-          const isActive = viewMode === mode;
-          return (
-            <Pressable
-              key={mode}
-              style={[styles.segment, isActive && styles.segmentActive]}
-              onPress={() => setViewMode(mode)}
-            >
-              <Text style={[styles.segmentText, isActive && styles.segmentTextActive]}>
-                {mode === 'time' ? 'By Time' : 'By Type'}
-              </Text>
-            </Pressable>
-          );
-        })}
+      {/* View mode chips */}
+      <View style={styles.chipRow}>
+        {(['time', 'type'] as ViewMode[]).map(mode => (
+          <Chip
+            key={mode}
+            label={mode === 'time' ? 'By Time' : 'By Type'}
+            size="sm"
+            variant={viewMode === mode ? 'primary' : 'subtle'}
+            onPress={() => setViewMode(mode)}
+          />
+        ))}
       </View>
 
       {/* Content */}
@@ -206,7 +188,11 @@ export default function Notifications() {
           sections={sections}
           keyExtractor={item => item.id}
           renderSectionHeader={({ section: { title } }) => (
-            <Text style={styles.sectionHeader}>{title}</Text>
+            <View style={styles.sectionHeaderWrap}>
+              <Text variant="h4" color={Colors.textSecondary}>
+                {title}
+              </Text>
+            </View>
           )}
           renderItem={({ item }) => (
             <NotificationItem notification={item} onPress={() => handleNotificationPress(item)} />
@@ -232,19 +218,24 @@ export default function Notifications() {
             };
             const isExpanded = collapsedGroups[s.key] === true;
             return (
-              <Pressable style={styles.typeGroupHeader} onPress={() => handleToggleGroup(s.key)}>
+              <Pressable
+                style={styles.typeGroupHeader}
+                onPress={() => handleToggleGroup(s.key)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: isExpanded }}
+              >
                 <Ionicons
                   name={s.icon as React.ComponentProps<typeof Ionicons>['name']}
                   size={20}
                   color={Colors.primary}
                 />
-                <Text style={styles.typeGroupTitle}>{s.title}</Text>
-                <Text style={styles.typeGroupCount}>{s.count}</Text>
-                {s.unread > 0 && (
-                  <View style={styles.unreadBadge}>
-                    <Text style={styles.unreadBadgeText}>{s.unread}</Text>
-                  </View>
-                )}
+                <Text variant="h4" style={styles.typeGroupTitle}>
+                  {s.title}
+                </Text>
+                <Text variant="caption" color={Colors.textSecondary}>
+                  {s.count}
+                </Text>
+                {s.unread > 0 && <Chip variant="primary" size="sm" label={String(s.unread)} />}
                 <Ionicons
                   name={isExpanded ? 'chevron-down' : 'chevron-forward'}
                   size={18}
@@ -276,59 +267,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  header: {
+  chipRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    gap: Spacing.xs,
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
+    paddingBottom: Spacing.sm,
   },
-  backButton: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerTitle: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-    flex: 1,
-  },
-  markAllRead: {
-    ...Typography.bodySmall,
-    color: Colors.primary,
-  },
-  segmentedControl: {
-    flexDirection: 'row',
-    marginHorizontal: Spacing.md,
-    marginBottom: Spacing.sm,
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.full,
-    padding: 4,
-    gap: 4,
-  },
-  segment: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: BorderRadius.full,
-    minHeight: 44,
-  },
-  segmentActive: {
-    backgroundColor: Colors.primary,
-  },
-  segmentText: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-  segmentTextActive: {
-    color: Colors.white,
-  },
-  sectionHeader: {
-    ...Typography.h4,
-    color: Colors.textSecondary,
+  sectionHeaderWrap: {
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
     backgroundColor: Colors.surfaceSecondary,
@@ -341,28 +286,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceSecondary,
     gap: Spacing.xs,
     minHeight: 44,
+    borderRadius: BorderRadius.sm,
   },
   typeGroupTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
     flex: 1,
-  },
-  typeGroupCount: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
-  unreadBadge: {
-    backgroundColor: Colors.primary,
-    borderRadius: 10,
-    minWidth: 20,
-    height: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  unreadBadgeText: {
-    color: Colors.white,
-    fontSize: 11,
-    fontFamily: Typography.fontFamily.bold,
   },
 });

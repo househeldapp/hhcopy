@@ -16,29 +16,13 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
+import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { useProfileStore } from '../../../src/stores';
 import { Button, TextInput, PinInput, Toast } from '../../../src/components/ui';
 import { Role } from '../../../src/types';
+import { AVATAR_PALETTE } from '../../../src/constants/avatarPalette';
 
-const AVATAR_COLORS = [
-  '#EF4444',
-  '#F97316',
-  '#F59E0B',
-  '#84CC16',
-  '#22C55E',
-  '#06B6D4',
-  '#3B82F6',
-  '#6366F1',
-  '#8B5CF6',
-  '#EC4899',
-  '#F43F5E',
-  '#14B8A6',
-  '#0EA5E9',
-  '#A855F7',
-  '#D946EF',
-  '#FB923C',
-];
+const AVATAR_COLORS = AVATAR_PALETTE;
 
 export default function EditProfile() {
   const router = useRouter();
@@ -445,7 +429,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: {
-    ...Typography.h4,
+    fontSize: 18,
+    lineHeight: 24,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
     flex: 1,
     textAlign: 'center',
@@ -465,7 +451,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   notFoundText: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
   },
   // Avatar preview
@@ -488,7 +476,7 @@ const styles = StyleSheet.create({
   avatarPreviewInitial: {
     fontSize: 36,
     color: Colors.white,
-    fontFamily: Typography.fontFamily.bold,
+    fontFamily: 'Inter_700Bold',
   },
   cameraOverlay: {
     position: 'absolute',
@@ -507,7 +495,9 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
   },
   fieldLabel: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
     marginBottom: Spacing.xs,
   },
@@ -551,7 +541,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceSecondary,
   },
   roleText: {
-    ...Typography.button,
+    fontSize: 16,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
   },
   roleTextSelected: {
     color: Colors.white,
@@ -570,7 +562,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   readOnlyText: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
   },
   // Buttons
@@ -589,9 +583,10 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
   },
   deleteText: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.error,
-    fontFamily: Typography.fontFamily.semiBold,
   },
   pinStatusRow: {
     flexDirection: 'row',
@@ -600,8 +595,9 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   pinStatusText: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
     color: Colors.textPrimary,
   },
   pinActions: {
@@ -609,11 +605,15 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   pinActionText: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.primary,
   },
   pinRemoveText: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.error,
   },
   pinFlowSection: {
@@ -622,11 +622,15 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
   },
   pinFlowHeading: {
-    ...Typography.bodySmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
   },
   pinCancelText: {
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textTertiary,
   },
 });

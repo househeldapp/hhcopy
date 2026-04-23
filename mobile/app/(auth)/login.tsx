@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   View,
-  Text,
   Image,
   StyleSheet,
   KeyboardAvoidingView,
@@ -11,8 +10,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
-import { Colors, Typography, Spacing } from '../../src/constants';
-import { Button, TextInput } from '../../src/components/ui';
+
+import { Colors, Spacing, BorderRadius } from '../../src/constants';
+import { Avatar, Button, Text, TextInput } from '../../src/components/ui';
 import { useAuthStore, useProfileStore } from '../../src/stores';
 
 const DEMO_EMAIL = 'bryson@demo.household';
@@ -24,11 +24,11 @@ const DEMO_PROFILE_BUTTONS: {
   role: 'admin' | 'member';
   avatarColor: string;
 }[] = [
-  { name: 'Mom', role: 'admin', avatarColor: '#eb2563' },
-  { name: 'Dad', role: 'admin', avatarColor: '#2563EB' },
-  { name: 'Emma', role: 'member', avatarColor: '#ebad25' },
-  { name: 'Jack', role: 'member', avatarColor: '#6b95f1' },
-  { name: 'Lily', role: 'member', avatarColor: '#25eb4a' },
+  { name: 'Mom', role: 'admin', avatarColor: Colors.accent },
+  { name: 'Dad', role: 'admin', avatarColor: Colors.primary },
+  { name: 'Emma', role: 'member', avatarColor: Colors.secondary },
+  { name: 'Jack', role: 'member', avatarColor: Colors.primaryLight },
+  { name: 'Lily', role: 'member', avatarColor: Colors.badgeUncommon },
 ];
 
 export default function Login() {
@@ -150,8 +150,12 @@ export default function Login() {
             resizeMode="contain"
           />
 
-          <Text style={styles.heading}>Welcome Back</Text>
-          <Text style={styles.subtitle}>Sign in to your family account</Text>
+          <Text variant="h1" style={styles.headingSpacing}>
+            Welcome Back
+          </Text>
+          <Text variant="body" color={Colors.textSecondary} style={styles.subtitleSpacing}>
+            Sign in to your family account
+          </Text>
 
           <View style={styles.formGap} />
 
@@ -175,7 +179,11 @@ export default function Login() {
             error={passwordError}
           />
 
-          {apiError ? <Text style={styles.apiError}>{apiError}</Text> : null}
+          {apiError ? (
+            <Text variant="bodySmall" color={Colors.error} style={styles.apiError}>
+              {apiError}
+            </Text>
+          ) : null}
 
           <View style={styles.buttonWrapper}>
             <Button
@@ -188,49 +196,56 @@ export default function Login() {
           </View>
 
           <View style={styles.footerRow}>
-            <Text style={styles.footerText}>Don&apos;t have an account? </Text>
-            <Pressable onPress={() => router.push('/(auth)/register' as Href)}>
-              <Text style={styles.footerLink}>Sign Up</Text>
+            <Text variant="body" color={Colors.textSecondary}>
+              Don&apos;t have an account?{' '}
+            </Text>
+            <Pressable
+              onPress={() => router.push('/(auth)/register' as Href)}
+              accessibilityRole="button"
+            >
+              <Text variant="body" weight="bold" color={Colors.primary}>
+                Sign Up
+              </Text>
             </Pressable>
           </View>
 
           <View style={styles.demoDivider}>
             <View style={styles.demoLine} />
-            <Text style={styles.demoDividerText}>or quick demo login</Text>
+            <Text variant="caption" color={Colors.textTertiary} style={styles.demoDividerText}>
+              or quick demo login
+            </Text>
             <View style={styles.demoLine} />
           </View>
 
           <View style={styles.demoRow}>
-            {DEMO_PROFILE_BUTTONS.map(profile => {
-              const initial = profile.name.charAt(0).toUpperCase();
-              return (
-                <Pressable
-                  key={profile.name}
-                  onPress={() => handleDemoLogin(profile.name)}
-                  disabled={submitting}
-                  style={[styles.demoButton, submitting && styles.demoButtonDisabled]}
-                >
-                  <View style={[styles.demoAvatar, { backgroundColor: profile.avatarColor }]}>
-                    <Text style={styles.demoAvatarInitial}>{initial}</Text>
-                  </View>
-                  <Text style={styles.demoName}>{profile.name}</Text>
-                  <Text style={styles.demoRole}>
-                    {profile.role === 'admin' ? 'Parent' : 'Child'}
-                  </Text>
-                </Pressable>
-              );
-            })}
+            {DEMO_PROFILE_BUTTONS.map(profile => (
+              <Pressable
+                key={profile.name}
+                onPress={() => handleDemoLogin(profile.name)}
+                disabled={submitting}
+                style={[styles.demoButton, submitting && styles.demoButtonDisabled]}
+                accessibilityRole="button"
+                accessibilityLabel={`Log in as ${profile.name}`}
+              >
+                <Avatar name={profile.name} size="md" backgroundColor={profile.avatarColor} />
+                <Text variant="bodySmall" weight="medium" style={styles.demoName}>
+                  {profile.name}
+                </Text>
+                <Text variant="caption" color={Colors.textTertiary}>
+                  {profile.role === 'admin' ? 'Parent' : 'Child'}
+                </Text>
+              </Pressable>
+            ))}
           </View>
 
-          <Pressable
-            onPress={handleResetDemo}
-            disabled={resettingDemo}
-            style={[styles.resetDemo, resettingDemo && styles.resetDemoDisabled]}
-          >
-            <Text style={styles.resetDemoText}>
-              {resettingDemo ? 'Resetting demo…' : 'Reset Demo Data'}
-            </Text>
-          </Pressable>
+          <View style={styles.resetWrapper}>
+            <Button
+              title={resettingDemo ? 'Resetting demo…' : 'Reset Demo Data'}
+              onPress={handleResetDemo}
+              variant="secondary"
+              disabled={resettingDemo}
+            />
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -257,23 +272,19 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     tintColor: Colors.textPrimary,
   },
-  heading: {
-    ...Typography.h1,
-    color: Colors.textPrimary,
-    textAlign: 'center',
+  headingSpacing: {
     marginTop: Spacing.md,
-  },
-  subtitle: {
-    ...Typography.body,
-    color: Colors.textSecondary,
     textAlign: 'center',
+  },
+  subtitleSpacing: {
     marginTop: Spacing.xs,
+    textAlign: 'center',
   },
   formGap: {
-    height: 32,
+    height: Spacing.lg,
   },
   inputGap: {
-    height: 12,
+    height: Spacing.sm,
   },
   buttonWrapper: {
     width: '100%',
@@ -284,15 +295,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: Spacing.md,
-  },
-  footerText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-  },
-  footerLink: {
-    ...Typography.body,
-    color: Colors.primary,
-    fontFamily: Typography.fontFamily.bold,
   },
   demoDivider: {
     flexDirection: 'row',
@@ -307,8 +309,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.border,
   },
   demoDividerText: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
     paddingHorizontal: Spacing.sm,
     textTransform: 'uppercase',
     letterSpacing: 1,
@@ -323,51 +323,20 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     paddingVertical: Spacing.sm,
-  },
-  demoAvatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.xs,
-  },
-  demoAvatarInitial: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.bold,
+    gap: Spacing.xs,
   },
   demoName: {
-    ...Typography.bodySmall,
-    color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.medium,
-  },
-  demoRole: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
+    marginTop: Spacing.xs,
   },
   demoButtonDisabled: {
     opacity: 0.5,
   },
-  resetDemo: {
-    marginTop: Spacing.md,
-    paddingVertical: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Colors.border,
+  resetWrapper: {
     alignSelf: 'center',
-  },
-  resetDemoDisabled: {
-    opacity: 0.5,
-  },
-  resetDemoText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
+    marginTop: Spacing.md,
+    borderRadius: BorderRadius.circle,
   },
   apiError: {
-    ...Typography.bodySmall,
-    color: Colors.error,
     marginTop: Spacing.sm,
     textAlign: 'center',
   },

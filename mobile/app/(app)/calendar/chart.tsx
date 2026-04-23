@@ -1,10 +1,12 @@
 import React, { useEffect } from 'react';
-import { View, Text, Pressable, StyleSheet, StatusBar } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
+
+import { Colors, Spacing } from '../../../src/constants';
 import { ChoreChart } from '../../../src/components/calendar';
+import { Chip, ScreenHero } from '../../../src/components/ui';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../../src/stores';
 
 type GroupBy = 'child' | 'chore';
@@ -23,68 +25,40 @@ export default function ChartScreen() {
   const loadProfiles = useProfileStore(s => s.load);
   const profiles = useProfileStore(s => s.profiles);
 
-  // Ensure mock data is loaded
   useEffect(() => {
     if (choreInstances.length === 0) loadChores();
     if (profiles.length === 0) loadProfiles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Map groupBy to the two-option toggle (treat 'all' as 'child')
   const activeGroup: GroupBy = groupBy === 'chore' ? 'chore' : 'child';
-
-  const handleGroupChange = (key: GroupBy) => {
-    setGroupBy(key);
-  };
 
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.screen}>
-        {/* Header */}
-        <View style={styles.header}>
-          <Pressable
-            onPress={() => router.navigate('/(app)/calendar' as Href)}
-            style={styles.backButton}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            hitSlop={8}
-          >
-            <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-          </Pressable>
-          <Text style={styles.title}>Chore Chart</Text>
-        </View>
+      <ScreenHero title="Chore Chart" onBack={() => router.navigate('/(app)/calendar' as Href)} />
 
-        {/* Controls row: group toggle */}
-        <View style={styles.controlsRow}>
-          <View style={styles.groupToggle}>
-            {GROUP_OPTIONS.map(opt => {
-              const isActive = activeGroup === opt.key;
-              return (
-                <Pressable
-                  key={opt.key}
-                  onPress={() => handleGroupChange(opt.key)}
-                  style={[styles.groupPill, isActive && styles.groupPillActive]}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: isActive }}
-                >
-                  <Ionicons
-                    name={opt.icon}
-                    size={14}
-                    color={isActive ? Colors.white : Colors.textSecondary}
-                  />
-                  <Text style={[styles.groupPillText, isActive && styles.groupPillTextActive]}>
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
+      {/* Group toggle chips */}
+      <View style={styles.chipRow}>
+        {GROUP_OPTIONS.map(opt => (
+          <Chip
+            key={opt.key}
+            label={opt.label}
+            size="sm"
+            variant={activeGroup === opt.key ? 'primary' : 'subtle'}
+            leading={
+              <Ionicons
+                name={opt.icon}
+                size={14}
+                color={activeGroup === opt.key ? Colors.white : Colors.textSecondary}
+              />
+            }
+            onPress={() => setGroupBy(opt.key)}
+          />
+        ))}
+      </View>
 
-        {/* Chart */}
-        <View style={styles.chartContainer}>
-          <ChoreChart />
-        </View>
+      <View style={styles.chartContainer}>
+        <ChoreChart />
       </View>
     </SafeAreaView>
   );
@@ -95,70 +69,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  screen: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-
-  // Header
-  header: {
+  chipRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xs,
     gap: Spacing.xs,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginLeft: -Spacing.xs,
-  },
-  title: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-  },
-
-  // Controls row
-  controlsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
-    gap: Spacing.sm,
   },
-  groupToggle: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surfaceSecondary,
-    borderRadius: BorderRadius.full,
-    padding: 3,
-    flex: 1,
-  },
-  groupPill: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-    borderRadius: BorderRadius.full,
-    gap: 4,
-    minHeight: 44,
-  },
-  groupPillActive: {
-    backgroundColor: Colors.primary,
-  },
-  groupPillText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
-  groupPillTextActive: {
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-
-  // Chart
   chartContainer: {
     flex: 1,
     paddingHorizontal: Spacing.md,
