@@ -1,47 +1,67 @@
 import { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useGamificationStore } from '../../../src/stores';
-import { Avatar, Badge, PinInput, Modal } from '../../../src/components/ui';
+import { Avatar, Chip, EmojiIcon, Modal, PinInput, Text } from '../../../src/components/ui';
 import { LevelProgress } from '../../../src/components/gamification/LevelProgress';
 import { StatsCard } from '../../../src/components/gamification/StatsCard';
 import { PointsBalanceBar } from '../../../src/components/rewards/PointsBalanceBar';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 
-type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
-
 interface NavItem {
   emoji: string;
   label: string;
   route: string;
-  icon: IoniconsName;
+  tint: string;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { emoji: '🏅', label: 'Badge Collection', route: '/(app)/profile/badges', icon: 'ribbon' },
-  { emoji: '🔥', label: 'Streak Tracking', route: '/(app)/profile/streaks', icon: 'flame' },
-  { emoji: '🏆', label: 'Leaderboard', route: '/(app)/profile/leaderboard', icon: 'podium' },
-  { emoji: '📖', label: 'Tutorial Settings', route: '/(app)/profile/tutorials', icon: 'book' },
+  {
+    emoji: '🏅',
+    label: 'Badge Collection',
+    route: '/(app)/profile/badges',
+    tint: Colors.warningLight,
+  },
+  {
+    emoji: '🔥',
+    label: 'Streak Tracking',
+    route: '/(app)/profile/streaks',
+    tint: Colors.errorLight,
+  },
+  {
+    emoji: '🏆',
+    label: 'Leaderboard',
+    route: '/(app)/profile/leaderboard',
+    tint: Colors.navBarActiveBg,
+  },
+  {
+    emoji: '📖',
+    label: 'Tutorial Settings',
+    route: '/(app)/profile/tutorials',
+    tint: Colors.successLight,
+  },
 ];
 
 export default function ProfileTab() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
+  const profileStore = useProfileStore();
   const { getLevelInfo, getBadgesForProfile, getStreaksForProfile, load } = useGamificationStore();
 
   useEffect(() => {
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const profileStore = useProfileStore();
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinStep, setPinStep] = useState<'current' | 'new' | 'confirm'>('current');
   const [newPinVal, setNewPinVal] = useState('');
   const [pinError, setPinError] = useState<string | undefined>(undefined);
-  const pinAttempt = useState(0);
+  const [pinAttempt, setPinAttempt] = useState(0);
 
   const hasPin = activeProfile?.hasPinSet ?? false;
 
@@ -60,7 +80,7 @@ export default function ProfileTab() {
           setPinStep('new');
           setPinError(undefined);
         } else {
-          pinAttempt[1](prev => prev + 1);
+          setPinAttempt(prev => prev + 1);
           setPinError('Incorrect PIN');
         }
       } else if (pinStep === 'new') {
@@ -73,14 +93,14 @@ export default function ProfileTab() {
           setPinModalVisible(false);
           Alert.alert('PIN Updated', 'Your PIN has been changed successfully.');
         } else {
-          pinAttempt[1](prev => prev + 1);
+          setPinAttempt(prev => prev + 1);
           setPinError('PINs do not match');
           setPinStep('new');
           setNewPinVal('');
         }
       }
     },
-    [activeProfile, pinStep, newPinVal, profileStore, pinAttempt]
+    [activeProfile, pinStep, newPinVal, profileStore]
   );
 
   const totalXp = activeProfile?.totalXp ?? 0;
@@ -90,26 +110,34 @@ export default function ProfileTab() {
   const activeStreaks = streaks.filter(s => s.currentStreak > 0);
   const totalCompletions = streaks.reduce((sum, s) => sum + s.totalCompletions, 0);
 
+  const roleLabel = activeProfile?.role === 'admin' ? 'Parent' : 'Child';
+  const levelSubtitle = `${roleLabel} · Level ${levelInfo.level}`;
+
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar barStyle="dark-content" />
-      <ScrollView style={styles.scrollContainer} contentContainerStyle={styles.scrollContent}>
-        {/* Profile header */}
-        <View style={styles.profileHeader}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Rich hero */}
+        <View style={styles.hero}>
           <Avatar
             name={activeProfile?.name ?? '?'}
             imageUrl={activeProfile?.avatarUrl}
-            size="lg"
+            size="xl"
             backgroundColor={activeProfile?.avatarColor ?? undefined}
           />
-          <Text style={styles.name}>{activeProfile?.name}</Text>
-          <View style={styles.badgeWrapper}>
-            <Badge label={activeProfile?.role === 'admin' ? 'Parent' : 'Child'} />
+          <View style={styles.heroText}>
+            <Text variant="h2">{activeProfile?.name ?? 'Profile'}</Text>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              {levelSubtitle}
+            </Text>
           </View>
         </View>
 
-        {/* Level & XP */}
-        <View style={styles.section}>
+        {/* Stats surface: level progress + points balance + stats grid */}
+        <View style={styles.statsCard}>
           <LevelProgress
             level={levelInfo.level}
             currentXpInLevel={levelInfo.currentXpInLevel}
@@ -117,69 +145,94 @@ export default function ProfileTab() {
             progress={levelInfo.progress}
             totalXp={totalXp}
           />
-        </View>
-
-        {/* Points balance */}
-        <PointsBalanceBar points={activeProfile?.pointsBalance ?? 0} />
-        <Pressable style={styles.shopLink} onPress={() => router.push('/(app)/rewards' as Href)}>
-          <Text style={styles.shopLinkText}>Go to Reward Shop</Text>
-          <Ionicons name="arrow-forward" size={14} color={Colors.primary} />
-        </Pressable>
-
-        {/* Stats grid */}
-        <View style={styles.statsGrid}>
-          <StatsCard
-            icon="checkmark-done"
-            label="Chores Completed"
-            value={totalCompletions}
-            onPress={() => router.push('/(app)/profile/leaderboard' as Href)}
-          />
-          <StatsCard
-            icon="flame"
-            label="Current Streaks"
-            value={activeStreaks.length}
-            color={Colors.secondary}
-            onPress={() => router.push('/(app)/profile/streaks' as Href)}
-          />
-          <StatsCard
-            icon="ribbon"
-            label="Badges Earned"
-            value={badges.length}
-            color={Colors.badgeRare}
-            onPress={() => router.push('/(app)/profile/badges' as Href)}
-          />
-          <StatsCard
-            icon="cash"
-            label="Points Earned"
-            value={activeProfile?.pointsBalance ?? 0}
-            subtitle={`$${((activeProfile?.pointsBalance ?? 0) / 10).toFixed(2)}`}
-            color={Colors.secondary}
+          <View style={styles.divider} />
+          <PointsBalanceBar points={activeProfile?.pointsBalance ?? 0} />
+          <Pressable
+            style={styles.shopLink}
             onPress={() => router.push('/(app)/rewards' as Href)}
-          />
+            accessibilityRole="button"
+          >
+            <Text variant="bodySmall" weight="semiBold" color={Colors.primary}>
+              Go to Reward Shop
+            </Text>
+            <Ionicons name="arrow-forward" size={14} color={Colors.primary} />
+          </Pressable>
+          <View style={styles.statsGrid}>
+            <StatsCard
+              icon="checkmark-done"
+              label="Chores Completed"
+              value={totalCompletions}
+              onPress={() => router.push('/(app)/profile/leaderboard' as Href)}
+            />
+            <StatsCard
+              icon="flame"
+              label="Current Streaks"
+              value={activeStreaks.length}
+              color={Colors.secondary}
+              onPress={() => router.push('/(app)/profile/streaks' as Href)}
+            />
+            <StatsCard
+              icon="ribbon"
+              label="Badges Earned"
+              value={badges.length}
+              color={Colors.badgeRare}
+              onPress={() => router.push('/(app)/profile/badges' as Href)}
+            />
+            <StatsCard
+              icon="cash"
+              label="Points Earned"
+              value={activeProfile?.pointsBalance ?? 0}
+              subtitle={`$${((activeProfile?.pointsBalance ?? 0) / 10).toFixed(2)}`}
+              color={Colors.secondary}
+              onPress={() => router.push('/(app)/rewards' as Href)}
+            />
+          </View>
         </View>
 
-        {/* Navigation cards */}
+        {/* Navigation section links */}
         <View style={styles.navSection}>
           {NAV_ITEMS.map(item => (
             <Pressable
               key={item.route}
-              style={styles.navCard}
+              style={({ pressed }) => [styles.navCard, pressed && styles.navCardPressed]}
               onPress={() => router.push(item.route as Href)}
+              accessibilityRole="button"
+              accessibilityLabel={item.label}
             >
-              <View style={styles.navLeft}>
-                <Text style={styles.navEmoji}>{item.emoji}</Text>
-                <Text style={styles.navLabel}>{item.label}</Text>
-              </View>
+              <EmojiIcon
+                emoji={item.emoji}
+                size="sm"
+                containerBg={item.tint}
+                containerRadius="md"
+              />
+              <Text variant="body" weight="semiBold" style={styles.navLabel}>
+                {item.label}
+              </Text>
               <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
             </Pressable>
           ))}
 
-          {/* Change PIN */}
-          <Pressable style={styles.navCard} onPress={handleOpenChangePin}>
-            <View style={styles.navLeft}>
-              <Text style={styles.navEmoji}>🔒</Text>
-              <Text style={styles.navLabel}>{hasPin ? 'Change PIN' : 'Set a PIN'}</Text>
-            </View>
+          {/* Change PIN / Set a PIN */}
+          <Pressable
+            style={({ pressed }) => [styles.navCard, pressed && styles.navCardPressed]}
+            onPress={handleOpenChangePin}
+            accessibilityRole="button"
+            accessibilityLabel={hasPin ? 'Change PIN' : 'Set a PIN'}
+          >
+            <EmojiIcon
+              emoji="🔒"
+              size="sm"
+              containerBg={Colors.surfaceSecondary}
+              containerRadius="md"
+            />
+            <Text variant="body" weight="semiBold" style={styles.navLabel}>
+              {hasPin ? 'Change PIN' : 'Set a PIN'}
+            </Text>
+            {hasPin ? (
+              <Chip variant="success" size="sm" label="Set" />
+            ) : (
+              <Chip variant="subtle" size="sm" label="Not set" />
+            )}
             <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
           </Pressable>
         </View>
@@ -199,61 +252,74 @@ export default function ProfileTab() {
       >
         <View style={styles.pinModalContent}>
           <PinInput
-            key={`pin-${pinStep}-${pinAttempt[0]}`}
+            key={`pin-${pinStep}-${pinAttempt}`}
             onComplete={handlePinStepComplete}
             error={pinError}
           />
-          <Pressable onPress={() => setPinModalVisible(false)} style={styles.pinCancelButton}>
-            <Text style={styles.pinCancelText}>Cancel</Text>
+          <Pressable
+            onPress={() => setPinModalVisible(false)}
+            style={styles.pinCancelButton}
+            accessibilityRole="button"
+          >
+            <Text variant="body" color={Colors.textTertiary}>
+              Cancel
+            </Text>
           </Pressable>
         </View>
       </Modal>
+
       <TutorialPopup tutorialId="profile_stats" />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
     backgroundColor: Colors.background,
   },
-  scrollContainer: {
+  scroll: {
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: Spacing.xl,
+    paddingBottom: Spacing.lg,
+    gap: Spacing.md,
   },
-  badgeWrapper: {
+
+  // Hero
+  hero: {
+    flexDirection: 'row',
     alignItems: 'center',
-  },
-  profileHeader: {
-    alignItems: 'center',
-    paddingTop: Spacing.md,
-    marginBottom: Spacing.md,
-  },
-  name: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-    marginTop: Spacing.xs,
-    marginBottom: 4,
-  },
-  section: {
+    gap: Spacing.md,
     paddingHorizontal: Spacing.md,
-    marginBottom: Spacing.sm,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.sm,
+  },
+  heroText: {
+    flexShrink: 1,
+  },
+
+  // Stats card wrapping level + balance + grid
+  statsCard: {
+    marginHorizontal: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.lg,
+    paddingVertical: Spacing.md,
+    gap: Spacing.sm,
+    ...Shadows.sm,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginHorizontal: Spacing.md,
   },
   shopLink: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    paddingVertical: 8,
+    paddingVertical: Spacing.xs,
     minHeight: 44,
-  },
-  shopLinkText: {
-    ...Typography.bodySmall,
-    color: Colors.primary,
-    fontFamily: Typography.fontFamily.semiBold,
   },
   statsGrid: {
     flexDirection: 'row',
@@ -261,35 +327,32 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.md,
     gap: Spacing.sm,
-    marginBottom: Spacing.md,
   },
+
+  // Nav section
   navSection: {
     paddingHorizontal: Spacing.md,
+    gap: Spacing.xs,
   },
   navCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: Spacing.sm,
     backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.sm,
-    marginBottom: Spacing.xs,
+    borderRadius: BorderRadius.lg,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
     minHeight: 52,
     ...Shadows.sm,
   },
-  navLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  navEmoji: {
-    fontSize: 20,
+  navCardPressed: {
+    opacity: 0.85,
   },
   navLabel: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
+    flex: 1,
   },
+
+  // PIN modal
   pinModalContent: {
     alignItems: 'center',
     paddingTop: Spacing.sm,
@@ -298,9 +361,5 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
     minHeight: 44,
     justifyContent: 'center',
-  },
-  pinCancelText: {
-    ...Typography.body,
-    color: Colors.textTertiary,
   },
 });

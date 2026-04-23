@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useGamificationStore } from '../../../src/stores';
-import { StreakCard } from '../../../src/components/gamification/StreakCard';
-import { EmptyState } from '../../../src/components/ui';
+import { Chip, EmojiIcon, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
 
 export default function StreakTracking() {
   const router = useRouter();
@@ -20,19 +20,15 @@ export default function StreakTracking() {
     .sort((a, b) => b.currentStreak - a.currentStreak);
   const inactiveStreaks = streaks.filter(s => s.currentStreak === 0);
 
+  const goBack = () => router.navigate('/(app)/profile' as Href);
+
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => router.navigate('/(app)/profile' as Href)}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>🔥 Streak Tracking</Text>
-        <View style={{ width: 44 }} />
-      </View>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      <ScreenHero
+        title="Streaks"
+        subtitle={activeProfile ? `${activeProfile.name}'s chore streaks` : undefined}
+        onBack={goBack}
+      />
 
       {streaks.length === 0 ? (
         <EmptyState
@@ -41,41 +37,91 @@ export default function StreakTracking() {
           message="Complete chores to start building streaks!"
         />
       ) : (
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
           {activeStreaks.length > 0 && (
-            <>
-              <Text style={styles.sectionTitle}>Active Streaks</Text>
-              {activeStreaks.map(s => (
-                <StreakCard key={s.choreId} streak={s} />
-              ))}
-            </>
+            <View style={styles.section}>
+              <Text variant="h4" style={styles.sectionTitle}>
+                Active Streaks
+              </Text>
+              <View style={styles.list}>
+                {activeStreaks.map(s => (
+                  <View key={s.choreId} style={styles.row}>
+                    <EmojiIcon
+                      emoji="🔥"
+                      size="sm"
+                      containerBg={Colors.streakChipBg}
+                      containerRadius="md"
+                    />
+                    <View style={styles.info}>
+                      <Text variant="body" weight="semiBold" numberOfLines={1}>
+                        {s.choreName}
+                      </Text>
+                      <Text variant="bodySmall" color={Colors.textSecondary}>
+                        Longest: {s.longestStreak} day{s.longestStreak === 1 ? '' : 's'}
+                      </Text>
+                    </View>
+                    <Chip variant="warning" size="sm" label={`${s.currentStreak} 🔥`} />
+                  </View>
+                ))}
+              </View>
+            </View>
           )}
 
           {inactiveStreaks.length > 0 && (
-            <>
-              <Text style={styles.sectionTitle}>No Active Streak</Text>
-              {inactiveStreaks.map(s => (
-                <View key={s.choreId} style={styles.inactiveCard}>
-                  <Text style={styles.inactiveName}>{s.choreName}</Text>
-                  <Text style={styles.inactiveHint}>Complete this chore to start a streak!</Text>
-                </View>
-              ))}
-            </>
+            <View style={styles.section}>
+              <Text variant="h4" style={styles.sectionTitle}>
+                No Active Streak
+              </Text>
+              <View style={styles.list}>
+                {inactiveStreaks.map(s => (
+                  <View key={s.choreId} style={[styles.row, styles.rowInactive]}>
+                    <EmojiIcon
+                      emoji="🕓"
+                      size="sm"
+                      containerBg={Colors.surfaceSecondary}
+                      containerRadius="md"
+                    />
+                    <View style={styles.info}>
+                      <Text variant="body" weight="semiBold" numberOfLines={1}>
+                        {s.choreName}
+                      </Text>
+                      <Text variant="bodySmall" color={Colors.textTertiary}>
+                        Complete this chore to start a streak
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
           )}
 
-          <Pressable style={styles.rulesToggle} onPress={() => setShowRules(!showRules)}>
+          <Pressable
+            style={styles.rulesToggle}
+            onPress={() => setShowRules(!showRules)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showRules }}
+          >
             <Ionicons
               name={showRules ? 'chevron-up' : 'chevron-down'}
               size={20}
               color={Colors.textSecondary}
             />
-            <Text style={styles.rulesToggleText}>How streaks work</Text>
+            <Text variant="body" color={Colors.textSecondary}>
+              How streaks work
+            </Text>
           </Pressable>
 
           {showRules && (
             <View style={styles.rulesBox}>
-              <Text style={styles.ruleText}>Complete your assigned chore on time = +1 day</Text>
-              <Text style={styles.ruleText}>Miss a chore or get rejected = streak resets to 0</Text>
+              <Text variant="bodySmall" color={Colors.textSecondary}>
+                Complete your assigned chore on time = +1 day
+              </Text>
+              <Text variant="bodySmall" color={Colors.textSecondary}>
+                Miss a chore or get rejected = streak resets to 0
+              </Text>
             </View>
           )}
         </ScrollView>
@@ -85,53 +131,40 @@ export default function StreakTracking() {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
     backgroundColor: Colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-    flex: 1,
-    textAlign: 'center',
-  },
   scrollContent: {
-    padding: Spacing.md,
-    paddingBottom: Spacing.xl,
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.lg,
+    gap: Spacing.md,
+  },
+  section: {
+    gap: Spacing.xs,
   },
   sectionTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.xs,
-    marginTop: Spacing.xs,
+    // spacing handled by parent gap
   },
-  inactiveCard: {
+  list: {
+    gap: Spacing.xs,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
     backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.sm,
-    marginBottom: Spacing.xs,
+    borderRadius: BorderRadius.lg,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
+    ...Shadows.sm,
+  },
+  rowInactive: {
     opacity: 0.7,
   },
-  inactiveName: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-  },
-  inactiveHint: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
-    marginTop: 2,
+  info: {
+    flex: 1,
+    minWidth: 0,
   },
   rulesToggle: {
     flexDirection: 'row',
@@ -139,21 +172,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
     paddingVertical: Spacing.sm,
-    marginTop: Spacing.sm,
     minHeight: 44,
-  },
-  rulesToggleText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
   },
   rulesBox: {
     backgroundColor: Colors.surfaceSecondary,
     borderRadius: BorderRadius.md,
     padding: Spacing.sm,
-  },
-  ruleText: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
-    marginBottom: 4,
+    gap: 4,
   },
 });

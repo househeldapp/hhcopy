@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
 import { useRouter, Href } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useGamificationStore, BADGE_TIERS } from '../../../src/stores';
 import { BadgeIcon } from '../../../src/components/gamification/BadgeIcon';
 import { BadgeDetailModal } from '../../../src/components/gamification/BadgeDetailModal';
-import { EmptyState } from '../../../src/components/ui';
+import { EmptyState, ScreenHero, Text } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import { BadgeAward, ChoreProgress } from '../../../src/mocks/gamification';
 
@@ -36,24 +36,15 @@ export default function BadgeCollection() {
     }
   };
 
-  const nextTierForChore = (choreProg: ChoreProgress) => {
-    return BADGE_TIERS.find(t => t.threshold > choreProg.completionCount);
-  };
+  const nextTierForChore = (choreProg: ChoreProgress) =>
+    BADGE_TIERS.find(t => t.threshold > choreProg.completionCount);
+
+  const goBack = () => router.navigate('/(app)/profile' as Href);
 
   if (progress.length === 0) {
     return (
-      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-        <StatusBar barStyle="dark-content" />
-        <View style={styles.header}>
-          <Pressable
-            onPress={() => router.navigate('/(app)/profile' as Href)}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-          </Pressable>
-          <Text style={styles.headerTitle}>Badge Collection</Text>
-          <View style={{ width: 44 }} />
-        </View>
+      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+        <ScreenHero title="Badges" onBack={goBack} />
         <EmptyState
           icon="ribbon-outline"
           title="No badges yet"
@@ -64,29 +55,25 @@ export default function BadgeCollection() {
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => router.navigate('/(app)/profile' as Href)}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Badge Collection</Text>
-        <Text style={styles.headerCount}>{badges.length} earned</Text>
-      </View>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      <ScreenHero title="Badges" subtitle={`${badges.length} earned`} onBack={goBack} />
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {progress.map(choreProg => {
           const nextTier = nextTierForChore(choreProg);
           const choreBadges = badges.filter(b => b.choreId === choreProg.choreId);
 
           return (
             <View key={choreProg.choreId} style={styles.choreSection}>
-              <Text style={styles.choreName}>{choreProg.choreName}</Text>
+              <Text variant="body" weight="semiBold" style={styles.choreName}>
+                {choreProg.choreName}
+              </Text>
 
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.badgeRow}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.badgeRow}
+              >
                 {BADGE_TIERS.map(tier => {
                   const isUnlocked = choreBadges.some(b => b.tier === tier.tier);
                   return (
@@ -114,7 +101,7 @@ export default function BadgeCollection() {
                       ]}
                     />
                   </View>
-                  <Text style={styles.progressText}>
+                  <Text variant="caption" color={Colors.textTertiary}>
                     {choreProg.completionCount}/{nextTier.threshold} completions to {nextTier.name}
                   </Text>
                 </View>
@@ -140,70 +127,40 @@ export default function BadgeCollection() {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
     backgroundColor: Colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-    flex: 1,
-    textAlign: 'center',
-  },
-  headerCount: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
-    width: 44,
-    textAlign: 'right',
-  },
   scrollContent: {
-    padding: Spacing.md,
-    paddingBottom: Spacing.xl,
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.lg,
+    gap: Spacing.sm,
   },
   choreSection: {
-    marginBottom: Spacing.md,
     backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.sm,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+    ...Shadows.sm,
   },
   choreName: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-    marginBottom: 8,
+    // spacing handled by section gap
   },
   badgeRow: {
     flexDirection: 'row',
-    marginBottom: 8,
-    gap: 4,
+    gap: Spacing.xs,
   },
   progressSection: {
-    marginTop: 4,
+    gap: 4,
   },
   progressBar: {
     height: 6,
     backgroundColor: Colors.surfaceSecondary,
     borderRadius: BorderRadius.sm,
     overflow: 'hidden',
-    marginBottom: 4,
   },
   progressFill: {
     height: '100%',
     borderRadius: BorderRadius.sm,
-  },
-  progressText: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
   },
 });

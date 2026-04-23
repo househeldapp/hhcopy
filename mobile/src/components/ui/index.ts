@@ -19,3 +19,4 @@ export { EmojiIcon } from './EmojiIcon';
 export { WeekStrip } from './WeekStrip';
 export { QuickActionCircle } from './QuickActionCircle';
 export { CustomTabBar } from './CustomTabBar';
+export { ScreenHero } from './ScreenHero';
