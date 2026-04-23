@@ -9,8 +9,6 @@ import { useAuthStore } from '../stores';
 
 type State = 'idle' | 'submitting' | 'success' | 'error';
 
-const TAB_ROOTS = new Set(['/', '/chores', '/rewards', '/profile']);
-
 export function FeedbackButton() {
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
   const [open, setOpen] = useState(false);
@@ -20,9 +18,6 @@ export function FeedbackButton() {
   const pathname = usePathname();
 
   if (!isAuthenticated) return null;
-  // Hide on every tab root; keep visible on nested sub-routes so users can
-  // still report bugs contextual to a specific flow.
-  if (TAB_ROOTS.has(pathname)) return null;
 
   const handleSubmit = async () => {
     const trimmed = body.trim();
@@ -128,7 +123,8 @@ const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
     right: Spacing.md,
-    bottom: Spacing.md + 60, // above tab bar on native
+    // Clears the floating pill nav bar (~90px tall with safe-area inset).
+    bottom: Spacing.xl * 2 + Spacing.xs,
     width: 44,
     height: 44,
     borderRadius: BorderRadius.circle,
