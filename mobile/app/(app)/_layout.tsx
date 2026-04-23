@@ -1,8 +1,8 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { View, StyleSheet } from 'react-native';
-import { Colors, Typography } from '../../src/constants';
-import { Avatar } from '../../src/components/ui';
+import { Colors } from '../../src/constants';
+import { Avatar, CustomTabBar } from '../../src/components/ui';
 import { useProfileStore } from '../../src/stores';
 
 export default function AppLayout() {
@@ -10,19 +10,9 @@ export default function AppLayout() {
 
   return (
     <Tabs
+      tabBar={props => <CustomTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: Colors.primary,
-        tabBarInactiveTintColor: Colors.textTertiary,
-        tabBarStyle: {
-          backgroundColor: Colors.surface,
-          borderTopColor: Colors.border,
-          borderTopWidth: 1,
-        },
-        tabBarLabelStyle: {
-          fontFamily: Typography.fontFamily.medium,
-          fontSize: 11,
-        },
       }}
     >
       <Tabs.Screen

@@ -18,3 +18,4 @@ export { Chip } from './Chip';
 export { EmojiIcon } from './EmojiIcon';
 export { WeekStrip } from './WeekStrip';
 export { QuickActionCircle } from './QuickActionCircle';
+export { CustomTabBar } from './CustomTabBar';

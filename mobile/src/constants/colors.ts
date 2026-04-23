@@ -56,4 +56,7 @@ export const Colors = {
 
   // Week strip dot marker (UR-1) — subtle blue dot under days with chores
   weekStripMarker: '#2563EB',
+
+  // Nav bar (floating pill tab bar) — active tab pill fill
+  navBarActiveBg: '#EEF2FF',
 };
