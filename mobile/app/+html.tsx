@@ -23,9 +23,8 @@ const DESKTOP_FRAME_CSS = `
       margin: 0;
     }
     #root {
-      width: 390px;
-      height: min(844px, calc(100vh - 80px));
-      border: 8px solid #0a0a0a;
+      width: 430px;
+      height: min(932px, calc(100vh - 80px));
       border-radius: 48px;
       overflow: hidden;
       box-shadow:
