@@ -149,11 +149,7 @@ export default function Home() {
           </Pressable>
 
           <View style={styles.heroRight}>
-            <Chip
-              variant="warning"
-              size="sm"
-              label={`${familyStreak.currentStreak} 🔥`}
-            />
+            <Chip variant="warning" size="sm" label={`${familyStreak.currentStreak} 🔥`} />
             <View style={styles.bellWrap}>
               <IconButton
                 icon="notifications-outline"
