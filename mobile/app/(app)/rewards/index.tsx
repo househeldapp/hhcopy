@@ -104,7 +104,7 @@ export default function RewardShop() {
           )}
         </View>
 
-        {/* Filter chips — one horizontal row, sort + filter with a visual gap */}
+        {/* Sort chips */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -119,7 +119,14 @@ export default function RewardShop() {
               onPress={() => setSortBy(opt.value)}
             />
           ))}
-          <View style={styles.chipDivider} />
+        </ScrollView>
+
+        {/* Filter chips */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipsScrollContent}
+        >
           {FILTER_OPTIONS.map(opt => (
             <Chip
               key={opt.value}
@@ -186,7 +193,18 @@ export default function RewardShop() {
                         {reward.name}
                       </Text>
                       {reward.requiresScheduling && (
-                        <Ionicons name="calendar-outline" size={14} color={Colors.textTertiary} />
+                        <Chip
+                          variant="subtle"
+                          size="sm"
+                          leading={
+                            <Ionicons
+                              name="calendar-outline"
+                              size={12}
+                              color={Colors.textSecondary}
+                            />
+                          }
+                          label="Scheduled"
+                        />
                       )}
                     </View>
                     {subtitle ? (
@@ -276,12 +294,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.xs,
-  },
-  chipDivider: {
-    width: 1,
-    height: 16,
-    backgroundColor: Colors.border,
-    marginHorizontal: Spacing.xs,
   },
 
   // Reward rows
