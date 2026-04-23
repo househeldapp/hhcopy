@@ -1,11 +1,12 @@
 import React from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useTutorialStore, useProfileStore } from '../../../src/stores';
-import { Button } from '../../../src/components/ui';
+import { Button, Chip, EmojiIcon, ScreenHero, Text } from '../../../src/components/ui';
 import { tutorialContent } from '../../../src/mocks/tutorials';
 
 export default function TutorialSettings() {
@@ -18,56 +19,57 @@ export default function TutorialSettings() {
   const resetOne = useTutorialStore(s => s.resetOne);
   const skipAll = useTutorialStore(s => s.skipAll);
 
-  return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Tutorial Settings</Text>
-        <View style={styles.backButton} />
-      </View>
+  const goBack = () => router.navigate('/(app)/profile' as Href);
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {tutorialContent.map(tutorial => {
-          const isSeen = !!profileCompleted[tutorial.id];
-          return (
-            <View key={tutorial.id} style={styles.row}>
-              <Ionicons
-                name={tutorial.icon as React.ComponentProps<typeof Ionicons>['name']}
-                size={24}
-                color={Colors.primary}
-              />
-              <View style={styles.rowInfo}>
-                <Text style={styles.rowLabel}>{tutorial.screenLabel}</Text>
-                <View
-                  style={[
-                    styles.statusPill,
-                    { backgroundColor: isSeen ? Colors.successLight : Colors.surfaceSecondary },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.statusText,
-                      { color: isSeen ? Colors.success : Colors.textTertiary },
-                    ]}
-                  >
-                    {isSeen ? 'Seen' : 'Not Seen'}
-                  </Text>
+  return (
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      <ScreenHero title="Tutorials" subtitle="Replay any tutorial" onBack={goBack} />
+
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {tutorialContent.length === 0 ? (
+          <Text variant="body" color={Colors.textTertiary}>
+            No tutorials available.
+          </Text>
+        ) : (
+          <View style={styles.list}>
+            {tutorialContent.map(tutorial => {
+              const isSeen = !!profileCompleted[tutorial.id];
+              return (
+                <View key={tutorial.id} style={styles.row}>
+                  <EmojiIcon
+                    emoji="💡"
+                    size="sm"
+                    containerBg={Colors.navBarActiveBg}
+                    containerRadius="md"
+                  />
+                  <View style={styles.info}>
+                    <Text variant="body" weight="semiBold" numberOfLines={1}>
+                      {tutorial.screenLabel}
+                    </Text>
+                    <Text variant="bodySmall" color={Colors.textSecondary} numberOfLines={2}>
+                      {tutorial.body}
+                    </Text>
+                  </View>
+                  {isSeen ? (
+                    <Chip variant="success" size="sm" label="Seen" />
+                  ) : (
+                    <Chip variant="primary" size="sm" label="New" />
+                  )}
+                  {isSeen && (
+                    <Pressable
+                      onPress={() => resetOne(tutorial.id, profileId)}
+                      style={styles.resetButton}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Reset ${tutorial.screenLabel} tutorial`}
+                    >
+                      <Ionicons name="refresh" size={20} color={Colors.primary} />
+                    </Pressable>
+                  )}
                 </View>
-              </View>
-              {isSeen && (
-                <Pressable
-                  onPress={() => resetOne(tutorial.id, profileId)}
-                  style={styles.resetButton}
-                >
-                  <Ionicons name="refresh" size={20} color={Colors.primary} />
-                </Pressable>
-              )}
-            </View>
-          );
-        })}
+              );
+            })}
+          </View>
+        )}
 
         <View style={styles.actions}>
           <Button
@@ -90,70 +92,40 @@ export default function TutorialSettings() {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
     backgroundColor: Colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-  },
   scrollContent: {
-    padding: Spacing.md,
+    paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.lg,
+    gap: Spacing.md,
+  },
+  list: {
+    gap: Spacing.xs,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.sm,
-    marginBottom: Spacing.xs,
     gap: Spacing.sm,
-    minHeight: 52,
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.lg,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
     ...Shadows.sm,
   },
-  rowInfo: {
+  info: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  rowLabel: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.medium,
-  },
-  statusPill: {
-    borderRadius: BorderRadius.full,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  statusText: {
-    ...Typography.caption,
-    fontFamily: Typography.fontFamily.semiBold,
+    minWidth: 0,
   },
   resetButton: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
   actions: {
-    marginTop: Spacing.lg,
+    marginTop: Spacing.xs,
   },
   actionSpacer: {
     height: Spacing.sm,
