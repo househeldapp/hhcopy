@@ -1,11 +1,12 @@
 import { useState, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet, Alert } from 'react-native';
+import { View, Pressable, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
+
+import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import { useProfileStore } from '../../src/stores';
-import { PinInput, TextInput, Button } from '../../src/components/ui';
+import { Button, PinInput, Text, TextInput } from '../../src/components/ui';
 import * as auth from '../../src/services/auth';
 
 export default function AdminLayout() {
@@ -98,7 +99,9 @@ export default function AdminLayout() {
 
             {recoveryStep === 'idle' ? (
               <>
-                <Text style={styles.heading}>Enter Master PIN</Text>
+                <Text variant="h3" style={styles.headingSpacing}>
+                  Enter Master PIN
+                </Text>
                 <View style={styles.pinArea}>
                   <PinInput
                     key={errorCounter.current}
@@ -106,14 +109,22 @@ export default function AdminLayout() {
                     error={error}
                   />
                 </View>
-                <Pressable onPress={() => setRecoveryStep('email')}>
-                  <Text style={styles.forgotText}>Forgot Master PIN?</Text>
+                <Pressable
+                  onPress={() => setRecoveryStep('email')}
+                  accessibilityRole="button"
+                  style={styles.linkPressable}
+                >
+                  <Text variant="body" color={Colors.primary}>
+                    Forgot Master PIN?
+                  </Text>
                 </Pressable>
               </>
             ) : recoveryStep === 'email' ? (
               <>
-                <Text style={styles.heading}>Reset Master PIN</Text>
-                <Text style={styles.recoveryHint}>
+                <Text variant="h3" style={styles.headingSpacing}>
+                  Reset Master PIN
+                </Text>
+                <Text variant="caption" color={Colors.textSecondary} style={styles.recoveryHint}>
                   Enter the household owner&apos;s email. We&apos;ll send a 6-digit reset code.
                 </Text>
                 <TextInput
@@ -123,16 +134,21 @@ export default function AdminLayout() {
                   keyboardType="email-address"
                   autoCapitalize="none"
                 />
-                <Button
-                  title={recoveryBusy ? 'Sending…' : 'Send reset code'}
-                  onPress={requestRecovery}
-                  disabled={!recoveryEmail.trim() || recoveryBusy}
-                />
+                <View style={styles.recoveryButtonWrap}>
+                  <Button
+                    title={recoveryBusy ? 'Sending…' : 'Send reset code'}
+                    onPress={requestRecovery}
+                    disabled={!recoveryEmail.trim() || recoveryBusy}
+                    fullWidth
+                  />
+                </View>
               </>
             ) : recoveryStep === 'token' ? (
               <>
-                <Text style={styles.heading}>Enter reset code</Text>
-                <Text style={styles.recoveryHint}>
+                <Text variant="h3" style={styles.headingSpacing}>
+                  Enter reset code
+                </Text>
+                <Text variant="caption" color={Colors.textSecondary} style={styles.recoveryHint}>
                   Check the email for a 6-digit code. It expires in 15 minutes.
                 </Text>
                 <TextInput
@@ -142,34 +158,42 @@ export default function AdminLayout() {
                   keyboardType="number-pad"
                   maxLength={6}
                 />
-                <Button
-                  title="Continue"
-                  onPress={() => setRecoveryStep('new')}
-                  disabled={recoveryToken.trim().length !== 6}
-                />
+                <View style={styles.recoveryButtonWrap}>
+                  <Button
+                    title="Continue"
+                    onPress={() => setRecoveryStep('new')}
+                    disabled={recoveryToken.trim().length !== 6}
+                    fullWidth
+                  />
+                </View>
               </>
             ) : (
               <>
-                <Text style={styles.heading}>Set new master PIN</Text>
+                <Text variant="h3" style={styles.headingSpacing}>
+                  Set new master PIN
+                </Text>
                 <View style={styles.pinArea}>
                   <PinInput onComplete={confirmRecovery} />
                 </View>
               </>
             )}
 
-            <Pressable
-              onPress={() => {
-                if (inRecovery) {
-                  setRecoveryStep('idle');
-                  setRecoveryEmail('');
-                  setRecoveryToken('');
-                } else {
-                  router.back();
-                }
-              }}
-            >
-              <Text style={styles.cancelText}>{inRecovery ? 'Back' : 'Cancel'}</Text>
-            </Pressable>
+            <View style={styles.cancelWrap}>
+              <Button
+                title={inRecovery ? 'Back' : 'Cancel'}
+                variant="ghost"
+                fullWidth
+                onPress={() => {
+                  if (inRecovery) {
+                    setRecoveryStep('idle');
+                    setRecoveryEmail('');
+                    setRecoveryToken('');
+                  } else {
+                    router.back();
+                  }
+                }}
+              />
+            </View>
           </View>
         </View>
       </SafeAreaView>
@@ -210,7 +234,7 @@ export default function AdminLayout() {
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: Colors.modalBackdrop,
   },
   centered: {
     flex: 1,
@@ -223,29 +247,26 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     width: 320,
     alignItems: 'center',
+    gap: Spacing.sm,
   },
-  heading: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
+  headingSpacing: {
     marginTop: Spacing.sm,
   },
   pinArea: {
     marginTop: Spacing.md,
   },
-  forgotText: {
-    ...Typography.body,
-    color: Colors.primary,
-    marginTop: Spacing.md,
-  },
-  cancelText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-    marginTop: Spacing.sm,
+  linkPressable: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   recoveryHint: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
     textAlign: 'center',
-    marginVertical: Spacing.sm,
+  },
+  recoveryButtonWrap: {
+    width: '100%',
+  },
+  cancelWrap: {
+    width: '100%',
   },
 });

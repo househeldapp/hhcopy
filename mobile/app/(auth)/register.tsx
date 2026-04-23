@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   View,
-  Text,
   Image,
   StyleSheet,
   KeyboardAvoidingView,
@@ -11,8 +10,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
-import { Colors, Typography, Spacing } from '../../src/constants';
-import { Button, TextInput } from '../../src/components/ui';
+
+import { Colors, Spacing, BorderRadius } from '../../src/constants';
+import { Button, Text, TextInput } from '../../src/components/ui';
 import { pendingRegistration } from '../../src/services/pendingRegistration';
 
 function getPasswordStrength(password: string) {
@@ -81,8 +81,12 @@ export default function Register() {
             resizeMode="contain"
           />
 
-          <Text style={styles.heading}>Create Account</Text>
-          <Text style={styles.subtitle}>Set up your family&apos;s HouseHeld</Text>
+          <Text variant="h1" style={styles.headingSpacing}>
+            Create Account
+          </Text>
+          <Text variant="body" color={Colors.textSecondary} style={styles.subtitleSpacing}>
+            Set up your family&apos;s HouseHeld
+          </Text>
 
           <View style={styles.formGap} />
 
@@ -120,11 +124,13 @@ export default function Register() {
               />
             </View>
             {strength.label ? (
-              <Text style={[styles.strengthLabel, { color: strength.color }]}>
+              <Text variant="bodySmall" color={strength.color} style={styles.strengthLabel}>
                 {strength.label}
               </Text>
             ) : null}
-            <Text style={styles.hintText}>Minimum 12 characters</Text>
+            <Text variant="caption" color={Colors.textTertiary} style={styles.hintText}>
+              Minimum 12 characters
+            </Text>
           </View>
 
           <View style={styles.inputGap} />
@@ -143,9 +149,16 @@ export default function Register() {
           </View>
 
           <View style={styles.footerRow}>
-            <Text style={styles.footerText}>Already have an account? </Text>
-            <Pressable onPress={() => router.push('/(auth)/login' as Href)}>
-              <Text style={styles.footerLink}>Log In</Text>
+            <Text variant="body" color={Colors.textSecondary}>
+              Already have an account?{' '}
+            </Text>
+            <Pressable
+              onPress={() => router.push('/(auth)/login' as Href)}
+              accessibilityRole="button"
+            >
+              <Text variant="body" weight="bold" color={Colors.primary}>
+                Log In
+              </Text>
             </Pressable>
           </View>
         </ScrollView>
@@ -174,23 +187,19 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     tintColor: Colors.textPrimary,
   },
-  heading: {
-    ...Typography.h1,
-    color: Colors.textPrimary,
-    textAlign: 'center',
+  headingSpacing: {
     marginTop: Spacing.md,
-  },
-  subtitle: {
-    ...Typography.body,
-    color: Colors.textSecondary,
     textAlign: 'center',
+  },
+  subtitleSpacing: {
     marginTop: Spacing.xs,
+    textAlign: 'center',
   },
   formGap: {
-    height: 32,
+    height: Spacing.lg,
   },
   inputGap: {
-    height: 12,
+    height: Spacing.sm,
   },
   buttonWrapper: {
     width: '100%',
@@ -198,26 +207,23 @@ const styles = StyleSheet.create({
   },
   strengthContainer: {
     width: '100%',
-    marginTop: 8,
+    marginTop: Spacing.xs,
   },
   strengthBarBackground: {
     height: 4,
-    borderRadius: 2,
+    borderRadius: BorderRadius.sm,
     backgroundColor: Colors.border,
     width: '100%',
     overflow: 'hidden',
   },
   strengthBarFill: {
     height: 4,
-    borderRadius: 2,
+    borderRadius: BorderRadius.sm,
   },
   strengthLabel: {
-    ...Typography.bodySmall,
     marginTop: 4,
   },
   hintText: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
     marginTop: 2,
   },
   footerRow: {
@@ -225,14 +231,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: Spacing.md,
-  },
-  footerText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-  },
-  footerLink: {
-    ...Typography.body,
-    color: Colors.primary,
-    fontFamily: Typography.fontFamily.bold,
   },
 });

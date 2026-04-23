@@ -1,12 +1,13 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { View, Text, Image, Pressable, StyleSheet, Animated, ScrollView } from 'react-native';
+import { View, Image, Pressable, StyleSheet, Animated, ScrollView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Modal as RNModal, Alert } from 'react-native';
-import { Colors, Typography, Spacing, BorderRadius } from '../src/constants';
+
+import { Colors, Spacing, BorderRadius } from '../src/constants';
 import {
   useAuthStore,
   useProfileStore,
@@ -17,7 +18,7 @@ import {
   useAllowanceStore,
 } from '../src/stores';
 import { PushPermissionPrompt } from '../src/components/notifications/PushPermissionPrompt';
-import { PinInput, Avatar } from '../src/components/ui';
+import { Avatar, Button, PinInput, Text } from '../src/components/ui';
 import * as auth from '../src/services/auth';
 import type { Profile } from '../src/types';
 
@@ -77,13 +78,17 @@ function ProfileCard({ profile, onPress }: { profile: Profile; onPress: () => vo
                 needsContrast && styles.avatarContrast,
               ]}
             >
-              <Text style={styles.avatarInitial}>{initial}</Text>
+              <Text variant="h3" color={Colors.white} style={styles.avatarInitial}>
+                {initial}
+              </Text>
             </View>
           )}
           {/* Level badge — children only */}
           {isChild && (
             <View style={styles.levelBadge}>
-              <Text style={styles.levelText}>Lv {profile.currentLevel}</Text>
+              <Text variant="caption" weight="semiBold" color={Colors.white}>
+                Lv {profile.currentLevel}
+              </Text>
             </View>
           )}
           {/* Lock icon — profiles with PIN */}
@@ -95,13 +100,21 @@ function ProfileCard({ profile, onPress }: { profile: Profile; onPress: () => vo
         </View>
 
         {/* Name */}
-        <Text style={styles.cardName} numberOfLines={1}>
+        <Text
+          variant="bodyLarge"
+          weight="semiBold"
+          color={Colors.white}
+          style={styles.centered}
+          numberOfLines={1}
+        >
           {profile.name}
         </Text>
 
         {/* Role tag */}
         <View style={styles.roleTag}>
-          <Text style={styles.roleTagText}>{roleLabel}</Text>
+          <Text variant="caption" color={Colors.whiteHigh}>
+            {roleLabel}
+          </Text>
         </View>
       </Animated.View>
     </Pressable>
@@ -134,7 +147,9 @@ function AddUserCard({ onPress }: { onPress: () => void }) {
     <Pressable onPress={onPress} onPressIn={handlePressIn} onPressOut={handlePressOut}>
       <Animated.View style={[styles.addCard, { transform: [{ scale: scaleAnim }] }]}>
         <Ionicons name="add" size={40} color={Colors.white} />
-        <Text style={styles.addCardText}>Add User</Text>
+        <Text variant="body" color={Colors.white} style={styles.addCardText}>
+          Add User
+        </Text>
       </Animated.View>
     </Pressable>
   );
@@ -176,6 +191,7 @@ export default function ProfileSelect() {
       }
       notificationStore.load();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authStore.isAuthenticated]);
 
   const navigateToApp = useCallback(() => {
@@ -233,6 +249,7 @@ export default function ProfileSelect() {
         enterProfile(profile);
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [enterProfile]
   );
 
@@ -376,12 +393,14 @@ export default function ProfileSelect() {
           </View>
 
           {/* Household name */}
-          <Text style={styles.householdName}>
+          <Text variant="h2" color={Colors.white} style={styles.centered}>
             {profileStore.household?.name ?? 'Your Household'}
           </Text>
 
           {/* Subtitle */}
-          <Text style={styles.subtitle}>Who&apos;s doing chores today?</Text>
+          <Text variant="body" color={Colors.whiteMed} style={styles.subtitleSpacing}>
+            Who&apos;s doing chores today?
+          </Text>
 
           {/* Profile Grid */}
           <View style={styles.grid}>
@@ -406,12 +425,20 @@ export default function ProfileSelect() {
 
           {/* Bottom Links */}
           <View style={styles.bottomSection}>
-            <Pressable onPress={handleHouseholdSettings}>
-              <Text style={styles.settingsText}>Household Settings</Text>
+            <Pressable
+              onPress={handleHouseholdSettings}
+              accessibilityRole="button"
+              style={styles.bottomLink}
+            >
+              <Text variant="body" color={Colors.whiteHigh} style={styles.centered}>
+                Household Settings
+              </Text>
             </Pressable>
 
-            <Pressable onPress={handleLogout} style={styles.logoutButton}>
-              <Text style={styles.logoutText}>Log Out</Text>
+            <Pressable onPress={handleLogout} accessibilityRole="button" style={styles.bottomLink}>
+              <Text variant="body" color={Colors.whiteLow} style={styles.centered}>
+                Log Out
+              </Text>
             </Pressable>
           </View>
         </ScrollView>
@@ -434,10 +461,12 @@ export default function ProfileSelect() {
                   backgroundColor={pinProfile.avatarColor ?? undefined}
                   imageUrl={pinProfile.avatarUrl}
                 />
-                <Text style={styles.pinProfileName}>{pinProfile.name}</Text>
+                <Text variant="h3" style={styles.pinProfileNameSpacing}>
+                  {pinProfile.name}
+                </Text>
               </View>
             )}
-            <Text style={styles.pinHeading}>
+            <Text variant="h4" color={Colors.textSecondary} style={styles.pinHeadingSpacing}>
               {showSetNewPin
                 ? showConfirmNewPin
                   ? 'Confirm Your New PIN'
@@ -461,8 +490,10 @@ export default function ProfileSelect() {
             )}
             <View style={styles.pinLinks}>
               {!showForgotPin && !showSetNewPin && (
-                <Pressable onPress={handleForgotPin} hitSlop={8}>
-                  <Text style={styles.pinForgotText}>Forgot PIN?</Text>
+                <Pressable onPress={handleForgotPin} hitSlop={8} accessibilityRole="button">
+                  <Text variant="body" color={Colors.primary}>
+                    Forgot PIN?
+                  </Text>
                 </Pressable>
               )}
               {showForgotPin && (
@@ -475,13 +506,16 @@ export default function ProfileSelect() {
                     );
                   }}
                   hitSlop={8}
+                  accessibilityRole="button"
                 >
-                  <Text style={styles.pinForgotText}>Forgot Master PIN?</Text>
+                  <Text variant="body" color={Colors.primary}>
+                    Forgot Master PIN?
+                  </Text>
                 </Pressable>
               )}
-              <Pressable onPress={handleCancelPin} hitSlop={8}>
-                <Text style={styles.pinCancelText}>Cancel</Text>
-              </Pressable>
+              <View style={styles.pinCancelWrap}>
+                <Button title="Cancel" variant="ghost" fullWidth onPress={handleCancelPin} />
+              </View>
             </View>
           </View>
         </View>
@@ -501,7 +535,7 @@ const styles = StyleSheet.create({
   // PIN Modal
   pinOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: Colors.modalBackdrop,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.md,
@@ -518,28 +552,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: Spacing.md,
   },
-  pinProfileName: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
+  pinProfileNameSpacing: {
     marginTop: Spacing.xs,
   },
-  pinHeading: {
-    ...Typography.h4,
-    color: Colors.textSecondary,
+  pinHeadingSpacing: {
     marginBottom: Spacing.md,
   },
   pinLinks: {
     marginTop: Spacing.md,
     alignItems: 'center',
     gap: Spacing.sm,
+    width: '100%',
   },
-  pinForgotText: {
-    ...Typography.body,
-    color: Colors.primary,
-  },
-  pinCancelText: {
-    ...Typography.body,
-    color: Colors.textTertiary,
+  pinCancelWrap: {
+    width: '100%',
   },
 
   gradient: {
@@ -565,15 +591,11 @@ const styles = StyleSheet.create({
     height: 56,
   },
 
-  // Heading
-  householdName: {
-    ...Typography.h2,
-    color: Colors.white,
+  // Shared centered text helper
+  centered: {
     textAlign: 'center',
   },
-  subtitle: {
-    ...Typography.body,
-    color: Colors.whiteMed,
+  subtitleSpacing: {
     textAlign: 'center',
     marginTop: 4,
     marginBottom: Spacing.lg,
@@ -613,7 +635,7 @@ const styles = StyleSheet.create({
   avatar: {
     width: 64,
     height: 64,
-    borderRadius: 32,
+    borderRadius: BorderRadius.circle,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 3,
@@ -624,9 +646,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.white,
   },
   avatarInitial: {
-    fontSize: 26,
-    fontFamily: Typography.fontFamily.bold,
-    color: Colors.white,
+    textAlign: 'center',
   },
 
   // Level badge (children only)
@@ -635,7 +655,7 @@ const styles = StyleSheet.create({
     bottom: -2,
     right: -6,
     backgroundColor: Colors.secondary,
-    borderRadius: 10,
+    borderRadius: BorderRadius.sm,
     paddingHorizontal: 6,
     paddingVertical: 2,
     minWidth: 32,
@@ -648,35 +668,20 @@ const styles = StyleSheet.create({
     bottom: -2,
     left: -4,
     backgroundColor: Colors.white,
-    borderRadius: 10,
+    borderRadius: BorderRadius.circle,
     width: 20,
     height: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  levelText: {
-    ...Typography.caption,
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
 
   // Card text
-  cardName: {
-    ...Typography.bodyLarge,
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
-    textAlign: 'center',
-  },
   roleTag: {
     backgroundColor: Colors.glassOverlay,
     borderRadius: BorderRadius.sm,
     paddingHorizontal: 8,
     paddingVertical: 2,
     marginTop: 4,
-  },
-  roleTagText: {
-    ...Typography.caption,
-    color: Colors.whiteHigh,
   },
 
   // Add User Card
@@ -693,8 +698,6 @@ const styles = StyleSheet.create({
     minHeight: 152,
   },
   addCardText: {
-    ...Typography.body,
-    color: Colors.white,
     marginTop: Spacing.xs,
   },
 
@@ -703,18 +706,12 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xl,
     alignItems: 'center',
     paddingBottom: Spacing.md,
+    gap: Spacing.sm,
   },
-  settingsText: {
-    ...Typography.body,
-    color: Colors.whiteHigh,
-    textAlign: 'center',
-  },
-  logoutButton: {
-    marginTop: Spacing.sm,
-  },
-  logoutText: {
-    ...Typography.body,
-    color: Colors.whiteLow,
-    textAlign: 'center',
+  bottomLink: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
   },
 });
