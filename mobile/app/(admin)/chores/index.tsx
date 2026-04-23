@@ -401,7 +401,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    // RN TextInput literal — matches Typography.body (14/20)
+    // RN TextInput literal — matches the body text style (14/20)
     fontSize: 14,
     lineHeight: 20,
     color: Colors.textPrimary,

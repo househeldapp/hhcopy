@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   View,
-  Text,
   Pressable,
   ScrollView,
   ActivityIndicator,
@@ -10,11 +9,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
-import { Colors, Typography, Spacing } from '../../../src/constants';
+
+import { Colors, Spacing } from '../../../src/constants';
 import { useSubscriptionStore } from '../../../src/stores';
-import { Button } from '../../../src/components/ui';
+import { Button, ScreenHero, Text } from '../../../src/components/ui';
 import { PlanCard } from '../../../src/components/subscription/PlanCard';
 import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
 import { FailureAnimation } from '../../../src/components/subscription/FailureAnimation';
@@ -27,8 +26,6 @@ function buildReturnUrl(path: string): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     return `${window.location.origin}${path}`;
   }
-  // Native deep-link placeholder — the landing site will catch and redirect
-  // the user back into the app once a real deep link scheme is wired.
   return `https://househeld.app${path}`;
 }
 
@@ -43,6 +40,7 @@ export default function SubscribeScreen() {
 
   useEffect(() => {
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const selectedPlan = plans.find(p => p.id === selectedPlanId);
@@ -92,13 +90,14 @@ export default function SubscribeScreen() {
     }
   };
 
-  // ---- Step: Plan Selection ----
   const renderSelect = () => (
     <>
       {plans.length === 0 ? (
         <View style={styles.emptyState}>
           <ActivityIndicator color={Colors.primary} />
-          <Text style={styles.emptyText}>Loading plans…</Text>
+          <Text variant="body" color={Colors.textSecondary}>
+            Loading plans…
+          </Text>
         </View>
       ) : (
         plans.map(plan => (
@@ -111,30 +110,33 @@ export default function SubscribeScreen() {
           />
         ))
       )}
-
       <View style={styles.continueWrapper}>
         <Button title="Continue" onPress={handleContinue} fullWidth disabled={!selectedPlanId} />
       </View>
     </>
   );
 
-  // ---- Step: Redirecting to Stripe ----
   const renderRedirecting = () => (
     <View style={styles.centered}>
       <ActivityIndicator size="large" color={Colors.primary} />
-      <Text style={styles.centeredTitle}>Opening secure checkout…</Text>
-      <Text style={styles.centeredSubtitle}>You&apos;ll be redirected to Stripe.</Text>
+      <Text variant="h3" style={styles.centeredText}>
+        Opening secure checkout…
+      </Text>
+      <Text variant="body" color={Colors.textSecondary} style={styles.centeredText}>
+        You&apos;ll be redirected to Stripe.
+      </Text>
     </View>
   );
 
-  // ---- Step: Result ----
   const renderResult = () => {
     if (resultType === 'success') {
       return (
         <View style={styles.confirmation}>
           <CheckmarkAnimation />
-          <Text style={styles.confirmTitle}>Payment Confirmed!</Text>
-          <Text style={styles.confirmSubtitle}>
+          <Text variant="h2" style={styles.confirmTitleSpacing}>
+            Payment Confirmed!
+          </Text>
+          <Text variant="body" color={Colors.textSecondary} style={styles.confirmSubtitleSpacing}>
             Welcome to {selectedPlan?.name ?? 'HouseHeld'}! Your subscription is active.
           </Text>
           <View style={styles.continueWrapper}>
@@ -147,13 +149,14 @@ export default function SubscribeScreen() {
         </View>
       );
     }
-
     return (
       <View style={styles.confirmation}>
         <FailureAnimation />
-        <Text style={styles.failureTitle}>Checkout Not Completed</Text>
-        <Text style={styles.confirmSubtitle}>
-          {error ?? 'Your subscription wasn’t started. You can try again anytime.'}
+        <Text variant="h2" color={Colors.error} style={styles.confirmTitleSpacing}>
+          Checkout Not Completed
+        </Text>
+        <Text variant="body" color={Colors.textSecondary} style={styles.confirmSubtitleSpacing}>
+          {error ?? "Your subscription wasn't started. You can try again anytime."}
         </Text>
         <View style={styles.continueWrapper}>
           <Button title="Try Again" onPress={() => setStep('select')} fullWidth />
@@ -161,8 +164,11 @@ export default function SubscribeScreen() {
         <Pressable
           onPress={() => router.replace('/(admin)/subscription' as Href)}
           style={styles.returnLink}
+          accessibilityRole="button"
         >
-          <Text style={styles.returnLinkText}>Return to App</Text>
+          <Text variant="body" color={Colors.textTertiary}>
+            Return to App
+          </Text>
         </Pressable>
       </View>
     );
@@ -172,13 +178,7 @@ export default function SubscribeScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       {step === 'select' && (
         <>
-          <View style={styles.header}>
-            <Pressable onPress={() => router.back()} style={styles.headerBackButton}>
-              <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-            </Pressable>
-            <Text style={styles.headerTitle}>Choose a Plan</Text>
-            <View style={styles.headerBackButton} />
-          </View>
+          <ScreenHero title="Choose a Plan" onBack={() => router.back()} />
           <ScrollView contentContainerStyle={styles.scrollContent}>{renderSelect()}</ScrollView>
         </>
       )}
@@ -195,23 +195,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  headerBackButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-  },
   scrollContent: {
     padding: Spacing.md,
     paddingBottom: Spacing.lg,
@@ -225,10 +208,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.sm,
   },
-  emptyText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-  },
   centered: {
     flex: 1,
     alignItems: 'center',
@@ -236,33 +215,17 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     gap: Spacing.md,
   },
-  centeredTitle: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
-    textAlign: 'center',
-  },
-  centeredSubtitle: {
-    ...Typography.body,
-    color: Colors.textSecondary,
+  centeredText: {
     textAlign: 'center',
   },
   confirmation: {
     alignItems: 'center',
     paddingTop: Spacing.xl,
   },
-  confirmTitle: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
+  confirmTitleSpacing: {
     marginTop: Spacing.md,
   },
-  failureTitle: {
-    ...Typography.h2,
-    color: Colors.error,
-    marginTop: Spacing.md,
-  },
-  confirmSubtitle: {
-    ...Typography.body,
-    color: Colors.textSecondary,
+  confirmSubtitleSpacing: {
     marginTop: Spacing.xs,
     textAlign: 'center',
     paddingHorizontal: Spacing.md,
@@ -272,9 +235,5 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     minHeight: 44,
     justifyContent: 'center',
-  },
-  returnLinkText: {
-    ...Typography.body,
-    color: Colors.textTertiary,
   },
 });
