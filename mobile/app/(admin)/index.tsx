@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react';
-import { ScrollView, View, Text, StyleSheet, Pressable } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ScrollView, View, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing } from '../../src/constants';
+
+import { Colors, Spacing, BorderRadius, Shadows } from '../../src/constants';
 import {
   useProfileStore,
   useChoreStore,
   useRewardStore,
   useAllowanceStore,
 } from '../../src/stores';
-import { Card, Button, PinInput, Toast } from '../../src/components/ui';
+import { Button, PinInput, ScreenHero, Text, Toast } from '../../src/components/ui';
 import * as auth from '../../src/services/auth';
 
 import type { Href } from 'expo-router';
@@ -55,47 +56,28 @@ export default function AdminHome() {
     if (choreInstances.length === 0) loadChores();
     if (redemptions.length === 0) loadRewards();
     loadAllowance();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const pendingCount =
     choreInstances.filter(ci => ci.status === 'awaiting_approval').length +
     redemptions.filter(r => r.status === 'pending').length;
 
   const handleSectionPress = (item: AdminSection) => {
-    if (item.title === 'Manage Profiles') {
-      router.push('/(admin)/profiles' as Href);
-      return;
-    }
-    if (item.title === 'Manage Chores') {
-      router.push('/(admin)/chores' as Href);
-      return;
-    }
-    if (item.title === 'Assign Chores') {
-      router.push('/(admin)/chores/assign' as Href);
-      return;
-    }
-    if (item.title === 'Requests') {
-      router.push('/(admin)/requests' as Href);
-      return;
-    }
-    if (item.title === 'Manage Rewards') {
-      router.push('/(admin)/rewards' as Href);
-      return;
-    }
-    if (item.title === 'Points & Allowance') {
-      router.push('/(admin)/allowance' as Href);
-      return;
-    }
-    if (item.title === 'Approvals') {
-      router.push('/(admin)/approvals' as Href);
-      return;
-    }
-    if (item.title === 'Send Notification') {
-      router.push('/(admin)/notifications/compose' as Href);
-      return;
-    }
-    if (item.title === 'Subscription') {
-      router.push('/(admin)/subscription' as Href);
+    const routes: Record<string, string> = {
+      'Manage Profiles': '/(admin)/profiles',
+      'Manage Chores': '/(admin)/chores',
+      'Assign Chores': '/(admin)/chores/assign',
+      Requests: '/(admin)/requests',
+      'Manage Rewards': '/(admin)/rewards',
+      'Points & Allowance': '/(admin)/allowance',
+      Approvals: '/(admin)/approvals',
+      'Send Notification': '/(admin)/notifications/compose',
+      Subscription: '/(admin)/subscription',
+    };
+    const route = routes[item.title];
+    if (route) {
+      router.push(route as Href);
       return;
     }
     router.push({
@@ -106,49 +88,70 @@ export default function AdminHome() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.header}>
-          <Text style={styles.heading}>Household Settings</Text>
-          <Text style={styles.subtitle}>{household?.name ?? 'My Household'}</Text>
-        </View>
+      <ScreenHero
+        title="Household Settings"
+        subtitle={household?.name ?? 'My Household'}
+        onBack={() => router.back()}
+      />
 
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.grid}>
-          {ADMIN_SECTIONS.map(item => (
-            <Card key={item.title} style={styles.card} onPress={() => handleSectionPress(item)}>
-              <View style={styles.cardContent}>
+          {ADMIN_SECTIONS.map(item => {
+            const approvalsBadge = item.title === 'Approvals' ? pendingCount : 0;
+            const allowanceBadge = item.title === 'Points & Allowance' ? allowancePendingCount : 0;
+            const badgeCount = approvalsBadge || allowanceBadge;
+            const badgeVariant = approvalsBadge > 0 ? 'error' : 'warning';
+
+            return (
+              <Pressable
+                key={item.title}
+                style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+                onPress={() => handleSectionPress(item)}
+                accessibilityRole="button"
+                accessibilityLabel={item.title}
+              >
                 <View style={styles.iconWrapper}>
                   <Ionicons name={item.icon} size={32} color={Colors.primary} />
-                  {item.title === 'Approvals' && pendingCount > 0 && (
-                    <View style={styles.pendingBadge}>
-                      <Text style={styles.pendingBadgeText}>
-                        {pendingCount > 9 ? '9+' : pendingCount}
-                      </Text>
-                    </View>
-                  )}
-                  {item.title === 'Points & Allowance' && allowancePendingCount > 0 && (
-                    <View style={styles.allowanceBadge}>
-                      <Text style={styles.pendingBadgeText}>
-                        {allowancePendingCount > 9 ? '9+' : allowancePendingCount}
+                  {badgeCount > 0 && (
+                    <View
+                      style={[
+                        styles.badge,
+                        {
+                          backgroundColor: badgeVariant === 'error' ? Colors.error : Colors.accent,
+                        },
+                      ]}
+                    >
+                      <Text variant="caption" weight="bold" color={Colors.white}>
+                        {badgeCount > 9 ? '9+' : badgeCount}
                       </Text>
                     </View>
                   )}
                 </View>
-                <Text style={styles.cardTitle}>{item.title}</Text>
-              </View>
-            </Card>
-          ))}
+                <Text variant="bodySmall" weight="semiBold" style={styles.cardTitle}>
+                  {item.title}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         {/* Change Master PIN */}
         {changePinStep === 'idle' ? (
-          <Pressable style={styles.changePinRow} onPress={() => setChangePinStep('current')}>
+          <Pressable
+            style={({ pressed }) => [styles.changePinRow, pressed && styles.cardPressed]}
+            onPress={() => setChangePinStep('current')}
+            accessibilityRole="button"
+            accessibilityLabel="Change Master PIN"
+          >
             <Ionicons name="key" size={20} color={Colors.primary} />
-            <Text style={styles.changePinText}>Change Master PIN</Text>
+            <Text variant="body" color={Colors.primary} style={styles.changePinText}>
+              Change Master PIN
+            </Text>
             <Ionicons name="chevron-forward" size={16} color={Colors.textTertiary} />
           </Pressable>
         ) : (
           <View style={styles.changePinSection}>
-            <Text style={styles.changePinHeading}>
+            <Text variant="h4">
               {changePinStep === 'current'
                 ? 'Enter current master PIN'
                 : changePinStep === 'new'
@@ -189,15 +192,18 @@ export default function AdminHome() {
               }}
               error={pinError}
             />
-            <Pressable
-              onPress={() => {
-                setChangePinStep('idle');
-                setNewPin('');
-                setPinError(undefined);
-              }}
-            >
-              <Text style={styles.changePinCancel}>Cancel</Text>
-            </Pressable>
+            <View style={styles.changePinCancelWrap}>
+              <Button
+                title="Cancel"
+                variant="ghost"
+                fullWidth
+                onPress={() => {
+                  setChangePinStep('idle');
+                  setNewPin('');
+                  setPinError(undefined);
+                }}
+              />
+            </View>
           </View>
         )}
 
@@ -228,19 +234,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.lg,
-  },
-  header: {
-    marginTop: Spacing.md,
-    marginBottom: Spacing.lg,
-  },
-  heading: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-  },
-  subtitle: {
-    ...Typography.bodyLarge,
-    color: Colors.textSecondary,
-    marginTop: 4,
+    gap: Spacing.md,
   },
   grid: {
     flexDirection: 'row',
@@ -251,17 +245,31 @@ const styles = StyleSheet.create({
   card: {
     width: '48%',
     padding: Spacing.md,
-    marginBottom: 0,
-  },
-  cardContent: {
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.lg,
     alignItems: 'center',
+    gap: Spacing.xs,
+    ...Shadows.sm,
+  },
+  cardPressed: {
+    opacity: 0.85,
   },
   cardTitle: {
-    ...Typography.bodySmall,
-    color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.semiBold,
     textAlign: 'center',
-    marginTop: Spacing.xs,
+  },
+  iconWrapper: {
+    position: 'relative',
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -8,
+    borderRadius: BorderRadius.circle,
+    minWidth: 18,
+    height: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
   },
   changePinRow: {
     flexDirection: 'row',
@@ -269,62 +277,27 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    marginTop: Spacing.md,
     minHeight: 44,
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.lg,
+    ...Shadows.sm,
   },
   changePinText: {
-    ...Typography.body,
-    color: Colors.primary,
     flex: 1,
   },
   changePinSection: {
     alignItems: 'center',
     paddingHorizontal: Spacing.md,
-    marginTop: Spacing.md,
+    paddingVertical: Spacing.md,
     gap: Spacing.sm,
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.lg,
+    ...Shadows.sm,
   },
-  changePinHeading: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-  },
-  changePinCancel: {
-    ...Typography.body,
-    color: Colors.textTertiary,
-    marginTop: Spacing.xs,
+  changePinCancelWrap: {
+    width: '100%',
   },
   backButtonWrapper: {
-    marginTop: Spacing.lg,
-  },
-  iconWrapper: {
-    position: 'relative',
-  },
-  pendingBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -8,
-    backgroundColor: Colors.error,
-    borderRadius: 10,
-    minWidth: 18,
-    height: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  allowanceBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -8,
-    backgroundColor: Colors.accent,
-    borderRadius: 10,
-    minWidth: 18,
-    height: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  pendingBadgeText: {
-    color: Colors.white,
-    fontSize: 10,
-    fontFamily: Typography.fontFamily.bold,
+    marginTop: Spacing.md,
   },
 });
