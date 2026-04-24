@@ -11,7 +11,7 @@ import {
   isSameDay,
   getDate,
 } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore } from '../../stores';
 import { Text } from '../ui';
 import type { ChoreInstance } from '../../types';
@@ -205,13 +205,13 @@ const styles = StyleSheet.create({
   // one-component density variant.
   choreCardName: {
     fontSize: 10,
-    fontFamily: Typography.fontFamily.medium,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textPrimary,
     lineHeight: 13,
   },
   choreCardTime: {
     fontSize: 9,
-    fontFamily: Typography.fontFamily.regular,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
     lineHeight: 12,
     marginTop: 1,
