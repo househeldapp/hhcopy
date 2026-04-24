@@ -295,14 +295,18 @@ export default function AddMembers() {
               ) : null}
 
               <View style={styles.draftActions}>
-                <Button title="Cancel" variant="secondary" onPress={resetDraft} />
-                <View style={styles.draftSpacer} />
-                <Button
-                  title="Add to family"
-                  variant="primary"
-                  onPress={saveDraft}
-                  disabled={!name.trim() || (role === 'admin' && pin.length !== 4)}
-                />
+                <View style={styles.draftActionButton}>
+                  <Button title="Cancel" variant="secondary" fullWidth onPress={resetDraft} />
+                </View>
+                <View style={styles.draftActionButton}>
+                  <Button
+                    title="Add to family"
+                    variant="primary"
+                    fullWidth
+                    onPress={saveDraft}
+                    disabled={!name.trim() || (role === 'admin' && pin.length !== 4)}
+                  />
+                </View>
               </View>
             </View>
           ) : (
@@ -435,10 +439,10 @@ const styles = StyleSheet.create({
   draftActions: {
     flexDirection: 'row',
     marginTop: Spacing.md,
-    justifyContent: 'flex-end',
+    gap: Spacing.sm,
   },
-  draftSpacer: {
-    width: Spacing.sm,
+  draftActionButton: {
+    flex: 1,
   },
   finishWrap: {
     marginTop: Spacing.lg,
