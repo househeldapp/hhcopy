@@ -4,7 +4,6 @@
 import React, { useState } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   Pressable,
@@ -15,24 +14,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
-import { Colors, Typography, Spacing } from '../../src/constants';
-import { Button, TextInput, PinInput, DateWheelPicker } from '../../src/components/ui';
+import { Colors, Spacing, BorderRadius } from '../../src/constants';
+import { AVATAR_PALETTE } from '../../src/constants/avatarPalette';
+import { Button, TextInput, PinInput, DateWheelPicker, Text } from '../../src/components/ui';
 import { pendingRegistration } from '../../src/services/pendingRegistration';
 
-const AVATAR_COLORS = [
-  '#EF4444',
-  '#F97316',
-  '#F59E0B',
-  '#84CC16',
-  '#22C55E',
-  '#06B6D4',
-  '#3B82F6',
-  '#6366F1',
-  '#8B5CF6',
-  '#EC4899',
-  '#F43F5E',
-  '#14B8A6',
-];
+const AVATAR_COLORS = AVATAR_PALETTE.slice(0, 12);
 
 export default function YouFirst() {
   const router = useRouter();
@@ -71,19 +58,21 @@ export default function YouFirst() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
-        style={{ flex: 1 }}
+        style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.progressSection}>
-            <Text style={styles.stepText}>Step 3 of 4</Text>
+            <Text variant="caption" color={Colors.textSecondary} style={styles.stepSpacing}>
+              Step 3 of 4
+            </Text>
             <View style={styles.progressBar}>
-              <View style={[styles.progressFill, { width: '75%' }]} />
+              <View style={[styles.progressFill, styles.progressFill75]} />
             </View>
           </View>
 
-          <Text style={styles.heading}>Who are you?</Text>
-          <Text style={styles.subheading}>
+          <Text variant="h2">Who are you?</Text>
+          <Text variant="body" color={Colors.textSecondary} style={styles.subheadingSpacing}>
             Set up your parent profile. You&apos;ll add kids and other grown-ups next.
           </Text>
 
@@ -96,14 +85,16 @@ export default function YouFirst() {
           />
 
           <View style={styles.section}>
-            <Text style={styles.label}>Pick an avatar color</Text>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              Pick an avatar color
+            </Text>
             <FlatList
               data={AVATAR_COLORS}
               numColumns={6}
               scrollEnabled={false}
               keyExtractor={(_, i) => String(i)}
               columnWrapperStyle={styles.avatarRow}
-              contentContainerStyle={{ gap: Spacing.xs }}
+              contentContainerStyle={styles.avatarGrid}
               renderItem={({ item, index }) => {
                 const selected = index === colorIdx;
                 return (
@@ -114,9 +105,10 @@ export default function YouFirst() {
                       { backgroundColor: item },
                       selected && styles.avatarSwatchSelected,
                     ]}
+                    accessibilityRole="button"
                   >
                     {name.trim() ? (
-                      <Text style={styles.avatarInitial}>
+                      <Text variant="h4" color={Colors.white}>
                         {name.trim().charAt(0).toUpperCase()}
                       </Text>
                     ) : null}
@@ -131,8 +123,10 @@ export default function YouFirst() {
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.label}>Set your personal PIN</Text>
-            <Text style={styles.helperText}>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              Set your personal PIN
+            </Text>
+            <Text variant="caption" color={Colors.textTertiary}>
               Used to unlock your profile. The household master PIN also works.
             </Text>
             <PinInput onComplete={setPin} error={pinError} />
@@ -140,7 +134,9 @@ export default function YouFirst() {
 
           {pin.length === 4 ? (
             <View style={styles.section}>
-              <Text style={styles.label}>Confirm PIN</Text>
+              <Text variant="bodySmall" color={Colors.textSecondary}>
+                Confirm PIN
+              </Text>
               <PinInput onComplete={setConfirmPin} error={confirmError} />
             </View>
           ) : null}
@@ -149,9 +145,15 @@ export default function YouFirst() {
             <Button title="Continue" onPress={handleContinue} variant="primary" fullWidth />
           </View>
 
-          <Pressable onPress={() => router.back()} style={styles.backBtn}>
+          <Pressable
+            onPress={() => router.back()}
+            style={styles.backBtn}
+            accessibilityRole="button"
+          >
             <Ionicons name="chevron-back" size={16} color={Colors.textSecondary} />
-            <Text style={styles.backText}>Back</Text>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              Back
+            </Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -161,25 +163,23 @@ export default function YouFirst() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
+  flex: { flex: 1 },
   content: { padding: Spacing.md, gap: Spacing.sm },
   progressSection: { marginBottom: Spacing.md },
-  stepText: { ...Typography.caption, color: Colors.textSecondary, marginBottom: 4 },
-  progressBar: { height: 4, borderRadius: 2, backgroundColor: Colors.border },
-  progressFill: { height: 4, borderRadius: 2, backgroundColor: Colors.primary },
-  heading: { ...Typography.h2, color: Colors.textPrimary },
-  subheading: {
-    ...Typography.body,
-    color: Colors.textSecondary,
+  stepSpacing: { marginBottom: 4 },
+  progressBar: { height: 4, borderRadius: BorderRadius.sm, backgroundColor: Colors.border },
+  progressFill: { height: 4, borderRadius: BorderRadius.sm, backgroundColor: Colors.primary },
+  progressFill75: { width: '75%' },
+  subheadingSpacing: {
     marginBottom: Spacing.md,
   },
   section: { marginTop: Spacing.md, gap: Spacing.xs },
-  label: { ...Typography.bodySmall, color: Colors.textSecondary },
-  helperText: { ...Typography.caption, color: Colors.textTertiary },
   avatarRow: { gap: Spacing.xs },
+  avatarGrid: { gap: Spacing.xs },
   avatarSwatch: {
     flex: 1,
     aspectRatio: 1,
-    borderRadius: 999,
+    borderRadius: BorderRadius.circle,
     alignItems: 'center',
     justifyContent: 'center',
     maxWidth: 56,
@@ -188,7 +188,6 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: Colors.primary,
   },
-  avatarInitial: { color: '#fff', ...Typography.h4 },
   buttonWrap: { marginTop: Spacing.lg },
   backBtn: {
     flexDirection: 'row',
@@ -197,7 +196,6 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
     gap: 4,
   },
-  backText: { ...Typography.bodySmall, color: Colors.textSecondary },
 });
 
 // Extend pendingRegistration to hold the admin profile + member drafts.

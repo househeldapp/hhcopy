@@ -1,24 +1,21 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView, Modal as RNModal } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useChoreStore, useProfileStore, useCalendarStore } from '../../stores';
 import { getDisplayStatus, type DisplayStatus } from '../../stores/choreStore';
 import { EffortDots, ChoreStatusBadge } from '../chores';
+import { Modal, Text } from '../ui';
 import type { ChoreInstance } from '../../types';
 
 const PROFILE_COLORS: Record<string, string> = {
-  'p-001': '#ec4899',
-  'p-002': '#2563EB',
-  'p-003': '#f59e0b',
-  'p-004': '#22c55e',
+  'p-001': Colors.badgeElite,
+  'p-002': Colors.primary,
+  'p-003': Colors.warning,
+  'p-004': Colors.success,
 };
-
-// ---------------------------------------------------------------------------
-// Status circle color mapping
-// ---------------------------------------------------------------------------
 
 function getStatusCircleStyle(displayStatus: DisplayStatus): {
   backgroundColor?: string;
@@ -40,10 +37,6 @@ function getStatusCircleStyle(displayStatus: DisplayStatus): {
       return { borderColor: Colors.border, filled: false };
   }
 }
-
-// ---------------------------------------------------------------------------
-// Action options builder
-// ---------------------------------------------------------------------------
 
 interface ActionOption {
   label: string;
@@ -99,10 +92,6 @@ function getActionsForStatus(displayStatus: DisplayStatus): ActionOption[] {
       return [{ label: 'View Chore Details', icon: 'eye-outline', action: 'view' }];
   }
 }
-
-// ---------------------------------------------------------------------------
-// DayDetailPanel
-// ---------------------------------------------------------------------------
 
 interface DayDetailPanelProps {
   dateString: string;
@@ -166,11 +155,16 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
 
   const displayStatus = actionSheetInstance ? getDisplayStatus(actionSheetInstance) : 'incomplete';
   const actionOptions = actionSheetInstance ? getActionsForStatus(displayStatus) : [];
+  const actionSheetTitle = actionSheetInstance
+    ? `${actionSheetInstance.icon ? `${actionSheetInstance.icon} ` : ''}${actionSheetInstance.choreName}`
+    : undefined;
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.dateHeading}>{formattedDate}</Text>
+        <Text variant="h4" style={styles.dateHeading}>
+          {formattedDate}
+        </Text>
         {onClose && (
           <Pressable
             onPress={onClose}
@@ -187,7 +181,9 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
       {instances.length === 0 ? (
         <View style={styles.emptyContainer}>
           <Ionicons name="calendar-outline" size={32} color={Colors.textTertiary} />
-          <Text style={styles.emptyText}>No chores scheduled for this day</Text>
+          <Text variant="body" color={Colors.textTertiary}>
+            No chores scheduled for this day
+          </Text>
         </View>
       ) : (
         <ScrollView style={styles.list} showsVerticalScrollIndicator={false} nestedScrollEnabled>
@@ -205,7 +201,6 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
                 accessibilityRole="button"
                 accessibilityLabel={`${instance.choreName}, ${instance.status}`}
               >
-                {/* Status circle indicator */}
                 <View style={styles.statusCircleCol}>
                   <View
                     style={[
@@ -216,21 +211,25 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
                   />
                 </View>
                 <View style={styles.choreTimeCol}>
-                  <Text style={styles.choreTime}>{formatTime(instance.dueTime)}</Text>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    {formatTime(instance.dueTime)}
+                  </Text>
                 </View>
                 <View style={styles.choreInfoCol}>
-                  <Text style={styles.choreName} numberOfLines={1}>
+                  <Text variant="body" weight="semiBold" style={styles.choreName} numberOfLines={1}>
                     {instance.choreName}
                   </Text>
                   <View style={styles.choreMetaRow}>
                     <ChoreStatusBadge status={instance.status} />
                     <EffortDots level={instance.effortLevel} size={6} />
-                    <Text style={styles.pointsText}>{instance.rewardPoints} pts</Text>
+                    <Text variant="caption" color={Colors.textSecondary}>
+                      {instance.rewardPoints} pts
+                    </Text>
                   </View>
                 </View>
                 <View style={styles.avatarCol}>
                   <View style={[styles.miniAvatar, { backgroundColor: profileColor }]}>
-                    <Text style={styles.miniAvatarText}>
+                    <Text variant="caption" weight="bold" color={Colors.white}>
                       {(profile?.name || '?').charAt(0).toUpperCase()}
                     </Text>
                   </View>
@@ -241,51 +240,35 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
         </ScrollView>
       )}
 
-      {/* Action Sheet Modal */}
-      <RNModal
+      <Modal
         visible={actionSheetInstance !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setActionSheetInstance(null)}
-        statusBarTranslucent
+        onClose={() => setActionSheetInstance(null)}
+        title={actionSheetTitle}
       >
-        <Pressable style={styles.modalOverlay} onPress={() => setActionSheetInstance(null)}>
-          <View style={styles.actionSheet} onStartShouldSetResponder={() => true}>
-            {actionSheetInstance && (
-              <Text style={styles.actionSheetTitle} numberOfLines={1}>
-                {actionSheetInstance.icon ? `${actionSheetInstance.icon} ` : ''}
-                {actionSheetInstance.choreName}
-              </Text>
-            )}
-            {actionOptions.map(option => (
-              <Pressable
-                key={option.action}
-                style={styles.actionOption}
-                onPress={() => handleAction(option.action)}
-                accessibilityRole="button"
-              >
-                <Ionicons name={option.icon} size={20} color={option.color ?? Colors.textPrimary} />
-                <Text
-                  style={[
-                    styles.actionOptionText,
-                    option.color ? { color: option.color } : undefined,
-                  ]}
-                >
-                  {option.label}
-                </Text>
-              </Pressable>
-            ))}
-            <View style={styles.actionDivider} />
-            <Pressable
-              style={styles.actionOption}
-              onPress={() => handleAction('cancel')}
-              accessibilityRole="button"
-            >
-              <Text style={styles.cancelText}>Cancel</Text>
-            </Pressable>
-          </View>
+        {actionOptions.map(option => (
+          <Pressable
+            key={option.action}
+            style={styles.actionOption}
+            onPress={() => handleAction(option.action)}
+            accessibilityRole="button"
+          >
+            <Ionicons name={option.icon} size={20} color={option.color ?? Colors.textPrimary} />
+            <Text variant="body" color={option.color ?? Colors.textPrimary}>
+              {option.label}
+            </Text>
+          </Pressable>
+        ))}
+        <View style={styles.actionDivider} />
+        <Pressable
+          style={styles.cancelOption}
+          onPress={() => handleAction('cancel')}
+          accessibilityRole="button"
+        >
+          <Text variant="body" color={Colors.textSecondary}>
+            Cancel
+          </Text>
         </Pressable>
-      </RNModal>
+      </Modal>
     </View>
   );
 };
@@ -305,8 +288,6 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   dateHeading: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
     flex: 1,
   },
   closeButton: {
@@ -319,10 +300,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: Spacing.lg,
     gap: Spacing.xs,
-  },
-  emptyText: {
-    ...Typography.body,
-    color: Colors.textTertiary,
   },
   list: {
     maxHeight: 300,
@@ -355,18 +332,11 @@ const styles = StyleSheet.create({
     width: 58,
     marginRight: 4,
   },
-  choreTime: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
   choreInfoCol: {
     flex: 1,
     marginRight: Spacing.sm,
   },
   choreName: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
     marginBottom: 2,
   },
   choreMetaRow: {
@@ -375,45 +345,15 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     flexWrap: 'wrap',
   },
-  pointsText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
   avatarCol: {
     marginLeft: Spacing.xs,
   },
   miniAvatar: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: BorderRadius.circle,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  miniAvatarText: {
-    color: Colors.white,
-    fontSize: 12,
-    fontFamily: Typography.fontFamily.bold,
-  },
-
-  // Action Sheet Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'flex-end',
-  },
-  actionSheet: {
-    backgroundColor: Colors.surface,
-    borderTopLeftRadius: BorderRadius.lg,
-    borderTopRightRadius: BorderRadius.lg,
-    paddingTop: Spacing.md,
-    paddingBottom: Spacing.xl,
-    paddingHorizontal: Spacing.md,
-  },
-  actionSheetTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-    textAlign: 'center',
-    marginBottom: Spacing.sm,
   },
   actionOption: {
     flexDirection: 'row',
@@ -422,19 +362,16 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     minHeight: 48,
   },
-  actionOptionText: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-  },
   actionDivider: {
     height: 1,
     backgroundColor: Colors.border,
     marginVertical: Spacing.xs,
   },
-  cancelText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    flex: 1,
+  cancelOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.sm,
+    minHeight: 48,
   },
 });

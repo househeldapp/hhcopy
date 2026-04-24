@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
+import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Colors, Spacing, BorderRadius } from '../../constants';
+import { Text } from '../ui';
 
 interface MonthlyDayPickerProps {
   ordinal: number;
@@ -39,7 +40,9 @@ export const MonthlyDayPicker: React.FC<MonthlyDayPickerProps> = ({
 
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>Week</Text>
+      <Text variant="bodySmall" color={Colors.textSecondary}>
+        Week
+      </Text>
       <View style={styles.row}>
         {ORDINALS.map(o => {
           const isActive = ordinal === o.value;
@@ -48,14 +51,23 @@ export const MonthlyDayPicker: React.FC<MonthlyDayPickerProps> = ({
               key={o.value}
               onPress={() => onChangeOrdinal(o.value)}
               style={[styles.chip, isActive && styles.chipActive]}
+              accessibilityRole="button"
             >
-              <Text style={[styles.chipText, isActive && styles.chipTextActive]}>{o.label}</Text>
+              <Text
+                variant="bodySmall"
+                weight={isActive ? 'semiBold' : 'medium'}
+                color={isActive ? Colors.white : Colors.textSecondary}
+              >
+                {o.label}
+              </Text>
             </Pressable>
           );
         })}
       </View>
 
-      <Text style={styles.label}>Day</Text>
+      <Text variant="bodySmall" color={Colors.textSecondary}>
+        Day
+      </Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <View style={styles.row}>
           {DAYS_OF_WEEK.map(d => {
@@ -65,15 +77,24 @@ export const MonthlyDayPicker: React.FC<MonthlyDayPickerProps> = ({
                 key={d.value}
                 onPress={() => onChangeDayOfWeek(d.value)}
                 style={[styles.chip, isActive && styles.chipActive]}
+                accessibilityRole="button"
               >
-                <Text style={[styles.chipText, isActive && styles.chipTextActive]}>{d.label}</Text>
+                <Text
+                  variant="bodySmall"
+                  weight={isActive ? 'semiBold' : 'medium'}
+                  color={isActive ? Colors.white : Colors.textSecondary}
+                >
+                  {d.label}
+                </Text>
               </Pressable>
             );
           })}
         </View>
       </ScrollView>
 
-      <Text style={styles.preview}>{preview}</Text>
+      <Text variant="bodySmall" color={Colors.textTertiary} style={styles.preview}>
+        {preview}
+      </Text>
     </View>
   );
 };
@@ -81,10 +102,6 @@ export const MonthlyDayPicker: React.FC<MonthlyDayPickerProps> = ({
 const styles = StyleSheet.create({
   container: {
     gap: Spacing.xs,
-  },
-  label: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
   },
   row: {
     flexDirection: 'row',
@@ -101,18 +118,7 @@ const styles = StyleSheet.create({
   chipActive: {
     backgroundColor: Colors.primary,
   },
-  chipText: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.medium,
-    color: Colors.textSecondary,
-  },
-  chipTextActive: {
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
   preview: {
-    ...Typography.bodySmall,
-    color: Colors.textTertiary,
     fontStyle: 'italic',
     marginTop: 4,
   },

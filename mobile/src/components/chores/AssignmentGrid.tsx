@@ -1,47 +1,34 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, ViewStyle } from 'react-native';
+import { View, ScrollView, Pressable, StyleSheet, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
-import { Avatar } from '../ui';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
+import { Avatar, Text } from '../ui';
 import { EffortDots } from './EffortDots';
 import type { Chore, Profile } from '../../types';
 
-// ---------------------------------------------------------------------------
-// Props
-// ---------------------------------------------------------------------------
 export type AssignmentState = 'assigned' | 'new' | 'removed' | 'unselected';
 
 export interface AssignmentGridProps {
   chores: Chore[];
   profiles: Profile[];
   onToggleAssignment: (choreId: string, profileId: string) => void;
-  showTimesAssigned?: boolean; // for Request Only tab
+  showTimesAssigned?: boolean;
   onExpandChore?: (choreId: string) => void;
-  originalAssignments?: Record<string, string[]>; // choreId -> original profileIds
+  originalAssignments?: Record<string, string[]>;
 }
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
 const CHORE_COL_WIDTH = 160;
 const CELL_SIZE = 64;
 const AVATAR_HEADER_HEIGHT = 80;
 
-// ---------------------------------------------------------------------------
-// Helper: determine assignment type icon
-// ---------------------------------------------------------------------------
 function getAssignmentTypeIcon(chore: Chore): 'person-outline' | 'people-outline' | 'sync-outline' {
   const count = chore.assignments.length;
   if (count <= 1) return 'person-outline';
-  // If all have same rotationOrder === 0 => same schedule (people), otherwise rotating
   const allSameOrder = chore.assignments.every(a => a.rotationOrder === 0);
   if (allSameOrder) return 'people-outline';
   return 'sync-outline';
 }
 
-// ---------------------------------------------------------------------------
-// Schedule summary helper
-// ---------------------------------------------------------------------------
 function getScheduleSummary(chore: Chore): string {
   const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   switch (chore.scheduleType) {
@@ -89,9 +76,6 @@ function getScheduleSummary(chore: Chore): string {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
   chores,
   profiles,
@@ -140,20 +124,20 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
     return (
       <View style={styles.emptyContainer}>
         <Ionicons name="grid-outline" size={48} color={Colors.textTertiary} />
-        <Text style={styles.emptyText}>No chores to display</Text>
+        <Text variant="body" color={Colors.textTertiary}>
+          No chores to display
+        </Text>
       </View>
     );
   }
 
-  // ---- Render helpers -------------------------------------------------------
-
   const renderHeaderRow = () => (
     <View style={styles.headerRow}>
-      {/* Empty corner cell */}
       <View style={styles.cornerCell}>
-        <Text style={styles.cornerText}>Chore</Text>
+        <Text variant="bodySmall" weight="semiBold" color={Colors.textSecondary}>
+          Chore
+        </Text>
       </View>
-      {/* Profile avatar headers */}
       {profiles.map(profile => (
         <View key={profile.id} style={styles.avatarHeaderCell}>
           <Avatar
@@ -162,7 +146,12 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
             backgroundColor={profile.avatarColor}
             imageUrl={profile.avatarUrl}
           />
-          <Text style={styles.profileName} numberOfLines={1}>
+          <Text
+            variant="caption"
+            color={Colors.textSecondary}
+            style={styles.profileName}
+            numberOfLines={1}
+          >
             {profile.name}
           </Text>
         </View>
@@ -183,7 +172,13 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
           accessibilityLabel={`${chore.name} assigned to ${profile.name}: ${times} times`}
         >
           <View style={[styles.countBadge, times > 0 && styles.countBadgeActive]}>
-            <Text style={[styles.countText, times > 0 && styles.countTextActive]}>{times}</Text>
+            <Text
+              variant="bodySmall"
+              weight="semiBold"
+              color={times > 0 ? Colors.primary : Colors.textTertiary}
+            >
+              {times}
+            </Text>
           </View>
         </Pressable>
       );
@@ -216,7 +211,11 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
           {state === 'new' && <Ionicons name="add" size={18} color={Colors.primary} />}
           {state === 'removed' && <Ionicons name="remove" size={18} color={Colors.error} />}
         </View>
-        {showLabel && <Text style={styles.assignStateLabel}>{stateLabelMap[state]}</Text>}
+        {showLabel && (
+          <Text variant="caption" color={Colors.textTertiary} style={styles.assignStateLabel}>
+            {stateLabelMap[state]}
+          </Text>
+        )}
       </Pressable>
     );
   };
@@ -224,22 +223,36 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
   const renderExpandedDetail = (chore: Chore) => (
     <View style={styles.expandedDetail}>
       {chore.description ? (
-        <Text style={styles.expandedDescription}>{chore.description}</Text>
+        <Text variant="bodySmall">{chore.description}</Text>
       ) : (
-        <Text style={styles.expandedDescriptionEmpty}>No description</Text>
+        <Text
+          variant="bodySmall"
+          color={Colors.textTertiary}
+          style={styles.expandedDescriptionEmpty}
+        >
+          No description
+        </Text>
       )}
       <View style={styles.expandedMeta}>
         <View style={styles.expandedMetaItem}>
-          <Text style={styles.expandedMetaLabel}>Points</Text>
-          <Text style={styles.expandedMetaValue}>{chore.rewardPoints}</Text>
+          <Text variant="caption" color={Colors.textTertiary}>
+            Points
+          </Text>
+          <Text variant="bodySmall" weight="semiBold">
+            {chore.rewardPoints}
+          </Text>
         </View>
         <View style={styles.expandedMetaItem}>
-          <Text style={styles.expandedMetaLabel}>Effort</Text>
+          <Text variant="caption" color={Colors.textTertiary}>
+            Effort
+          </Text>
           <EffortDots level={chore.effortLevel} size={8} />
         </View>
         <View style={styles.expandedMetaItem}>
-          <Text style={styles.expandedMetaLabel}>Schedule</Text>
-          <Text style={styles.expandedMetaValue} numberOfLines={2}>
+          <Text variant="caption" color={Colors.textTertiary}>
+            Schedule
+          </Text>
+          <Text variant="bodySmall" weight="semiBold" numberOfLines={2}>
             {getScheduleSummary(chore)}
           </Text>
         </View>
@@ -254,11 +267,10 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
     return (
       <View key={chore.id}>
         <View style={styles.choreRow}>
-          {/* Chore name column (pinned left) */}
           <View style={styles.choreNameCell}>
             <View style={styles.choreNameContent}>
               <Ionicons name={assignmentIcon} size={16} color={Colors.textTertiary} />
-              <Text style={styles.choreName} numberOfLines={2}>
+              <Text variant="bodySmall" weight="medium" style={styles.choreName} numberOfLines={2}>
                 {chore.name}
               </Text>
             </View>
@@ -276,17 +288,13 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
             </Pressable>
           </View>
 
-          {/* Grid cells for each profile */}
           {profiles.map(profile => renderGridCell(chore, profile))}
         </View>
 
-        {/* Expanded detail row */}
         {isExpanded && renderExpandedDetail(chore)}
       </View>
     );
   };
-
-  // ---- Main render ----------------------------------------------------------
 
   return (
     <View style={styles.container}>
@@ -305,9 +313,6 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
   );
 };
 
-// ===========================================================================
-// Styles
-// ===========================================================================
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -316,20 +321,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...Shadows.sm,
   } as ViewStyle,
-
-  // -- Empty state -----------------------------------------------------------
   emptyContainer: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: Spacing.xl,
     gap: Spacing.sm,
   },
-  emptyText: {
-    ...Typography.body,
-    color: Colors.textTertiary,
-  },
-
-  // -- Header row (profile avatars) ------------------------------------------
   headerRow: {
     flexDirection: 'row',
     height: AVATAR_HEADER_HEIGHT,
@@ -344,11 +341,6 @@ const styles = StyleSheet.create({
     borderRightWidth: 1,
     borderRightColor: Colors.border,
   },
-  cornerText: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textSecondary,
-  },
   avatarHeaderCell: {
     width: CELL_SIZE,
     alignItems: 'center',
@@ -357,18 +349,12 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
   },
   profileName: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
     textAlign: 'center',
     maxWidth: CELL_SIZE - 8,
   },
-
-  // -- Grid body -------------------------------------------------------------
   gridContent: {
     paddingBottom: Spacing.xs,
   },
-
-  // -- Chore row -------------------------------------------------------------
   choreRow: {
     flexDirection: 'row',
     minHeight: 52,
@@ -394,9 +380,6 @@ const styles = StyleSheet.create({
     marginRight: 4,
   },
   choreName: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.medium,
-    color: Colors.textPrimary,
     flex: 1,
   },
   expandButton: {
@@ -405,8 +388,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-
-  // -- Grid cells ------------------------------------------------------------
   gridCell: {
     width: CELL_SIZE,
     minHeight: 52,
@@ -416,21 +397,15 @@ const styles = StyleSheet.create({
   gridCellPressed: {
     backgroundColor: Colors.surfaceSecondary,
   },
-
-  // -- Check circle (assigned toggle) ----------------------------------------
   checkCircle: {
     width: 32,
     height: 32,
-    borderRadius: 16,
+    borderRadius: BorderRadius.circle,
     borderWidth: 2,
     borderColor: Colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.surface,
-  },
-  checkCircleActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
   },
   checkCircleAssigned: {
     backgroundColor: Colors.primary,
@@ -447,13 +422,9 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   assignStateLabel: {
-    ...Typography.caption,
     fontSize: 8,
-    color: Colors.textTertiary,
     marginTop: 2,
   },
-
-  // -- Count badge (Request Only tab) ----------------------------------------
   countBadge: {
     minWidth: 32,
     height: 28,
@@ -466,16 +437,6 @@ const styles = StyleSheet.create({
   countBadgeActive: {
     backgroundColor: `${Colors.primary}20`,
   },
-  countText: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textTertiary,
-  },
-  countTextActive: {
-    color: Colors.primary,
-  },
-
-  // -- Expanded detail -------------------------------------------------------
   expandedDetail: {
     backgroundColor: Colors.surfaceSecondary,
     paddingHorizontal: Spacing.md,
@@ -484,13 +445,7 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.border,
     gap: Spacing.xs,
   },
-  expandedDescription: {
-    ...Typography.bodySmall,
-    color: Colors.textPrimary,
-  },
   expandedDescriptionEmpty: {
-    ...Typography.bodySmall,
-    color: Colors.textTertiary,
     fontStyle: 'italic',
   },
   expandedMeta: {
@@ -500,14 +455,5 @@ const styles = StyleSheet.create({
   },
   expandedMetaItem: {
     gap: 2,
-  },
-  expandedMetaLabel: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
-  },
-  expandedMetaValue: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
   },
 });

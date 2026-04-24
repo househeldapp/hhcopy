@@ -27,7 +27,13 @@ export default function AppLayout() {
         options={{
           tabBarLabel: 'My Chores',
           title: 'My Chores',
-          tabBarIcon: ({ color }) => <Ionicons name="checkmark-done" size={24} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? 'reorder-three' : 'reorder-three-outline'}
+              size={24}
+              color={color}
+            />
+          ),
         }}
       />
       <Tabs.Screen

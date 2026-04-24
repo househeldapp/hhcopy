@@ -1,16 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  Modal,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  StyleSheet,
-} from 'react-native';
+import { View, Modal, TouchableOpacity, TouchableWithoutFeedback, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
+import { Colors, Spacing, BorderRadius } from '../../constants';
 import { useTutorialStore, useProfileStore } from '../../stores';
 import { tutorialContent } from '../../mocks/tutorials';
+import { Text } from '../ui';
 import type { TutorialId } from '../../types';
 
 interface TutorialPopupProps {
@@ -28,7 +22,6 @@ export const TutorialPopup: React.FC<TutorialPopupProps> = ({ tutorialId }) => {
   const show = shouldShow(tutorialId, profileId);
   const content = tutorialContent.find(t => t.id === tutorialId);
 
-  // Delay render so the screen's gesture system is fully initialized
   useEffect(() => {
     if (show && content) {
       const timer = setTimeout(() => setReady(true), 400);
@@ -76,15 +69,21 @@ export const TutorialPopup: React.FC<TutorialPopupProps> = ({ tutorialId }) => {
                   color={Colors.primary}
                   style={styles.icon}
                 />
-                <Text style={styles.title}>{content.title}</Text>
-                <Text style={styles.body}>{content.body}</Text>
+                <Text variant="h2" style={styles.title}>
+                  {content.title}
+                </Text>
+                <Text variant="body" color={Colors.textSecondary} style={styles.body}>
+                  {content.body}
+                </Text>
 
                 <TouchableOpacity
                   onPress={handleGotIt}
                   style={styles.gotItButton}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.gotItText}>Got it</Text>
+                  <Text variant="button" color={Colors.white}>
+                    Got it
+                  </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -92,7 +91,9 @@ export const TutorialPopup: React.FC<TutorialPopupProps> = ({ tutorialId }) => {
                   style={styles.skipButton}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.skipText}>Skip All Tutorials</Text>
+                  <Text variant="bodySmall" color={Colors.textSecondary} style={styles.skipText}>
+                    Skip All Tutorials
+                  </Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -106,7 +107,7 @@ export const TutorialPopup: React.FC<TutorialPopupProps> = ({ tutorialId }) => {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: Colors.modalBackdrop,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.md,
@@ -133,14 +134,10 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   title: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
     textAlign: 'center',
     marginBottom: Spacing.sm,
   },
   body: {
-    ...Typography.body,
-    color: Colors.textSecondary,
     textAlign: 'center',
     marginBottom: Spacing.md,
   },
@@ -154,10 +151,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 48,
   },
-  gotItText: {
-    ...Typography.button,
-    color: Colors.white,
-  },
   skipButton: {
     marginTop: Spacing.sm,
     paddingVertical: Spacing.xs,
@@ -165,8 +158,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   skipText: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
     textAlign: 'center',
   },
 });

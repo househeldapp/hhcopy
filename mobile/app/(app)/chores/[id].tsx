@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
-  Text,
   ScrollView,
   Pressable,
   StyleSheet,
@@ -11,15 +10,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
-import { Card, Button, Modal, Text as UIText } from '../../../src/components/ui';
+import { Colors, Spacing, BorderRadius } from '../../../src/constants';
+import { Card, Button, Modal, Text, ScreenHero, IconButton } from '../../../src/components/ui';
 import { EffortDots, ChecklistView, PhotoCapture } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore, getDisplayStatus } from '../../../src/stores';
 import type { ChoreStatus } from '../../../src/types';
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 /** Convert "HH:mm" (e.g. "18:00") to "h:mm a" (e.g. "6:00 PM"). */
 function formatDueTime(time: string): string {
@@ -34,7 +29,6 @@ function formatDueTime(time: string): string {
   return `${h}:${m} ${ampm}`;
 }
 
-/** Build a human-readable schedule description from the parent Chore. */
 function getScheduleDescription(chore: {
   scheduleType: string;
   recurrencePattern: string | null;
@@ -72,10 +66,6 @@ function getScheduleDescription(chore: {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Banner config per status
-// ---------------------------------------------------------------------------
-
 interface BannerConfig {
   bg: string;
   label: string;
@@ -110,10 +100,6 @@ function getBannerConfig(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Info Row component
-// ---------------------------------------------------------------------------
-
 const InfoRow: React.FC<{
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
@@ -123,9 +109,17 @@ const InfoRow: React.FC<{
     <View style={infoStyles.iconWrap}>
       <Ionicons name={icon} size={20} color={Colors.textSecondary} />
     </View>
-    <Text style={infoStyles.label}>{label}</Text>
+    <Text variant="body" color={Colors.textSecondary} style={infoStyles.label}>
+      {label}
+    </Text>
     <View style={infoStyles.valueWrap}>
-      {typeof value === 'string' ? <Text style={infoStyles.value}>{value}</Text> : value}
+      {typeof value === 'string' ? (
+        <Text variant="body" weight="medium">
+          {value}
+        </Text>
+      ) : (
+        value
+      )}
     </View>
   </View>
 );
@@ -141,8 +135,6 @@ const infoStyles = StyleSheet.create({
     alignItems: 'center',
   },
   label: {
-    ...Typography.body,
-    color: Colors.textSecondary,
     marginLeft: Spacing.xs,
     flex: 1,
   },
@@ -150,23 +142,12 @@ const infoStyles = StyleSheet.create({
     flexShrink: 0,
     marginLeft: Spacing.xs,
   },
-  value: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.medium,
-  },
 });
-
-// ---------------------------------------------------------------------------
-// Main Screen
-// ---------------------------------------------------------------------------
 
 export default function ChoreDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  // ---- Store selectors ----
-  // Support both instance ID (e.g. from weekly calendar) and chore template ID (e.g. from chart)
   const instance = useChoreStore(
     s => s.choreInstances.find(ci => ci.id === id) ?? s.choreInstances.find(ci => ci.choreId === id)
   );
@@ -185,7 +166,6 @@ export default function ChoreDetailScreen() {
   const activeProfile = useProfileStore(s => s.activeProfile);
   const profiles = useProfileStore(s => s.profiles);
 
-  // ---- Local state ----
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [completionModalVisible, setCompletionModalVisible] = useState(false);
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
@@ -193,7 +173,6 @@ export default function ChoreDetailScreen() {
 
   const isAdmin = activeProfile?.role === 'admin';
 
-  // ---- Derived values ----
   const assigneeName = useMemo(() => {
     if (!instance) return '';
     const found = profiles.find(p => p.id === instance.assignedTo);
@@ -211,7 +190,6 @@ export default function ChoreDetailScreen() {
 
   const hasPhotos = (instance?.photos.length ?? 0) > 0;
 
-  // Admin can complete any chore; members can only complete their own
   const canActOnChore = useMemo(() => {
     if (!instance || !activeProfile) return false;
     if (isAdmin) return true;
@@ -228,11 +206,9 @@ export default function ChoreDetailScreen() {
   const isReadOnly = instance?.status === 'approved' || instance?.status === 'awaiting_approval';
   const displayStatus = instance ? getDisplayStatus(instance) : 'upcoming';
 
-  // Admin completing someone else's chore auto-approves it.
   const shouldAutoApprove =
     !!instance && isAdmin && !!activeProfile && activeProfile.id !== instance.assignedTo;
 
-  // ---- Handlers ----
   const handleMarkComplete = useCallback(() => {
     if (!instance || !id) return;
     if (isComplex) {
@@ -297,24 +273,14 @@ export default function ChoreDetailScreen() {
     [id, removePhoto]
   );
 
-  // ---- Guard: instance not found ----
   if (!instance) {
     return (
       <SafeAreaView style={styles.screen} edges={['top']}>
-        <View style={styles.headerRow}>
-          <Pressable
-            onPress={() => router.back()}
-            style={styles.backButton}
-            accessibilityLabel="Go back"
-            accessibilityRole="button"
-          >
-            <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-          </Pressable>
-          <Text style={styles.headerTitle}>Chore Not Found</Text>
-          <View style={styles.headerRight} />
-        </View>
+        <ScreenHero title="Chore Not Found" onBack={() => router.back()} />
         <View style={styles.centeredEmpty}>
-          <Text style={styles.emptyText}>This chore could not be found.</Text>
+          <Text variant="body" color={Colors.textSecondary}>
+            This chore could not be found.
+          </Text>
         </View>
       </SafeAreaView>
     );
@@ -322,43 +288,30 @@ export default function ChoreDetailScreen() {
 
   const banner = getBannerConfig(displayStatus, instance.xpAwarded, instance.rejectionFeedback);
 
-  // ---- Render ----
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <StatusBar barStyle="dark-content" />
-      {/* ---- Header ---- */}
-      <View style={styles.headerRow}>
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-          accessibilityLabel="Go back"
-          accessibilityRole="button"
-        >
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>
-          {instance.choreName}
-        </Text>
-        <View style={styles.headerRight}>
-          {isAdmin && (
-            <Pressable
+      <ScreenHero
+        title={instance.choreName}
+        onBack={() => router.back()}
+        trailing={
+          isAdmin ? (
+            <IconButton
+              icon="ellipsis-vertical"
               onPress={() => setOverflowOpen(prev => !prev)}
-              style={styles.overflowButton}
-              accessibilityLabel="More options"
-              accessibilityRole="button"
-            >
-              <Ionicons name="ellipsis-vertical" size={22} color={Colors.textSecondary} />
-            </Pressable>
-          )}
-        </View>
-      </View>
+              color={Colors.textSecondary}
+            />
+          ) : undefined
+        }
+      />
 
-      {/* ---- Admin overflow dropdown ---- */}
       {isAdmin && overflowOpen && (
         <View style={styles.overflowMenu}>
           <Pressable onPress={handleApprove} style={styles.overflowItem} accessibilityRole="button">
             <Ionicons name="checkmark-circle-outline" size={20} color={Colors.success} />
-            <Text style={[styles.overflowItemText, { color: Colors.success }]}>Approve</Text>
+            <Text variant="body" weight="medium" color={Colors.success}>
+              Approve
+            </Text>
           </Pressable>
           <Pressable
             onPress={() => {
@@ -369,30 +322,39 @@ export default function ChoreDetailScreen() {
             accessibilityRole="button"
           >
             <Ionicons name="close-circle-outline" size={20} color={Colors.error} />
-            <Text style={[styles.overflowItemText, { color: Colors.error }]}>Reject</Text>
+            <Text variant="body" weight="medium" color={Colors.error}>
+              Reject
+            </Text>
           </Pressable>
         </View>
       )}
 
-      {/* ---- ScrollView content ---- */}
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Status Banner */}
         <View style={[styles.banner, { backgroundColor: banner.bg }]}>
-          <Text style={styles.bannerText}>{banner.label}</Text>
+          <Text variant="body" weight="semiBold" color={Colors.white}>
+            {banner.label}
+          </Text>
           {'subLabel' in banner && banner.subLabel ? (
-            <Text style={styles.bannerSubText}>{banner.subLabel}</Text>
+            <Text variant="bodySmall" color={Colors.white} style={styles.bannerSubSpacing}>
+              {banner.subLabel}
+            </Text>
           ) : null}
         </View>
 
-        {/* Detail Card */}
         <Card style={styles.detailCard}>
-          <Text style={styles.choreName}>{instance.choreName}</Text>
+          <Text variant="h3">{instance.choreName}</Text>
           {instance.choreDescription ? (
-            <Text style={styles.choreDescription}>{instance.choreDescription}</Text>
+            <Text
+              variant="body"
+              color={Colors.textSecondary}
+              style={styles.choreDescriptionSpacing}
+            >
+              {instance.choreDescription}
+            </Text>
           ) : null}
 
           <View style={styles.infoSection}>
@@ -416,10 +378,11 @@ export default function ChoreDetailScreen() {
           </View>
         </Card>
 
-        {/* Checklist Section */}
         {hasChecklist && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Steps to Complete</Text>
+            <Text variant="h4" style={styles.sectionTitleSpacing}>
+              Steps to Complete
+            </Text>
             <ChecklistView
               items={instance.checklist}
               completed={instance.checklistCompleted}
@@ -429,10 +392,11 @@ export default function ChoreDetailScreen() {
           </View>
         )}
 
-        {/* Photo Section */}
         {requiresPhoto && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Photo Proof</Text>
+            <Text variant="h4" style={styles.sectionTitleSpacing}>
+              Photo Proof
+            </Text>
             {isReadOnly ? (
               <PhotoCapture
                 photos={instance.photos}
@@ -450,16 +414,16 @@ export default function ChoreDetailScreen() {
           </View>
         )}
 
-        {/* Approved success text */}
         {instance.status === 'approved' && (
           <View style={styles.successBanner}>
             <Ionicons name="checkmark-circle" size={24} color={Colors.success} />
-            <Text style={styles.successText}>Completed and approved!</Text>
+            <Text variant="bodyLarge" weight="semiBold" color={Colors.success}>
+              Completed and approved!
+            </Text>
           </View>
         )}
       </ScrollView>
 
-      {/* ---- Fixed Action Buttons ---- */}
       <SafeAreaView edges={['bottom']} style={styles.actionBar}>
         {instance.status === 'incomplete' && canActOnChore && (
           <>
@@ -474,7 +438,7 @@ export default function ChoreDetailScreen() {
               disabled={!canComplete}
             />
             {!canComplete && (
-              <Text style={styles.hintText}>
+              <Text variant="caption" color={Colors.textTertiary} style={styles.hintTextSpacing}>
                 {hasChecklist && !allChecklistDone
                   ? 'Complete all checklist items to submit'
                   : 'Photo required'}
@@ -493,7 +457,6 @@ export default function ChoreDetailScreen() {
         {instance.status === 'rejected' && <Button title="Redo" onPress={handleRedo} fullWidth />}
       </SafeAreaView>
 
-      {/* ---- Completion Modal ---- */}
       <Modal
         visible={completionModalVisible}
         onClose={() => setCompletionModalVisible(false)}
@@ -521,7 +484,6 @@ export default function ChoreDetailScreen() {
             </View>
           )}
 
-          {/* Requirements status */}
           <View style={styles.requirementsList}>
             {hasChecklist && (
               <View style={styles.requirementRow}>
@@ -530,12 +492,9 @@ export default function ChoreDetailScreen() {
                   size={20}
                   color={allChecklistDone ? Colors.success : Colors.error}
                 />
-                <UIText
-                  variant="body"
-                  color={allChecklistDone ? Colors.success : Colors.textPrimary}
-                >
+                <Text variant="body" color={allChecklistDone ? Colors.success : Colors.textPrimary}>
                   Complete all steps
-                </UIText>
+                </Text>
               </View>
             )}
             {requiresPhoto && (
@@ -545,14 +504,13 @@ export default function ChoreDetailScreen() {
                   size={20}
                   color={hasPhotos ? Colors.success : Colors.error}
                 />
-                <UIText variant="body" color={hasPhotos ? Colors.success : Colors.textPrimary}>
+                <Text variant="body" color={hasPhotos ? Colors.success : Colors.textPrimary}>
                   Add at least one photo
-                </UIText>
+                </Text>
               </View>
             )}
           </View>
 
-          {/* Modal actions */}
           <View style={styles.modalActions}>
             <Button
               title={
@@ -574,7 +532,6 @@ export default function ChoreDetailScreen() {
         </ScrollView>
       </Modal>
 
-      {/* ---- Reject Feedback Modal ---- */}
       <Modal
         visible={rejectModalVisible}
         onClose={() => {
@@ -583,9 +540,9 @@ export default function ChoreDetailScreen() {
         }}
         title="Reject Chore"
       >
-        <UIText variant="body" style={styles.rejectLabelSpacing}>
+        <Text variant="body" style={styles.rejectLabelSpacing}>
           Feedback for the assignee:
-        </UIText>
+        </Text>
         <RNTextInput
           style={styles.rejectInput}
           value={rejectFeedback}
@@ -618,50 +575,11 @@ export default function ChoreDetailScreen() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
-
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: Colors.background,
   },
-
-  // Header
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.xs,
-    paddingVertical: Spacing.xs,
-    backgroundColor: Colors.background,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-    flex: 1,
-    textAlign: 'center',
-  },
-  headerRight: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  overflowButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  // Overflow menu
   overflowMenu: {
     position: 'absolute',
     top: 56,
@@ -671,7 +589,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
     zIndex: 100,
     elevation: 6,
-    shadowColor: '#000',
+    shadowColor: Colors.black,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.12,
     shadowRadius: 8,
@@ -685,66 +603,37 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     minHeight: 44,
   },
-  overflowItemText: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.medium,
-  },
-
-  // ScrollView
   scrollView: {
     flex: 1,
   },
   scrollContent: {
     paddingBottom: Spacing.lg,
   },
-
-  // Banner
   banner: {
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.md,
   },
-  bannerText: {
-    ...Typography.body,
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-  bannerSubText: {
-    ...Typography.bodySmall,
-    color: Colors.white,
+  bannerSubSpacing: {
     marginTop: 4,
   },
-
-  // Detail Card
   detailCard: {
     marginHorizontal: Spacing.md,
     marginTop: Spacing.md,
   },
-  choreName: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
-  },
-  choreDescription: {
-    ...Typography.body,
-    color: Colors.textSecondary,
+  choreDescriptionSpacing: {
     marginTop: Spacing.xs,
   },
   infoSection: {
     marginTop: Spacing.md,
     gap: Spacing.xs,
   },
-
-  // Sections
   section: {
     marginHorizontal: Spacing.md,
     marginTop: Spacing.md,
   },
-  sectionTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
+  sectionTitleSpacing: {
     marginBottom: Spacing.sm,
   },
-
-  // Success text
   successBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -754,13 +643,6 @@ const styles = StyleSheet.create({
     marginHorizontal: Spacing.md,
     marginTop: Spacing.md,
   },
-  successText: {
-    ...Typography.bodyLarge,
-    color: Colors.success,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-
-  // Action bar (fixed bottom)
   actionBar: {
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.sm,
@@ -768,27 +650,16 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },
-
-  hintText: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
+  hintTextSpacing: {
     textAlign: 'center',
     marginTop: 4,
   },
-
-  // Empty state
   centeredEmpty: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: Spacing.lg,
   },
-  emptyText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-  },
-
-  // Completion modal
   modalScroll: {
     maxHeight: 400,
   },
@@ -808,8 +679,6 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     marginTop: Spacing.xs,
   },
-
-  // Reject modal
   rejectLabelSpacing: {
     marginBottom: Spacing.xs,
   },
@@ -819,7 +688,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.md,
     padding: Spacing.sm,
     minHeight: 80,
-    // RN TextInput can't use <Text variant>; literal 14/20 matches the body text style.
     fontSize: 14,
     lineHeight: 20,
     color: Colors.textPrimary,
