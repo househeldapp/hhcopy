@@ -152,6 +152,17 @@ class RedemptionViewSet(viewsets.ModelViewSet):
             amount=redemption.points_spent,
             reference_id=redemption.id,
         )
+        reason_suffix = f" — {redemption.denial_reason}" if redemption.denial_reason else ""
+        notify(
+            redemption.profile,
+            type=Notification.Type.REWARD_DENIED,
+            title="Reward denied",
+            body=f"Your request for {redemption.reward.name} was denied{reason_suffix}.",
+            data={
+                "redemption_id": str(redemption.id),
+                "reward_id": str(redemption.reward.id),
+            },
+        )
         return Response(RedemptionSerializer(redemption).data)
 
     @action(detail=True, methods=["post"])
