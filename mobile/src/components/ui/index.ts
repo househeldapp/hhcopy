@@ -20,3 +20,4 @@ export { WeekStrip } from './WeekStrip';
 export { QuickActionCircle } from './QuickActionCircle';
 export { CustomTabBar } from './CustomTabBar';
 export { ScreenHero } from './ScreenHero';
+export { PortalSafeModal } from './PortalSafeModal';

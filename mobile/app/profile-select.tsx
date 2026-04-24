@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Modal as RNModal, Alert } from 'react-native';
+import { Alert } from 'react-native';
 
 import { Colors, Spacing, BorderRadius } from '../src/constants';
 import {
@@ -18,7 +18,7 @@ import {
   useAllowanceStore,
 } from '../src/stores';
 import { PushPermissionPrompt } from '../src/components/notifications/PushPermissionPrompt';
-import { Avatar, Button, PinInput, Text } from '../src/components/ui';
+import { Avatar, Button, PinInput, PortalSafeModal, Text } from '../src/components/ui';
 import * as auth from '../src/services/auth';
 import type { Profile } from '../src/types';
 
@@ -445,12 +445,7 @@ export default function ProfileSelect() {
       </SafeAreaView>
 
       {/* PIN Entry Modal */}
-      <RNModal
-        visible={showPinModal}
-        transparent
-        animationType="fade"
-        onRequestClose={handleCancelPin}
-      >
+      <PortalSafeModal visible={showPinModal} animationType="fade" onRequestClose={handleCancelPin}>
         <View style={styles.pinOverlay}>
           <View style={styles.pinCard}>
             {pinProfile && (
@@ -519,7 +514,7 @@ export default function ProfileSelect() {
             </View>
           </View>
         </View>
-      </RNModal>
+      </PortalSafeModal>
 
       {/* Notification Prompt Modal */}
       <PushPermissionPrompt
