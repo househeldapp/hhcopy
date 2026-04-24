@@ -216,12 +216,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
                   </Text>
                 </View>
                 <View style={styles.choreInfoCol}>
-                  <Text
-                    variant="body"
-                    weight="semiBold"
-                    style={styles.choreName}
-                    numberOfLines={1}
-                  >
+                  <Text variant="body" weight="semiBold" style={styles.choreName} numberOfLines={1}>
                     {instance.choreName}
                   </Text>
                   <View style={styles.choreMetaRow}>

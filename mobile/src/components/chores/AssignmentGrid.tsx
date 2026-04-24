@@ -270,12 +270,7 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
           <View style={styles.choreNameCell}>
             <View style={styles.choreNameContent}>
               <Ionicons name={assignmentIcon} size={16} color={Colors.textTertiary} />
-              <Text
-                variant="bodySmall"
-                weight="medium"
-                style={styles.choreName}
-                numberOfLines={2}
-              >
+              <Text variant="bodySmall" weight="medium" style={styles.choreName} numberOfLines={2}>
                 {chore.name}
               </Text>
             </View>

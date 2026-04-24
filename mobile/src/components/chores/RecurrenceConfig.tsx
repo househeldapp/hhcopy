@@ -123,10 +123,7 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
                 style={[styles.patternPill, isActive && styles.patternPillActive]}
                 accessibilityRole="button"
               >
-                <Text
-                  variant="buttonSmall"
-                  color={isActive ? Colors.white : Colors.textSecondary}
-                >
+                <Text variant="buttonSmall" color={isActive ? Colors.white : Colors.textSecondary}>
                   {opt.label}
                 </Text>
               </Pressable>
@@ -220,11 +217,7 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
             </Text>
           )}
 
-          <Text
-            variant="bodySmall"
-            color={Colors.textSecondary}
-            style={styles.labelMarginTop}
-          >
+          <Text variant="bodySmall" color={Colors.textSecondary} style={styles.labelMarginTop}>
             On days
           </Text>
           <View style={styles.weekdayRow}>

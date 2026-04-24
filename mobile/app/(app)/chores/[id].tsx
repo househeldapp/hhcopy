@@ -11,14 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
-import {
-  Card,
-  Button,
-  Modal,
-  Text,
-  ScreenHero,
-  IconButton,
-} from '../../../src/components/ui';
+import { Card, Button, Modal, Text, ScreenHero, IconButton } from '../../../src/components/ui';
 import { EffortDots, ChecklistView, PhotoCapture } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore, getDisplayStatus } from '../../../src/stores';
 import type { ChoreStatus } from '../../../src/types';
@@ -355,7 +348,11 @@ export default function ChoreDetailScreen() {
         <Card style={styles.detailCard}>
           <Text variant="h3">{instance.choreName}</Text>
           {instance.choreDescription ? (
-            <Text variant="body" color={Colors.textSecondary} style={styles.choreDescriptionSpacing}>
+            <Text
+              variant="body"
+              color={Colors.textSecondary}
+              style={styles.choreDescriptionSpacing}
+            >
               {instance.choreDescription}
             </Text>
           ) : null}
@@ -441,11 +438,7 @@ export default function ChoreDetailScreen() {
               disabled={!canComplete}
             />
             {!canComplete && (
-              <Text
-                variant="caption"
-                color={Colors.textTertiary}
-                style={styles.hintTextSpacing}
-              >
+              <Text variant="caption" color={Colors.textTertiary} style={styles.hintTextSpacing}>
                 {hasChecklist && !allChecklistDone
                   ? 'Complete all checklist items to submit'
                   : 'Photo required'}
@@ -499,10 +492,7 @@ export default function ChoreDetailScreen() {
                   size={20}
                   color={allChecklistDone ? Colors.success : Colors.error}
                 />
-                <Text
-                  variant="body"
-                  color={allChecklistDone ? Colors.success : Colors.textPrimary}
-                >
+                <Text variant="body" color={allChecklistDone ? Colors.success : Colors.textPrimary}>
                   Complete all steps
                 </Text>
               </View>

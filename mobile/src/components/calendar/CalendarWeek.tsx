@@ -115,8 +115,7 @@ export const CalendarWeek: React.FC = () => {
 
                 <View style={styles.cardsContainer}>
                   {instances.map(instance => {
-                    const profileColor =
-                      PROFILE_COLORS[instance.assignedTo] || Colors.textTertiary;
+                    const profileColor = PROFILE_COLORS[instance.assignedTo] || Colors.textTertiary;
                     return (
                       <Pressable
                         key={instance.id}

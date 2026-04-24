@@ -89,12 +89,7 @@ export default function DirectNotice() {
         </Section>
 
         <Pressable onPress={() => Linking.openURL(PRIVACY_POLICY_URL)} accessibilityRole="link">
-          <Text
-            variant="body"
-            weight="medium"
-            color={Colors.primary}
-            style={styles.policyLink}
-          >
+          <Text variant="body" weight="medium" color={Colors.primary} style={styles.policyLink}>
             Read the full Privacy Policy →
           </Text>
         </Pressable>
@@ -134,11 +129,7 @@ export default function DirectNotice() {
           </Pressable>
         </View>
 
-        <Text
-          variant="bodySmall"
-          color={Colors.textSecondary}
-          style={styles.nextStepHint}
-        >
+        <Text variant="bodySmall" color={Colors.textSecondary} style={styles.nextStepHint}>
           Next: we&apos;ll verify your identity as a parent via a $0.50 charge to your card —
           refunded immediately. This is an FTC-approved method to confirm you are an adult.
         </Text>

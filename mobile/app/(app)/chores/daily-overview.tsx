@@ -46,7 +46,12 @@ const TodayTaskRow: React.FC<{
 
   return (
     <View style={taskRowStyles.container}>
-      <Text variant="bodySmall" weight="medium" color={Colors.textSecondary} style={taskRowStyles.time}>
+      <Text
+        variant="bodySmall"
+        weight="medium"
+        color={Colors.textSecondary}
+        style={taskRowStyles.time}
+      >
         {formatDueTime(instance.dueTime)}
       </Text>
       <View style={taskRowStyles.middle}>
@@ -237,11 +242,7 @@ export default function DailyOverviewScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <ScreenHero
-        title="Daily Overview"
-        subtitle={formattedDate}
-        onBack={() => router.back()}
-      />
+      <ScreenHero title="Daily Overview" subtitle={formattedDate} onBack={() => router.back()} />
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -349,7 +350,12 @@ export default function DailyOverviewScreen() {
 
           <View style={styles.motivationBanner}>
             <Ionicons name="sparkles" size={18} color={Colors.primary} />
-            <Text variant="body" weight="medium" color={Colors.primary} style={styles.motivationText}>
+            <Text
+              variant="body"
+              weight="medium"
+              color={Colors.primary}
+              style={styles.motivationText}
+            >
               {motivationMessage}
             </Text>
           </View>

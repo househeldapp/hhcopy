@@ -98,12 +98,7 @@ export const CalendarDay: React.FC = () => {
         accessibilityLabel={`${instance.choreName}, ${instance.status}`}
       >
         <View style={styles.choreBlockMain}>
-          <Text
-            variant="body"
-            weight="semiBold"
-            style={styles.choreBlockName}
-            numberOfLines={1}
-          >
+          <Text variant="body" weight="semiBold" style={styles.choreBlockName} numberOfLines={1}>
             {instance.choreName}
           </Text>
           <View style={styles.choreBlockMeta}>

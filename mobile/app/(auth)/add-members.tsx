@@ -189,7 +189,12 @@ export default function AddMembers() {
               <View
                 style={[styles.avatarSmall, { backgroundColor: m.avatarColor ?? Colors.border }]}
               >
-                <Text variant="body" weight="bold" color={Colors.white} style={styles.avatarInitial}>
+                <Text
+                  variant="body"
+                  weight="bold"
+                  color={Colors.white}
+                  style={styles.avatarInitial}
+                >
                   {m.name.charAt(0).toUpperCase()}
                 </Text>
               </View>

@@ -134,11 +134,7 @@ export default function RewardDetail() {
           <Text variant="body" color={Colors.textSecondary}>
             Your balance:
           </Text>
-          <Text
-            variant="body"
-            weight="bold"
-            color={canAfford ? Colors.textPrimary : Colors.error}
-          >
+          <Text variant="body" weight="bold" color={canAfford ? Colors.textPrimary : Colors.error}>
             {pointsBalance} pts
           </Text>
         </View>
@@ -222,11 +218,7 @@ export default function RewardDetail() {
 
         {scheduledDate && (
           <>
-            <Text
-              variant="caption"
-              color={Colors.textTertiary}
-              style={styles.summaryLabelSpacing}
-            >
+            <Text variant="caption" color={Colors.textTertiary} style={styles.summaryLabelSpacing}>
               Scheduled
             </Text>
             <Text variant="body" weight="semiBold">

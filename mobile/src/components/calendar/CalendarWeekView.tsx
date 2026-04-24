@@ -228,11 +228,7 @@ export function CalendarWeekView() {
                             {ci.choreName}
                           </Text>
                           {subtitle ? (
-                            <Text
-                              variant="caption"
-                              color={Colors.textSecondary}
-                              numberOfLines={1}
-                            >
+                            <Text variant="caption" color={Colors.textSecondary} numberOfLines={1}>
                               {subtitle}
                             </Text>
                           ) : null}
