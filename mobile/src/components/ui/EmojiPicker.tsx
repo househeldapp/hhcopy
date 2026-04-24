@@ -1,15 +1,8 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Modal as RNModal,
-  Dimensions,
-} from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
+import { PortalSafeModal } from './PortalSafeModal';
 import type { IconCategory } from '../../constants';
 
 interface EmojiPickerProps {
@@ -40,22 +33,17 @@ export function EmojiPicker({
   };
 
   return (
-    <RNModal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <PortalSafeModal visible={visible} onRequestClose={onClose} animationType="slide">
       <View style={styles.overlay}>
         <Pressable style={styles.backdrop} onPress={onClose} />
         <View style={styles.card}>
-          {/* Handle bar */}
           <View style={styles.handleBar} />
-
-          {/* Header */}
           <View style={styles.header}>
             <Text style={styles.title}>{title}</Text>
             <Pressable onPress={onClose} style={styles.closeButton} hitSlop={8}>
               <Ionicons name="close" size={24} color={Colors.textSecondary} />
             </Pressable>
           </View>
-
-          {/* Emoji grid */}
           <ScrollView
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollContent}
@@ -82,7 +70,7 @@ export function EmojiPicker({
           </ScrollView>
         </View>
       </View>
-    </RNModal>
+    </PortalSafeModal>
   );
 }
 

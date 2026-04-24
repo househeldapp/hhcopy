@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   Image,
-  Modal as RNModal,
   StyleSheet,
   StatusBar,
 } from 'react-native';
@@ -15,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
-import { Avatar, Toast, EmptyState } from '../../../src/components/ui';
+import { Avatar, PortalSafeModal, Toast, EmptyState } from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
 
 type Tab = 'chores' | 'rewards';
@@ -281,7 +280,7 @@ export default function ApprovalsScreen() {
           const checklistProgress = getChecklistProgress(ci);
           const dollarValue = (ci.rewardPoints * 0.01).toFixed(2);
           return (
-            <RNModal visible transparent animationType="slide" onRequestClose={closeChorePopup}>
+            <PortalSafeModal visible onRequestClose={closeChorePopup} animationType="slide">
               <View style={styles.popupOverlay}>
                 <View style={styles.popupContainer}>
                   {/* Popup header */}
@@ -435,7 +434,7 @@ export default function ApprovalsScreen() {
                   </ScrollView>
                 </View>
               </View>
-            </RNModal>
+            </PortalSafeModal>
           );
         })()}
 
@@ -466,7 +465,7 @@ export default function ApprovalsScreen() {
           };
 
           return (
-            <RNModal visible transparent animationType="slide" onRequestClose={closeRewardPopup}>
+            <PortalSafeModal visible onRequestClose={closeRewardPopup} animationType="slide">
               <View style={styles.popupOverlay}>
                 <View style={styles.popupContainer}>
                   {/* Popup header */}
@@ -572,16 +571,15 @@ export default function ApprovalsScreen() {
                   </ScrollView>
                 </View>
               </View>
-            </RNModal>
+            </PortalSafeModal>
           );
         })()}
 
       {/* Photo Full-Screen Modal */}
-      <RNModal
+      <PortalSafeModal
         visible={photoModalUri !== null}
-        transparent
-        animationType="fade"
         onRequestClose={() => setPhotoModalUri(null)}
+        animationType="fade"
       >
         <View style={styles.photoOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setPhotoModalUri(null)} />
@@ -594,7 +592,7 @@ export default function ApprovalsScreen() {
             <Image source={{ uri: photoModalUri }} style={styles.photoFull} resizeMode="contain" />
           )}
         </View>
-      </RNModal>
+      </PortalSafeModal>
 
       <Toast
         message={toastMessage}

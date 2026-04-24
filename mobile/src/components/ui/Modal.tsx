@@ -1,14 +1,8 @@
 import React from 'react';
-import {
-  Modal as RNModal,
-  View,
-  Pressable,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-} from 'react-native';
+import { View, Pressable, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { Colors, Spacing, BorderRadius } from '../../constants';
 import { IconButton } from './IconButton';
+import { PortalSafeModal } from './PortalSafeModal';
 import { Text } from './Text';
 
 interface ModalProps {
@@ -20,15 +14,8 @@ interface ModalProps {
 
 export const Modal: React.FC<ModalProps> = ({ visible, onClose, title, children }) => {
   return (
-    <RNModal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-      statusBarTranslucent
-    >
+    <PortalSafeModal visible={visible} onRequestClose={onClose} animationType="fade">
       <View style={styles.overlay}>
-        {/* Backdrop — sibling so it doesn't steal touches from card children */}
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -36,7 +23,6 @@ export const Modal: React.FC<ModalProps> = ({ visible, onClose, title, children 
           pointerEvents="box-none"
         >
           <View style={styles.card}>
-            {/* Header */}
             <View style={styles.header}>
               {title ? (
                 <Text variant="h3" numberOfLines={2} style={styles.title}>
@@ -47,13 +33,11 @@ export const Modal: React.FC<ModalProps> = ({ visible, onClose, title, children 
               )}
               <IconButton icon="close" size={40} color={Colors.textSecondary} onPress={onClose} />
             </View>
-
-            {/* Content */}
             <View style={styles.content}>{children}</View>
           </View>
         </KeyboardAvoidingView>
       </View>
-    </RNModal>
+    </PortalSafeModal>
   );
 };
 
