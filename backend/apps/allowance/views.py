@@ -12,6 +12,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.notifications.models import Notification
+from apps.notifications.services import notify
 from apps.users.models import Household, Profile
 
 from .models import AllowanceConfig, AllowancePayment, PointAdjustment, PointTransaction
@@ -84,6 +86,17 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
             amount=payment.amount,
             reference_id=payment.id,
         )
+        period_suffix = f" for {payment.period_label}" if payment.period_label else ""
+        notify(
+            profile,
+            type=Notification.Type.ALLOWANCE_PAID,
+            title="Allowance paid!",
+            body=f"You received {payment.amount} pts{period_suffix}.",
+            data={
+                "payment_id": str(payment.id),
+                "amount_points": payment.amount,
+            },
+        )
         return Response(AllowancePaymentSerializer(payment).data)
 
     @action(detail=True, methods=["post"])
@@ -102,6 +115,13 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
             description=payment.period_label or "Allowance declined",
             amount=0,
             reference_id=payment.id,
+        )
+        notify(
+            payment.profile,
+            type=Notification.Type.ALLOWANCE_DECLINED,
+            title="Allowance declined",
+            body="Your allowance payment was declined. Contact your parent.",
+            data={"payment_id": str(payment.id)},
         )
         return Response(AllowancePaymentSerializer(payment).data)
 
