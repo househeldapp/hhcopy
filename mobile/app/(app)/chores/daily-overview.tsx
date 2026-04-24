@@ -1,20 +1,15 @@
 import React, { useEffect, useMemo } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
+import { View, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, subDays } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
-import { Card, ProgressRing, Avatar } from '../../../src/components/ui';
+import { Colors, Spacing, BorderRadius } from '../../../src/constants';
+import { Card, ProgressRing, Avatar, Text, ScreenHero } from '../../../src/components/ui';
 import { EffortDots, ChoreStatusBadge } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import type { ChoreInstance } from '../../../src/types';
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/** Convert "HH:mm" to "h:mm a" (e.g. "18:00" -> "6:00 PM"). */
 function formatDueTime(time: string): string {
   if (!time) return '';
   const [hStr, mStr] = time.split(':');
@@ -27,14 +22,9 @@ function formatDueTime(time: string): string {
   return `${h}:${m} ${period}`;
 }
 
-/** Sort instances by dueTime ascending. */
 function sortByTime(a: ChoreInstance, b: ChoreInstance): number {
   return a.dueTime.localeCompare(b.dueTime);
 }
-
-// ---------------------------------------------------------------------------
-// Mock Streak Data
-// ---------------------------------------------------------------------------
 
 interface StreakItem {
   label: string;
@@ -48,10 +38,6 @@ const MOCK_STREAKS: StreakItem[] = [
   { label: 'Take Out Trash', days: 2, icon: 'trash-outline' },
 ];
 
-// ---------------------------------------------------------------------------
-// Today's Task Row
-// ---------------------------------------------------------------------------
-
 const TodayTaskRow: React.FC<{
   instance: ChoreInstance;
   profileName: string;
@@ -60,10 +46,15 @@ const TodayTaskRow: React.FC<{
 
   return (
     <View style={taskRowStyles.container}>
-      <Text style={taskRowStyles.time}>{formatDueTime(instance.dueTime)}</Text>
+      <Text variant="bodySmall" weight="medium" color={Colors.textSecondary} style={taskRowStyles.time}>
+        {formatDueTime(instance.dueTime)}
+      </Text>
       <View style={taskRowStyles.middle}>
         <Text
-          style={[taskRowStyles.name, isCompleted && taskRowStyles.nameCompleted]}
+          variant="body"
+          weight="semiBold"
+          color={isCompleted ? Colors.textTertiary : Colors.textPrimary}
+          style={isCompleted ? taskRowStyles.nameCompleted : undefined}
           numberOfLines={1}
         >
           {instance.choreName}
@@ -87,33 +78,20 @@ const taskRowStyles = StyleSheet.create({
     gap: Spacing.xs,
   },
   time: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.medium,
-    color: Colors.textSecondary,
     width: 68,
   },
   middle: {
     flex: 1,
     gap: 4,
   },
-  name: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-  },
   nameCompleted: {
     textDecorationLine: 'line-through',
-    color: Colors.textTertiary,
   },
   right: {
     alignItems: 'flex-end',
     gap: 4,
   },
 });
-
-// ---------------------------------------------------------------------------
-// Yesterday Chore Row
-// ---------------------------------------------------------------------------
 
 const YesterdayRow: React.FC<{ instance: ChoreInstance }> = ({ instance }) => {
   const isCompleted = instance.status === 'approved' || instance.status === 'awaiting_approval';
@@ -129,12 +107,14 @@ const YesterdayRow: React.FC<{ instance: ChoreInstance }> = ({ instance }) => {
         )}
       </View>
       <Text
-        style={[yesterdayRowStyles.name, isCompleted && yesterdayRowStyles.nameCompleted]}
+        variant="body"
+        color={isCompleted ? Colors.textSecondary : Colors.textPrimary}
+        style={yesterdayRowStyles.name}
         numberOfLines={1}
       >
         {instance.choreName}
       </Text>
-      <Text style={yesterdayRowStyles.points}>
+      <Text variant="caption" weight="semiBold" color={Colors.secondary}>
         {isCompleted ? `+${instance.rewardPoints} pts` : 'Missed'}
       </Text>
     </View>
@@ -159,31 +139,19 @@ const yesterdayRowStyles = StyleSheet.create({
     alignItems: 'center',
   },
   name: {
-    ...Typography.body,
-    color: Colors.textPrimary,
     flex: 1,
   },
-  nameCompleted: {
-    color: Colors.textSecondary,
-  },
-  points: {
-    ...Typography.caption,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.secondary,
-  },
 });
-
-// ---------------------------------------------------------------------------
-// Streak Row
-// ---------------------------------------------------------------------------
 
 const StreakRow: React.FC<{ streak: StreakItem }> = ({ streak }) => (
   <View style={streakStyles.row}>
     <Ionicons name={streak.icon} size={18} color={Colors.primary} />
-    <Text style={streakStyles.label} numberOfLines={1}>
+    <Text variant="body" style={streakStyles.label} numberOfLines={1}>
       {streak.label}
     </Text>
-    <Text style={streakStyles.days}>🔥 {streak.days}</Text>
+    <Text variant="bodySmall" weight="semiBold" color={Colors.primary}>
+      🔥 {streak.days}
+    </Text>
   </View>
 );
 
@@ -196,20 +164,9 @@ const streakStyles = StyleSheet.create({
     gap: Spacing.xs,
   },
   label: {
-    ...Typography.body,
-    color: Colors.textPrimary,
     flex: 1,
   },
-  days: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.primary,
-  },
 });
-
-// ---------------------------------------------------------------------------
-// Main Screen
-// ---------------------------------------------------------------------------
 
 export default function DailyOverviewScreen() {
   const router = useRouter();
@@ -230,7 +187,6 @@ export default function DailyOverviewScreen() {
   const formattedDate = format(today, 'EEEE, MMM d');
   const yesterdayStr = format(subDays(today, 1), 'yyyy-MM-dd');
 
-  // Profile name lookup
   const profileNameMap = useMemo(() => {
     const map: Record<string, string> = {};
     for (const p of profiles) {
@@ -239,7 +195,6 @@ export default function DailyOverviewScreen() {
     return map;
   }, [profiles]);
 
-  // Today's instances (optionally filtered by active profile)
   const isAdmin = activeProfile?.role === 'admin';
   const profileFilter = isAdmin ? undefined : activeProfile?.id;
 
@@ -255,7 +210,6 @@ export default function DailyOverviewScreen() {
   const todayTotal = todayInstances.length;
   const todayProgress = todayTotal > 0 ? todayCompleted / todayTotal : 0;
 
-  // Yesterday's instances
   const yesterdayInstances = useMemo(() => {
     const all = getInstancesForDate(yesterdayStr);
     if (profileFilter) {
@@ -276,7 +230,6 @@ export default function DailyOverviewScreen() {
     [yesterdayInstances]
   );
 
-  // Motivation message
   const motivationMessage =
     todayCompleted > 0 || yesterdayCompleted >= yesterdayTotal * 0.8
       ? "Great job! You're on a roll!"
@@ -284,34 +237,21 @@ export default function DailyOverviewScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
+      <ScreenHero
+        title="Daily Overview"
+        subtitle={formattedDate}
+        onBack={() => router.back()}
+      />
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <Pressable
-            onPress={() => router.back()}
-            style={styles.backButton}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            hitSlop={8}
-          >
-            <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-          </Pressable>
-          <View style={styles.headerText}>
-            <Text style={styles.headerTitle}>Daily Overview</Text>
-            <Text style={styles.headerDate}>{formattedDate}</Text>
-          </View>
-        </View>
-
-        {/* Today's Schedule Card */}
         <Card style={styles.card}>
           <View style={styles.cardHeader}>
             <View style={styles.cardHeaderLeft}>
               <Ionicons name="today-outline" size={20} color={Colors.primary} />
-              <Text style={styles.cardTitle}>Today&apos;s Tasks</Text>
+              <Text variant="h4">Today&apos;s Tasks</Text>
             </View>
             <ProgressRing
               progress={todayProgress}
@@ -324,7 +264,7 @@ export default function DailyOverviewScreen() {
             />
           </View>
 
-          <Text style={styles.cardSummary}>
+          <Text variant="body" color={Colors.textSecondary} style={styles.cardSummarySpacing}>
             {todayTotal} {todayTotal === 1 ? 'Chore' : 'Chores'} today
           </Text>
 
@@ -339,40 +279,49 @@ export default function DailyOverviewScreen() {
               ))}
             </View>
           ) : (
-            <Text style={styles.noTasksText}>No chores scheduled for today.</Text>
+            <Text variant="body" color={Colors.textTertiary} style={styles.noTasksText}>
+              No chores scheduled for today.
+            </Text>
           )}
         </Card>
 
-        {/* Yesterday's Recap Card */}
         <Card style={styles.card}>
           <View style={styles.cardHeader}>
             <View style={styles.cardHeaderLeft}>
               <Ionicons name="time-outline" size={20} color={Colors.secondary} />
-              <Text style={styles.cardTitle}>Yesterday&apos;s Recap</Text>
+              <Text variant="h4">Yesterday&apos;s Recap</Text>
             </View>
           </View>
 
-          {/* Stats row */}
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>
+              <Text variant="bodyLarge" weight="bold">
                 {yesterdayCompleted}/{yesterdayTotal}
               </Text>
-              <Text style={styles.statLabel}>Completed</Text>
+              <Text variant="caption" color={Colors.textSecondary} style={styles.statLabelSpacing}>
+                Completed
+              </Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>{yesterdayPoints}</Text>
-              <Text style={styles.statLabel}>Points Earned</Text>
+              <Text variant="bodyLarge" weight="bold">
+                {yesterdayPoints}
+              </Text>
+              <Text variant="caption" color={Colors.textSecondary} style={styles.statLabelSpacing}>
+                Points Earned
+              </Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>🔥 3</Text>
-              <Text style={styles.statLabel}>Streak</Text>
+              <Text variant="bodyLarge" weight="bold">
+                🔥 3
+              </Text>
+              <Text variant="caption" color={Colors.textSecondary} style={styles.statLabelSpacing}>
+                Streak
+              </Text>
             </View>
           </View>
 
-          {/* Yesterday's chore list */}
           {yesterdayInstances.length > 0 ? (
             <View style={styles.taskList}>
               {yesterdayInstances.map(instance => (
@@ -380,16 +329,17 @@ export default function DailyOverviewScreen() {
               ))}
             </View>
           ) : (
-            <Text style={styles.noTasksText}>No chores yesterday.</Text>
+            <Text variant="body" color={Colors.textTertiary} style={styles.noTasksText}>
+              No chores yesterday.
+            </Text>
           )}
         </Card>
 
-        {/* Streak & Motivation Section */}
         <Card style={styles.card}>
           <View style={styles.cardHeader}>
             <View style={styles.cardHeaderLeft}>
               <Ionicons name="flame-outline" size={20} color={Colors.warning} />
-              <Text style={styles.cardTitle}>Active Streaks</Text>
+              <Text variant="h4">Active Streaks</Text>
             </View>
           </View>
 
@@ -399,17 +349,15 @@ export default function DailyOverviewScreen() {
 
           <View style={styles.motivationBanner}>
             <Ionicons name="sparkles" size={18} color={Colors.primary} />
-            <Text style={styles.motivationText}>{motivationMessage}</Text>
+            <Text variant="body" weight="medium" color={Colors.primary} style={styles.motivationText}>
+              {motivationMessage}
+            </Text>
           </View>
         </Card>
       </ScrollView>
     </SafeAreaView>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
 
 const styles = StyleSheet.create({
   screen: {
@@ -423,36 +371,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.lg,
   },
-
-  // Header
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingVertical: Spacing.sm,
-    gap: Spacing.sm,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: BorderRadius.circle,
-  },
-  headerText: {
-    flex: 1,
-    paddingTop: 2,
-  },
-  headerTitle: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
-  },
-  headerDate: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-
-  // Cards
   card: {
     marginTop: Spacing.md,
   },
@@ -467,31 +385,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.xs,
   },
-  cardTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-  },
-  cardSummary: {
-    ...Typography.body,
-    color: Colors.textSecondary,
+  cardSummarySpacing: {
     marginBottom: Spacing.sm,
   },
-
-  // Task list
   taskList: {
     borderTopWidth: 1,
     borderTopColor: Colors.border,
     paddingTop: Spacing.xs,
   },
-
   noTasksText: {
-    ...Typography.body,
-    color: Colors.textTertiary,
     textAlign: 'center',
     paddingVertical: Spacing.md,
   },
-
-  // Stats row
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -505,14 +410,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
   },
-  statValue: {
-    ...Typography.bodyLarge,
-    fontFamily: Typography.fontFamily.bold,
-    color: Colors.textPrimary,
-  },
-  statLabel: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
+  statLabelSpacing: {
     marginTop: 2,
   },
   statDivider: {
@@ -520,8 +418,6 @@ const styles = StyleSheet.create({
     height: 28,
     backgroundColor: Colors.border,
   },
-
-  // Motivation
   motivationBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -533,9 +429,6 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
   },
   motivationText: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.medium,
-    color: Colors.primary,
     flex: 1,
   },
 });
