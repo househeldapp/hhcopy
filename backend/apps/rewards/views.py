@@ -12,6 +12,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.allowance.models import PointTransaction
+from apps.notifications.models import Notification
+from apps.notifications.services import notify
 from apps.users.models import Household, Profile
 
 from .models import Redemption, Reward
@@ -113,6 +115,16 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         redemption.approved_by = approver
         redemption.processed_at = datetime.now(UTC)
         redemption.save()
+        notify(
+            redemption.profile,
+            type=Notification.Type.REWARD_APPROVED,
+            title="Reward approved!",
+            body=f"Your {redemption.reward.name} is ready.",
+            data={
+                "redemption_id": str(redemption.id),
+                "reward_id": str(redemption.reward.id),
+            },
+        )
         return Response(RedemptionSerializer(redemption).data)
 
     @action(detail=True, methods=["post"])
