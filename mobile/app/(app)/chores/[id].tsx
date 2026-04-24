@@ -494,7 +494,7 @@ export default function ChoreDetailScreen() {
                 />
                 <Text variant="body" color={allChecklistDone ? Colors.success : Colors.textPrimary}>
                   Complete all steps
-                </Text>
+                </UIText>
               </View>
             )}
             {requiresPhoto && (
@@ -506,7 +506,7 @@ export default function ChoreDetailScreen() {
                 />
                 <Text variant="body" color={hasPhotos ? Colors.success : Colors.textPrimary}>
                   Add at least one photo
-                </Text>
+                </UIText>
               </View>
             )}
           </View>
