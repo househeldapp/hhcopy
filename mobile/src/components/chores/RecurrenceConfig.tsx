@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, TextInput as RNTextInput, StyleSheet } from 'react-native';
+import { View, Pressable, TextInput as RNTextInput, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
+import { Colors, Spacing, BorderRadius } from '../../constants';
 import { DateWheelPicker } from '../ui/DateWheelPicker';
+import { Text } from '../ui';
 import type { MonthlyRule } from '../../types';
 
 interface RecurrenceConfigProps {
   scheduleType: 'recurring' | 'on_request';
   recurrencePattern: 'daily' | 'weekly' | 'bi_weekly' | 'monthly' | 'custom';
   recurrenceInterval: number;
-  recurrenceDays: number[]; // 0=Sun..6=Sat for weekly
+  recurrenceDays: number[];
   completeByTime: string;
   monthlyDays: number[];
   monthlyRules: MonthlyRule[];
@@ -80,7 +81,6 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
   onChangeMonthlyDays,
   onChangeMonthlyRules,
 }) => {
-  // Custom rule builder state
   const [ruleOrdinal, setRuleOrdinal] = useState(1);
   const [ruleDayOfWeek, setRuleDayOfWeek] = useState(1);
 
@@ -109,9 +109,10 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Pattern Selector */}
       <View style={styles.section}>
-        <Text style={styles.label}>Recurrence Pattern</Text>
+        <Text variant="bodySmall" color={Colors.textSecondary}>
+          Recurrence Pattern
+        </Text>
         <View style={styles.patternRow}>
           {PATTERN_OPTIONS.map(opt => {
             const isActive = recurrencePattern === opt.value;
@@ -120,8 +121,12 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
                 key={opt.value}
                 onPress={() => onChangePattern(opt.value)}
                 style={[styles.patternPill, isActive && styles.patternPillActive]}
+                accessibilityRole="button"
               >
-                <Text style={[styles.patternPillText, isActive && styles.patternPillTextActive]}>
+                <Text
+                  variant="buttonSmall"
+                  color={isActive ? Colors.white : Colors.textSecondary}
+                >
                   {opt.label}
                 </Text>
               </Pressable>
@@ -130,14 +135,17 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
         </View>
       </View>
 
-      {/* Daily: interval input */}
       {recurrencePattern === 'daily' && (
         <View style={styles.section}>
-          <Text style={styles.label}>Repeat every</Text>
+          <Text variant="bodySmall" color={Colors.textSecondary}>
+            Repeat every
+          </Text>
           <View style={styles.intervalRow}>
             <Pressable
               onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
               style={styles.stepperButton}
+              accessibilityRole="button"
+              accessibilityLabel="Decrease interval"
             >
               <Ionicons name="remove" size={20} color={Colors.primary} />
             </Pressable>
@@ -154,24 +162,31 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
             <Pressable
               onPress={() => onChangeInterval(recurrenceInterval + 1)}
               style={styles.stepperButton}
+              accessibilityRole="button"
+              accessibilityLabel="Increase interval"
             >
               <Ionicons name="add" size={20} color={Colors.primary} />
             </Pressable>
-            <Text style={styles.intervalSuffix}>{recurrenceInterval === 1 ? 'day' : 'days'}</Text>
+            <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
+              {recurrenceInterval === 1 ? 'day' : 'days'}
+            </Text>
           </View>
         </View>
       )}
 
-      {/* Weekly / Bi-Weekly: interval + day toggles */}
       {(recurrencePattern === 'weekly' || recurrencePattern === 'bi_weekly') && (
         <View style={styles.section}>
           {recurrencePattern === 'weekly' && (
             <>
-              <Text style={styles.label}>Repeat every</Text>
+              <Text variant="bodySmall" color={Colors.textSecondary}>
+                Repeat every
+              </Text>
               <View style={styles.intervalRow}>
                 <Pressable
                   onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
                   style={styles.stepperButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Decrease interval"
                 >
                   <Ionicons name="remove" size={20} color={Colors.primary} />
                 </Pressable>
@@ -188,20 +203,30 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
                 <Pressable
                   onPress={() => onChangeInterval(recurrenceInterval + 1)}
                   style={styles.stepperButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Increase interval"
                 >
                   <Ionicons name="add" size={20} color={Colors.primary} />
                 </Pressable>
-                <Text style={styles.intervalSuffix}>
+                <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
                   {recurrenceInterval === 1 ? 'week' : 'weeks'}
                 </Text>
               </View>
             </>
           )}
           {recurrencePattern === 'bi_weekly' && (
-            <Text style={styles.infoText}>Repeats every 2 weeks</Text>
+            <Text variant="bodySmall" color={Colors.textSecondary} style={styles.infoText}>
+              Repeats every 2 weeks
+            </Text>
           )}
 
-          <Text style={[styles.label, { marginTop: Spacing.sm }]}>On days</Text>
+          <Text
+            variant="bodySmall"
+            color={Colors.textSecondary}
+            style={styles.labelMarginTop}
+          >
+            On days
+          </Text>
           <View style={styles.weekdayRow}>
             {WEEKDAY_LABELS.map((label, index) => {
               const isSelected = recurrenceDays.includes(index);
@@ -210,8 +235,13 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
                   key={index}
                   onPress={() => toggleWeekday(index)}
                   style={[styles.weekdayButton, isSelected && styles.weekdayButtonSelected]}
+                  accessibilityRole="button"
                 >
-                  <Text style={[styles.weekdayText, isSelected && styles.weekdayTextSelected]}>
+                  <Text
+                    variant="caption"
+                    weight={isSelected ? 'semiBold' : 'regular'}
+                    color={isSelected ? Colors.white : Colors.textSecondary}
+                  >
                     {label}
                   </Text>
                 </Pressable>
@@ -221,10 +251,11 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
         </View>
       )}
 
-      {/* Monthly: Day-of-month grid (1-28) — multi-select */}
       {recurrencePattern === 'monthly' && (
         <View style={styles.section}>
-          <Text style={styles.label}>Days of Month</Text>
+          <Text variant="bodySmall" color={Colors.textSecondary}>
+            Days of Month
+          </Text>
           <View style={styles.monthGrid}>
             {MONTH_DAYS.map(day => {
               const isActive = monthlyDays.includes(day);
@@ -241,15 +272,20 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
                     }
                   }}
                   style={[styles.monthDayCell, isActive && styles.monthDayCellActive]}
+                  accessibilityRole="button"
                 >
-                  <Text style={[styles.monthDayText, isActive && styles.monthDayTextActive]}>
+                  <Text
+                    variant="bodySmall"
+                    weight={isActive ? 'semiBold' : 'medium'}
+                    color={isActive ? Colors.white : Colors.textSecondary}
+                  >
                     {day}
                   </Text>
                 </Pressable>
               );
             })}
           </View>
-          <Text style={styles.previewText}>
+          <Text variant="bodySmall" color={Colors.textTertiary} style={styles.previewText}>
             {monthlyDays.length === 1
               ? `${getOrdinalSuffix(monthlyDays[0])} of every month`
               : monthlyDays.length === 2
@@ -259,23 +295,25 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
         </View>
       )}
 
-      {/* Custom: Multiple ordinal+day-of-week rules */}
       {recurrencePattern === 'custom' && (
         <View style={styles.section}>
-          <Text style={styles.label}>Schedule Rules</Text>
+          <Text variant="bodySmall" color={Colors.textSecondary}>
+            Schedule Rules
+          </Text>
 
-          {/* Existing rule chips */}
           <View style={styles.ruleChips}>
             {monthlyRules.map((rule, idx) => (
               <View key={`${rule.ordinal}-${rule.dayOfWeek}`} style={styles.ruleChip}>
-                <Text style={styles.ruleChipText}>
+                <Text variant="bodySmall" weight="medium" color={Colors.white}>
                   {ORDINAL_LABELS[rule.ordinal - 1]} {DAY_NAMES_FULL[rule.dayOfWeek]}
                 </Text>
                 <Pressable
                   onPress={() => removeCustomRule(idx)}
                   hitSlop={8}
                   disabled={monthlyRules.length <= 1}
-                  style={monthlyRules.length <= 1 ? { opacity: 0.3 } : undefined}
+                  style={monthlyRules.length <= 1 ? styles.disabledRemove : undefined}
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove rule"
                 >
                   <Ionicons name="close-circle" size={18} color={Colors.error} />
                 </Pressable>
@@ -283,7 +321,6 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
             ))}
           </View>
 
-          {/* Add rule selector */}
           <View style={styles.addRuleSection}>
             <View style={styles.addRuleRow}>
               {ORDINALS.map(o => {
@@ -293,12 +330,12 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
                     key={o.value}
                     onPress={() => setRuleOrdinal(o.value)}
                     style={[styles.ruleSelectChip, isActive && styles.ruleSelectChipActive]}
+                    accessibilityRole="button"
                   >
                     <Text
-                      style={[
-                        styles.ruleSelectChipText,
-                        isActive && styles.ruleSelectChipTextActive,
-                      ]}
+                      variant="caption"
+                      weight={isActive ? 'semiBold' : 'regular'}
+                      color={isActive ? Colors.white : Colors.textSecondary}
                     >
                       {o.label}
                     </Text>
@@ -314,12 +351,12 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
                     key={index}
                     onPress={() => setRuleDayOfWeek(index)}
                     style={[styles.ruleSelectChip, isActive && styles.ruleSelectChipActive]}
+                    accessibilityRole="button"
                   >
                     <Text
-                      style={[
-                        styles.ruleSelectChipText,
-                        isActive && styles.ruleSelectChipTextActive,
-                      ]}
+                      variant="caption"
+                      weight={isActive ? 'semiBold' : 'regular'}
+                      color={isActive ? Colors.white : Colors.textSecondary}
                     >
                       {label}
                     </Text>
@@ -333,13 +370,14 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
               accessibilityRole="button"
             >
               <Ionicons name="add-circle" size={20} color={Colors.primary} />
-              <Text style={styles.addRuleButtonText}>Add Rule</Text>
+              <Text variant="body" weight="semiBold" color={Colors.primary}>
+                Add Rule
+              </Text>
             </Pressable>
           </View>
 
-          {/* Preview */}
           {monthlyRules.length > 0 && (
-            <Text style={styles.previewText}>
+            <Text variant="bodySmall" color={Colors.textTertiary} style={styles.previewText}>
               {monthlyRules
                 .map(r => `${ORDINAL_LABELS[r.ordinal - 1]} ${DAY_NAMES_FULL[r.dayOfWeek]}`)
                 .join(' and ')}{' '}
@@ -349,7 +387,6 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
         </View>
       )}
 
-      {/* Complete By Time */}
       <View style={styles.section}>
         <DateWheelPicker
           label="Complete By Time"
@@ -378,9 +415,8 @@ const styles = StyleSheet.create({
   section: {
     gap: 6,
   },
-  label: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
+  labelMarginTop: {
+    marginTop: Spacing.sm,
   },
   patternRow: {
     flexDirection: 'row',
@@ -399,13 +435,6 @@ const styles = StyleSheet.create({
   patternPillActive: {
     backgroundColor: Colors.primary,
   },
-  patternPillText: {
-    ...Typography.buttonSmall,
-    color: Colors.textSecondary,
-  },
-  patternPillTextActive: {
-    color: Colors.white,
-  },
   intervalRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -419,6 +448,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Numeric interval editor — numeric-pad-only, carve-out from TextInput primitive
+  // (the primitive is form-oriented with labels/errors; overkill for a stepper).
   intervalInput: {
     width: 56,
     height: 44,
@@ -426,17 +457,15 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     borderRadius: BorderRadius.sm,
     textAlign: 'center',
-    ...Typography.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textPrimary,
   },
   intervalSuffix: {
-    ...Typography.body,
-    color: Colors.textSecondary,
     marginLeft: 4,
   },
   infoText: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
     fontStyle: 'italic',
   },
   weekdayRow: {
@@ -454,15 +483,6 @@ const styles = StyleSheet.create({
   weekdayButtonSelected: {
     backgroundColor: Colors.primary,
   },
-  weekdayText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
-  weekdayTextSelected: {
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-  // Monthly day-of-month grid
   monthGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -481,22 +501,10 @@ const styles = StyleSheet.create({
   monthDayCellActive: {
     backgroundColor: Colors.primary,
   },
-  monthDayText: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.medium,
-    color: Colors.textSecondary,
-  },
-  monthDayTextActive: {
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
   previewText: {
-    ...Typography.bodySmall,
-    color: Colors.textTertiary,
     fontStyle: 'italic',
     marginTop: 4,
   },
-  // Custom rules
   ruleChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -512,10 +520,8 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.full,
     minHeight: 36,
   },
-  ruleChipText: {
-    ...Typography.bodySmall,
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.medium,
+  disabledRemove: {
+    opacity: 0.3,
   },
   addRuleSection: {
     gap: Spacing.xs,
@@ -536,24 +542,11 @@ const styles = StyleSheet.create({
   ruleSelectChipActive: {
     backgroundColor: Colors.primary,
   },
-  ruleSelectChipText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
-  ruleSelectChipTextActive: {
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
   addRuleButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingVertical: Spacing.xs,
     minHeight: 44,
-  },
-  addRuleButtonText: {
-    ...Typography.body,
-    color: Colors.primary,
-    fontFamily: Typography.fontFamily.semiBold,
   },
 });

@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, ViewStyle, TextStyle } from 'react-native';
-import { Colors, Typography, BorderRadius } from '../../constants';
+import { View, StyleSheet, ViewStyle } from 'react-native';
+import { Colors, BorderRadius } from '../../constants';
+import { Text } from '../ui';
 import type { DisplayStatus } from '../../stores/choreStore';
 
 interface ChoreStatusBadgeProps {
@@ -31,14 +32,11 @@ export const ChoreStatusBadge: React.FC<ChoreStatusBadgeProps> = ({ status }) =>
     ...(status === 'overdue' ? { borderWidth: 1, borderColor: config.color } : {}),
   };
 
-  const textStyle: TextStyle = {
-    ...Typography.caption,
-    color: config.color,
-  };
-
   return (
     <View style={containerStyle}>
-      <Text style={textStyle}>{config.label}</Text>
+      <Text variant="caption" color={config.color}>
+        {config.label}
+      </Text>
     </View>
   );
 };
