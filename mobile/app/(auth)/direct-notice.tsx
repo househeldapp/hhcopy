@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable, Linking } from 'react-native';
+import { View, ScrollView, StyleSheet, Pressable, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
-import { Button } from '../../src/components/ui';
+import { Colors, Spacing, BorderRadius } from '../../src/constants';
+import { Button, Text } from '../../src/components/ui';
 
 // FTC 2025 amended rule requires direct notice BEFORE collecting PI from a
 // child. This screen satisfies the notice requirement. The checkboxes below
@@ -37,18 +37,26 @@ export default function DirectNotice() {
           }
           style={styles.backButton}
           hitSlop={12}
+          accessibilityRole="button"
         >
           <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
-          <Text style={styles.backText}>Back</Text>
+          <Text variant="body" weight="medium">
+            Back
+          </Text>
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Ionicons name="shield-checkmark" size={48} color={Colors.primary} />
-          <Text style={styles.heading}>Parent Notice Required</Text>
-          <Text style={styles.subheading}>
+          <Text variant="h2" style={styles.headingSpacing}>
+            Parent Notice Required
+          </Text>
+          <Text variant="body" color={Colors.textSecondary} style={styles.subheadingSpacing}>
             Federal law (COPPA) requires us to tell you what data we collect about{' '}
-            <Text style={styles.bold}>{params.name || 'your child'}</Text> before you consent.
+            <Text variant="body" weight="bold">
+              {params.name || 'your child'}
+            </Text>{' '}
+            before you consent.
           </Text>
         </View>
 
@@ -80,18 +88,25 @@ export default function DirectNotice() {
           <Bullet text="Data is retained only as long as needed, then automatically purged." />
         </Section>
 
-        <Pressable onPress={() => Linking.openURL(PRIVACY_POLICY_URL)}>
-          <Text style={styles.policyLink}>Read the full Privacy Policy →</Text>
+        <Pressable onPress={() => Linking.openURL(PRIVACY_POLICY_URL)} accessibilityRole="link">
+          <Text variant="body" weight="medium" color={Colors.primary} style={styles.policyLink}>
+            Read the full Privacy Policy →
+          </Text>
         </Pressable>
 
         <View style={styles.consentBox}>
-          <Pressable onPress={() => setReadNotice(v => !v)} style={styles.checkRow}>
+          <Pressable
+            onPress={() => setReadNotice(v => !v)}
+            style={styles.checkRow}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: readNotice }}
+          >
             <Ionicons
               name={readNotice ? 'checkbox' : 'square-outline'}
               size={24}
               color={readNotice ? Colors.primary : Colors.textSecondary}
             />
-            <Text style={styles.checkText}>
+            <Text variant="bodySmall" style={styles.checkText}>
               I am the parent or legal guardian of {params.name || 'this child'} and I have read the
               information above.
             </Text>
@@ -99,20 +114,22 @@ export default function DirectNotice() {
           <Pressable
             onPress={() => setThirdPartyConsent(v => !v)}
             style={[styles.checkRow, styles.checkRowSecondary]}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: thirdPartyConsent }}
           >
             <Ionicons
               name={thirdPartyConsent ? 'checkbox' : 'square-outline'}
               size={24}
               color={thirdPartyConsent ? Colors.primary : Colors.textSecondary}
             />
-            <Text style={styles.checkText}>
+            <Text variant="bodySmall" style={styles.checkText}>
               (Optional) I consent to the processors above receiving my child&apos;s data for the
               integral purposes listed.
             </Text>
           </Pressable>
         </View>
 
-        <Text style={styles.nextStepHint}>
+        <Text variant="bodySmall" color={Colors.textSecondary} style={styles.nextStepHint}>
           Next: we&apos;ll verify your identity as a parent via a $0.50 charge to your card —
           refunded immediately. This is an FTC-approved method to confirm you are an adult.
         </Text>
@@ -132,7 +149,9 @@ export default function DirectNotice() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text variant="h4" style={styles.sectionTitleSpacing}>
+        {title}
+      </Text>
       <View>{children}</View>
     </View>
   );
@@ -141,8 +160,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Bullet({ text }: { text: string }) {
   return (
     <View style={styles.bulletRow}>
-      <Text style={styles.bulletDot}>•</Text>
-      <Text style={styles.bulletText}>{text}</Text>
+      <Text variant="body" color={Colors.primary} style={styles.bulletDot}>
+        •
+      </Text>
+      <Text variant="bodySmall" style={styles.bulletText}>
+        {text}
+      </Text>
     </View>
   );
 }
@@ -161,46 +184,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xs,
     paddingVertical: Spacing.xs,
   },
-  backText: {
-    ...Typography.body,
-    color: Colors.textPrimary,
-    fontFamily: Typography.fontFamily.medium,
-  },
   content: { padding: Spacing.md, paddingBottom: Spacing.lg },
   header: { alignItems: 'center', marginBottom: Spacing.lg },
-  heading: {
-    ...Typography.h2,
-    color: Colors.textPrimary,
+  headingSpacing: {
     marginTop: Spacing.sm,
     textAlign: 'center',
   },
-  subheading: {
-    ...Typography.body,
-    color: Colors.textSecondary,
+  subheadingSpacing: {
     textAlign: 'center',
     marginTop: Spacing.sm,
   },
-  bold: { fontFamily: Typography.fontFamily.bold, color: Colors.textPrimary },
   section: { marginBottom: Spacing.md },
-  sectionTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
+  sectionTitleSpacing: {
     marginBottom: Spacing.xs,
   },
   bulletRow: { flexDirection: 'row', marginBottom: 4 },
   bulletDot: {
-    ...Typography.body,
-    color: Colors.primary,
     width: 16,
     textAlign: 'center',
   },
-  bulletText: { ...Typography.bodySmall, color: Colors.textPrimary, flex: 1 },
+  bulletText: { flex: 1 },
   policyLink: {
-    ...Typography.body,
-    color: Colors.primary,
     textAlign: 'center',
     marginBottom: Spacing.md,
-    fontFamily: Typography.fontFamily.medium,
   },
   consentBox: {
     backgroundColor: Colors.surface,
@@ -212,10 +218,8 @@ const styles = StyleSheet.create({
   },
   checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm },
   checkRowSecondary: { marginTop: Spacing.sm },
-  checkText: { ...Typography.bodySmall, color: Colors.textPrimary, flex: 1 },
+  checkText: { flex: 1 },
   nextStepHint: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
     textAlign: 'center',
     marginBottom: Spacing.md,
   },

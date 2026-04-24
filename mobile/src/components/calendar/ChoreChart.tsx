@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
-  Text,
   ScrollView,
   Pressable,
   StyleSheet,
@@ -21,15 +20,12 @@ import {
   isBefore,
   startOfDay,
 } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
 import { EffortDots } from '../chores/EffortDots';
+import { Text } from '../ui';
 import type { ChoreInstance } from '../../types';
 import type { Href } from 'expo-router';
-
-// ---------------------------------------------------------------------------
-// Profile color map
-// ---------------------------------------------------------------------------
 
 const PROFILE_COLORS: Record<string, string> = {
   'p-001': Colors.accent,
@@ -38,23 +34,13 @@ const PROFILE_COLORS: Record<string, string> = {
   'p-004': Colors.success,
 };
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
 const ROW_HEIGHT = 44;
 const HEADER_ROW_HEIGHT = 44;
 const DATE_HEADER_HEIGHT = 48;
 const DOT_SIZE = 22;
 const DAYS_BEFORE = 30;
 const DAYS_AFTER = 30;
-// Sticky names fill half the viewport (per Bryson: "fill the long part of the chart").
-// Clamp so very wide tablets don't lose too much dot real-estate.
 const NAME_COL_WIDTH = Math.min(Math.max(Dimensions.get('window').width * 0.5, 160), 260);
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 function getProfileColor(profileId: string): string {
   return PROFILE_COLORS[profileId] ?? Colors.textTertiary;
@@ -69,16 +55,13 @@ function getInitials(name: string): string {
     .slice(0, 2);
 }
 
-// ---------------------------------------------------------------------------
-// Sub-components
-// ---------------------------------------------------------------------------
-
-/** A small inline avatar circle. */
 function MiniAvatar({ name, profileId }: { name: string; profileId: string }) {
   const color = getProfileColor(profileId);
   return (
     <View style={[avatarStyles.circle, { backgroundColor: color }]}>
-      <Text style={avatarStyles.text}>{getInitials(name)}</Text>
+      <Text weight="bold" color={Colors.white} style={avatarStyles.text}>
+        {getInitials(name)}
+      </Text>
     </View>
   );
 }
@@ -87,20 +70,15 @@ const avatarStyles = StyleSheet.create({
   circle: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: BorderRadius.circle,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  // Avatar initials sit in a 24px circle, smaller than the caption token.
   text: {
-    color: Colors.white,
     fontSize: 10,
-    fontFamily: Typography.fontFamily.bold,
   },
 });
-
-// ---------------------------------------------------------------------------
-// Dot cell: represents one chore instance on a date
-// ---------------------------------------------------------------------------
 
 interface DotCellProps {
   instance: ChoreInstance | undefined;
@@ -178,10 +156,6 @@ const dotStyles = StyleSheet.create({
   },
 });
 
-// ---------------------------------------------------------------------------
-// ChoreChart Component
-// ---------------------------------------------------------------------------
-
 export function ChoreChart() {
   const router = useRouter();
   const groupBy = useCalendarStore(s => s.groupBy);
@@ -222,14 +196,11 @@ export function ChoreChart() {
     [router, completeChore, markIncomplete]
   );
 
-  // Collapse state: key = section id (profile id or chore id)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
-  // Scroll sync refs
   const headerScrollRef = useRef<ScrollView>(null);
   const bodyScrollRef = useRef<ScrollView>(null);
 
-  // Date range: 30 days before + 30 days after today
   const today = useMemo(() => startOfDay(new Date()), []);
   const totalDays = DAYS_BEFORE + DAYS_AFTER + 1;
 
@@ -242,11 +213,9 @@ export function ChoreChart() {
     [today]
   );
 
-  // Cell width: fixed 40px per day, horizontal scroll
   const cellWidth = 40;
   const totalGridWidth = cellWidth * totalDays;
 
-  // Scroll to today on mount
   const initialScrollDone = useRef(false);
   useEffect(() => {
     if (!initialScrollDone.current) {
@@ -259,7 +228,6 @@ export function ChoreChart() {
     }
   }, [cellWidth]);
 
-  // Instance lookup: date -> profileId -> choreId -> instance
   const instanceMap = useMemo(() => {
     const map: Record<string, Record<string, Record<string, ChoreInstance>>> = {};
     for (const ci of choreInstances) {
@@ -270,7 +238,6 @@ export function ChoreChart() {
     return map;
   }, [choreInstances]);
 
-  // Find instance for a given date, profileId, choreId
   const findInstance = useCallback(
     (date: Date, profileId: string, choreId: string): ChoreInstance | undefined => {
       const dateStr = format(date, 'yyyy-MM-dd');
@@ -279,12 +246,10 @@ export function ChoreChart() {
     [instanceMap]
   );
 
-  // Toggle collapse for a section
   const toggleCollapse = useCallback((sectionId: string) => {
     setCollapsed(prev => ({ ...prev, [sectionId]: !prev[sectionId] }));
   }, []);
 
-  // Build sections based on groupBy mode
   const sections = useMemo(() => {
     const mode = groupBy === 'chore' ? 'chore' : 'child';
 
@@ -317,9 +282,6 @@ export function ChoreChart() {
       });
   }, [groupBy, profiles, chores]);
 
-  // ---------------------------------------------------------------------------
-  // Build flat row list for two-column layout
-  // ---------------------------------------------------------------------------
   const rows = useMemo(() => {
     const result: (
       | { type: 'section'; id: string; label: React.ReactNode }
@@ -337,7 +299,13 @@ export function ChoreChart() {
           label: (
             <Pressable onPress={() => toggleCollapse(section.id)} style={styles.sectionHeader}>
               <MiniAvatar name={profile.name} profileId={profile.id} />
-              <Text style={styles.sectionHeaderText} numberOfLines={1} ellipsizeMode="tail">
+              <Text
+                variant="bodySmall"
+                weight="semiBold"
+                style={styles.sectionHeaderText}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
                 {profile.name}
               </Text>
               <Ionicons
@@ -359,7 +327,13 @@ export function ChoreChart() {
                   onPress={() => router.push(`/(app)/chores/${chore.id}` as Href)}
                 >
                   <EffortDots level={chore.effortLevel} size={6} />
-                  <Text style={styles.subRowText} numberOfLines={1} ellipsizeMode="tail">
+                  <Text
+                    variant="caption"
+                    color={Colors.textSecondary}
+                    style={styles.subRowText}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
                     {chore.name}
                   </Text>
                 </Pressable>
@@ -377,7 +351,13 @@ export function ChoreChart() {
           label: (
             <Pressable onPress={() => toggleCollapse(section.id)} style={styles.sectionHeader}>
               <EffortDots level={chore.effortLevel} size={6} />
-              <Text style={styles.sectionHeaderText} numberOfLines={1} ellipsizeMode="tail">
+              <Text
+                variant="bodySmall"
+                weight="semiBold"
+                style={styles.sectionHeaderText}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
                 {chore.name}
               </Text>
               <Ionicons
@@ -396,7 +376,13 @@ export function ChoreChart() {
               label: (
                 <View style={styles.subRowLabel}>
                   <MiniAvatar name={p.name} profileId={p.id} />
-                  <Text style={styles.subRowText} numberOfLines={1} ellipsizeMode="tail">
+                  <Text
+                    variant="caption"
+                    color={Colors.textSecondary}
+                    style={styles.subRowText}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
                     {p.name}
                   </Text>
                 </View>
@@ -411,18 +397,12 @@ export function ChoreChart() {
     return result;
   }, [sections, collapsed, toggleCollapse, router]);
 
-  // Sync horizontal scroll between header and body
   const handleBodyScroll = useCallback((e: { nativeEvent: { contentOffset: { x: number } } }) => {
     headerScrollRef.current?.scrollTo({ x: e.nativeEvent.contentOffset.x, animated: false });
   }, []);
 
-  // ---------------------------------------------------------------------------
-  // Render
-  // ---------------------------------------------------------------------------
-
   return (
     <View style={styles.container}>
-      {/* Header: name spacer + date strip */}
       <View style={styles.headerRow}>
         <View style={styles.headerSpacer} />
         <ScrollView
@@ -445,10 +425,18 @@ export function ChoreChart() {
                   isPast && styles.dateCellPast,
                 ]}
               >
-                <Text style={[styles.dateDayNum, isT && styles.dateDayNumToday]}>
+                <Text
+                  variant="bodySmall"
+                  weight="semiBold"
+                  color={isT ? Colors.primary : Colors.textPrimary}
+                >
                   {format(day, 'd')}
                 </Text>
-                <Text style={[styles.dateDayAbbr, isT && styles.dateDayAbbrToday]}>
+                <Text
+                  variant="caption"
+                  color={isT ? Colors.primary : Colors.textTertiary}
+                  style={styles.dateDayAbbr}
+                >
                   {format(day, 'EEE')}
                 </Text>
               </View>
@@ -457,14 +445,12 @@ export function ChoreChart() {
         </ScrollView>
       </View>
 
-      {/* Body: two-column layout */}
       <ScrollView
         style={styles.bodyVertical}
         showsVerticalScrollIndicator={false}
         nestedScrollEnabled
       >
         <View style={styles.bodyColumns}>
-          {/* Left column: fixed names */}
           <View style={styles.nameColumn}>
             {rows.map(row => (
               <View
@@ -476,7 +462,6 @@ export function ChoreChart() {
             ))}
           </View>
 
-          {/* Right column: scrollable dot grid */}
           <ScrollView
             ref={bodyScrollRef}
             horizontal
@@ -512,10 +497,6 @@ export function ChoreChart() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -524,8 +505,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...Shadows.sm,
   },
-
-  // --- Header row (date strip) ---
   headerRow: {
     flexDirection: 'row',
     borderBottomWidth: 1,
@@ -549,33 +528,16 @@ const styles = StyleSheet.create({
   dateCellPast: {
     opacity: 0.5,
   },
-  dateDayNum: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-  },
-  dateDayNumToday: {
-    color: Colors.primary,
-  },
   dateDayAbbr: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
     fontSize: 9,
     marginTop: 1,
   },
-  dateDayAbbrToday: {
-    color: Colors.primary,
-  },
-
-  // --- Body ---
   bodyVertical: {
     flex: 1,
   },
   bodyColumns: {
     flexDirection: 'row',
   },
-
-  // --- Left name column (fixed) ---
   nameColumn: {
     width: NAME_COL_WIDTH,
     borderRightWidth: StyleSheet.hairlineWidth,
@@ -587,8 +549,6 @@ const styles = StyleSheet.create({
   subNameCell: {
     height: ROW_HEIGHT,
   },
-
-  // --- Section headers ---
   sectionHeader: {
     height: HEADER_ROW_HEIGHT,
     flexDirection: 'row',
@@ -600,13 +560,8 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.border,
   },
   sectionHeaderText: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
     flex: 1,
   },
-
-  // --- Sub-row labels ---
   subRowLabel: {
     height: ROW_HEIGHT,
     flexDirection: 'row',
@@ -617,12 +572,8 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.border,
   },
   subRowText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
     flex: 1,
   },
-
-  // --- Grid ---
   gridRow: {
     flexDirection: 'row',
     height: ROW_HEIGHT,

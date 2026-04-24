@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { View, ScrollView, StyleSheet } from 'react-native';
 import { addDays, format, getDay, getDate } from 'date-fns';
-import { Colors, Typography, Spacing } from '../../constants';
+import { Colors, Spacing } from '../../constants';
+import { Text } from '../ui';
 import type { MonthlyRule } from '../../types';
 
 interface SchedulePreviewProps {
@@ -15,10 +16,6 @@ interface SchedulePreviewProps {
 
 const PREVIEW_DAYS = 14;
 
-/**
- * Determine whether a given date is the Nth occurrence of a specific
- * day-of-week within its month (e.g. "2nd Tuesday").
- */
 function isNthDayOfWeekInMonth(date: Date, ordinal: number, dow: number): boolean {
   if (getDay(date) !== dow) return false;
   const dayOfMonth = getDate(date);
@@ -40,14 +37,13 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
 
     for (let i = 0; i < PREVIEW_DAYS; i++) {
       const d = addDays(today, i);
-      const dayOfWeek = getDay(d); // 0=Sun..6=Sat
+      const dayOfWeek = getDay(d);
 
       let isScheduled = false;
 
       if (scheduleType === 'recurring' && recurrencePattern) {
         switch (recurrencePattern) {
           case 'daily':
-            // Every N days from today
             isScheduled = recurrenceInterval > 0 && i % recurrenceInterval === 0;
             break;
           case 'weekly':
@@ -96,9 +92,15 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Schedule Preview</Text>
-        {biWeeklyDescription && <Text style={styles.subtitle}>{biWeeklyDescription}</Text>}
-        <Text style={styles.subtitle}>
+        <Text variant="bodySmall" weight="semiBold">
+          Schedule Preview
+        </Text>
+        {biWeeklyDescription && (
+          <Text variant="caption" color={Colors.textTertiary}>
+            {biWeeklyDescription}
+          </Text>
+        )}
+        <Text variant="caption" color={Colors.textTertiary}>
           {scheduledCount} occurrence{scheduledCount !== 1 ? 's' : ''} in next 14 days
         </Text>
       </View>
@@ -109,8 +111,12 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
       >
         {days.map((day, index) => (
           <View key={index} style={styles.dayColumn}>
-            <Text style={styles.dayLabel}>{day.dayLabel}</Text>
-            <Text style={styles.dateLabel}>{day.label}</Text>
+            <Text variant="caption" color={Colors.textSecondary}>
+              {day.dayLabel}
+            </Text>
+            <Text variant="caption" color={Colors.textTertiary}>
+              {day.label}
+            </Text>
             <View style={[styles.dot, day.isScheduled ? styles.dotActive : styles.dotInactive]} />
           </View>
         ))}
@@ -126,15 +132,6 @@ const styles = StyleSheet.create({
   header: {
     gap: 2,
   },
-  title: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-  },
-  subtitle: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
-  },
   scrollContent: {
     paddingVertical: Spacing.xs,
     gap: 4,
@@ -143,14 +140,6 @@ const styles = StyleSheet.create({
     width: 54,
     alignItems: 'center',
     gap: 4,
-  },
-  dayLabel: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
-  dateLabel: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
   },
   dot: {
     width: 10,

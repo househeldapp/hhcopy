@@ -1,22 +1,21 @@
 import React, { useMemo } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO, addDays, subDays } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
 import { EffortDots, ChoreStatusBadge } from '../chores';
-import { Avatar } from '../ui';
+import { Avatar, Text } from '../ui';
 import type { ChoreInstance } from '../../types';
 
 const PROFILE_COLORS: Record<string, string> = {
-  'p-001': '#ec4899',
-  'p-002': '#2563EB',
-  'p-003': '#f59e0b',
-  'p-004': '#22c55e',
+  'p-001': Colors.badgeElite,
+  'p-002': Colors.primary,
+  'p-003': Colors.warning,
+  'p-004': Colors.success,
 };
 
-// Timeline hours: 6 AM to 11 PM
 const TIMELINE_START = 6;
 const TIMELINE_END = 23;
 
@@ -39,7 +38,6 @@ export const CalendarDay: React.FC = () => {
 
   const getProfile = (profileId: string) => profiles.find(p => p.id === profileId);
 
-  // Separate anytime chores (no specific time or before timeline start) from timed chores
   const { anytimeChores, timedChores } = useMemo(() => {
     const anytime: ChoreInstance[] = [];
     const timed: ChoreInstance[] = [];
@@ -53,19 +51,16 @@ export const CalendarDay: React.FC = () => {
       }
     }
 
-    // Sort timed by time
     timed.sort((a, b) => a.dueTime.localeCompare(b.dueTime));
     return { anytimeChores: anytime, timedChores: timed };
   }, [instances]);
 
-  // Summary stats
   const totalChores = instances.length;
   const completedCount = instances.filter(
     i => i.status === 'approved' || i.status === 'awaiting_approval'
   ).length;
   const totalPoints = instances.reduce((sum, i) => sum + i.rewardPoints, 0);
 
-  // Build hour slots and map chores to hours
   const timelineHours = useMemo(() => {
     const hours: number[] = [];
     for (let h = TIMELINE_START; h <= TIMELINE_END; h++) {
@@ -103,7 +98,7 @@ export const CalendarDay: React.FC = () => {
         accessibilityLabel={`${instance.choreName}, ${instance.status}`}
       >
         <View style={styles.choreBlockMain}>
-          <Text style={styles.choreBlockName} numberOfLines={1}>
+          <Text variant="body" weight="semiBold" style={styles.choreBlockName} numberOfLines={1}>
             {instance.choreName}
           </Text>
           <View style={styles.choreBlockMeta}>
@@ -118,7 +113,6 @@ export const CalendarDay: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      {/* Day navigation header */}
       <View style={styles.navRow}>
         <Pressable
           onPress={() => navigateDay(-1)}
@@ -129,7 +123,9 @@ export const CalendarDay: React.FC = () => {
         >
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
         </Pressable>
-        <Text style={styles.dateLabel}>{dateLabel}</Text>
+        <Text variant="h4" style={styles.dateLabel}>
+          {dateLabel}
+        </Text>
         <Pressable
           onPress={() => navigateDay(1)}
           style={styles.navButton}
@@ -141,15 +137,18 @@ export const CalendarDay: React.FC = () => {
         </Pressable>
       </View>
 
-      {/* Summary stats */}
       <View style={styles.statsRow}>
-        <Text style={styles.statText}>
+        <Text variant="caption" color={Colors.textSecondary}>
           {totalChores} chore{totalChores !== 1 ? 's' : ''}
         </Text>
         <View style={styles.statDivider} />
-        <Text style={styles.statText}>{completedCount} complete</Text>
+        <Text variant="caption" color={Colors.textSecondary}>
+          {completedCount} complete
+        </Text>
         <View style={styles.statDivider} />
-        <Text style={styles.statText}>{totalPoints} pts available today</Text>
+        <Text variant="caption" color={Colors.textSecondary}>
+          {totalPoints} pts available today
+        </Text>
       </View>
 
       <ScrollView
@@ -157,25 +156,32 @@ export const CalendarDay: React.FC = () => {
         showsVerticalScrollIndicator={false}
         nestedScrollEnabled
       >
-        {/* Anytime section */}
         {anytimeChores.length > 0 && (
           <View style={styles.anytimeSection}>
             <View style={styles.anytimeLabelRow}>
               <Ionicons name="time-outline" size={16} color={Colors.textSecondary} />
-              <Text style={styles.anytimeLabel}>Anytime</Text>
+              <Text
+                variant="bodySmall"
+                weight="semiBold"
+                color={Colors.textSecondary}
+                style={styles.anytimeLabel}
+              >
+                Anytime
+              </Text>
             </View>
             {anytimeChores.map(inst => renderChoreBlock(inst))}
           </View>
         )}
 
-        {/* Timeline */}
         <View style={styles.timeline}>
           {timelineHours.map(hour => {
             const hourChores = getChoresForHour(hour);
             return (
               <View key={hour} style={styles.timelineRow}>
                 <View style={styles.hourLabelCol}>
-                  <Text style={styles.hourLabel}>{formatHourLabel(hour)}</Text>
+                  <Text variant="caption" color={Colors.textTertiary}>
+                    {formatHourLabel(hour)}
+                  </Text>
                 </View>
                 <View style={styles.timelineLine} />
                 <View style={styles.hourContent}>
@@ -218,8 +224,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dateLabel: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
     textAlign: 'center',
     flex: 1,
   },
@@ -233,10 +237,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.sm,
     marginBottom: Spacing.sm,
     gap: Spacing.xs,
-  },
-  statText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
   },
   statDivider: {
     width: 1,
@@ -259,9 +259,6 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   anytimeLabel: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textSecondary,
     textTransform: 'uppercase',
   },
   timeline: {
@@ -277,10 +274,6 @@ const styles = StyleSheet.create({
     paddingTop: 2,
     alignItems: 'flex-end',
     paddingRight: Spacing.xs,
-  },
-  hourLabel: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
   },
   timelineLine: {
     width: 1,
@@ -311,9 +304,6 @@ const styles = StyleSheet.create({
     marginRight: Spacing.xs,
   },
   choreBlockName: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
     marginBottom: 2,
   },
   choreBlockMeta: {

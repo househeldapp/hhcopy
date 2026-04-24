@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -11,15 +11,16 @@ import {
   isSameDay,
   getDate,
 } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore } from '../../stores';
+import { Text } from '../ui';
 import type { ChoreInstance } from '../../types';
 
 const PROFILE_COLORS: Record<string, string> = {
-  'p-001': '#ec4899',
-  'p-002': '#2563EB',
-  'p-003': '#f59e0b',
-  'p-004': '#22c55e',
+  'p-001': Colors.badgeElite,
+  'p-002': Colors.primary,
+  'p-003': Colors.warning,
+  'p-004': Colors.success,
 };
 
 const DAY_ABBREVS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -62,7 +63,6 @@ export const CalendarWeek: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      {/* Week navigation header */}
       <View style={styles.navRow}>
         <Pressable
           onPress={() => navigateWeek(-1)}
@@ -73,7 +73,9 @@ export const CalendarWeek: React.FC = () => {
         >
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
         </Pressable>
-        <Text style={styles.rangeLabel}>{weekRangeLabel}</Text>
+        <Text variant="h4" style={styles.rangeLabel}>
+          {weekRangeLabel}
+        </Text>
         <Pressable
           onPress={() => navigateWeek(1)}
           style={styles.navButton}
@@ -85,7 +87,6 @@ export const CalendarWeek: React.FC = () => {
         </Pressable>
       </View>
 
-      {/* Week columns */}
       <ScrollView horizontal={false} showsVerticalScrollIndicator={false}>
         <View style={styles.columnsRow}>
           {weekDays.map((day, index) => {
@@ -95,17 +96,23 @@ export const CalendarWeek: React.FC = () => {
 
             return (
               <View key={index} style={styles.column}>
-                {/* Column header */}
                 <View style={[styles.colHeader, isToday && styles.colHeaderToday]}>
-                  <Text style={[styles.dayAbbrev, isToday && styles.dayAbbrevToday]}>
+                  <Text
+                    variant="caption"
+                    color={isToday ? Colors.primary : Colors.textSecondary}
+                    style={styles.dayAbbrev}
+                  >
                     {DAY_ABBREVS[index]}
                   </Text>
-                  <Text style={[styles.dateNumber, isToday && styles.dateNumberToday]}>
+                  <Text
+                    variant="body"
+                    weight={isToday ? 'bold' : 'semiBold'}
+                    color={isToday ? Colors.primary : Colors.textPrimary}
+                  >
                     {getDate(day)}
                   </Text>
                 </View>
 
-                {/* Chore cards stacked */}
                 <View style={styles.cardsContainer}>
                   {instances.map(instance => {
                     const profileColor = PROFILE_COLORS[instance.assignedTo] || Colors.textTertiary;
@@ -156,8 +163,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rangeLabel: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
     textAlign: 'center',
     flex: 1,
   },
@@ -179,21 +184,7 @@ const styles = StyleSheet.create({
     backgroundColor: `${Colors.primary}1A`,
   },
   dayAbbrev: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
     textTransform: 'uppercase',
-  },
-  dayAbbrevToday: {
-    color: Colors.primary,
-  },
-  dateNumber: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-  },
-  dateNumberToday: {
-    color: Colors.primary,
-    fontFamily: Typography.fontFamily.bold,
   },
   cardsContainer: {
     gap: 3,
@@ -208,15 +199,18 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
   },
+  // Dense week grid cards: use sub-caption sizes (10/9px) that fall below the
+  // bodySmall/caption token tier. Kept inline to avoid adding a token for a
+  // one-component density variant.
   choreCardName: {
     fontSize: 10,
-    fontFamily: Typography.fontFamily.medium,
+    fontFamily: 'Inter_500Medium',
     color: Colors.textPrimary,
     lineHeight: 13,
   },
   choreCardTime: {
     fontSize: 9,
-    fontFamily: Typography.fontFamily.regular,
+    fontFamily: 'Inter_400Regular',
     color: Colors.textSecondary,
     lineHeight: 12,
     marginTop: 1,

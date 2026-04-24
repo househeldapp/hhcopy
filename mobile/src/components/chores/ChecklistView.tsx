@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
+import { Colors, Spacing, BorderRadius } from '../../constants';
+import { Text } from '../ui';
 import type { ChecklistItem } from '../../types';
 
 interface ChecklistViewProps {
@@ -23,9 +24,8 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Progress header */}
       <View style={styles.progressHeader}>
-        <Text style={styles.progressText}>
+        <Text variant="bodySmall" color={Colors.textSecondary} style={styles.progressTextSpacing}>
           {completedCount} of {totalCount} steps done
         </Text>
         <View style={styles.progressBarTrack}>
@@ -33,7 +33,6 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
         </View>
       </View>
 
-      {/* Checklist items */}
       {items.map(item => {
         const isCompleted = !!completed[item.id];
         return (
@@ -47,6 +46,8 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
             disabled={readOnly}
             style={styles.itemRow}
             hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: isCompleted, disabled: readOnly }}
           >
             <View style={styles.checkboxArea}>
               <Ionicons
@@ -56,6 +57,8 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
               />
             </View>
             <Text
+              variant="body"
+              color={isCompleted ? Colors.textTertiary : Colors.textPrimary}
               style={[styles.itemText, isCompleted && styles.itemTextCompleted]}
               numberOfLines={2}
             >
@@ -75,9 +78,7 @@ const styles = StyleSheet.create({
   progressHeader: {
     marginBottom: Spacing.xs,
   },
-  progressText: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
+  progressTextSpacing: {
     marginBottom: 4,
   },
   progressBarTrack: {
@@ -104,12 +105,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   itemText: {
-    ...Typography.body,
-    color: Colors.textPrimary,
     flex: 1,
   },
   itemTextCompleted: {
     textDecorationLine: 'line-through',
-    color: Colors.textTertiary,
   },
 });

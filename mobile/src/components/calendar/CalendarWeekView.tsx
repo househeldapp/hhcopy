@@ -1,15 +1,12 @@
 import React, { useMemo, useCallback } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
+import { View, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
 import { format, addDays, startOfWeek, isToday, isSameDay } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
+import { Text } from '../ui';
 import type { ChoreInstance } from '../../types';
-
-// ---------------------------------------------------------------------------
-// Time grouping
-// ---------------------------------------------------------------------------
 
 type TimeGroup = 'morning' | 'afternoon' | 'evening' | 'anytime';
 
@@ -29,10 +26,6 @@ const TIME_GROUPS: { key: TimeGroup; label: string; emoji: string }[] = [
 ];
 
 const DAY_ABBREVS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export function CalendarWeekView() {
   const router = useRouter();
@@ -105,7 +98,6 @@ export function CalendarWeekView() {
 
   return (
     <View style={styles.container}>
-      {/* Month label + nav arrows */}
       <View style={styles.navRow}>
         <Pressable
           onPress={() => navigateWeek(-1)}
@@ -116,7 +108,9 @@ export function CalendarWeekView() {
         >
           <Ionicons name="chevron-back" size={22} color={Colors.textPrimary} />
         </Pressable>
-        <Text style={styles.monthLabel}>{monthLabel}</Text>
+        <Text variant="h4" style={styles.monthLabel}>
+          {monthLabel}
+        </Text>
         <Pressable
           onPress={() => navigateWeek(1)}
           style={styles.navButton}
@@ -128,7 +122,6 @@ export function CalendarWeekView() {
         </Pressable>
       </View>
 
-      {/* Week day strip */}
       <View style={styles.weekStrip}>
         {weekDays.map((day, index) => {
           const todayDay = isToday(day);
@@ -143,7 +136,12 @@ export function CalendarWeekView() {
               accessibilityRole="button"
               accessibilityLabel={format(day, 'EEEE, MMMM d')}
             >
-              <Text style={[styles.dayAbbrev, isSelected && styles.dayAbbrevSelected]}>
+              <Text
+                variant="caption"
+                weight={isSelected ? 'semiBold' : 'regular'}
+                color={isSelected ? Colors.primaryDark : Colors.textSecondary}
+                style={styles.dayAbbrev}
+              >
                 {DAY_ABBREVS[index]}
               </Text>
               <View
@@ -154,11 +152,9 @@ export function CalendarWeekView() {
                 ]}
               >
                 <Text
-                  style={[
-                    styles.dateNumber,
-                    todayDay && !isSelected && styles.dateNumberToday,
-                    isSelected && styles.dateNumberSelected,
-                  ]}
+                  variant="body"
+                  weight={todayDay || isSelected ? 'bold' : 'medium'}
+                  color={todayDay || isSelected ? Colors.white : Colors.textPrimary}
                 >
                   {format(day, 'd')}
                 </Text>
@@ -168,12 +164,13 @@ export function CalendarWeekView() {
         })}
       </View>
 
-      {/* Chore list grouped by time */}
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         {dayInstances.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Ionicons name="calendar-outline" size={40} color={Colors.textTertiary} />
-            <Text style={styles.emptyText}>No chores for this day</Text>
+            <Text variant="body" color={Colors.textTertiary}>
+              No chores for this day
+            </Text>
           </View>
         ) : (
           TIME_GROUPS.map(group => {
@@ -182,16 +179,23 @@ export function CalendarWeekView() {
 
             return (
               <View key={group.key} style={styles.groupSection}>
-                {/* Group header */}
                 <View style={styles.groupHeader}>
                   <Text style={styles.groupEmoji}>{group.emoji}</Text>
-                  <Text style={styles.groupLabel}>{group.label}</Text>
+                  <Text
+                    variant="caption"
+                    weight="semiBold"
+                    color={Colors.textSecondary}
+                    style={styles.groupLabel}
+                  >
+                    {group.label}
+                  </Text>
                   <View style={styles.groupBadge}>
-                    <Text style={styles.groupBadgeText}>{items.length}</Text>
+                    <Text variant="caption" weight="semiBold" color={Colors.textSecondary}>
+                      {items.length}
+                    </Text>
                   </View>
                 </View>
 
-                {/* Chore cards */}
                 {items.map(ci => {
                   const assigneeName = getAssigneeName(ci.assignedTo);
                   const subtitle = [ci.room, assigneeName].filter(Boolean).join(' · ');
@@ -201,14 +205,12 @@ export function CalendarWeekView() {
 
                   return (
                     <View key={ci.id} style={styles.choreCard}>
-                      {/* Tappable area for navigation (icon + name) */}
                       <Pressable
                         style={styles.choreCardTappable}
                         onPress={() => handleChorePress(ci.id, ci.assignedTo)}
                         accessibilityRole="button"
                         accessibilityLabel={`${ci.choreName}, ${ci.status}`}
                       >
-                        {/* Left: icon */}
                         <View style={styles.choreIconContainer}>
                           {ci.icon ? (
                             <Text style={styles.choreIconEmoji}>{ci.icon}</Text>
@@ -221,20 +223,18 @@ export function CalendarWeekView() {
                           )}
                         </View>
 
-                        {/* Center: name + subtitle */}
                         <View style={styles.choreInfo}>
-                          <Text style={styles.choreName} numberOfLines={1}>
+                          <Text variant="body" weight="semiBold" numberOfLines={1}>
                             {ci.choreName}
                           </Text>
                           {subtitle ? (
-                            <Text style={styles.choreSubtitle} numberOfLines={1}>
+                            <Text variant="caption" color={Colors.textSecondary} numberOfLines={1}>
                               {subtitle}
                             </Text>
                           ) : null}
                         </View>
                       </Pressable>
 
-                      {/* Right: completion circle (separate tap zone) */}
                       <View style={styles.choreRight}>
                         <Pressable
                           style={[
@@ -275,17 +275,11 @@ export function CalendarWeekView() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.surface,
   },
-
-  // Nav row
   navRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -301,13 +295,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   monthLabel: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
     flex: 1,
     textAlign: 'center',
   },
-
-  // Week strip
   weekStrip: {
     flexDirection: 'row',
     paddingHorizontal: Spacing.xs,
@@ -319,13 +309,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   dayAbbrev: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
     textTransform: 'uppercase',
-  },
-  dayAbbrevSelected: {
-    color: Colors.primaryDark,
-    fontFamily: Typography.fontFamily.semiBold,
   },
   dateCircle: {
     width: 30,
@@ -340,38 +324,15 @@ const styles = StyleSheet.create({
   dateCircleSelected: {
     backgroundColor: Colors.primaryDark,
   },
-  dateNumber: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.medium,
-    color: Colors.textPrimary,
-  },
-  dateNumberToday: {
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.bold,
-  },
-  dateNumberSelected: {
-    color: Colors.white,
-    fontFamily: Typography.fontFamily.bold,
-  },
-
-  // Scroll
   scrollContent: {
     paddingHorizontal: Spacing.xs,
     paddingBottom: Spacing.lg,
   },
-
-  // Empty state
   emptyContainer: {
     alignItems: 'center',
     paddingVertical: Spacing.xl,
     gap: Spacing.xs,
   },
-  emptyText: {
-    ...Typography.body,
-    color: Colors.textTertiary,
-  },
-
-  // Time group
   groupSection: {
     marginBottom: Spacing.sm,
   },
@@ -387,9 +348,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   groupLabel: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    fontFamily: Typography.fontFamily.semiBold,
     flex: 1,
     letterSpacing: 0.5,
   },
@@ -402,13 +360,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  groupBadgeText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    fontFamily: Typography.fontFamily.semiBold,
-  },
-
-  // Chore card
   choreCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -443,28 +394,9 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  choreName: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-  },
-  choreSubtitle: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
   choreRight: {
     alignItems: 'center',
     gap: 6,
-  },
-  pointsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  pointsText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    fontFamily: Typography.fontFamily.medium,
   },
   completionCircle: {
     width: 26,

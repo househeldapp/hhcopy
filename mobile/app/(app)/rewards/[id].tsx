@@ -1,12 +1,18 @@
 import { useState, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
-import { Button, DateWheelPicker, CalendarDatePicker } from '../../../src/components/ui';
+import {
+  Button,
+  DateWheelPicker,
+  CalendarDatePicker,
+  Text,
+  ScreenHero,
+} from '../../../src/components/ui';
 
 type Step = 'details' | 'schedule' | 'confirm' | 'done';
 
@@ -21,7 +27,6 @@ export default function RewardDetail() {
   const [scheduledDate, setScheduledDate] = useState('');
   const [scheduledTime, setScheduledTime] = useState('');
 
-  // Picker state for real date/time selection
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [selectedTime, setSelectedTime] = useState<Date>(new Date());
   const isRedeeming = useRef(false);
@@ -29,7 +34,9 @@ export default function RewardDetail() {
   if (!reward) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-        <Text style={styles.errorText}>Reward not found</Text>
+        <Text variant="body" color={Colors.error} style={styles.errorText}>
+          Reward not found
+        </Text>
       </SafeAreaView>
     );
   }
@@ -73,7 +80,7 @@ export default function RewardDetail() {
       <View style={styles.imageSection}>
         <View style={styles.imagePlaceholder}>
           {reward.icon ? (
-            <Text style={{ fontSize: 64 }}>{reward.icon}</Text>
+            <Text style={styles.iconLarge}>{reward.icon}</Text>
           ) : (
             <Ionicons name="gift" size={64} color={Colors.primary} />
           )}
@@ -81,23 +88,33 @@ export default function RewardDetail() {
       </View>
 
       <View style={styles.detailCard}>
-        <Text style={styles.rewardName}>{reward.name}</Text>
-        <Text style={styles.description}>{reward.description}</Text>
+        <Text variant="h3" style={styles.rewardNameSpacing}>
+          {reward.name}
+        </Text>
+        <Text variant="body" color={Colors.textSecondary} style={styles.descriptionSpacing}>
+          {reward.description}
+        </Text>
 
         <View style={styles.costSection}>
           <Ionicons name="cash" size={20} color={Colors.secondary} />
-          <Text style={styles.costText}>{price} pts</Text>
-          <Text style={styles.costDollar}>(${dollarValue})</Text>
+          <Text variant="h4" color={Colors.secondary}>
+            {price} pts
+          </Text>
+          <Text variant="body" color={Colors.textTertiary}>
+            (${dollarValue})
+          </Text>
         </View>
 
         <View style={styles.infoRow}>
           <Ionicons name="repeat" size={16} color={Colors.textSecondary} />
-          <Text style={styles.infoText}>{limitCheck.message}</Text>
+          <Text variant="body" color={Colors.textSecondary}>
+            {limitCheck.message}
+          </Text>
         </View>
 
         <View style={styles.infoRow}>
           <Ionicons name="calendar" size={16} color={Colors.textSecondary} />
-          <Text style={styles.infoText}>
+          <Text variant="body" color={Colors.textSecondary}>
             {reward.requiresScheduling ? 'Scheduling required' : 'Instant redemption'}
           </Text>
         </View>
@@ -105,22 +122,34 @@ export default function RewardDetail() {
         {reward.requiresApproval && (
           <View style={styles.infoRow}>
             <Ionicons name="shield-checkmark" size={16} color={Colors.warning} />
-            <Text style={styles.infoText}>Requires parent approval</Text>
+            <Text variant="body" color={Colors.textSecondary}>
+              Requires parent approval
+            </Text>
           </View>
         )}
       </View>
 
       <View style={styles.redeemSection}>
         <View style={styles.balanceCheck}>
-          <Text style={styles.balanceLabel}>Your balance:</Text>
-          <Text style={[styles.balanceValue, !canAfford && styles.balanceInsufficient]}>
+          <Text variant="body" color={Colors.textSecondary}>
+            Your balance:
+          </Text>
+          <Text variant="body" weight="bold" color={canAfford ? Colors.textPrimary : Colors.error}>
             {pointsBalance} pts
           </Text>
         </View>
 
-        {!canAfford && <Text style={styles.deficitText}>You need {deficit} more points</Text>}
+        {!canAfford && (
+          <Text variant="bodySmall" color={Colors.error} style={styles.deficitSpacing}>
+            You need {deficit} more points
+          </Text>
+        )}
 
-        {!limitCheck.allowed && <Text style={styles.deficitText}>{limitCheck.message}</Text>}
+        {!limitCheck.allowed && (
+          <Text variant="bodySmall" color={Colors.error} style={styles.deficitSpacing}>
+            {limitCheck.message}
+          </Text>
+        )}
 
         <Button
           title={reward.requiresScheduling ? 'Schedule & Redeem' : 'Redeem Now'}
@@ -134,9 +163,10 @@ export default function RewardDetail() {
 
   const renderSchedule = () => (
     <View style={styles.stepSection}>
-      <Text style={styles.stepTitle}>When would you like this reward?</Text>
+      <Text variant="h4" style={styles.stepTitleSpacing}>
+        When would you like this reward?
+      </Text>
 
-      {/* Date Picker */}
       <CalendarDatePicker
         value={selectedDate}
         onChange={date => {
@@ -167,21 +197,31 @@ export default function RewardDetail() {
 
   const renderConfirm = () => (
     <View style={styles.stepSection}>
-      <Text style={styles.stepTitle}>Confirm Redemption</Text>
+      <Text variant="h4" style={styles.stepTitleSpacing}>
+        Confirm Redemption
+      </Text>
 
       <View style={styles.summaryCard}>
-        <Text style={styles.summaryLabel}>Reward</Text>
-        <Text style={styles.summaryValue}>{reward.name}</Text>
+        <Text variant="caption" color={Colors.textTertiary} style={styles.summaryLabelSpacing}>
+          Reward
+        </Text>
+        <Text variant="body" weight="semiBold">
+          {reward.name}
+        </Text>
 
-        <Text style={styles.summaryLabel}>Cost</Text>
-        <Text style={styles.summaryValue}>
+        <Text variant="caption" color={Colors.textTertiary} style={styles.summaryLabelSpacing}>
+          Cost
+        </Text>
+        <Text variant="body" weight="semiBold">
           {price} pts (${dollarValue})
         </Text>
 
         {scheduledDate && (
           <>
-            <Text style={styles.summaryLabel}>Scheduled</Text>
-            <Text style={styles.summaryValue}>
+            <Text variant="caption" color={Colors.textTertiary} style={styles.summaryLabelSpacing}>
+              Scheduled
+            </Text>
+            <Text variant="body" weight="semiBold">
               {scheduledDate}
               {scheduledTime ? ` at ${scheduledTime}` : ''}
             </Text>
@@ -189,13 +229,23 @@ export default function RewardDetail() {
         )}
 
         <View style={styles.summaryDivider} />
-        <Text style={styles.summaryLabel}>Your balance after</Text>
-        <Text style={[styles.summaryValue, styles.balanceAfter]}>{balanceAfter} pts</Text>
+        <Text variant="caption" color={Colors.textTertiary} style={styles.summaryLabelSpacing}>
+          Your balance after
+        </Text>
+        <Text variant="body" weight="semiBold" color={Colors.primary}>
+          {balanceAfter} pts
+        </Text>
       </View>
 
       <Button title="Confirm Redemption" onPress={handleConfirm} fullWidth />
-      <Pressable onPress={() => setStep('details')} style={styles.cancelButton}>
-        <Text style={styles.cancelText}>Cancel</Text>
+      <Pressable
+        onPress={() => setStep('details')}
+        style={styles.cancelButton}
+        accessibilityRole="button"
+      >
+        <Text variant="body" color={Colors.textSecondary}>
+          Cancel
+        </Text>
       </Pressable>
     </View>
   );
@@ -209,10 +259,10 @@ export default function RewardDetail() {
           color={reward.requiresApproval ? Colors.warning : Colors.success}
         />
       </View>
-      <Text style={styles.doneTitle}>
+      <Text variant="h3" style={styles.doneTitleSpacing}>
         {reward.requiresApproval ? 'Sent for approval!' : 'Redeemed!'}
       </Text>
-      <Text style={styles.doneSubtitle}>
+      <Text variant="body" color={Colors.textSecondary} style={styles.doneSubtitleSpacing}>
         {reward.requiresApproval ? 'Your parents will review it.' : 'Enjoy your reward!'}
       </Text>
       <Button title="Back to Rewards" onPress={goBack} fullWidth />
@@ -222,15 +272,7 @@ export default function RewardDetail() {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <StatusBar barStyle="dark-content" />
-      <View style={styles.header}>
-        <Pressable onPress={goBack} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>
-          {reward.name}
-        </Text>
-        <View style={{ width: 44 }} />
-      </View>
+      <ScreenHero title={reward.name} onBack={goBack} />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {step === 'details' && renderDetails()}
@@ -247,30 +289,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
-    flex: 1,
-    textAlign: 'center',
-  },
   scrollContent: {
     padding: Spacing.md,
     paddingBottom: Spacing.xl,
   },
   errorText: {
-    ...Typography.body,
-    color: Colors.error,
     textAlign: 'center',
     marginTop: Spacing.xl,
   },
@@ -286,6 +309,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  iconLarge: {
+    fontSize: 64,
+  },
   detailCard: {
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.lg,
@@ -293,14 +319,10 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
     ...Shadows.md,
   },
-  rewardName: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
+  rewardNameSpacing: {
     marginBottom: 4,
   },
-  description: {
-    ...Typography.body,
-    color: Colors.textSecondary,
+  descriptionSpacing: {
     marginBottom: Spacing.sm,
   },
   costSection: {
@@ -309,23 +331,11 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: Spacing.sm,
   },
-  costText: {
-    ...Typography.h4,
-    color: Colors.secondary,
-  },
-  costDollar: {
-    ...Typography.body,
-    color: Colors.textTertiary,
-  },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     marginBottom: 8,
-  },
-  infoText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
   },
   redeemSection: {
     backgroundColor: Colors.surface,
@@ -338,21 +348,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: Spacing.xs,
   },
-  balanceLabel: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-  },
-  balanceValue: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.bold,
-    color: Colors.textPrimary,
-  },
-  balanceInsufficient: {
-    color: Colors.error,
-  },
-  deficitText: {
-    ...Typography.bodySmall,
-    color: Colors.error,
+  deficitSpacing: {
     marginBottom: Spacing.sm,
   },
   stepSection: {
@@ -361,25 +357,8 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     ...Shadows.md,
   },
-  stepTitle: {
-    ...Typography.h4,
-    color: Colors.textPrimary,
+  stepTitleSpacing: {
     marginBottom: Spacing.sm,
-  },
-  dateInput: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.sm,
-    marginBottom: Spacing.sm,
-    minHeight: 44,
-  },
-  dateText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
   },
   summaryCard: {
     backgroundColor: Colors.surfaceSecondary,
@@ -387,32 +366,18 @@ const styles = StyleSheet.create({
     padding: Spacing.sm,
     marginBottom: Spacing.md,
   },
-  summaryLabel: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
+  summaryLabelSpacing: {
     marginTop: 8,
-  },
-  summaryValue: {
-    ...Typography.body,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
   },
   summaryDivider: {
     height: 1,
     backgroundColor: Colors.border,
     marginVertical: 8,
   },
-  balanceAfter: {
-    color: Colors.primary,
-  },
   cancelButton: {
     alignItems: 'center',
     paddingVertical: Spacing.sm,
     minHeight: 44,
-  },
-  cancelText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
   },
   doneSection: {
     alignItems: 'center',
@@ -421,14 +386,10 @@ const styles = StyleSheet.create({
   doneIcon: {
     marginBottom: Spacing.md,
   },
-  doneTitle: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
+  doneTitleSpacing: {
     marginBottom: 4,
   },
-  doneSubtitle: {
-    ...Typography.body,
-    color: Colors.textSecondary,
+  doneSubtitleSpacing: {
     marginBottom: Spacing.lg,
   },
 });

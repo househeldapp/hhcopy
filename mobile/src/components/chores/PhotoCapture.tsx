@@ -1,8 +1,9 @@
 import React from 'react';
-import { View, Text, Image, Pressable, ScrollView, Alert, StyleSheet } from 'react-native';
+import { View, Image, Pressable, ScrollView, Alert, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
+import { Colors, Spacing, BorderRadius } from '../../constants';
+import { Text } from '../ui';
 
 interface PhotoCaptureProps {
   photos: string[];
@@ -66,7 +67,9 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
         {required ? (
           <View style={styles.requiredRow}>
             <Ionicons name="camera" size={16} color={Colors.error} />
-            <Text style={styles.requiredText}>Photo required</Text>
+            <Text variant="caption" color={Colors.error}>
+              Photo required
+            </Text>
           </View>
         ) : null}
         <View style={styles.emptyBox}>
@@ -75,17 +78,23 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
             <Pressable
               onPress={handleTakePhoto}
               style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
+              accessibilityRole="button"
             >
               <Ionicons name="camera" size={18} color={Colors.primary} />
-              <Text style={styles.actionButtonText}>Take Photo</Text>
+              <Text variant="buttonSmall" color={Colors.primary}>
+                Take Photo
+              </Text>
             </Pressable>
             {allowGallery && (
               <Pressable
                 onPress={handleChooseFromGallery}
                 style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
+                accessibilityRole="button"
               >
                 <Ionicons name="images" size={18} color={Colors.primary} />
-                <Text style={styles.actionButtonText}>Choose from Gallery</Text>
+                <Text variant="buttonSmall" color={Colors.primary}>
+                  Choose from Gallery
+                </Text>
               </Pressable>
             )}
           </View>
@@ -99,7 +108,9 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
       {required && photos.length === 0 ? (
         <View style={styles.requiredRow}>
           <Ionicons name="camera" size={16} color={Colors.error} />
-          <Text style={styles.requiredText}>Photo required</Text>
+          <Text variant="caption" color={Colors.error}>
+            Photo required
+          </Text>
         </View>
       ) : null}
       <ScrollView
@@ -114,6 +125,8 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
               onPress={() => onRemovePhoto(index)}
               style={({ pressed }) => [styles.removeButton, pressed && styles.pressed]}
               hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+              accessibilityRole="button"
+              accessibilityLabel="Remove photo"
             >
               <Ionicons name="close-circle" size={22} color={Colors.error} />
             </Pressable>
@@ -125,17 +138,23 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
           <Pressable
             onPress={handleTakePhoto}
             style={({ pressed }) => [styles.addMoreButton, pressed && styles.pressed]}
+            accessibilityRole="button"
           >
             <Ionicons name="camera" size={16} color={Colors.primary} />
-            <Text style={styles.addMoreText}>Take Photo</Text>
+            <Text variant="caption" color={Colors.primary}>
+              Take Photo
+            </Text>
           </Pressable>
           {allowGallery && (
             <Pressable
               onPress={handleChooseFromGallery}
               style={({ pressed }) => [styles.addMoreButton, pressed && styles.pressed]}
+              accessibilityRole="button"
             >
               <Ionicons name="images" size={16} color={Colors.primary} />
-              <Text style={styles.addMoreText}>Gallery</Text>
+              <Text variant="caption" color={Colors.primary}>
+                Gallery
+              </Text>
             </Pressable>
           )}
         </View>
@@ -152,10 +171,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-  },
-  requiredText: {
-    ...Typography.caption,
-    color: Colors.error,
   },
   emptyBox: {
     borderWidth: 2,
@@ -180,10 +195,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.sm,
     borderWidth: 1,
     borderColor: Colors.primary,
-  },
-  actionButtonText: {
-    ...Typography.buttonSmall,
-    color: Colors.primary,
   },
   pressed: {
     opacity: 0.7,
@@ -220,9 +231,5 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.sm,
     borderWidth: 1,
     borderColor: Colors.border,
-  },
-  addMoreText: {
-    ...Typography.caption,
-    color: Colors.primary,
   },
 });

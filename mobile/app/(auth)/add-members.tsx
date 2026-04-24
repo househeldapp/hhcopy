@@ -5,7 +5,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   Pressable,
@@ -16,28 +15,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
-import { Colors, Typography, Spacing, BorderRadius } from '../../src/constants';
-import { Button, TextInput, DateWheelPicker, PinInput } from '../../src/components/ui';
+import { Colors, Spacing, BorderRadius } from '../../src/constants';
+import { AVATAR_PALETTE } from '../../src/constants/avatarPalette';
+import { Button, TextInput, DateWheelPicker, PinInput, Text } from '../../src/components/ui';
 import { pendingRegistration, type PendingMember } from '../../src/services/pendingRegistration';
 import { useAuthStore, useProfileStore } from '../../src/stores';
 import { compliance } from '../../src/services';
 import * as auth from '../../src/services/auth';
 import { api } from '../../src/services/api';
 
-const AVATAR_COLORS = [
-  '#EF4444',
-  '#F97316',
-  '#F59E0B',
-  '#84CC16',
-  '#22C55E',
-  '#06B6D4',
-  '#3B82F6',
-  '#6366F1',
-  '#8B5CF6',
-  '#EC4899',
-  '#F43F5E',
-  '#14B8A6',
-];
+const AVATAR_COLORS = AVATAR_PALETTE.slice(0, 12);
 
 function ageFrom(iso: string): number {
   const d = new Date(iso);
@@ -55,7 +42,6 @@ export default function AddMembers() {
   const [showDraft, setShowDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // Draft for a new member
   const [name, setName] = useState('');
   const [role, setRole] = useState<'member' | 'admin'>('member');
   const [colorIdx, setColorIdx] = useState<number>(0);
@@ -118,7 +104,6 @@ export default function AddMembers() {
     }
     setSubmitting(true);
     try {
-      // 1. Create the account with the admin profile.
       await useAuthStore.getState().register({
         email: pending.email,
         password: pending.password,
@@ -130,7 +115,6 @@ export default function AddMembers() {
         adminPin: pending.admin.pin,
       });
 
-      // 2. Persist each additional member to /profiles/.
       for (const m of members) {
         await api.post('/profiles/', {
           name: m.name,
@@ -141,15 +125,10 @@ export default function AddMembers() {
         });
       }
 
-      // 3. Refresh the profile store so it reflects everything we just saved.
       const me = await auth.me();
       useProfileStore.getState().loadFromApiUser(me);
 
-      // 4. If any under-13 kid was added, run the household-level COPPA gate
-      //    once — it authorizes all kids in the home.
       if (hasAnyUnder13) {
-        // Find the first under-13 profile we just created and use it as the
-        // subject for the VPC charge. The household stamp propagates.
         const under13 = useProfileStore
           .getState()
           .profiles.find(p => p.role === 'member' && ageFrom(p.dateOfBirth) < 13);
@@ -178,26 +157,30 @@ export default function AddMembers() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
-        style={{ flex: 1 }}
+        style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.progressSection}>
-            <Text style={styles.stepText}>Step 4 of 4</Text>
+            <Text variant="caption" color={Colors.textSecondary} style={styles.stepSpacing}>
+              Step 4 of 4
+            </Text>
             <View style={styles.progressBar}>
-              <View style={[styles.progressFill, { width: '100%' }]} />
+              <View style={[styles.progressFill, styles.progressFill100]} />
             </View>
           </View>
 
-          <Text style={styles.heading}>Add your family</Text>
-          <Text style={styles.subheading}>
+          <Text variant="h2">Add your family</Text>
+          <Text variant="body" color={Colors.textSecondary} style={styles.subheadingSpacing}>
             Add kids and any other grown-ups. You can skip and come back to this any time.
           </Text>
 
           {members.length === 0 && !showDraft ? (
             <View style={styles.emptyCard}>
               <Ionicons name="people-outline" size={48} color={Colors.textTertiary} />
-              <Text style={styles.emptyText}>No family members yet</Text>
+              <Text variant="body" color={Colors.textSecondary}>
+                No family members yet
+              </Text>
             </View>
           ) : null}
 
@@ -206,16 +189,30 @@ export default function AddMembers() {
               <View
                 style={[styles.avatarSmall, { backgroundColor: m.avatarColor ?? Colors.border }]}
               >
-                <Text style={styles.avatarInitial}>{m.name.charAt(0).toUpperCase()}</Text>
+                <Text
+                  variant="body"
+                  weight="bold"
+                  color={Colors.white}
+                  style={styles.avatarInitial}
+                >
+                  {m.name.charAt(0).toUpperCase()}
+                </Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.memberName}>{m.name}</Text>
-                <Text style={styles.memberMeta}>
+              <View style={styles.memberText}>
+                <Text variant="body" weight="semiBold">
+                  {m.name}
+                </Text>
+                <Text variant="caption" color={Colors.textSecondary}>
                   {m.role === 'admin' ? 'Parent' : 'Child'} · {ageFrom(m.dateOfBirth)} yrs
                   {m.role === 'member' && ageFrom(m.dateOfBirth) < 13 ? ' · needs consent' : ''}
                 </Text>
               </View>
-              <Pressable onPress={() => removeMember(idx)} hitSlop={8}>
+              <Pressable
+                onPress={() => removeMember(idx)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Remove member"
+              >
                 <Ionicons name="trash-outline" size={20} color={Colors.textSecondary} />
               </Pressable>
             </View>
@@ -223,11 +220,15 @@ export default function AddMembers() {
 
           {showDraft ? (
             <View style={styles.draftCard}>
-              <Text style={styles.draftTitle}>New member</Text>
+              <Text variant="h4" style={styles.draftTitleSpacing}>
+                New member
+              </Text>
               <TextInput label="Name" value={name} onChangeText={setName} placeholder="e.g. Emma" />
 
               <View style={styles.section}>
-                <Text style={styles.label}>Role</Text>
+                <Text variant="bodySmall" color={Colors.textSecondary}>
+                  Role
+                </Text>
                 <View style={styles.roleRow}>
                   {(['member', 'admin'] as const).map(r => (
                     <Pressable
@@ -237,12 +238,12 @@ export default function AddMembers() {
                         styles.roleBtn,
                         role === r ? styles.roleBtnActive : styles.roleBtnInactive,
                       ]}
+                      accessibilityRole="button"
                     >
                       <Text
-                        style={[
-                          styles.roleText,
-                          role === r ? styles.roleTextActive : styles.roleTextInactive,
-                        ]}
+                        variant="body"
+                        weight="semiBold"
+                        color={role === r ? Colors.white : Colors.textSecondary}
                       >
                         {r === 'member' ? 'Child' : 'Parent'}
                       </Text>
@@ -252,7 +253,9 @@ export default function AddMembers() {
               </View>
 
               <View style={styles.section}>
-                <Text style={styles.label}>Avatar color</Text>
+                <Text variant="bodySmall" color={Colors.textSecondary}>
+                  Avatar color
+                </Text>
                 <View style={styles.swatchRow}>
                   {AVATAR_COLORS.slice(0, 8).map((c, i) => (
                     <Pressable
@@ -263,6 +266,7 @@ export default function AddMembers() {
                         { backgroundColor: c },
                         i === colorIdx && styles.swatchSelected,
                       ]}
+                      accessibilityRole="button"
                     />
                   ))}
                 </View>
@@ -274,7 +278,9 @@ export default function AddMembers() {
 
               {role === 'admin' ? (
                 <View style={styles.section}>
-                  <Text style={styles.label}>PIN (required for parents)</Text>
+                  <Text variant="bodySmall" color={Colors.textSecondary}>
+                    PIN (required for parents)
+                  </Text>
                   <PinInput onComplete={setPin} />
                 </View>
               ) : null}
@@ -282,27 +288,37 @@ export default function AddMembers() {
               {role === 'member' && ageFrom(dob.toISOString().slice(0, 10)) < 13 ? (
                 <View style={styles.noteBox}>
                   <Ionicons name="shield-checkmark" size={16} color={Colors.primary} />
-                  <Text style={styles.noteText}>
+                  <Text variant="caption" style={styles.noteText}>
                     Under 13 — we&apos;ll ask for parental consent once after you finish signup.
                   </Text>
                 </View>
               ) : null}
 
               <View style={styles.draftActions}>
-                <Button title="Cancel" variant="secondary" onPress={resetDraft} />
-                <View style={{ width: Spacing.sm }} />
-                <Button
-                  title="Add to family"
-                  variant="primary"
-                  onPress={saveDraft}
-                  disabled={!name.trim() || (role === 'admin' && pin.length !== 4)}
-                />
+                <View style={styles.draftActionButton}>
+                  <Button title="Cancel" variant="secondary" fullWidth onPress={resetDraft} />
+                </View>
+                <View style={styles.draftActionButton}>
+                  <Button
+                    title="Add to family"
+                    variant="primary"
+                    fullWidth
+                    onPress={saveDraft}
+                    disabled={!name.trim() || (role === 'admin' && pin.length !== 4)}
+                  />
+                </View>
               </View>
             </View>
           ) : (
-            <Pressable style={styles.addBtn} onPress={() => setShowDraft(true)}>
+            <Pressable
+              style={styles.addBtn}
+              onPress={() => setShowDraft(true)}
+              accessibilityRole="button"
+            >
               <Ionicons name="add-circle" size={22} color={Colors.primary} />
-              <Text style={styles.addBtnText}>Add a family member</Text>
+              <Text variant="body" weight="semiBold" color={Colors.primary}>
+                Add a family member
+              </Text>
             </Pressable>
           )}
 
@@ -315,15 +331,21 @@ export default function AddMembers() {
               disabled={submitting}
             />
             {hasAnyUnder13 ? (
-              <Text style={styles.finishNote}>
+              <Text variant="caption" color={Colors.textSecondary} style={styles.finishNote}>
                 You&apos;ll be asked for parental consent next (required by COPPA).
               </Text>
             ) : null}
           </View>
 
-          <Pressable onPress={() => router.back()} style={styles.backBtn}>
+          <Pressable
+            onPress={() => router.back()}
+            style={styles.backBtn}
+            accessibilityRole="button"
+          >
             <Ionicons name="chevron-back" size={16} color={Colors.textSecondary} />
-            <Text style={styles.backText}>Back</Text>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              Back
+            </Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -333,15 +355,14 @@ export default function AddMembers() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
+  flex: { flex: 1 },
   content: { padding: Spacing.md, gap: Spacing.sm, paddingBottom: Spacing.xl },
   progressSection: { marginBottom: Spacing.md },
-  stepText: { ...Typography.caption, color: Colors.textSecondary, marginBottom: 4 },
-  progressBar: { height: 4, borderRadius: 2, backgroundColor: Colors.border },
-  progressFill: { height: 4, borderRadius: 2, backgroundColor: Colors.primary },
-  heading: { ...Typography.h2, color: Colors.textPrimary },
-  subheading: {
-    ...Typography.body,
-    color: Colors.textSecondary,
+  stepSpacing: { marginBottom: 4 },
+  progressBar: { height: 4, borderRadius: BorderRadius.sm, backgroundColor: Colors.border },
+  progressFill: { height: 4, borderRadius: BorderRadius.sm, backgroundColor: Colors.primary },
+  progressFill100: { width: '100%' },
+  subheadingSpacing: {
     marginBottom: Spacing.md,
   },
   emptyCard: {
@@ -351,7 +372,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.md,
     gap: Spacing.xs,
   },
-  emptyText: { ...Typography.body, color: Colors.textSecondary },
   memberRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -363,13 +383,14 @@ const styles = StyleSheet.create({
   avatarSmall: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: BorderRadius.circle,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarInitial: { color: '#fff', fontSize: 18, fontWeight: '700' },
-  memberName: { ...Typography.body, color: Colors.textPrimary, fontWeight: '600' },
-  memberMeta: { ...Typography.caption, color: Colors.textSecondary },
+  avatarInitial: {
+    fontSize: 18,
+  },
+  memberText: { flex: 1 },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -382,7 +403,6 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     marginTop: Spacing.sm,
   },
-  addBtnText: { ...Typography.body, color: Colors.primary, fontWeight: '600' },
   draftCard: {
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
@@ -390,9 +410,10 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     marginTop: Spacing.sm,
   },
-  draftTitle: { ...Typography.h4, color: Colors.textPrimary, marginBottom: Spacing.xs },
+  draftTitleSpacing: {
+    marginBottom: Spacing.xs,
+  },
   section: { marginTop: Spacing.sm, gap: 6 },
-  label: { ...Typography.bodySmall, color: Colors.textSecondary },
   roleRow: { flexDirection: 'row', gap: Spacing.xs },
   roleBtn: {
     flex: 1,
@@ -402,11 +423,8 @@ const styles = StyleSheet.create({
   },
   roleBtnActive: { backgroundColor: Colors.primary },
   roleBtnInactive: { backgroundColor: Colors.surfaceSecondary },
-  roleText: { ...Typography.body, fontWeight: '600' },
-  roleTextActive: { color: Colors.white },
-  roleTextInactive: { color: Colors.textSecondary },
   swatchRow: { flexDirection: 'row', gap: Spacing.xs, flexWrap: 'wrap' },
-  swatch: { width: 36, height: 36, borderRadius: 18 },
+  swatch: { width: 36, height: 36, borderRadius: BorderRadius.circle },
   swatchSelected: { borderWidth: 3, borderColor: Colors.primary },
   noteBox: {
     flexDirection: 'row',
@@ -417,19 +435,20 @@ const styles = StyleSheet.create({
     padding: Spacing.sm,
     marginTop: Spacing.sm,
   },
-  noteText: { ...Typography.caption, color: Colors.textPrimary, flex: 1 },
+  noteText: { flex: 1 },
   draftActions: {
     flexDirection: 'row',
     marginTop: Spacing.md,
-    justifyContent: 'flex-end',
+    gap: Spacing.sm,
+  },
+  draftActionButton: {
+    flex: 1,
   },
   finishWrap: {
     marginTop: Spacing.lg,
     gap: Spacing.xs,
   },
   finishNote: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
     textAlign: 'center',
   },
   backBtn: {
@@ -439,7 +458,6 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
     gap: 4,
   },
-  backText: { ...Typography.bodySmall, color: Colors.textSecondary },
 });
 
 // Unused import stub — keeps the compliance module reachable elsewhere.

@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius } from '../../../src/constants';
-import { TextInput } from '../../../src/components/ui';
+import { Colors, Spacing, BorderRadius } from '../../../src/constants';
+import { TextInput, Text, ScreenHero } from '../../../src/components/ui';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import type { ChoreInstance } from '../../../src/types';
 
@@ -49,7 +49,6 @@ export default function KidRequestScreen() {
       .filter(c => !q || c.name.toLowerCase().includes(q));
   }, [chores, query]);
 
-  // Returns the kid's active instance for a chore (used to decide Request vs Cancel).
   const activeInstanceFor = (choreId: string): ChoreInstance | undefined =>
     choreInstances.find(
       ci =>
@@ -58,7 +57,6 @@ export default function KidRequestScreen() {
         ACTIVE_STATUSES.includes(ci.status)
     );
 
-  // Next upcoming due date across the whole household for this chore (for countdown).
   const nextDueFor = (choreId: string): ChoreInstance | undefined => {
     return choreInstances
       .filter(ci => ci.choreId === choreId && ACTIVE_STATUSES.includes(ci.status))
@@ -80,15 +78,9 @@ export default function KidRequestScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
-          <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.title}>Request a Chore</Text>
-        <View style={{ width: 24 }} />
-      </View>
+      <ScreenHero title="Request a Chore" onBack={() => router.back()} />
 
-      <Text style={styles.intro}>
+      <Text variant="caption" color={Colors.textSecondary} style={styles.intro}>
         Tap Request to ask a parent if you can do a chore. They&apos;ll approve or decline.
       </Text>
 
@@ -100,7 +92,9 @@ export default function KidRequestScreen() {
         {onRequestChores.length === 0 ? (
           <View style={styles.empty}>
             <Ionicons name="hand-left-outline" size={48} color={Colors.textTertiary} />
-            <Text style={styles.emptyText}>No chores available to request</Text>
+            <Text variant="body" color={Colors.textSecondary}>
+              No chores available to request
+            </Text>
           </View>
         ) : (
           onRequestChores.map(c => {
@@ -112,19 +106,24 @@ export default function KidRequestScreen() {
               <View key={c.id} style={styles.row}>
                 {c.icon ? <Text style={styles.icon}>{c.icon}</Text> : null}
                 <View style={styles.rowText}>
-                  <Text style={styles.rowTitle}>{c.name}</Text>
+                  <Text variant="body" weight="semiBold">
+                    {c.name}
+                  </Text>
                   {countdown ? (
                     <Text
-                      style={[styles.rowSubtitle, countdown.overdue && { color: Colors.error }]}
+                      variant="caption"
+                      color={countdown.overdue ? Colors.error : Colors.textSecondary}
                     >
                       {countdown.label}
                     </Text>
                   ) : c.description ? (
-                    <Text style={styles.rowSubtitle} numberOfLines={1}>
+                    <Text variant="caption" color={Colors.textSecondary} numberOfLines={1}>
                       {c.description}
                     </Text>
                   ) : (
-                    <Text style={styles.rowSubtitle}>No active requests</Text>
+                    <Text variant="caption" color={Colors.textSecondary}>
+                      No active requests
+                    </Text>
                   )}
                 </View>
                 {mine ? (
@@ -132,16 +131,22 @@ export default function KidRequestScreen() {
                     style={[styles.cta, styles.ctaCancel, busy && styles.ctaDisabled]}
                     onPress={() => handleCancel(mine.id)}
                     disabled={busy}
+                    accessibilityRole="button"
                   >
-                    <Text style={styles.ctaText}>{busy ? '…' : 'Cancel'}</Text>
+                    <Text variant="caption" weight="semiBold" color={Colors.white}>
+                      {busy ? '…' : 'Cancel'}
+                    </Text>
                   </Pressable>
                 ) : (
                   <Pressable
                     style={[styles.cta, busy && styles.ctaDisabled]}
                     onPress={() => handleRequest(c.id)}
                     disabled={busy}
+                    accessibilityRole="button"
                   >
-                    <Text style={styles.ctaText}>{busy ? '…' : 'Request'}</Text>
+                    <Text variant="caption" weight="semiBold" color={Colors.white}>
+                      {busy ? '…' : 'Request'}
+                    </Text>
                   </Pressable>
                 )}
               </View>
@@ -155,24 +160,13 @@ export default function KidRequestScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  title: { ...Typography.h3, color: Colors.textPrimary },
   intro: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.sm,
   },
   searchRow: { paddingHorizontal: Spacing.md },
   content: { padding: Spacing.md, gap: Spacing.sm, paddingBottom: Spacing.xl },
   empty: { alignItems: 'center', paddingTop: Spacing.xl, gap: Spacing.sm },
-  emptyText: { ...Typography.body, color: Colors.textSecondary },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -183,8 +177,6 @@ const styles = StyleSheet.create({
   },
   icon: { fontSize: 28 },
   rowText: { flex: 1 },
-  rowTitle: { ...Typography.body, color: Colors.textPrimary, fontWeight: '600' },
-  rowSubtitle: { ...Typography.caption, color: Colors.textSecondary },
   cta: {
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
@@ -195,5 +187,4 @@ const styles = StyleSheet.create({
   },
   ctaCancel: { backgroundColor: Colors.error },
   ctaDisabled: { opacity: 0.6 },
-  ctaText: { ...Typography.caption, color: Colors.white, fontWeight: '600' },
 });
