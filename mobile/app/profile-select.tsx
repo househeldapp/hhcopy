@@ -445,11 +445,7 @@ export default function ProfileSelect() {
       </SafeAreaView>
 
       {/* PIN Entry Modal */}
-      <PortalSafeModal
-        visible={showPinModal}
-        animationType="fade"
-        onRequestClose={handleCancelPin}
-      >
+      <PortalSafeModal visible={showPinModal} animationType="fade" onRequestClose={handleCancelPin}>
         <View style={styles.pinOverlay}>
           <View style={styles.pinCard}>
             {pinProfile && (
