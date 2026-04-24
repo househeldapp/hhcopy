@@ -39,6 +39,7 @@ class Notification(models.Model):
         REWARD_APPROVED = "reward_approved", "Reward Approved"
         REWARD_DENIED = "reward_denied", "Reward Denied"
         ALLOWANCE_PAID = "allowance_paid", "Allowance Paid"
+        ALLOWANCE_DECLINED = "allowance_declined", "Allowance Declined"
         DAILY_OVERVIEW = "daily_overview", "Daily Overview"
         CUSTOM_ALERT = "custom_alert", "Custom Alert"
         CHORE_REQUEST_RECEIVED = "chore_request_received", "Chore Request Received"

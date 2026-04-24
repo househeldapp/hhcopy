@@ -66,6 +66,7 @@ export type NotificationType =
   | 'reward_approved'
   | 'reward_denied'
   | 'allowance_paid'
+  | 'allowance_declined'
   | 'daily_overview'
   | 'custom_alert'
   | 'chore_request_received'

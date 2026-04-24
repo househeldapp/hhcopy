@@ -116,6 +116,13 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
             amount=0,
             reference_id=payment.id,
         )
+        notify(
+            payment.profile,
+            type=Notification.Type.ALLOWANCE_DECLINED,
+            title="Allowance declined",
+            body="Your allowance payment was declined. Contact your parent.",
+            data={"payment_id": str(payment.id)},
+        )
         return Response(AllowancePaymentSerializer(payment).data)
 
 
