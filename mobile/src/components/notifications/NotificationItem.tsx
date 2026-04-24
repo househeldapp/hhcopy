@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing } from '../../constants';
+import { Colors, Spacing } from '../../constants';
+import { Text } from '../ui';
 import type { AppNotification, NotificationType } from '../../types';
 
 interface NotificationItemProps {
@@ -40,27 +41,31 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({ notification
       onPress={onPress}
       style={({ pressed }) => [styles.container, pressed && onPress ? styles.pressed : undefined]}
       disabled={!onPress}
+      accessibilityRole="button"
     >
-      {/* Unread dot */}
       <View style={styles.dotContainer}>
         {!notification.isRead && <View style={styles.unreadDot} />}
       </View>
 
-      {/* Type icon */}
       <Ionicons name={iconConfig.name} size={24} color={iconConfig.color} style={styles.icon} />
 
-      {/* Title + Body */}
       <View style={styles.content}>
-        <Text style={styles.title} numberOfLines={1}>
+        <Text variant="bodySmall" weight="semiBold" numberOfLines={1}>
           {notification.title}
         </Text>
-        <Text style={styles.body} numberOfLines={2}>
+        <Text
+          variant="bodySmall"
+          color={Colors.textSecondary}
+          style={styles.bodySpacing}
+          numberOfLines={2}
+        >
           {notification.body}
         </Text>
       </View>
 
-      {/* Timestamp */}
-      <Text style={styles.timestamp}>{formatTimestamp(notification.createdAt)}</Text>
+      <Text variant="caption" color={Colors.textTertiary} style={styles.timestamp}>
+        {formatTimestamp(notification.createdAt)}
+      </Text>
     </Pressable>
   );
 };
@@ -111,19 +116,10 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.sm,
     marginRight: Spacing.xs,
   },
-  title: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.semiBold,
-    color: Colors.textPrimary,
-  },
-  body: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
+  bodySpacing: {
     marginTop: 2,
   },
   timestamp: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
     textAlign: 'right',
     minWidth: 28,
   },

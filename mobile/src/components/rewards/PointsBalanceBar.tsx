@@ -1,6 +1,7 @@
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
+import { Colors, Spacing, BorderRadius } from '../../constants';
+import { Text } from '../ui';
 
 interface Props {
   points: number;
@@ -13,8 +14,10 @@ export function PointsBalanceBar({ points }: Props) {
     <View style={styles.container}>
       <View style={styles.content}>
         <Ionicons name="cash" size={24} color={Colors.secondary} />
-        <Text style={styles.points}>{points} pts</Text>
-        <Text style={styles.dollar}>(= ${dollarValue} value)</Text>
+        <Text variant="h3">{points} pts</Text>
+        <Text variant="body" color={Colors.secondary}>
+          (= ${dollarValue} value)
+        </Text>
       </View>
     </View>
   );
@@ -35,13 +38,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  points: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
-  },
-  dollar: {
-    ...Typography.body,
-    color: Colors.secondary,
   },
 });
