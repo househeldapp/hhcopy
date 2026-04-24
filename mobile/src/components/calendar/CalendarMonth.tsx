@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   format,
@@ -12,16 +12,17 @@ import {
   getDate,
   isSameMonth,
 } from 'date-fns';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
+import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore } from '../../stores';
 import { DateCell } from './DateCell';
 import { DayDetailPanel } from './DayDetailPanel';
+import { Text } from '../ui';
 
 const PROFILE_COLORS: Record<string, string> = {
-  'p-001': '#ec4899',
-  'p-002': '#2563EB',
-  'p-003': '#f59e0b',
-  'p-004': '#22c55e',
+  'p-001': Colors.badgeElite,
+  'p-002': Colors.primary,
+  'p-003': Colors.warning,
+  'p-004': Colors.success,
 };
 
 const DAY_HEADERS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -38,7 +39,6 @@ export const CalendarMonth: React.FC = () => {
   const monthLabel = format(monthDate, 'MMMM yyyy');
   const today = new Date();
 
-  // Build array of days to show in the month grid (includes prev/next month padding)
   const calendarDays = useMemo(() => {
     const monthStart = startOfMonth(monthDate);
     const monthEnd = endOfMonth(monthDate);
@@ -47,7 +47,6 @@ export const CalendarMonth: React.FC = () => {
     return eachDayOfInterval({ start: gridStart, end: gridEnd });
   }, [currentMonth.year, currentMonth.month]);
 
-  // Get dots for a given day (filtered by selected profiles)
   const getDotsForDate = (day: Date): string[] => {
     const dateStr = format(day, 'yyyy-MM-dd');
     let instances = getInstancesForDate(dateStr);
@@ -70,7 +69,6 @@ export const CalendarMonth: React.FC = () => {
     setSelectedDate(dateStr);
   };
 
-  // Build week rows
   const weeks: Date[][] = [];
   for (let i = 0; i < calendarDays.length; i += 7) {
     weeks.push(calendarDays.slice(i, i + 7));
@@ -78,7 +76,6 @@ export const CalendarMonth: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      {/* Month navigation header */}
       <View style={styles.navRow}>
         <Pressable
           onPress={() => navigateMonth(-1)}
@@ -89,7 +86,7 @@ export const CalendarMonth: React.FC = () => {
         >
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
         </Pressable>
-        <Text style={styles.monthLabel}>{monthLabel}</Text>
+        <Text variant="h3">{monthLabel}</Text>
         <Pressable
           onPress={() => navigateMonth(1)}
           style={styles.navButton}
@@ -101,16 +98,16 @@ export const CalendarMonth: React.FC = () => {
         </Pressable>
       </View>
 
-      {/* Day-of-week headers */}
       <View style={styles.headerRow}>
         {DAY_HEADERS.map(day => (
           <View key={day} style={styles.headerCell}>
-            <Text style={styles.headerText}>{day}</Text>
+            <Text variant="caption" color={Colors.textSecondary} style={styles.headerText}>
+              {day}
+            </Text>
           </View>
         ))}
       </View>
 
-      {/* Calendar grid */}
       {weeks.map((week, wi) => (
         <View key={wi} style={styles.weekRow}>
           {week.map((day, di) => (
@@ -127,7 +124,6 @@ export const CalendarMonth: React.FC = () => {
         </View>
       ))}
 
-      {/* Day detail panel when a date is selected */}
       {selectedDate && (
         <DayDetailPanel dateString={selectedDate} onClose={() => setSelectedDate('')} />
       )}
@@ -155,10 +151,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  monthLabel: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
-  },
   headerRow: {
     flexDirection: 'row',
     marginBottom: 4,
@@ -169,8 +161,6 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   headerText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
     textTransform: 'uppercase',
   },
   weekRow: {

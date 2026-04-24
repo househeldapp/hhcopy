@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Colors, Typography, BorderRadius } from '../../constants';
+import { View, Pressable, StyleSheet } from 'react-native';
+import { Colors, BorderRadius } from '../../constants';
+import { Text } from '../ui';
 
 interface DateCellProps {
   date: number;
@@ -24,6 +25,19 @@ export const DateCell: React.FC<DateCellProps> = ({
   const visibleDots = dots.slice(0, MAX_VISIBLE_DOTS);
   const extraCount = dots.length - MAX_VISIBLE_DOTS;
 
+  const dateColor =
+    isToday && isSelected
+      ? Colors.white
+      : isToday
+        ? Colors.primary
+        : isSelected
+          ? Colors.primaryDark
+          : !isCurrentMonth
+            ? Colors.textTertiary
+            : Colors.textPrimary;
+
+  const dateWeight: 'medium' | 'bold' = isToday || isSelected ? 'bold' : 'medium';
+
   return (
     <Pressable
       onPress={onPress}
@@ -36,22 +50,18 @@ export const DateCell: React.FC<DateCellProps> = ({
       accessibilityRole="button"
       accessibilityLabel={`Day ${date}${isToday ? ', today' : ''}${isSelected ? ', selected' : ''}${dots.length > 0 ? `, ${dots.length} chores` : ''}`}
     >
-      <Text
-        style={[
-          styles.dateText,
-          isSelected && styles.dateTextSelected,
-          isToday && styles.dateTextToday,
-          isToday && isSelected && styles.dateTextTodaySelected,
-          !isCurrentMonth && !isSelected && styles.dateTextMuted,
-        ]}
-      >
+      <Text variant="bodySmall" weight={dateWeight} color={dateColor}>
         {date}
       </Text>
       <View style={styles.dotsRow}>
         {visibleDots.map((color, i) => (
           <View key={i} style={[styles.dot, { backgroundColor: color }]} />
         ))}
-        {extraCount > 0 && <Text style={styles.moreText}>+{extraCount}</Text>}
+        {extraCount > 0 && (
+          <Text variant="caption" color={Colors.textTertiary} style={styles.moreText}>
+            +{extraCount}
+          </Text>
+        )}
       </View>
     </Pressable>
   );
@@ -83,25 +93,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
   },
-  dateText: {
-    ...Typography.bodySmall,
-    fontFamily: Typography.fontFamily.medium,
-    color: Colors.textPrimary,
-  },
-  dateTextSelected: {
-    color: Colors.primaryDark,
-    fontFamily: Typography.fontFamily.bold,
-  },
-  dateTextToday: {
-    color: Colors.primary,
-    fontFamily: Typography.fontFamily.bold,
-  },
-  dateTextTodaySelected: {
-    color: Colors.white,
-  },
-  dateTextMuted: {
-    color: Colors.textTertiary,
-  },
   dotsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -116,9 +107,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   moreText: {
-    ...Typography.caption,
     fontSize: 8,
-    color: Colors.textTertiary,
     marginLeft: 1,
   },
 });
