@@ -16,7 +16,11 @@ def notify(
     title: str,
     body: str,
     data: dict[str, Any] | None = None,
-) -> Notification:
+) -> Notification | None:
+    # Drop at creation time when the recipient has notifications disabled.
+    # Returning None (rather than raising) lets call sites stay simple.
+    if not profile.notifications_enabled:
+        return None
     return Notification.objects.create(
         profile=profile,
         type=type,
@@ -34,7 +38,9 @@ def notify_admins(
     body: str,
     data: dict[str, Any] | None = None,
 ) -> list[Notification]:
-    notifications = []
+    notifications: list[Notification] = []
     for admin in household.profiles.filter(role=Profile.Role.ADMIN, is_active=True):
-        notifications.append(notify(admin, type=type, title=title, body=body, data=data))
+        result = notify(admin, type=type, title=title, body=body, data=data)
+        if result is not None:
+            notifications.append(result)
     return notifications

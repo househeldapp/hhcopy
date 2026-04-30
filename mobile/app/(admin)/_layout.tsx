@@ -213,6 +213,7 @@ export default function AdminLayout() {
       <Stack.Screen name="profiles/edit" />
       <Stack.Screen name="approvals/index" />
       <Stack.Screen name="notifications/compose" />
+      <Stack.Screen name="notification-settings" />
       <Stack.Screen name="subscription/index" />
       <Stack.Screen name="subscription/subscribe" />
       <Stack.Screen name="subscription/history" />

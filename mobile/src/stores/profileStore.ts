@@ -19,6 +19,7 @@ interface ProfileState {
   updatePointsBalance: (profileId: string, delta: number) => void;
   updateXp: (profileId: string, amount: number) => void;
   setNotificationPermission: (profileId: string, granted: boolean) => void;
+  setNotificationsEnabled: (profileId: string, enabled: boolean) => Promise<void>;
   setProfilePin: (profileId: string, pin: string) => void;
   removeProfilePin: (profileId: string) => void;
   validateProfilePin: (profileId: string, pin: string) => boolean;
@@ -100,6 +101,36 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
           : state.activeProfile;
       return { profiles, activeProfile };
     }),
+  setNotificationsEnabled: async (profileId, enabled) => {
+    // Optimistic update
+    const prev = get().profiles.find(p => p.id === profileId)?.notificationsEnabled ?? true;
+    set(state => {
+      const profiles = state.profiles.map(p =>
+        p.id === profileId ? { ...p, notificationsEnabled: enabled } : p
+      );
+      const activeProfile =
+        state.activeProfile?.id === profileId
+          ? { ...state.activeProfile, notificationsEnabled: enabled }
+          : state.activeProfile;
+      return { profiles, activeProfile };
+    });
+    try {
+      await auth.setProfileNotificationsEnabled(profileId, enabled);
+    } catch (err) {
+      // Rollback on failure
+      set(state => {
+        const profiles = state.profiles.map(p =>
+          p.id === profileId ? { ...p, notificationsEnabled: prev } : p
+        );
+        const activeProfile =
+          state.activeProfile?.id === profileId
+            ? { ...state.activeProfile, notificationsEnabled: prev }
+            : state.activeProfile;
+        return { profiles, activeProfile };
+      });
+      throw err;
+    }
+  },
   setProfilePin: (profileId, pin) =>
     set(state => {
       const updates = { pin, hasPinSet: true };

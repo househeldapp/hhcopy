@@ -30,9 +30,9 @@ function map(n: ApiNotification): AppNotification {
   };
 }
 
-export async function listNotifications(profileId?: string): Promise<AppNotification[]> {
+export async function listNotifications(profileId: string): Promise<AppNotification[]> {
   const resp = await api.get<Paginated<ApiNotification>>('/notifications/', {
-    params: profileId ? { profile: profileId } : undefined,
+    params: { profile: profileId },
   });
   return resp.data.results.map(map);
 }
