@@ -20,6 +20,7 @@ import { PushPermissionPrompt } from '../src/components/notifications/PushPermis
 import {
   Avatar,
   Button,
+  ConfirmDialog,
   MasterPinGate,
   PinInput,
   PortalSafeModal,
@@ -179,6 +180,7 @@ export default function ProfileSelect() {
   const [showConfirmNewPin, setShowConfirmNewPin] = useState(false);
   const [confirmPinError, setConfirmPinError] = useState<string | undefined>(undefined);
   const [addUserGateVisible, setAddUserGateVisible] = useState(false);
+  const [signOutVisible, setSignOutVisible] = useState(false);
   const pinErrorCounter = useRef(0);
 
   useEffect(() => {
@@ -375,23 +377,16 @@ export default function ProfileSelect() {
   }, [router]);
 
   const handleLogout = useCallback(() => {
-    const householdName = profileStore.household?.name ?? 'this household';
-    Alert.alert(
-      'Sign out of household?',
-      `Sign out of ${householdName}? You'll need to log in again.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Sign Out',
-          style: 'destructive',
-          onPress: async () => {
-            await authStore.logout();
-            router.replace('/(auth)/login' as Href);
-          },
-        },
-      ]
-    );
-  }, [authStore, router, profileStore.household]);
+    setSignOutVisible(true);
+  }, []);
+
+  const handleSignOutConfirm = useCallback(async () => {
+    await authStore.logout();
+    setSignOutVisible(false);
+    router.replace('/(auth)/login' as Href);
+  }, [authStore, router]);
+
+  const householdName = profileStore.household?.name ?? 'this household';
 
   // Build rows of 2 for the grid (parents at top, then alphabetical)
   const profiles = sortProfilesParentsFirst(profileStore.profiles);
@@ -476,6 +471,17 @@ export default function ProfileSelect() {
         onSuccess={handleAddUserGateSuccess}
         onCancel={handleAddUserGateCancel}
         title="Enter master PIN to add a profile"
+      />
+
+      {/* Sign-out confirm */}
+      <ConfirmDialog
+        visible={signOutVisible}
+        title="Sign out of household?"
+        message={`Sign out of ${householdName}? You'll need to log in again.`}
+        confirmLabel="Sign Out"
+        destructive
+        onConfirm={handleSignOutConfirm}
+        onCancel={() => setSignOutVisible(false)}
       />
 
       {/* PIN Entry Modal */}

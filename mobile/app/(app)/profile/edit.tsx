@@ -18,7 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { useProfileStore } from '../../../src/stores';
-import { Button, TextInput, PinInput, Toast } from '../../../src/components/ui';
+import { Button, ConfirmDialog, TextInput, PinInput, Toast } from '../../../src/components/ui';
 import { Role } from '../../../src/types';
 import { AVATAR_PALETTE } from '../../../src/constants/avatarPalette';
 import * as auth from '../../../src/services/auth';
@@ -43,6 +43,7 @@ export default function EditProfile() {
   const [pinToastVisible, setPinToastVisible] = useState(false);
   const [pinToastMessage, setPinToastMessage] = useState('');
   const [saving, setSaving] = useState(false);
+  const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -155,22 +156,12 @@ export default function EditProfile() {
     }
   };
 
-  const handleDelete = () => {
-    Alert.alert(
-      'Delete Profile',
-      `Are you sure you want to delete "${profile.name}"? This action cannot be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            deleteProfile(profile.id);
-            router.back();
-          },
-        },
-      ]
-    );
+  const handleDelete = () => setDeleteConfirmVisible(true);
+
+  const handleDeleteConfirm = () => {
+    deleteProfile(profile.id);
+    setDeleteConfirmVisible(false);
+    router.back();
   };
 
   const renderAvatarItem = ({ item }: { item: string }) => {
@@ -457,6 +448,15 @@ export default function EditProfile() {
         type="success"
         visible={pinToastVisible}
         onHide={() => setPinToastVisible(false)}
+      />
+      <ConfirmDialog
+        visible={deleteConfirmVisible}
+        title="Delete Profile"
+        message={`Are you sure you want to delete "${profile.name}"? This action cannot be undone.`}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => setDeleteConfirmVisible(false)}
       />
     </SafeAreaView>
   );
