@@ -82,11 +82,9 @@ export default function AllowanceLandingScreen() {
                     <Text variant="bodySmall" color={Colors.textSecondary}>
                       {payment.amount} pts
                     </Text>
-                    {payment.periodLabel ? (
-                      <Text variant="caption" color={Colors.textSecondary}>
-                        {payment.periodLabel}
-                      </Text>
-                    ) : null}
+                    <Text variant="caption" color={Colors.textSecondary}>
+                      {format(parseISO(payment.createdAt), 'EEE, MMMM d, yyyy')}
+                    </Text>
                   </View>
                   <View style={styles.paymentActions}>
                     <Pressable

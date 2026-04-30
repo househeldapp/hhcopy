@@ -57,6 +57,7 @@ export interface Redemption {
   id: string;
   rewardId: string;
   rewardName: string;
+  rewardIcon: string | null;
   profileId: string;
   pointsSpent: number;
   status: ApiRedemption['status'];
@@ -91,6 +92,7 @@ function mapRedemption(r: ApiRedemption): Redemption {
     id: r.id,
     rewardId: r.reward,
     rewardName: r.reward_name,
+    rewardIcon: r.reward_icon || null,
     profileId: r.profile,
     pointsSpent: r.points_spent,
     status: r.status,
