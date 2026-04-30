@@ -1,0 +1,6 @@
+# Documentation placeholders, not real secrets.
+# `testpass123` / `securepass123` appear in Django/DRF test-code examples
+# inside an archived planning doc.
+docs/archive/planning/BENMORE_DEV_STANDARDS.md:hashicorp-tf-password:1261
+docs/archive/planning/BENMORE_DEV_STANDARDS.md:hashicorp-tf-password:1309
+docs/archive/planning/BENMORE_DEV_STANDARDS.md:hashicorp-tf-password:1316
