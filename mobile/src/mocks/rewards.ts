@@ -23,6 +23,7 @@ export interface Redemption {
   id: string;
   rewardId: string;
   rewardName: string;
+  rewardIcon: string | null;
   profileId: string;
   pointsSpent: number;
   status: RedemptionStatus;
@@ -137,6 +138,7 @@ export const mockRedemptions: Redemption[] = [
     id: 'rd-001',
     rewardId: 'rw-002',
     rewardName: 'Extra Screen Time (30 min)',
+    rewardIcon: '📱',
     profileId: 'p-003',
     pointsSpent: 50,
     status: 'approved',
@@ -150,6 +152,7 @@ export const mockRedemptions: Redemption[] = [
     id: 'rd-002',
     rewardId: 'rw-001',
     rewardName: 'Movie Night',
+    rewardIcon: '🎬',
     profileId: 'p-003',
     pointsSpent: 100,
     status: 'fulfilled',
@@ -163,6 +166,7 @@ export const mockRedemptions: Redemption[] = [
     id: 'rd-003',
     rewardId: 'rw-002',
     rewardName: 'Extra Screen Time (30 min)',
+    rewardIcon: '📱',
     profileId: 'p-004',
     pointsSpent: 50,
     status: 'denied',
@@ -176,6 +180,7 @@ export const mockRedemptions: Redemption[] = [
     id: 'rd-004',
     rewardId: 'rw-003',
     rewardName: 'Ice Cream Trip',
+    rewardIcon: '🍦',
     profileId: 'p-003',
     pointsSpent: 200,
     status: 'pending',

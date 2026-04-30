@@ -473,8 +473,8 @@ export default function ApprovalsScreen() {
                   <ScrollView showsVerticalScrollIndicator={false}>
                     {/* Large emoji / icon */}
                     <View style={styles.popupEmojiWrapper}>
-                      {reward?.icon ? (
-                        <Text style={styles.popupEmoji}>{reward.icon}</Text>
+                      {rd.rewardIcon || reward?.icon ? (
+                        <Text style={styles.popupEmoji}>{rd.rewardIcon || reward?.icon}</Text>
                       ) : (
                         <Ionicons name="gift" size={48} color={Colors.primary} />
                       )}
