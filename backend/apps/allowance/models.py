@@ -6,17 +6,36 @@ from django.db import models
 
 
 class AllowanceConfig(models.Model):
+    """Per-household allowance distribution configuration.
+
+    Schedule fields:
+        - period: DISABLED | DAILY | WEEKLY | MONTHLY | CUSTOM
+        - day_of_week: WEEKLY only (0=Mon..6=Sun)
+        - day_of_month: MONTHLY single-day legacy field (preserved for back-compat)
+        - monthly_days: MONTHLY multi-select (1-28 ints) — preferred over day_of_month
+        - custom_rules: CUSTOM only — list of {"ordinal": 1..5, "dayOfWeek": 0..6}
+
+    NOTE: there is currently no scheduler that automatically fires
+    allowance distribution. The schedule fields are persisted but only
+    consumed by the manual /distribute admin flow. A future PR will add
+    a `generate_allowance_payments` management command that uses the
+    shared evaluator at apps.scheduling.recurrence to drive auto-payout.
+    """
+
     class Period(models.TextChoices):
         DISABLED = "disabled", "Disabled"
         DAILY = "daily", "Daily"
         WEEKLY = "weekly", "Weekly"
         MONTHLY = "monthly", "Monthly"
+        CUSTOM = "custom", "Custom"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     household = models.OneToOneField("users.Household", on_delete=models.CASCADE, related_name="allowance_config")
     period = models.CharField(max_length=16, choices=Period.choices, default=Period.DISABLED)
     day_of_week = models.IntegerField(default=0)  # 0=Mon ... 6=Sun
-    day_of_month = models.IntegerField(default=1)  # 1-28
+    day_of_month = models.IntegerField(default=1)  # 1-28 (legacy single-day; prefer monthly_days)
+    monthly_days = models.JSONField(default=list, blank=True)  # e.g. [1, 15, 28]
+    custom_rules = models.JSONField(default=list, blank=True)  # e.g. [{"ordinal": 2, "dayOfWeek": 1}]
     auto_payout = models.BooleanField(default=False)
     per_user_amounts = models.JSONField(default=dict, blank=True)
     last_payment_date = models.DateTimeField(null=True, blank=True)

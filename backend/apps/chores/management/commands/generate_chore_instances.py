@@ -18,13 +18,9 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.chores.models import Chore, ChoreInstance
+from apps.scheduling.recurrence import matches_custom_rules, matches_monthly_days
 
 # Python weekday(): Monday=0 ... Sunday=6 — matches mobile's recurrence_days convention
-
-
-def _ordinal_of_weekday(target: date) -> int:
-    """Returns 1..5 — e.g. 2 for the 2nd Tuesday of the month."""
-    return ((target.day - 1) // 7) + 1
 
 
 def should_generate_for_date(chore: Chore, target: date) -> bool:
@@ -46,19 +42,9 @@ def should_generate_for_date(chore: Chore, target: date) -> bool:
         days_since = (target - anchor).days
         return (days_since // 7) % 2 == 0
     if pattern == Chore.RecurrencePattern.MONTHLY:
-        days_of_month = chore.monthly_days or []
-        return target.day in days_of_month
+        return matches_monthly_days(target, chore.monthly_days)
     if pattern == Chore.RecurrencePattern.CUSTOM:
-        # monthly_rules: [{ordinal: 1..4, dayOfWeek: 0..6}] — e.g. first Monday
-        rules = chore.monthly_rules or []
-        for rule in rules:
-            ordinal = rule.get("ordinal")
-            dow = rule.get("dayOfWeek")
-            if dow is None or ordinal is None:
-                continue
-            if target.weekday() == dow and _ordinal_of_weekday(target) == ordinal:
-                return True
-        return False
+        return matches_custom_rules(target, chore.monthly_rules)
     return False
 
 

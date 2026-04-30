@@ -21,6 +21,7 @@ import { useProfileStore } from '../../../src/stores';
 import { Button, TextInput, PinInput, Toast } from '../../../src/components/ui';
 import { Role } from '../../../src/types';
 import { AVATAR_PALETTE } from '../../../src/constants/avatarPalette';
+import * as auth from '../../../src/services/auth';
 
 const AVATAR_COLORS = AVATAR_PALETTE;
 
@@ -41,6 +42,7 @@ export default function EditProfile() {
   const [pinError, setPinError] = useState<string | undefined>(undefined);
   const [pinToastVisible, setPinToastVisible] = useState(false);
   const [pinToastMessage, setPinToastMessage] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -119,25 +121,38 @@ export default function EditProfile() {
     setAvatarImageUri(null);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!name.trim()) {
       Alert.alert('Validation Error', 'Name is required.');
       return;
     }
 
-    const selectedIndex = selectedAvatarColor
-      ? AVATAR_COLORS.indexOf(selectedAvatarColor)
-      : undefined;
+    // Last-admin guard: prevent demoting the only remaining parent.
+    if (role === 'member' && profile.role === 'admin') {
+      const remainingAdmins = profiles.filter(p => p.role === 'admin' && p.id !== profile.id);
+      if (remainingAdmins.length === 0) {
+        Alert.alert(
+          'Cannot demote last admin',
+          'There must be at least one parent in the household. Add another parent first.'
+        );
+        return;
+      }
+    }
 
-    updateProfile(profile.id, {
-      name: name.trim(),
-      role,
-      avatarUrl: avatarImageUri,
-      avatarColor: selectedAvatarColor ?? undefined,
-      avatarIndex: selectedIndex !== undefined && selectedIndex >= 0 ? selectedIndex : undefined,
-    });
-
-    router.back();
+    setSaving(true);
+    try {
+      await updateProfile(profile.id, {
+        name: name.trim(),
+        role,
+        avatarUrl: avatarImageUri,
+        avatarColor: selectedAvatarColor ?? undefined,
+      });
+      router.back();
+    } catch {
+      Alert.alert('Could not save', 'Try again in a moment.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDelete = () => {
@@ -258,7 +273,23 @@ export default function EditProfile() {
                 </Text>
               </Pressable>
               <Pressable
-                onPress={() => setRole('member')}
+                onPress={() => {
+                  // Last-admin guard: surface immediately on tap, don't flip the toggle.
+                  if (profile.role === 'admin') {
+                    const remainingAdmins = profiles.filter(
+                      p => p.role === 'admin' && p.id !== profile.id
+                    );
+                    if (remainingAdmins.length === 0) {
+                      Alert.alert(
+                        'Cannot change role',
+                        'There must be at least one parent in your household.',
+                        [{ text: 'OK' }]
+                      );
+                      return;
+                    }
+                  }
+                  setRole('member');
+                }}
                 style={[
                   styles.roleButton,
                   role === 'member' ? styles.roleButtonSelected : styles.roleButtonUnselected,
@@ -335,18 +366,30 @@ export default function EditProfile() {
                 </Text>
                 <PinInput
                   key={`pin-${pinAction}`}
-                  onComplete={pin => {
+                  onComplete={async pin => {
                     if (pinAction === 'verify') {
-                      if (
-                        useProfileStore.getState().validateProfilePin(profile.id, pin) ||
-                        useProfileStore.getState().validateMasterPin(pin)
-                      ) {
+                      // Backend verify accepts profile PIN OR master PIN as override.
+                      let ok = false;
+                      try {
+                        ok = await auth.verifyProfilePin(profile.id, pin);
+                      } catch {
+                        // Offline / dev fallback only — local validators have no
+                        // master_pin / pin in production (backend never returns them).
+                        ok =
+                          useProfileStore.getState().validateProfilePin(profile.id, pin) ||
+                          useProfileStore.getState().validateMasterPin(pin);
+                      }
+                      if (ok) {
                         setPinError(undefined);
                         if (newPinValue === 'remove') {
-                          useProfileStore.getState().removeProfilePin(profile.id);
-                          setPinAction('idle');
-                          setPinToastMessage('PIN removed');
-                          setPinToastVisible(true);
+                          try {
+                            await useProfileStore.getState().removeProfilePin(profile.id);
+                            setPinAction('idle');
+                            setPinToastMessage('PIN removed');
+                            setPinToastVisible(true);
+                          } catch {
+                            Alert.alert('Could not remove PIN', 'Try again in a moment.');
+                          }
                         } else {
                           setNewPinValue('');
                           setPinAction('new');
@@ -360,11 +403,15 @@ export default function EditProfile() {
                       setPinAction('confirm');
                     } else if (pinAction === 'confirm') {
                       if (pin === newPinValue) {
-                        useProfileStore.getState().setProfilePin(profile.id, pin);
-                        setPinAction('idle');
-                        setNewPinValue('');
-                        setPinToastMessage('PIN updated');
-                        setPinToastVisible(true);
+                        try {
+                          await useProfileStore.getState().setProfilePin(profile.id, pin);
+                          setPinAction('idle');
+                          setNewPinValue('');
+                          setPinToastMessage('PIN updated');
+                          setPinToastVisible(true);
+                        } catch {
+                          Alert.alert('Could not save PIN', 'Try again in a moment.');
+                        }
                       } else {
                         setPinError('PINs do not match');
                       }
@@ -387,7 +434,13 @@ export default function EditProfile() {
 
           {/* Save button */}
           <View style={styles.buttonWrapper}>
-            <Button title="Save Changes" onPress={handleSave} variant="primary" fullWidth />
+            <Button
+              title={saving ? 'Saving…' : 'Save Changes'}
+              onPress={handleSave}
+              variant="primary"
+              fullWidth
+              disabled={saving}
+            />
           </View>
 
           {/* Delete button */}

@@ -14,6 +14,8 @@ class AllowanceConfigSerializer(serializers.ModelSerializer):
             "period",
             "day_of_week",
             "day_of_month",
+            "monthly_days",
+            "custom_rules",
             "auto_payout",
             "per_user_amounts",
             "last_payment_date",
