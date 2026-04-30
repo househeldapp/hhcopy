@@ -19,7 +19,11 @@ const TEMPLATE_CATEGORIES = Object.keys(rewardTemplates);
 
 export const RewardSuggestionPicker: React.FC<RewardSuggestionPickerProps> = ({ onSelect }) => {
   const [visible, setVisible] = useState(false);
-  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
+  // Default every category to expanded so users see the actual templates
+  // when the modal opens, not just collapsed category headers.
+  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(Object.keys(rewardTemplates).map(k => [k, true]))
+  );
 
   const toggleCategory = (cat: string) => {
     setExpandedCategories(prev => ({ ...prev, [cat]: !prev[cat] }));
