@@ -183,6 +183,26 @@ export async function patchProfile(
   return mapApiProfileToProfile(resp.data);
 }
 
+export interface CreateProfilePayload {
+  name: string;
+  role: 'admin' | 'member';
+  avatarColor?: string;
+  dateOfBirth?: string;
+  pin?: string;
+}
+
+export async function createProfile(payload: CreateProfilePayload): Promise<Profile> {
+  const body: Record<string, unknown> = {
+    name: payload.name,
+    role: payload.role,
+    avatar_color: payload.avatarColor ?? '',
+  };
+  if (payload.dateOfBirth) body.date_of_birth = payload.dateOfBirth;
+  if (payload.pin) body.pin = payload.pin;
+  const resp = await api.post<ApiProfile>('/profiles/', body);
+  return mapApiProfileToProfile(resp.data);
+}
+
 export async function requestMasterPinRecovery(email: string): Promise<void> {
   await api.post('/household/recover-master-pin/', { email });
 }
