@@ -14,7 +14,7 @@ export default function ManageProfiles() {
 
   const handleProfilePress = (profile: Profile) => {
     router.push({
-      pathname: '/(admin)/profiles/edit',
+      pathname: '/(app)/profile/edit',
       params: { id: profile.id },
     } as unknown as Href);
   };

@@ -41,6 +41,7 @@ export default function EditProfile() {
   const [pinError, setPinError] = useState<string | undefined>(undefined);
   const [pinToastVisible, setPinToastVisible] = useState(false);
   const [pinToastMessage, setPinToastMessage] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -119,25 +120,38 @@ export default function EditProfile() {
     setAvatarImageUri(null);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!name.trim()) {
       Alert.alert('Validation Error', 'Name is required.');
       return;
     }
 
-    const selectedIndex = selectedAvatarColor
-      ? AVATAR_COLORS.indexOf(selectedAvatarColor)
-      : undefined;
+    // Last-admin guard: prevent demoting the only remaining parent.
+    if (role === 'member' && profile.role === 'admin') {
+      const remainingAdmins = profiles.filter(p => p.role === 'admin' && p.id !== profile.id);
+      if (remainingAdmins.length === 0) {
+        Alert.alert(
+          'Cannot demote last admin',
+          'There must be at least one parent in the household. Add another parent first.'
+        );
+        return;
+      }
+    }
 
-    updateProfile(profile.id, {
-      name: name.trim(),
-      role,
-      avatarUrl: avatarImageUri,
-      avatarColor: selectedAvatarColor ?? undefined,
-      avatarIndex: selectedIndex !== undefined && selectedIndex >= 0 ? selectedIndex : undefined,
-    });
-
-    router.back();
+    setSaving(true);
+    try {
+      await updateProfile(profile.id, {
+        name: name.trim(),
+        role,
+        avatarUrl: avatarImageUri,
+        avatarColor: selectedAvatarColor ?? undefined,
+      });
+      router.back();
+    } catch {
+      Alert.alert('Could not save', 'Try again in a moment.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDelete = () => {
@@ -387,7 +401,13 @@ export default function EditProfile() {
 
           {/* Save button */}
           <View style={styles.buttonWrapper}>
-            <Button title="Save Changes" onPress={handleSave} variant="primary" fullWidth />
+            <Button
+              title={saving ? 'Saving…' : 'Save Changes'}
+              onPress={handleSave}
+              variant="primary"
+              fullWidth
+              disabled={saving}
+            />
           </View>
 
           {/* Delete button */}

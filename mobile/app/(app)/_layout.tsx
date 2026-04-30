@@ -98,6 +98,7 @@ export default function AppLayout() {
         name="rewards/history"
         options={{ href: null, tabBarStyle: { display: 'none' } }}
       />
+      <Tabs.Screen name="profile/edit" options={{ href: null, tabBarStyle: { display: 'none' } }} />
       <Tabs.Screen
         name="profile/badges"
         options={{ href: null, tabBarStyle: { display: 'none' } }}

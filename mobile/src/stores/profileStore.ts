@@ -11,7 +11,7 @@ interface ProfileState {
   setActiveProfile: (profile: Profile) => void;
   clearActiveProfile: () => void;
   addProfile: (profile: Profile) => void;
-  updateProfile: (profileId: string, updates: Partial<Omit<Profile, 'id'>>) => void;
+  updateProfile: (profileId: string, updates: Partial<Omit<Profile, 'id'>>) => Promise<void>;
   deleteProfile: (profileId: string) => void;
   setHousehold: (household: Household) => void;
   load: () => void;
@@ -34,7 +34,10 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
   setActiveProfile: profile => set({ activeProfile: profile }),
   clearActiveProfile: () => set({ activeProfile: null }),
   addProfile: profile => set(state => ({ profiles: [...state.profiles, profile] })),
-  updateProfile: (profileId, updates) =>
+  updateProfile: async (profileId, updates) => {
+    const prev = get().profiles.find(p => p.id === profileId);
+    if (!prev) return;
+    // Optimistic update
     set(state => {
       const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updates } : p));
       const activeProfile =
@@ -42,7 +45,34 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
           ? { ...state.activeProfile, ...updates }
           : state.activeProfile;
       return { profiles, activeProfile };
-    }),
+    });
+    try {
+      const updated = await auth.patchProfile(profileId, {
+        name: updates.name,
+        role: updates.role,
+        avatarUrl: updates.avatarUrl,
+        avatarColor: updates.avatarColor,
+        dateOfBirth: updates.dateOfBirth,
+      });
+      // Merge backend response (server is source of truth)
+      set(state => {
+        const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updated } : p));
+        const activeProfile =
+          state.activeProfile?.id === profileId
+            ? { ...state.activeProfile, ...updated }
+            : state.activeProfile;
+        return { profiles, activeProfile };
+      });
+    } catch (err) {
+      // Rollback to the pre-edit snapshot
+      set(state => {
+        const profiles = state.profiles.map(p => (p.id === profileId ? prev : p));
+        const activeProfile = state.activeProfile?.id === profileId ? prev : state.activeProfile;
+        return { profiles, activeProfile };
+      });
+      throw err;
+    }
+  },
   deleteProfile: profileId =>
     set(state => {
       const target = state.profiles.find(p => p.id === profileId);

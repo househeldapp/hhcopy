@@ -134,6 +134,22 @@ export default function ProfileTab() {
               {levelSubtitle}
             </Text>
           </View>
+          {activeProfile && (
+            <Pressable
+              onPress={() =>
+                router.push({
+                  pathname: '/(app)/profile/edit',
+                  params: { id: activeProfile.id },
+                } as unknown as Href)
+              }
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Edit profile"
+              style={styles.editButton}
+            >
+              <Ionicons name="pencil" size={20} color={Colors.primary} />
+            </Pressable>
+          )}
         </View>
 
         {/* Stats surface: level progress + points balance + stats grid */}
@@ -296,6 +312,13 @@ const styles = StyleSheet.create({
   },
   heroText: {
     flexShrink: 1,
+  },
+  editButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 'auto',
   },
 
   // Stats card wrapping level + balance + grid
