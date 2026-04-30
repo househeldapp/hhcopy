@@ -5,13 +5,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useProfileStore, useGamificationStore } from '../../../src/stores';
+import { useProfileStore, useGamificationStore, useChoreStore } from '../../../src/stores';
 import { Chip, EmojiIcon, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
 
 export default function StreakTracking() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
   const { getStreaksForProfile } = useGamificationStore();
+  const chores = useChoreStore(s => s.chores);
+  const choreIconFor = (choreId: string, fallback: string): string => {
+    const chore = chores.find(c => c.id === choreId);
+    return chore?.icon ?? fallback;
+  };
   const [showRules, setShowRules] = useState(false);
 
   const streaks = getStreaksForProfile(activeProfile?.id ?? '');
@@ -50,7 +55,7 @@ export default function StreakTracking() {
                 {activeStreaks.map(s => (
                   <View key={s.choreId} style={styles.row}>
                     <EmojiIcon
-                      emoji="🔥"
+                      emoji={choreIconFor(s.choreId, '🔥')}
                       size="sm"
                       containerBg={Colors.streakChipBg}
                       containerRadius="md"
@@ -79,7 +84,7 @@ export default function StreakTracking() {
                 {inactiveStreaks.map(s => (
                   <View key={s.choreId} style={[styles.row, styles.rowInactive]}>
                     <EmojiIcon
-                      emoji="🕓"
+                      emoji={choreIconFor(s.choreId, '🕓')}
                       size="sm"
                       containerBg={Colors.surfaceSecondary}
                       containerRadius="md"

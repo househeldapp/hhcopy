@@ -16,7 +16,7 @@ export function BadgeIcon({ tierName, tierColor, isUnlocked, onPress }: Props) {
         style={[styles.icon, { backgroundColor: isUnlocked ? tierColor : Colors.surfaceSecondary }]}
       >
         {isUnlocked ? (
-          <Ionicons name="shield-checkmark" size={20} color={Colors.white} />
+          <Ionicons name="trophy" size={20} color={Colors.white} />
         ) : (
           <Ionicons name="lock-closed" size={16} color={Colors.textTertiary} />
         )}

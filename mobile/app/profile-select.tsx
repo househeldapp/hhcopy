@@ -20,6 +20,7 @@ import { PushPermissionPrompt } from '../src/components/notifications/PushPermis
 import { Avatar, Button, PinInput, PortalSafeModal, Text } from '../src/components/ui';
 import * as auth from '../src/services/auth';
 import type { Profile } from '../src/types';
+import { sortProfilesParentsFirst } from '../src/utils/sortProfiles';
 
 const CARD_GAP = Spacing.sm;
 
@@ -361,8 +362,8 @@ export default function ProfileSelect() {
     router.replace('/(auth)/login' as Href);
   }, [authStore, router]);
 
-  // Build rows of 2 for the grid
-  const profiles = profileStore.profiles;
+  // Build rows of 2 for the grid (parents at top, then alphabetical)
+  const profiles = sortProfilesParentsFirst(profileStore.profiles);
   const rows: (Profile | 'add')[][] = [];
   const items: (Profile | 'add')[] = [...profiles, 'add'];
   for (let i = 0; i < items.length; i += 2) {
