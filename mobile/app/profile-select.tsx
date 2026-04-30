@@ -17,7 +17,14 @@ import {
   useAllowanceStore,
 } from '../src/stores';
 import { PushPermissionPrompt } from '../src/components/notifications/PushPermissionPrompt';
-import { Avatar, Button, PinInput, PortalSafeModal, Text } from '../src/components/ui';
+import {
+  Avatar,
+  Button,
+  MasterPinGate,
+  PinInput,
+  PortalSafeModal,
+  Text,
+} from '../src/components/ui';
 import * as auth from '../src/services/auth';
 import type { Profile } from '../src/types';
 import { sortProfilesParentsFirst } from '../src/utils/sortProfiles';
@@ -171,6 +178,7 @@ export default function ProfileSelect() {
   const [newPinValue, setNewPinValue] = useState('');
   const [showConfirmNewPin, setShowConfirmNewPin] = useState(false);
   const [confirmPinError, setConfirmPinError] = useState<string | undefined>(undefined);
+  const [addUserGateVisible, setAddUserGateVisible] = useState(false);
   const pinErrorCounter = useRef(0);
 
   useEffect(() => {
@@ -350,17 +358,40 @@ export default function ProfileSelect() {
   }, [selectedProfile, profileStore, navigateToApp]);
 
   const handleAddUser = useCallback(() => {
+    setAddUserGateVisible(true);
+  }, []);
+
+  const handleAddUserGateSuccess = useCallback(() => {
+    setAddUserGateVisible(false);
     router.push('/(auth)/create-profile' as Href);
   }, [router]);
+
+  const handleAddUserGateCancel = useCallback(() => {
+    setAddUserGateVisible(false);
+  }, []);
 
   const handleHouseholdSettings = useCallback(() => {
     router.push('/(admin)' as Href);
   }, [router]);
 
   const handleLogout = useCallback(() => {
-    authStore.logout();
-    router.replace('/(auth)/login' as Href);
-  }, [authStore, router]);
+    const householdName = profileStore.household?.name ?? 'this household';
+    Alert.alert(
+      'Sign out of household?',
+      `Sign out of ${householdName}? You'll need to log in again.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Sign Out',
+          style: 'destructive',
+          onPress: async () => {
+            await authStore.logout();
+            router.replace('/(auth)/login' as Href);
+          },
+        },
+      ]
+    );
+  }, [authStore, router, profileStore.household]);
 
   // Build rows of 2 for the grid (parents at top, then alphabetical)
   const profiles = sortProfilesParentsFirst(profileStore.profiles);
@@ -432,12 +463,20 @@ export default function ProfileSelect() {
 
             <Pressable onPress={handleLogout} accessibilityRole="button" style={styles.bottomLink}>
               <Text variant="body" color={Colors.whiteLow} style={styles.centered}>
-                Log Out
+                Sign out of household
               </Text>
             </Pressable>
           </View>
         </ScrollView>
       </SafeAreaView>
+
+      {/* Master PIN gate before Add Profile route */}
+      <MasterPinGate
+        visible={addUserGateVisible}
+        onSuccess={handleAddUserGateSuccess}
+        onCancel={handleAddUserGateCancel}
+        title="Enter master PIN to add a profile"
+      />
 
       {/* PIN Entry Modal */}
       <PortalSafeModal visible={showPinModal} animationType="fade" onRequestClose={handleCancelPin}>
