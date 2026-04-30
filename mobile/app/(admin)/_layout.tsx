@@ -210,7 +210,6 @@ export default function AdminLayout() {
       <Stack.Screen name="chores/assign" />
       <Stack.Screen name="chores/detail/[id]" />
       <Stack.Screen name="profiles/index" />
-      <Stack.Screen name="profiles/edit" />
       <Stack.Screen name="approvals/index" />
       <Stack.Screen name="notifications/compose" />
       <Stack.Screen name="notification-settings" />

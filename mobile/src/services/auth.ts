@@ -155,6 +155,34 @@ export async function setProfileNotificationsEnabled(
   return mapApiProfileToProfile(resp.data);
 }
 
+export interface PatchProfilePayload {
+  name?: string;
+  role?: 'admin' | 'member';
+  avatarUrl?: string | null;
+  avatarColor?: string;
+  dateOfBirth?: string;
+  notificationsEnabled?: boolean;
+  pin?: string | null;
+}
+
+export async function patchProfile(
+  profileId: string,
+  updates: PatchProfilePayload
+): Promise<Profile> {
+  const body: Record<string, unknown> = {};
+  if (updates.name !== undefined) body.name = updates.name;
+  if (updates.role !== undefined) body.role = updates.role;
+  if (updates.avatarUrl !== undefined) body.avatar_url = updates.avatarUrl ?? '';
+  if (updates.avatarColor !== undefined) body.avatar_color = updates.avatarColor;
+  if (updates.dateOfBirth !== undefined) body.date_of_birth = updates.dateOfBirth || null;
+  if (updates.notificationsEnabled !== undefined) {
+    body.notifications_enabled = updates.notificationsEnabled;
+  }
+  if (updates.pin !== undefined) body.pin = updates.pin ?? '';
+  const resp = await api.patch<ApiProfile>(`/profiles/${profileId}/`, body);
+  return mapApiProfileToProfile(resp.data);
+}
+
 export async function requestMasterPinRecovery(email: string): Promise<void> {
   await api.post('/household/recover-master-pin/', { email });
 }

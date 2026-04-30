@@ -11,7 +11,7 @@ interface ProfileState {
   setActiveProfile: (profile: Profile) => void;
   clearActiveProfile: () => void;
   addProfile: (profile: Profile) => void;
-  updateProfile: (profileId: string, updates: Partial<Omit<Profile, 'id'>>) => void;
+  updateProfile: (profileId: string, updates: Partial<Omit<Profile, 'id'>>) => Promise<void>;
   deleteProfile: (profileId: string) => void;
   setHousehold: (household: Household) => void;
   load: () => void;
@@ -20,8 +20,8 @@ interface ProfileState {
   updateXp: (profileId: string, amount: number) => void;
   setNotificationPermission: (profileId: string, granted: boolean) => void;
   setNotificationsEnabled: (profileId: string, enabled: boolean) => Promise<void>;
-  setProfilePin: (profileId: string, pin: string) => void;
-  removeProfilePin: (profileId: string) => void;
+  setProfilePin: (profileId: string, pin: string) => Promise<void>;
+  removeProfilePin: (profileId: string) => Promise<void>;
   validateProfilePin: (profileId: string, pin: string) => boolean;
   validateMasterPin: (pin: string) => boolean;
   changeMasterPin: (newPin: string) => Promise<void>;
@@ -34,7 +34,10 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
   setActiveProfile: profile => set({ activeProfile: profile }),
   clearActiveProfile: () => set({ activeProfile: null }),
   addProfile: profile => set(state => ({ profiles: [...state.profiles, profile] })),
-  updateProfile: (profileId, updates) =>
+  updateProfile: async (profileId, updates) => {
+    const prev = get().profiles.find(p => p.id === profileId);
+    if (!prev) return;
+    // Optimistic update
     set(state => {
       const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updates } : p));
       const activeProfile =
@@ -42,7 +45,34 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
           ? { ...state.activeProfile, ...updates }
           : state.activeProfile;
       return { profiles, activeProfile };
-    }),
+    });
+    try {
+      const updated = await auth.patchProfile(profileId, {
+        name: updates.name,
+        role: updates.role,
+        avatarUrl: updates.avatarUrl,
+        avatarColor: updates.avatarColor,
+        dateOfBirth: updates.dateOfBirth,
+      });
+      // Merge backend response (server is source of truth)
+      set(state => {
+        const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updated } : p));
+        const activeProfile =
+          state.activeProfile?.id === profileId
+            ? { ...state.activeProfile, ...updated }
+            : state.activeProfile;
+        return { profiles, activeProfile };
+      });
+    } catch (err) {
+      // Rollback to the pre-edit snapshot
+      set(state => {
+        const profiles = state.profiles.map(p => (p.id === profileId ? prev : p));
+        const activeProfile = state.activeProfile?.id === profileId ? prev : state.activeProfile;
+        return { profiles, activeProfile };
+      });
+      throw err;
+    }
+  },
   deleteProfile: profileId =>
     set(state => {
       const target = state.profiles.find(p => p.id === profileId);
@@ -131,7 +161,10 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
       throw err;
     }
   },
-  setProfilePin: (profileId, pin) =>
+  setProfilePin: async (profileId, pin) => {
+    const prev = get().profiles.find(p => p.id === profileId);
+    if (!prev) return;
+    // Optimistic update
     set(state => {
       const updates = { pin, hasPinSet: true };
       const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updates } : p));
@@ -140,8 +173,30 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
           ? { ...state.activeProfile, ...updates }
           : state.activeProfile;
       return { profiles, activeProfile };
-    }),
-  removeProfilePin: profileId =>
+    });
+    try {
+      const updated = await auth.patchProfile(profileId, { pin });
+      set(state => {
+        const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updated } : p));
+        const activeProfile =
+          state.activeProfile?.id === profileId
+            ? { ...state.activeProfile, ...updated }
+            : state.activeProfile;
+        return { profiles, activeProfile };
+      });
+    } catch (err) {
+      set(state => {
+        const profiles = state.profiles.map(p => (p.id === profileId ? prev : p));
+        const activeProfile = state.activeProfile?.id === profileId ? prev : state.activeProfile;
+        return { profiles, activeProfile };
+      });
+      throw err;
+    }
+  },
+  removeProfilePin: async profileId => {
+    const prev = get().profiles.find(p => p.id === profileId);
+    if (!prev) return;
+    // Optimistic update
     set(state => {
       const updates = { pin: null, hasPinSet: false };
       const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updates } : p));
@@ -150,7 +205,26 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
           ? { ...state.activeProfile, ...updates }
           : state.activeProfile;
       return { profiles, activeProfile };
-    }),
+    });
+    try {
+      const updated = await auth.patchProfile(profileId, { pin: '' });
+      set(state => {
+        const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updated } : p));
+        const activeProfile =
+          state.activeProfile?.id === profileId
+            ? { ...state.activeProfile, ...updated }
+            : state.activeProfile;
+        return { profiles, activeProfile };
+      });
+    } catch (err) {
+      set(state => {
+        const profiles = state.profiles.map(p => (p.id === profileId ? prev : p));
+        const activeProfile = state.activeProfile?.id === profileId ? prev : state.activeProfile;
+        return { profiles, activeProfile };
+      });
+      throw err;
+    }
+  },
   validateProfilePin: (profileId, pin) => {
     const { profiles, household } = get();
     const profile = profiles.find(p => p.id === profileId);
