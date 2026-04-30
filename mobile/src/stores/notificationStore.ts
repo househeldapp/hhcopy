@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { AppNotification } from '../types';
 import * as notificationsApi from '../services/notifications';
-import { useAuthStore } from './authStore';
 
 interface NotificationState {
   notifications: AppNotification[];
@@ -12,14 +11,13 @@ interface NotificationState {
 
   markAsRead: (id: string) => Promise<void>;
   markAllRead: (profileId?: string) => Promise<void>;
-  load: () => void;
-  loadFromApi: (profileId?: string) => Promise<void>;
+  loadFromApi: (profileId: string) => Promise<void>;
   addNotification: (notification: AppNotification) => void;
   setViewMode: (mode: 'time' | 'type') => void;
   toggleGroupCollapsed: (group: string) => void;
 }
 
-export const useNotificationStore = create<NotificationState>((set, get) => ({
+export const useNotificationStore = create<NotificationState>(set => ({
   notifications: [],
   unreadCount: 0,
   viewMode: 'time',
@@ -50,12 +48,6 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       await notificationsApi.markAllRead(profileId);
     } catch {
       /* ignore */
-    }
-  },
-
-  load: () => {
-    if (useAuthStore.getState().isAuthenticated) {
-      get().loadFromApi();
     }
   },
 

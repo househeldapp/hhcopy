@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback, useState } from 'react';
+import React, { useEffect, useMemo, useCallback, useState } from 'react';
 import { View, Pressable, SectionList, LayoutAnimation, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
@@ -120,6 +120,12 @@ export default function Notifications() {
   const activeProfile = useProfileStore(s => s.activeProfile);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+
+  useEffect(() => {
+    if (activeProfile?.id) {
+      useNotificationStore.getState().loadFromApi(activeProfile.id);
+    }
+  }, [activeProfile?.id]);
 
   const handleNotificationPress = useCallback(
     (notification: AppNotification) => {

@@ -11,7 +11,6 @@ import { Colors, Spacing, BorderRadius } from '../src/constants';
 import {
   useAuthStore,
   useProfileStore,
-  useNotificationStore,
   useChoreStore,
   useRewardStore,
   useGamificationStore,
@@ -160,7 +159,6 @@ export default function ProfileSelect() {
   const router = useRouter();
   const authStore = useAuthStore();
   const profileStore = useProfileStore();
-  const notificationStore = useNotificationStore();
 
   const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
@@ -176,20 +174,16 @@ export default function ProfileSelect() {
 
   useEffect(() => {
     // If we came in authenticated, load all domain data from the backend.
-    // Otherwise fall back to mocks (dev/offline).
+    // Notifications are loaded per-profile downstream once an active profile is chosen.
     if (authStore.isAuthenticated) {
       void Promise.all([
         useChoreStore.getState().loadFromApi(),
         useRewardStore.getState().loadFromApi(),
         useGamificationStore.getState().loadFromApi(),
         useAllowanceStore.getState().loadFromApi(),
-        useNotificationStore.getState().loadFromApi(),
       ]);
-    } else {
-      if (profileStore.profiles.length === 0) {
-        profileStore.load();
-      }
-      notificationStore.load();
+    } else if (profileStore.profiles.length === 0) {
+      profileStore.load();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authStore.isAuthenticated]);
