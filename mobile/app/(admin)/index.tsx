@@ -33,6 +33,7 @@ const ADMIN_SECTIONS: AdminSection[] = [
   { title: 'Points & Allowance', icon: 'wallet', sprint: 'M3' },
   { title: 'Approvals', icon: 'checkmark-circle', sprint: 'M4' },
   { title: 'Send Notification', icon: 'notifications', sprint: 'M4' },
+  { title: 'Notification Settings', icon: 'notifications-outline', sprint: 'M4' },
   { title: 'Subscription', icon: 'card', sprint: 'M4' },
 ];
 
@@ -73,6 +74,7 @@ export default function AdminHome() {
       'Points & Allowance': '/(admin)/allowance',
       Approvals: '/(admin)/approvals',
       'Send Notification': '/(admin)/notifications/compose',
+      'Notification Settings': '/(admin)/notification-settings',
       Subscription: '/(admin)/subscription',
     };
     const route = routes[item.title];
