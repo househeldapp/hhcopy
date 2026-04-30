@@ -132,37 +132,50 @@ export default function Home() {
 
         {/* Quick-action grid */}
         <View style={styles.quickRow}>
-          {isAdmin && (
-            <QuickActionCircle
-              icon={<Ionicons name="add" size={28} color={Colors.white} />}
-              label="Add chore"
-              variant="primary"
-              onPress={() => router.push('/(admin)/chores/create' as Href)}
-            />
-          )}
-          {isAdmin && (
-            <QuickActionCircle
-              icon={<Ionicons name="shield-checkmark-outline" size={26} color={Colors.primary} />}
-              label="Approvals"
-              tintColor={Colors.quickActionApprovalsBg}
-              badgeCount={pendingApprovals}
-              onPress={() => router.push('/(admin)/approvals' as Href)}
-            />
-          )}
-          <QuickActionCircle
-            icon={<Ionicons name="calendar-outline" size={26} color={Colors.primary} />}
-            label="Calendar"
-            tintColor={Colors.quickActionCalendarBg}
-            onPress={() => router.push('/(app)/calendar' as Href)}
-          />
-          {isAdmin && (
-            <QuickActionCircle
-              icon={<Ionicons name="hand-right-outline" size={26} color={Colors.primary} />}
-              label="Requests"
-              tintColor={Colors.quickActionRequestsBg}
-              badgeCount={pendingRequests}
-              onPress={() => router.push('/(admin)/requests' as Href)}
-            />
+          {isAdmin ? (
+            <>
+              <QuickActionCircle
+                icon={<Ionicons name="add" size={28} color={Colors.white} />}
+                label="Add chore"
+                variant="primary"
+                onPress={() => router.push('/(admin)/chores/create' as Href)}
+              />
+              <QuickActionCircle
+                icon={<Ionicons name="shield-checkmark-outline" size={26} color={Colors.primary} />}
+                label="Approvals"
+                tintColor={Colors.quickActionApprovalsBg}
+                badgeCount={pendingApprovals}
+                onPress={() => router.push('/(admin)/approvals' as Href)}
+              />
+              <QuickActionCircle
+                icon={<Ionicons name="calendar-outline" size={26} color={Colors.primary} />}
+                label="Calendar"
+                tintColor={Colors.quickActionCalendarBg}
+                onPress={() => router.push('/(app)/calendar' as Href)}
+              />
+              <QuickActionCircle
+                icon={<Ionicons name="hand-right-outline" size={26} color={Colors.primary} />}
+                label="Requests"
+                tintColor={Colors.quickActionRequestsBg}
+                badgeCount={pendingRequests}
+                onPress={() => router.push('/(admin)/requests' as Href)}
+              />
+            </>
+          ) : (
+            <>
+              <QuickActionCircle
+                icon={<Ionicons name="calendar-outline" size={26} color={Colors.primary} />}
+                label="Calendar"
+                tintColor={Colors.quickActionCalendarBg}
+                onPress={() => router.push('/(app)/calendar' as Href)}
+              />
+              <QuickActionCircle
+                icon={<Ionicons name="gift-outline" size={26} color={Colors.primary} />}
+                label="Rewards"
+                tintColor={Colors.quickActionRewardsBg}
+                onPress={() => router.push('/(app)/rewards' as Href)}
+              />
+            </>
           )}
         </View>
 
