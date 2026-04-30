@@ -12,16 +12,9 @@ import {
   getDate,
 } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
-import { useCalendarStore, useChoreStore } from '../../stores';
+import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
 import { Text } from '../ui';
 import type { ChoreInstance } from '../../types';
-
-const PROFILE_COLORS: Record<string, string> = {
-  'p-001': Colors.badgeElite,
-  'p-002': Colors.primary,
-  'p-003': Colors.warning,
-  'p-004': Colors.success,
-};
 
 const DAY_ABBREVS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -30,6 +23,7 @@ export const CalendarWeek: React.FC = () => {
   const selectedDate = useCalendarStore(s => s.selectedDate);
   const navigateWeek = useCalendarStore(s => s.navigateWeek);
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
+  const profiles = useProfileStore(s => s.profiles);
 
   const today = new Date();
   const anchorDate = selectedDate ? parseISO(selectedDate) : today;
@@ -115,7 +109,8 @@ export const CalendarWeek: React.FC = () => {
 
                 <View style={styles.cardsContainer}>
                   {instances.map(instance => {
-                    const profileColor = PROFILE_COLORS[instance.assignedTo] || Colors.textTertiary;
+                    const assignee = profiles.find(p => p.id === instance.assignedTo);
+                    const profileColor = assignee?.avatarColor || Colors.textTertiary;
                     return (
                       <Pressable
                         key={instance.id}

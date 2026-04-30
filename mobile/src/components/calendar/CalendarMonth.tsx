@@ -13,17 +13,10 @@ import {
   isSameMonth,
 } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
-import { useCalendarStore, useChoreStore } from '../../stores';
+import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
 import { DateCell } from './DateCell';
 import { DayDetailPanel } from './DayDetailPanel';
 import { Text } from '../ui';
-
-const PROFILE_COLORS: Record<string, string> = {
-  'p-001': Colors.badgeElite,
-  'p-002': Colors.primary,
-  'p-003': Colors.warning,
-  'p-004': Colors.success,
-};
 
 const DAY_HEADERS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -34,6 +27,7 @@ export const CalendarMonth: React.FC = () => {
   const setSelectedDate = useCalendarStore(s => s.setSelectedDate);
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
   const selectedProfileIds = useCalendarStore(s => s.selectedProfileIds);
+  const profiles = useProfileStore(s => s.profiles);
 
   const monthDate = new Date(currentMonth.year, currentMonth.month - 1, 1);
   const monthLabel = format(monthDate, 'MMMM yyyy');
@@ -58,7 +52,8 @@ export const CalendarMonth: React.FC = () => {
     for (const inst of instances) {
       if (!seenProfiles.has(inst.assignedTo)) {
         seenProfiles.add(inst.assignedTo);
-        dots.push(PROFILE_COLORS[inst.assignedTo] || Colors.textTertiary);
+        const profile = profiles.find(p => p.id === inst.assignedTo);
+        dots.push(profile?.avatarColor || Colors.textTertiary);
       }
     }
     return dots;
