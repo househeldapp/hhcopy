@@ -1,13 +1,19 @@
 import { useState } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { useRouter, Href } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useProfileStore, useGamificationStore, BADGE_TIERS } from '../../../src/stores';
+import {
+  useProfileStore,
+  useGamificationStore,
+  useChoreStore,
+  BADGE_TIERS,
+} from '../../../src/stores';
 import { BadgeIcon } from '../../../src/components/gamification/BadgeIcon';
 import { BadgeDetailModal } from '../../../src/components/gamification/BadgeDetailModal';
-import { EmptyState, ScreenHero, Text } from '../../../src/components/ui';
+import { EmojiIcon, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import { BadgeAward, ChoreProgress } from '../../../src/mocks/gamification';
 
@@ -15,6 +21,7 @@ export default function BadgeCollection() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
   const { getBadgesForProfile, getProgressForProfile } = useGamificationStore();
+  const chores = useChoreStore(s => s.chores);
 
   const badges = getBadgesForProfile(activeProfile?.id ?? '');
   const progress = getProgressForProfile(activeProfile?.id ?? '');
@@ -62,12 +69,20 @@ export default function BadgeCollection() {
         {progress.map(choreProg => {
           const nextTier = nextTierForChore(choreProg);
           const choreBadges = badges.filter(b => b.choreId === choreProg.choreId);
+          const chore = chores.find(c => c.id === choreProg.choreId);
 
           return (
             <View key={choreProg.choreId} style={styles.choreSection}>
-              <Text variant="body" weight="semiBold" style={styles.choreName}>
-                {choreProg.choreName}
-              </Text>
+              <View style={styles.choreHeader}>
+                {chore?.icon ? (
+                  <EmojiIcon emoji={chore.icon} size="sm" />
+                ) : (
+                  <Ionicons name="trophy-outline" size={20} color={Colors.textSecondary} />
+                )}
+                <Text variant="body" weight="semiBold" style={styles.choreName}>
+                  {choreProg.choreName}
+                </Text>
+              </View>
 
               <ScrollView
                 horizontal
@@ -143,8 +158,14 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     ...Shadows.sm,
   },
+  choreHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
   choreName: {
-    // spacing handled by section gap
+    flex: 1,
+    minWidth: 0,
   },
   badgeRow: {
     flexDirection: 'row',

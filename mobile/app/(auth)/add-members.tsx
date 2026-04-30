@@ -26,6 +26,16 @@ import { api } from '../../src/services/api';
 
 const AVATAR_COLORS = AVATAR_PALETTE.slice(0, 12);
 
+// Pick a random swatch index, preferring colors not already taken by the admin
+// profile or other already-added members. Falls back to the full palette if
+// every color is in use.
+function pickRandomColorIdx(usedColors: ReadonlySet<string>): number {
+  const available = AVATAR_COLORS.filter(c => !usedColors.has(c));
+  const pool = available.length > 0 ? available : AVATAR_COLORS;
+  const color = pool[Math.floor(Math.random() * pool.length)];
+  return AVATAR_COLORS.indexOf(color);
+}
+
 function ageFrom(iso: string): number {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return 99;
@@ -44,7 +54,12 @@ export default function AddMembers() {
 
   const [name, setName] = useState('');
   const [role, setRole] = useState<'member' | 'admin'>('member');
-  const [colorIdx, setColorIdx] = useState<number>(0);
+  const [colorIdx, setColorIdx] = useState<number>(() => {
+    const used = new Set<string>();
+    const adminColor = pendingRegistration.get().admin?.avatarColor;
+    if (adminColor) used.add(adminColor);
+    return pickRandomColorIdx(used);
+  });
   const [dob, setDob] = useState<Date>(() => {
     const d = new Date();
     d.setFullYear(d.getFullYear() - 9);
@@ -60,7 +75,13 @@ export default function AddMembers() {
   const resetDraft = () => {
     setName('');
     setRole('member');
-    setColorIdx(0);
+    const used = new Set<string>();
+    const adminColor = pendingRegistration.get().admin?.avatarColor;
+    if (adminColor) used.add(adminColor);
+    members.forEach(m => {
+      if (m.avatarColor) used.add(m.avatarColor);
+    });
+    setColorIdx(pickRandomColorIdx(used));
     setDob(() => {
       const d = new Date();
       d.setFullYear(d.getFullYear() - 9);

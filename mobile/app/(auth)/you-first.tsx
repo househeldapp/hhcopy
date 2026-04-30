@@ -24,7 +24,10 @@ const AVATAR_COLORS = AVATAR_PALETTE.slice(0, 12);
 export default function YouFirst() {
   const router = useRouter();
   const [name, setName] = useState('');
-  const [colorIdx, setColorIdx] = useState<number | null>(0);
+  // Randomize the initial swatch so first-run admin profiles aren't all red.
+  const [colorIdx, setColorIdx] = useState<number | null>(() =>
+    Math.floor(Math.random() * AVATAR_COLORS.length)
+  );
   const [dob, setDob] = useState<Date>(() => {
     const d = new Date();
     d.setFullYear(d.getFullYear() - 35);

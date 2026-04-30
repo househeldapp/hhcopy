@@ -46,7 +46,7 @@ export function BadgeDetailModal({ visible, badge, isLocked, completionCount, on
     <Modal visible={visible} onClose={onClose}>
       <View style={styles.content}>
         <View style={[styles.badgeCircle, { backgroundColor: badge.tierColor }]}>
-          <Ionicons name="shield-checkmark" size={32} color={Colors.white} />
+          <Ionicons name="trophy" size={32} color={Colors.white} />
         </View>
         <Text variant="h3">{badge.tierName}</Text>
         <Text variant="body" color={Colors.textSecondary}>
