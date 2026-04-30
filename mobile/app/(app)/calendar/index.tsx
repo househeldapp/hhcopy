@@ -115,7 +115,7 @@ export default function CalendarScreen() {
             >
               <Avatar
                 name={profile.name}
-                size="md"
+                size="sm"
                 backgroundColor={profile.avatarColor ?? undefined}
                 imageUrl={profile.avatarUrl}
               />
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.sm,
   },
   filterRow: {
-    maxHeight: 64,
+    maxHeight: 56,
   },
   filterContent: {
     paddingHorizontal: Spacing.md,
@@ -157,21 +157,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   filterAvatarBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: 'transparent',
+    opacity: 0.5,
   },
   filterAvatarActive: {
     borderColor: Colors.primary,
+    opacity: 1,
+    transform: [{ scale: 1.05 }],
   },
   allCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: Colors.surfaceSecondary,
     alignItems: 'center',
     justifyContent: 'center',
