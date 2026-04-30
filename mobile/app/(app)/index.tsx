@@ -10,8 +10,8 @@ import {
   Avatar,
   Chip,
   EmojiIcon,
-  IconButton,
   QuickActionCircle,
+  TabHeader,
   Text,
   WeekStrip,
 } from '../../src/components/ui';
@@ -19,10 +19,9 @@ import {
   useProfileStore,
   useChoreStore,
   useGamificationStore,
-  useNotificationStore,
   useAllowanceStore,
 } from '../../src/stores';
-import { useTodayStats, useTotalPendingApprovals } from '../../src/hooks';
+import { useTodayStats, useTotalPendingApprovals, useTotalPendingRequests } from '../../src/hooks';
 import type { ChoreInstance, Profile } from '../../src/types';
 
 function formatChoreTime(dueTime: string): string {
@@ -45,10 +44,7 @@ export default function Home() {
   const loadChoreData = useChoreStore(s => s.load);
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
 
-  const familyStreak = useGamificationStore(s => s.familyStreak);
   const loadGamificationData = useGamificationStore(s => s.load);
-
-  const unreadCount = useNotificationStore(s => s.unreadCount);
   const loadAllowanceData = useAllowanceStore(s => s.load);
 
   useEffect(() => {
@@ -66,6 +62,7 @@ export default function Home() {
 
   const todayStats = useTodayStats(activeProfileId);
   const pendingApprovals = useTotalPendingApprovals();
+  const pendingRequests = useTotalPendingRequests();
 
   const selectedDateStr = format(selectedDate, 'yyyy-MM-dd');
   const selectedIsToday = isSameDay(selectedDate, new Date());
@@ -112,13 +109,6 @@ export default function Home() {
     setCollapsedSections(prev => ({ ...prev, [profileId]: !prev[profileId] }));
   };
 
-  const greetingName = activeProfile?.name ?? 'there';
-  const todayLabel = format(selectedDate, 'EEEE, MMMM d');
-
-  const handleSettings = () => {
-    router.push((isAdmin ? '/(admin)' : '/(app)/profile') as Href);
-  };
-
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView
@@ -126,47 +116,7 @@ export default function Home() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Hero row */}
-        <View style={styles.hero}>
-          <Pressable
-            onPress={() => router.push('/profile-select' as Href)}
-            style={styles.heroLeft}
-            accessibilityRole="button"
-            accessibilityLabel="Switch profile"
-          >
-            <Avatar
-              name={greetingName}
-              imageUrl={activeProfile?.avatarUrl}
-              size="sm"
-              backgroundColor={activeProfile?.avatarColor ?? undefined}
-            />
-            <View style={styles.heroText}>
-              <Text variant="h3">Hi, {greetingName}</Text>
-              <Text variant="bodySmall" color={Colors.textSecondary}>
-                {todayLabel}
-              </Text>
-            </View>
-          </Pressable>
-
-          <View style={styles.heroRight}>
-            <Chip variant="warning" size="sm" label={`${familyStreak.currentStreak} 🔥`} />
-            <View style={styles.bellWrap}>
-              <IconButton
-                icon="notifications-outline"
-                size={40}
-                color={Colors.textPrimary}
-                onPress={() => router.push('/(app)/notifications' as Href)}
-              />
-              {unreadCount > 0 && <View style={styles.bellDot} />}
-            </View>
-            <IconButton
-              icon="settings-outline"
-              size={40}
-              color={Colors.textPrimary}
-              onPress={handleSettings}
-            />
-          </View>
-        </View>
+        <TabHeader />
 
         {/* Daily summary pill */}
         <View style={styles.summaryRow}>
@@ -182,35 +132,51 @@ export default function Home() {
 
         {/* Quick-action grid */}
         <View style={styles.quickRow}>
-          {isAdmin && (
-            <QuickActionCircle
-              icon={<Ionicons name="add" size={28} color={Colors.white} />}
-              label="Add chore"
-              variant="primary"
-              onPress={() => router.push('/(app)/chores/request' as Href)}
-            />
+          {isAdmin ? (
+            <>
+              <QuickActionCircle
+                icon={<Ionicons name="add" size={28} color={Colors.white} />}
+                label="Add chore"
+                variant="primary"
+                onPress={() => router.push('/(admin)/chores/create' as Href)}
+              />
+              <QuickActionCircle
+                icon={<Ionicons name="shield-checkmark-outline" size={26} color={Colors.primary} />}
+                label="Approvals"
+                tintColor={Colors.quickActionApprovalsBg}
+                badgeCount={pendingApprovals}
+                onPress={() => router.push('/(admin)/approvals' as Href)}
+              />
+              <QuickActionCircle
+                icon={<Ionicons name="calendar-outline" size={26} color={Colors.primary} />}
+                label="Calendar"
+                tintColor={Colors.quickActionCalendarBg}
+                onPress={() => router.push('/(app)/calendar' as Href)}
+              />
+              <QuickActionCircle
+                icon={<Ionicons name="hand-right-outline" size={26} color={Colors.primary} />}
+                label="Requests"
+                tintColor={Colors.quickActionRequestsBg}
+                badgeCount={pendingRequests}
+                onPress={() => router.push('/(admin)/requests' as Href)}
+              />
+            </>
+          ) : (
+            <>
+              <QuickActionCircle
+                icon={<Ionicons name="calendar-outline" size={26} color={Colors.primary} />}
+                label="Calendar"
+                tintColor={Colors.quickActionCalendarBg}
+                onPress={() => router.push('/(app)/calendar' as Href)}
+              />
+              <QuickActionCircle
+                icon={<Ionicons name="gift-outline" size={26} color={Colors.primary} />}
+                label="Rewards"
+                tintColor={Colors.quickActionRewardsBg}
+                onPress={() => router.push('/(app)/rewards' as Href)}
+              />
+            </>
           )}
-          {isAdmin && (
-            <QuickActionCircle
-              icon={<Ionicons name="shield-checkmark-outline" size={26} color={Colors.primary} />}
-              label="Approvals"
-              tintColor={Colors.quickActionApprovalsBg}
-              badgeCount={pendingApprovals}
-              onPress={() => router.push('/(admin)/approvals' as Href)}
-            />
-          )}
-          <QuickActionCircle
-            icon={<Ionicons name="calendar-outline" size={26} color={Colors.primary} />}
-            label="Calendar"
-            tintColor={Colors.quickActionCalendarBg}
-            onPress={() => router.push('/(app)/calendar' as Href)}
-          />
-          <QuickActionCircle
-            icon={<Ionicons name="gift-outline" size={26} color={Colors.primary} />}
-            label="Rewards"
-            tintColor={Colors.quickActionRewardsBg}
-            onPress={() => router.push('/(app)/rewards' as Href)}
-          />
         </View>
 
         {/* Week strip */}
@@ -399,41 +365,6 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.sm,
     paddingBottom: Spacing.lg,
     gap: Spacing.smPlus,
-  },
-
-  // Hero
-  hero: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  heroLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    flexShrink: 1,
-  },
-  heroText: {
-    flexShrink: 1,
-  },
-  heroRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  bellWrap: {
-    position: 'relative',
-  },
-  bellDot: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: Colors.accent,
-    borderWidth: 2,
-    borderColor: Colors.background,
   },
 
   // Daily summary

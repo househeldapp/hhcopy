@@ -5,7 +5,7 @@ import { useRouter, Href } from 'expo-router';
 import { format, isToday, isTomorrow, parseISO } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { Chip, EmptyState, IconButton, Text } from '../../../src/components/ui';
+import { Chip, EmptyState, IconButton, TabHeader, Text } from '../../../src/components/ui';
 import { ChoreCard } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import { getDisplayStatus, type DisplayStatus } from '../../../src/stores/choreStore';
@@ -329,6 +329,8 @@ export default function MyChoresScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        <TabHeader />
+
         {/* Hero */}
         <View style={styles.hero}>
           <View style={styles.heroText}>

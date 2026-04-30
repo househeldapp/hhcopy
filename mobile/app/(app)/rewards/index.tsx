@@ -5,7 +5,14 @@ import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { Chip, EmptyState, EmojiIcon, IconButton, Text } from '../../../src/components/ui';
+import {
+  Chip,
+  EmptyState,
+  EmojiIcon,
+  IconButton,
+  TabHeader,
+  Text,
+} from '../../../src/components/ui';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
@@ -60,6 +67,8 @@ export default function RewardShop() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
+        <TabHeader />
+
         {/* Hero */}
         <View style={styles.hero}>
           <View style={styles.heroText}>
