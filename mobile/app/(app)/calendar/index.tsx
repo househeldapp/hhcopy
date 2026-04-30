@@ -1,11 +1,12 @@
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useState } from 'react';
 import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
-import { Colors, Spacing } from '../../../src/constants';
+import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { CalendarMonth, CalendarWeekView } from '../../../src/components/calendar';
-import { Avatar, Chip, ScreenHero, Text } from '../../../src/components/ui';
+import { Avatar, Chip, PortalSafeModal, ScreenHero, Text } from '../../../src/components/ui';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../../src/stores';
 
 type ViewMode = 'month' | 'week';
@@ -26,6 +27,7 @@ export default function CalendarScreen() {
   const setSelectedProfileIds = useCalendarStore(s => s.setSelectedProfileIds);
 
   const isAdmin = activeProfile?.role === 'admin';
+  const [sheetVisible, setSheetVisible] = useState(false);
 
   const handleToggleProfile = useCallback(
     (profileId: string) => {
@@ -41,6 +43,15 @@ export default function CalendarScreen() {
   const handleSelectAll = useCallback(() => {
     setSelectedProfileIds([]);
   }, [setSelectedProfileIds]);
+
+  const filterActive = selectedProfileIds.length > 0;
+  const filterLabel = (() => {
+    if (selectedProfileIds.length === 0) return 'All members';
+    if (selectedProfileIds.length === 1) {
+      return profiles.find(p => p.id === selectedProfileIds[0])?.name ?? '1 member';
+    }
+    return `${selectedProfileIds.length} members`;
+  })();
 
   const viewModes = isAdmin
     ? [...BASE_VIEW_MODES, { key: 'chart' as const, label: 'Chart' }]
@@ -81,48 +92,28 @@ export default function CalendarScreen() {
         })}
       </View>
 
-      {/* Profile filter — avatar circles, no pill chips (Bryson #17) */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.filterRow}
-        contentContainerStyle={styles.filterContent}
-      >
+      {/* Profile filter — single dropdown chip → bottom-sheet multi-select (Bryson #17 Option B) */}
+      <View style={styles.filterChipRow}>
         <Pressable
-          onPress={handleSelectAll}
-          style={[
-            styles.filterAvatarBtn,
-            selectedProfileIds.length === 0 && styles.filterAvatarActive,
-          ]}
+          onPress={() => setSheetVisible(true)}
+          style={[styles.filterChip, filterActive && styles.filterChipActive]}
           accessibilityRole="button"
-          accessibilityLabel="Show all profiles"
+          accessibilityLabel={`Filter: ${filterLabel}`}
         >
-          <View style={styles.allCircle}>
-            <Text variant="caption" weight="semiBold" color={Colors.textPrimary}>
-              All
-            </Text>
-          </View>
+          <Text
+            variant="bodySmall"
+            weight="semiBold"
+            color={filterActive ? Colors.white : Colors.textSecondary}
+          >
+            {filterLabel}
+          </Text>
+          <Ionicons
+            name="chevron-down"
+            size={16}
+            color={filterActive ? Colors.white : Colors.textSecondary}
+          />
         </Pressable>
-        {profiles.map(profile => {
-          const isSelected = selectedProfileIds.includes(profile.id);
-          return (
-            <Pressable
-              key={profile.id}
-              onPress={() => handleToggleProfile(profile.id)}
-              style={[styles.filterAvatarBtn, isSelected && styles.filterAvatarActive]}
-              accessibilityRole="button"
-              accessibilityLabel={`Filter by ${profile.name}`}
-            >
-              <Avatar
-                name={profile.name}
-                size="sm"
-                backgroundColor={profile.avatarColor ?? undefined}
-                imageUrl={profile.avatarUrl}
-              />
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      </View>
 
       <ScrollView
         style={styles.scrollContainer}
@@ -132,6 +123,90 @@ export default function CalendarScreen() {
         {viewMode === 'month' && <CalendarMonth />}
         {viewMode === 'week' && <CalendarWeekView />}
       </ScrollView>
+
+      {/* Bottom-sheet member filter */}
+      <PortalSafeModal
+        visible={sheetVisible}
+        animationType="slide"
+        onRequestClose={() => setSheetVisible(false)}
+      >
+        <View style={styles.sheetOverlay}>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text variant="h4">Filter by member</Text>
+              <Pressable
+                onPress={() => setSheetVisible(false)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Close filter"
+              >
+                <Ionicons name="close" size={24} color={Colors.textSecondary} />
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={handleSelectAll}
+              style={styles.sheetRow}
+              accessibilityRole="button"
+              accessibilityLabel="Show all members"
+            >
+              <View style={styles.allCircle}>
+                <Text variant="bodySmall" weight="semiBold" color={Colors.textPrimary}>
+                  All
+                </Text>
+              </View>
+              <Text variant="body" weight="semiBold" style={styles.sheetRowLabel}>
+                All members
+              </Text>
+              {selectedProfileIds.length === 0 ? (
+                <Ionicons name="checkmark-circle" size={22} color={Colors.primary} />
+              ) : (
+                <Ionicons name="ellipse-outline" size={22} color={Colors.textTertiary} />
+              )}
+            </Pressable>
+
+            <View style={styles.sheetDivider} />
+
+            {profiles.map(profile => {
+              const checked = selectedProfileIds.includes(profile.id);
+              return (
+                <Pressable
+                  key={profile.id}
+                  onPress={() => handleToggleProfile(profile.id)}
+                  style={styles.sheetRow}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Toggle ${profile.name}`}
+                >
+                  <Avatar
+                    name={profile.name}
+                    size="sm"
+                    backgroundColor={profile.avatarColor ?? undefined}
+                    imageUrl={profile.avatarUrl}
+                  />
+                  <Text variant="body" weight="medium" style={styles.sheetRowLabel}>
+                    {profile.name}
+                  </Text>
+                  {checked ? (
+                    <Ionicons name="checkmark-circle" size={22} color={Colors.primary} />
+                  ) : (
+                    <Ionicons name="ellipse-outline" size={22} color={Colors.textTertiary} />
+                  )}
+                </Pressable>
+              );
+            })}
+
+            <Pressable
+              onPress={() => setSheetVisible(false)}
+              style={styles.sheetDoneBtn}
+              accessibilityRole="button"
+            >
+              <Text variant="button" color={Colors.white}>
+                Done
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </PortalSafeModal>
     </SafeAreaView>
   );
 }
@@ -147,29 +222,68 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.sm,
   },
-  filterRow: {
-    maxHeight: 56,
-  },
-  filterContent: {
+  filterChipRow: {
+    flexDirection: 'row',
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
+    paddingBottom: Spacing.sm,
+  },
+  filterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+    borderRadius: BorderRadius.full,
+    backgroundColor: Colors.surfaceSecondary,
+    minHeight: 36,
+  },
+  filterChipActive: {
+    backgroundColor: Colors.primary,
+  },
+  scrollContainer: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: Spacing.md,
+    paddingBottom: Spacing.xl,
+  },
+
+  // Bottom-sheet filter
+  sheetOverlay: {
+    flex: 1,
+    backgroundColor: Colors.modalBackdrop,
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: BorderRadius.lg,
+    borderTopRightRadius: BorderRadius.lg,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.lg,
+    gap: Spacing.xs,
+    maxHeight: '80%',
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: Spacing.sm,
+  },
+  sheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.sm,
-    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    minHeight: 52,
   },
-  filterAvatarBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
-    opacity: 0.5,
+  sheetRowLabel: {
+    flex: 1,
   },
-  filterAvatarActive: {
-    borderColor: Colors.primary,
-    opacity: 1,
-    transform: [{ scale: 1.05 }],
+  sheetDivider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginVertical: Spacing.xs,
   },
   allCircle: {
     width: 32,
@@ -179,11 +293,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scrollContainer: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: Spacing.md,
-    paddingBottom: Spacing.xl,
+  sheetDoneBtn: {
+    marginTop: Spacing.md,
+    backgroundColor: Colors.primary,
+    borderRadius: BorderRadius.md,
+    paddingVertical: Spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
   },
 });
