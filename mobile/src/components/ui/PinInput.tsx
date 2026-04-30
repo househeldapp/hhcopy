@@ -15,12 +15,10 @@ const KEY_SIZE = 64;
 export const PinInput: React.FC<PinInputProps> = ({ onComplete, error }) => {
   const [pin, setPin] = useState('');
   const shakeAnim = useRef(new Animated.Value(0)).current;
-  const hasError = useRef(false);
 
   // Shake animation when error changes
   useEffect(() => {
     if (error) {
-      hasError.current = true;
       Animated.sequence([
         Animated.timing(shakeAnim, {
           toValue: 10,
@@ -66,12 +64,7 @@ export const PinInput: React.FC<PinInputProps> = ({ onComplete, error }) => {
   );
 
   const handleBackspace = useCallback(() => {
-    if (hasError.current) {
-      setPin('');
-      hasError.current = false;
-    } else {
-      setPin(prev => prev.slice(0, -1));
-    }
+    setPin(prev => prev.slice(0, -1));
   }, []);
 
   const renderDots = () => {
