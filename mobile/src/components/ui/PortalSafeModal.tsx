@@ -9,12 +9,16 @@ interface PortalSafeModalProps {
 }
 
 /**
- * Renders RN.Modal on native but an inline absolute overlay on web.
+ * Renders RN.Modal on native but a portaled absolute overlay on web.
  *
  * On React Native Web, RN.Modal portals into document.body, which escapes
  * the desktop iPhone frame (#root is the positioned container per
  * app/+html.tsx). This wrapper keeps web modals visually clipped inside
- * #root by rendering a `position: absolute; inset: 0` sibling overlay.
+ * #root by portaling a `position: absolute; inset: 0` overlay directly to
+ * #root via react-dom.createPortal — without portaling, the overlay would
+ * be positioned relative to its immediate React parent (RN-web Views are
+ * position: relative by default), which clips the dimmer to whatever
+ * component happens to host the modal (e.g. DayDetailPanel).
  *
  * On native, behavior is identical to RN.Modal with `transparent` set.
  */
@@ -26,7 +30,15 @@ export const PortalSafeModal: React.FC<PortalSafeModalProps> = ({
 }) => {
   if (Platform.OS === 'web') {
     if (!visible) return null;
-    return <View style={styles.webRoot}>{children}</View>;
+    const overlay = <View style={styles.webRoot}>{children}</View>;
+    if (typeof document === 'undefined') return overlay;
+    const target = document.getElementById('root') ?? document.body;
+    if (!target) return overlay;
+    // eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/no-require-imports
+    const { createPortal } = require('react-dom') as {
+      createPortal: (children: React.ReactNode, container: Element) => React.ReactPortal;
+    };
+    return createPortal(overlay, target);
   }
   return (
     <RNModal

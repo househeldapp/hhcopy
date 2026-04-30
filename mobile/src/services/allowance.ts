@@ -1,11 +1,14 @@
 import { api } from './api';
+import type { MonthlyRule } from '../types';
 
 interface ApiConfig {
   id: string;
   household: string;
-  period: 'disabled' | 'daily' | 'weekly' | 'monthly';
+  period: 'disabled' | 'daily' | 'weekly' | 'monthly' | 'custom';
   day_of_week: number;
   day_of_month: number;
+  monthly_days: number[];
+  custom_rules: MonthlyRule[];
   auto_payout: boolean;
   per_user_amounts: Record<string, number>;
   last_payment_date: string | null;
@@ -53,6 +56,8 @@ export interface AllowanceConfig {
   period: ApiConfig['period'];
   dayOfWeek: number;
   dayOfMonth: number;
+  monthlyDays: number[];
+  customRules: MonthlyRule[];
   autoPayout: boolean;
   perUserAmounts: Record<string, number>;
   lastPaymentDate: string | null;
@@ -96,17 +101,22 @@ async function getAll<T>(path: string, params?: Record<string, string>): Promise
   return resp.data.results;
 }
 
-export async function getConfig(): Promise<AllowanceConfig> {
-  const resp = await api.get<ApiConfig>('/allowance/config/');
-  const c = resp.data;
+function mapApiConfig(c: ApiConfig): AllowanceConfig {
   return {
     period: c.period,
     dayOfWeek: c.day_of_week,
     dayOfMonth: c.day_of_month,
+    monthlyDays: c.monthly_days ?? [],
+    customRules: c.custom_rules ?? [],
     autoPayout: c.auto_payout,
     perUserAmounts: c.per_user_amounts,
     lastPaymentDate: c.last_payment_date,
   };
+}
+
+export async function getConfig(): Promise<AllowanceConfig> {
+  const resp = await api.get<ApiConfig>('/allowance/config/');
+  return mapApiConfig(resp.data);
 }
 
 export async function updateConfig(config: Partial<AllowanceConfig>): Promise<AllowanceConfig> {
@@ -114,18 +124,13 @@ export async function updateConfig(config: Partial<AllowanceConfig>): Promise<Al
     period: config.period,
     day_of_week: config.dayOfWeek,
     day_of_month: config.dayOfMonth,
+    monthly_days: config.monthlyDays,
+    custom_rules: config.customRules,
     auto_payout: config.autoPayout,
     per_user_amounts: config.perUserAmounts,
   };
   const resp = await api.patch<ApiConfig>('/allowance/config/', payload);
-  return {
-    period: resp.data.period,
-    dayOfWeek: resp.data.day_of_week,
-    dayOfMonth: resp.data.day_of_month,
-    autoPayout: resp.data.auto_payout,
-    perUserAmounts: resp.data.per_user_amounts,
-    lastPaymentDate: resp.data.last_payment_date,
-  };
+  return mapApiConfig(resp.data);
 }
 
 export async function listPayments(

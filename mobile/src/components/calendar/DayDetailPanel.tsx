@@ -7,15 +7,8 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useChoreStore, useProfileStore, useCalendarStore } from '../../stores';
 import { getDisplayStatus, type DisplayStatus } from '../../stores/choreStore';
 import { EffortDots, ChoreStatusBadge } from '../chores';
-import { Modal, Text } from '../ui';
+import { PortalSafeModal, Text } from '../ui';
 import type { ChoreInstance } from '../../types';
-
-const PROFILE_COLORS: Record<string, string> = {
-  'p-001': Colors.badgeElite,
-  'p-002': Colors.primary,
-  'p-003': Colors.warning,
-  'p-004': Colors.success,
-};
 
 function getStatusCircleStyle(displayStatus: DisplayStatus): {
   backgroundColor?: string;
@@ -189,7 +182,8 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
         <ScrollView style={styles.list} showsVerticalScrollIndicator={false} nestedScrollEnabled>
           {instances.map(instance => {
             const profile = getProfile(instance.assignedTo);
-            const profileColor = PROFILE_COLORS[instance.assignedTo] || Colors.textTertiary;
+            const assignee = profiles.find(p => p.id === instance.assignedTo);
+            const profileColor = assignee?.avatarColor || Colors.textTertiary;
             const instDisplayStatus = getDisplayStatus(instance);
             const circleStyle = getStatusCircleStyle(instDisplayStatus);
 
@@ -240,35 +234,52 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
         </ScrollView>
       )}
 
-      <Modal
+      <PortalSafeModal
         visible={actionSheetInstance !== null}
-        onClose={() => setActionSheetInstance(null)}
-        title={actionSheetTitle}
+        animationType="slide"
+        onRequestClose={() => setActionSheetInstance(null)}
       >
-        {actionOptions.map(option => (
-          <Pressable
-            key={option.action}
-            style={styles.actionOption}
-            onPress={() => handleAction(option.action)}
-            accessibilityRole="button"
-          >
-            <Ionicons name={option.icon} size={20} color={option.color ?? Colors.textPrimary} />
-            <Text variant="body" color={option.color ?? Colors.textPrimary}>
-              {option.label}
-            </Text>
-          </Pressable>
-        ))}
-        <View style={styles.actionDivider} />
-        <Pressable
-          style={styles.cancelOption}
-          onPress={() => handleAction('cancel')}
-          accessibilityRole="button"
-        >
-          <Text variant="body" color={Colors.textSecondary}>
-            Cancel
-          </Text>
-        </Pressable>
-      </Modal>
+        <View style={styles.actionSheetOverlay}>
+          <View style={styles.actionSheet}>
+            <View style={styles.actionSheetHeader}>
+              <Text variant="h4" style={styles.actionSheetTitle} numberOfLines={1}>
+                {actionSheetTitle}
+              </Text>
+              <Pressable
+                onPress={() => setActionSheetInstance(null)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
+                <Ionicons name="close" size={22} color={Colors.textSecondary} />
+              </Pressable>
+            </View>
+            {actionOptions.map(option => (
+              <Pressable
+                key={option.action}
+                style={styles.actionOption}
+                onPress={() => handleAction(option.action)}
+                accessibilityRole="button"
+              >
+                <Ionicons name={option.icon} size={20} color={option.color ?? Colors.textPrimary} />
+                <Text variant="body" color={option.color ?? Colors.textPrimary}>
+                  {option.label}
+                </Text>
+              </Pressable>
+            ))}
+            <View style={styles.actionDivider} />
+            <Pressable
+              style={styles.cancelOption}
+              onPress={() => handleAction('cancel')}
+              accessibilityRole="button"
+            >
+              <Text variant="body" color={Colors.textSecondary}>
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </PortalSafeModal>
     </View>
   );
 };
@@ -373,5 +384,30 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: Spacing.sm,
     minHeight: 48,
+  },
+  // Action-sheet shell — bottom-sheet pattern, contained inside PortalSafeModal
+  // for the desktop iPhone-frame web layout (per PR #69).
+  actionSheetOverlay: {
+    flex: 1,
+    backgroundColor: Colors.modalBackdrop,
+    justifyContent: 'flex-end',
+  },
+  actionSheet: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: BorderRadius.lg,
+    borderTopRightRadius: BorderRadius.lg,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.lg,
+  },
+  actionSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: Spacing.sm,
+  },
+  actionSheetTitle: {
+    flex: 1,
+    marginRight: Spacing.sm,
   },
 });
