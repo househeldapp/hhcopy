@@ -12,6 +12,43 @@ import {
   AllowancePeriod,
   AllowanceConfig as AllowanceConfigType,
 } from '../../../src/mocks/allowance';
+import type { MonthlyRule } from '../../../src/types';
+
+const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
+
+const ORDINALS = [
+  { value: 1, label: '1st' },
+  { value: 2, label: '2nd' },
+  { value: 3, label: '3rd' },
+  { value: 4, label: '4th' },
+  { value: 5, label: 'Last' },
+];
+
+const DAY_NAMES_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_NAMES_FULL = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+const ORDINAL_LABELS = ['1st', '2nd', '3rd', '4th', 'Last'];
+
+function getOrdinalSuffix(n: number): string {
+  if (n >= 11 && n <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   weekday: 'long',
@@ -110,6 +147,7 @@ const PERIODS: { value: AllowancePeriod; label: string }[] = [
   { value: 'daily', label: 'Daily' },
   { value: 'weekly', label: 'Weekly' },
   { value: 'monthly', label: 'Monthly' },
+  { value: 'custom', label: 'Custom' },
 ];
 
 const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -125,18 +163,43 @@ export default function AllowanceSettingsScreen() {
 
   const [period, setPeriod] = useState(config.period);
   const [dayOfWeek, setDayOfWeek] = useState(config.dayOfWeek);
-  const [dayOfMonth, setDayOfMonth] = useState(config.dayOfMonth);
+  // Seed multi-select from legacy single-day on first mount, so existing
+  // configs surface their old day in the grid rather than appearing empty.
+  const [monthlyDays, setMonthlyDays] = useState<number[]>(() => {
+    if (config.monthlyDays.length > 0) return config.monthlyDays;
+    if (config.dayOfMonth) return [config.dayOfMonth];
+    return [1];
+  });
+  const [customRules, setCustomRules] = useState<MonthlyRule[]>(config.customRules);
+  const [ruleOrdinal, setRuleOrdinal] = useState(1);
+  const [ruleDayOfWeek, setRuleDayOfWeek] = useState(1);
   const [autoPayout, setAutoPayout] = useState(config.autoPayout);
   const [amounts, setAmounts] = useState<Record<string, number>>(config.perUserAmounts);
 
   const members = profiles.filter(p => p.role === 'member');
   const hasPending = pendingPayments.some(p => p.status === 'pending');
 
+  const addCustomRule = () => {
+    const exists = customRules.some(
+      r => r.ordinal === ruleOrdinal && r.dayOfWeek === ruleDayOfWeek
+    );
+    if (exists) return;
+    setCustomRules([...customRules, { ordinal: ruleOrdinal, dayOfWeek: ruleDayOfWeek }]);
+  };
+
+  const removeCustomRule = (index: number) => {
+    setCustomRules(customRules.filter((_, i) => i !== index));
+  };
+
   const handleSave = () => {
     updateConfig({
       period,
       dayOfWeek,
-      dayOfMonth,
+      // Keep the legacy single-day field synced to the first selected day so
+      // back-end consumers that still read day_of_month don't break.
+      dayOfMonth: monthlyDays[0] ?? 1,
+      monthlyDays,
+      customRules,
       autoPayout,
       perUserAmounts: amounts,
       lastPaymentDate: config.lastPaymentDate,
@@ -221,22 +284,148 @@ export default function AllowanceSettingsScreen() {
 
         {period === 'monthly' && (
           <>
-            <Text style={styles.label}>Distribute on day:</Text>
-            <View style={styles.stepperRow}>
+            <Text style={styles.label}>Distribute on days:</Text>
+            <View style={styles.monthGrid}>
+              {MONTH_DAYS.map(day => {
+                const isActive = monthlyDays.includes(day);
+                return (
+                  <Pressable
+                    key={day}
+                    onPress={() => {
+                      if (isActive) {
+                        // Min-1 guard: monthly distribution must fire on at least one day.
+                        if (monthlyDays.length > 1) {
+                          setMonthlyDays(monthlyDays.filter(d => d !== day));
+                        }
+                      } else {
+                        setMonthlyDays([...monthlyDays, day].sort((a, b) => a - b));
+                      }
+                    }}
+                    style={[styles.monthDayCell, isActive && styles.monthDayCellActive]}
+                    accessibilityRole="button"
+                  >
+                    <Text
+                      style={[styles.monthDayCellText, isActive && styles.monthDayCellTextActive]}
+                    >
+                      {day}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {monthlyDays.length > 0 && (
+              <Text style={styles.previewText}>
+                {monthlyDays.length === 1
+                  ? `${getOrdinalSuffix(monthlyDays[0])} of every month`
+                  : monthlyDays.length === 2
+                    ? `${getOrdinalSuffix(monthlyDays[0])} and ${getOrdinalSuffix(monthlyDays[1])} of every month`
+                    : `${monthlyDays
+                        .slice(0, -1)
+                        .map(getOrdinalSuffix)
+                        .join(', ')}, and ${getOrdinalSuffix(
+                        monthlyDays[monthlyDays.length - 1]
+                      )} of every month`}
+              </Text>
+            )}
+          </>
+        )}
+
+        {period === 'custom' && (
+          <>
+            <Text style={styles.label}>Schedule rules:</Text>
+            {customRules.length > 0 && (
+              <View style={styles.ruleChips}>
+                {customRules.map((rule, idx) => (
+                  <View key={`${rule.ordinal}-${rule.dayOfWeek}`} style={styles.ruleChip}>
+                    <Text style={styles.ruleChipText}>
+                      {ORDINAL_LABELS[rule.ordinal - 1]} {DAY_NAMES_FULL[rule.dayOfWeek]}
+                    </Text>
+                    <Pressable
+                      onPress={() => removeCustomRule(idx)}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove rule"
+                    >
+                      <Ionicons name="close-circle" size={18} color={Colors.error} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            <View style={styles.addRuleSection}>
+              <Text style={styles.addRuleLabel}>Add rule:</Text>
+              <View style={styles.addRuleRow}>
+                {ORDINALS.map(o => {
+                  const isActive = ruleOrdinal === o.value;
+                  return (
+                    <Pressable
+                      key={o.value}
+                      onPress={() => setRuleOrdinal(o.value)}
+                      style={[styles.ruleSelectChip, isActive && styles.ruleSelectChipActive]}
+                      accessibilityRole="button"
+                    >
+                      <Text
+                        style={[
+                          styles.ruleSelectChipText,
+                          isActive && styles.ruleSelectChipTextActive,
+                        ]}
+                      >
+                        {o.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <View style={styles.addRuleRow}>
+                {DAY_NAMES_SHORT.map((label, index) => {
+                  const isActive = ruleDayOfWeek === index;
+                  return (
+                    <Pressable
+                      key={index}
+                      onPress={() => setRuleDayOfWeek(index)}
+                      style={[styles.ruleSelectChip, isActive && styles.ruleSelectChipActive]}
+                      accessibilityRole="button"
+                    >
+                      <Text
+                        style={[
+                          styles.ruleSelectChipText,
+                          isActive && styles.ruleSelectChipTextActive,
+                        ]}
+                      >
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
               <Pressable
-                style={styles.stepperButton}
-                onPress={() => setDayOfMonth(Math.max(1, dayOfMonth - 1))}
+                onPress={addCustomRule}
+                style={styles.addRuleButton}
+                accessibilityRole="button"
               >
-                <Ionicons name="remove" size={20} color={Colors.textPrimary} />
-              </Pressable>
-              <Text style={styles.stepperValueText}>{dayOfMonth}</Text>
-              <Pressable
-                style={styles.stepperButton}
-                onPress={() => setDayOfMonth(Math.min(28, dayOfMonth + 1))}
-              >
-                <Ionicons name="add" size={20} color={Colors.textPrimary} />
+                <Ionicons name="add-circle" size={20} color={Colors.primary} />
+                <Text style={styles.addRuleButtonText}>Add Rule</Text>
               </Pressable>
             </View>
+
+            {customRules.length > 0 && (
+              <Text style={styles.previewText}>
+                {customRules
+                  .map(r => `${ORDINAL_LABELS[r.ordinal - 1]} ${DAY_NAMES_FULL[r.dayOfWeek]}`)
+                  .join(' and ')}{' '}
+                of every month
+              </Text>
+            )}
+
+            {customRules.length === 0 && (
+              <View style={styles.infoBox}>
+                <Ionicons name="information-circle" size={20} color={Colors.info} />
+                <Text style={styles.infoText}>
+                  Add at least one rule (e.g. &quot;2nd Tuesday&quot;) for distribution to fire.
+                </Text>
+              </View>
+            )}
           </>
         )}
 
@@ -531,6 +720,122 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   navLinkText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_600SemiBold',
+    color: Colors.primary,
+  },
+
+  // Monthly 28-box grid (#11)
+  monthGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginVertical: Spacing.xs,
+  },
+  monthDayCell: {
+    width: 40,
+    height: 40,
+    borderRadius: BorderRadius.sm,
+    backgroundColor: Colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthDayCellActive: {
+    backgroundColor: Colors.primary,
+  },
+  monthDayCellText: {
+    fontSize: 13,
+    lineHeight: 16,
+    fontFamily: 'Inter_500Medium',
+    color: Colors.textSecondary,
+  },
+  monthDayCellTextActive: {
+    color: Colors.white,
+    fontFamily: 'Inter_600SemiBold',
+  },
+  previewText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
+    color: Colors.textTertiary,
+    fontStyle: 'italic',
+    marginTop: Spacing.xs,
+  },
+
+  // Custom rules editor (#8)
+  ruleChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.xs,
+    marginVertical: Spacing.xs,
+  },
+  ruleChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: Spacing.sm,
+    paddingRight: 6,
+    paddingVertical: 6,
+    borderRadius: BorderRadius.full,
+    backgroundColor: Colors.primary,
+    minHeight: 36,
+  },
+  ruleChipText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_600SemiBold',
+    color: Colors.white,
+  },
+  addRuleSection: {
+    gap: Spacing.xs,
+    marginTop: Spacing.sm,
+    padding: Spacing.sm,
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+  },
+  addRuleLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_600SemiBold',
+    color: Colors.textSecondary,
+  },
+  addRuleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  ruleSelectChip: {
+    paddingHorizontal: Spacing.sm,
+    height: 36,
+    borderRadius: BorderRadius.sm,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 44,
+  },
+  ruleSelectChipActive: {
+    backgroundColor: Colors.primary,
+  },
+  ruleSelectChipText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_500Medium',
+    color: Colors.textSecondary,
+  },
+  ruleSelectChipTextActive: {
+    color: Colors.white,
+    fontFamily: 'Inter_600SemiBold',
+  },
+  addRuleButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: Spacing.sm,
+    minHeight: 44,
+  },
+  addRuleButtonText: {
     fontSize: 14,
     lineHeight: 20,
     fontFamily: 'Inter_600SemiBold',

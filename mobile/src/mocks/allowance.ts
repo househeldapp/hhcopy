@@ -1,10 +1,14 @@
-export type AllowancePeriod = 'disabled' | 'daily' | 'weekly' | 'monthly';
+import type { MonthlyRule } from '../types';
+
+export type AllowancePeriod = 'disabled' | 'daily' | 'weekly' | 'monthly' | 'custom';
 export type PaymentStatus = 'pending' | 'paid' | 'declined';
 
 export interface AllowanceConfig {
   period: AllowancePeriod;
   dayOfWeek: number; // 0=Mon for weekly
-  dayOfMonth: number; // 1-28 for monthly
+  dayOfMonth: number; // 1-28 — legacy single-day; prefer monthlyDays
+  monthlyDays: number[]; // 1-28 multi-select for monthly
+  customRules: MonthlyRule[]; // for 'custom' period — e.g. [{ordinal: 2, dayOfWeek: 1}] = "2nd Tuesday"
   autoPayout: boolean;
   perUserAmounts: Record<string, number>; // profileId → point amount
   lastPaymentDate: string | null; // ISO date string
@@ -34,6 +38,8 @@ export const mockAllowanceConfig: AllowanceConfig = {
   period: 'weekly',
   dayOfWeek: 0, // Monday
   dayOfMonth: 1,
+  monthlyDays: [],
+  customRules: [],
   autoPayout: false,
   perUserAmounts: {
     'p-003': 50, // Emma gets 50 pts ($5.00) per week

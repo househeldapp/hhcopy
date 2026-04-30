@@ -48,6 +48,8 @@ const EMPTY_CONFIG: AllowanceConfig = {
   period: 'disabled',
   dayOfWeek: 0,
   dayOfMonth: 1,
+  monthlyDays: [],
+  customRules: [],
   autoPayout: false,
   perUserAmounts: {},
   lastPaymentDate: null,

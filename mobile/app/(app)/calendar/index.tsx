@@ -3,7 +3,7 @@ import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 
-import { Colors, Spacing, BorderRadius } from '../../../src/constants';
+import { Colors, Spacing } from '../../../src/constants';
 import { CalendarMonth, CalendarWeekView } from '../../../src/components/calendar';
 import { Avatar, Chip, ScreenHero, Text } from '../../../src/components/ui';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../../src/stores';
@@ -81,7 +81,7 @@ export default function CalendarScreen() {
         })}
       </View>
 
-      {/* Profile filter chips */}
+      {/* Profile filter — avatar circles, no pill chips (Bryson #17) */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -90,16 +90,18 @@ export default function CalendarScreen() {
       >
         <Pressable
           onPress={handleSelectAll}
-          style={[styles.filterChip, selectedProfileIds.length === 0 && styles.filterChipActive]}
+          style={[
+            styles.filterAvatarBtn,
+            selectedProfileIds.length === 0 && styles.filterAvatarActive,
+          ]}
           accessibilityRole="button"
+          accessibilityLabel="Show all profiles"
         >
-          <Text
-            variant="caption"
-            weight={selectedProfileIds.length === 0 ? 'semiBold' : 'regular'}
-            color={selectedProfileIds.length === 0 ? Colors.white : Colors.textSecondary}
-          >
-            All
-          </Text>
+          <View style={styles.allCircle}>
+            <Text variant="caption" weight="semiBold" color={Colors.textPrimary}>
+              All
+            </Text>
+          </View>
         </Pressable>
         {profiles.map(profile => {
           const isSelected = selectedProfileIds.includes(profile.id);
@@ -107,22 +109,16 @@ export default function CalendarScreen() {
             <Pressable
               key={profile.id}
               onPress={() => handleToggleProfile(profile.id)}
-              style={[styles.filterChip, isSelected && styles.filterChipActive]}
+              style={[styles.filterAvatarBtn, isSelected && styles.filterAvatarActive]}
               accessibilityRole="button"
+              accessibilityLabel={`Filter by ${profile.name}`}
             >
               <Avatar
                 name={profile.name}
-                size="xs"
+                size="md"
                 backgroundColor={profile.avatarColor ?? undefined}
                 imageUrl={profile.avatarUrl}
               />
-              <Text
-                variant="caption"
-                weight={isSelected ? 'semiBold' : 'regular'}
-                color={isSelected ? Colors.white : Colors.textSecondary}
-              >
-                {profile.name.split(' ')[0]}
-              </Text>
             </Pressable>
           );
         })}
@@ -152,24 +148,33 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.sm,
   },
   filterRow: {
-    maxHeight: 48,
+    maxHeight: 64,
   },
   filterContent: {
     paddingHorizontal: Spacing.md,
-    gap: Spacing.xs,
-  },
-  filterChip: {
-    flexDirection: 'row',
+    paddingVertical: Spacing.xs,
+    gap: Spacing.sm,
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 6,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.surfaceSecondary,
-    minHeight: 36,
   },
-  filterChipActive: {
-    backgroundColor: Colors.primary,
+  filterAvatarBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  filterAvatarActive: {
+    borderColor: Colors.primary,
+  },
+  allCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scrollContainer: {
     flex: 1,
