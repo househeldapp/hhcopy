@@ -176,6 +176,25 @@ export default function AllowanceSettingsScreen() {
   const [autoPayout, setAutoPayout] = useState(config.autoPayout);
   const [amounts, setAmounts] = useState<Record<string, number>>(config.perUserAmounts);
 
+  // Re-seed local form state whenever the store config changes (e.g. async
+  // hydration from `loadFromApi` after a hard refresh). useState initializers
+  // only fire once at mount, so without this the form sticks at EMPTY_CONFIG
+  // defaults even after the saved config arrives from the backend.
+  useEffect(() => {
+    setPeriod(config.period);
+    setDayOfWeek(config.dayOfWeek);
+    setMonthlyDays(
+      config.monthlyDays.length > 0
+        ? config.monthlyDays
+        : config.dayOfMonth
+          ? [config.dayOfMonth]
+          : [1]
+    );
+    setCustomRules(config.customRules);
+    setAutoPayout(config.autoPayout);
+    setAmounts(config.perUserAmounts);
+  }, [config]);
+
   const members = profiles.filter(p => p.role === 'member');
   const hasPending = pendingPayments.some(p => p.status === 'pending');
 
