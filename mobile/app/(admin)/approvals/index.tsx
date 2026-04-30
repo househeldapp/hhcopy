@@ -270,7 +270,7 @@ export default function ApprovalsScreen() {
           const ci = selectedChore;
           const profile = getProfile(ci.assignedTo);
           const checklistProgress = getChecklistProgress(ci);
-          const dollarValue = (ci.rewardPoints * 0.01).toFixed(2);
+          const dollarValue = (ci.rewardPoints * 0.1).toFixed(2);
           return (
             <PortalSafeModal visible onRequestClose={closeChorePopup} animationType="slide">
               <View style={styles.popupOverlay}>
@@ -437,7 +437,7 @@ export default function ApprovalsScreen() {
           const profile = getProfile(rd.profileId);
           const reward = rewards.find(r => r.id === rd.rewardId);
           const limitInfo = reward ? checkLimit(reward.id, rd.profileId) : null;
-          const dollarValue = (rd.pointsSpent * 0.01).toFixed(2);
+          const dollarValue = (rd.pointsSpent * 0.1).toFixed(2);
 
           const closeRewardPopup = () => {
             setSelectedReward(null);
