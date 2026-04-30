@@ -17,7 +17,7 @@ interface TabMeta {
 // Tabs.Screen) are filtered out by the href check below as well.
 const TAB_META: Record<string, TabMeta> = {
   index: { label: 'Home', icon: 'home-outline' },
-  'chores/index': { label: 'My Chores', icon: 'reorder-three-outline' },
+  'chores/index': { label: 'My Chores', icon: 'checkmark-done-outline' },
   'rewards/index': { label: 'Rewards', icon: 'gift-outline' },
   'profile/index': { label: 'Profile', icon: 'person-outline' },
 };

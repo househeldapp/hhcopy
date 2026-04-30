@@ -192,7 +192,7 @@ export default function Home() {
           )}
           {isAdmin && (
             <QuickActionCircle
-              icon={<Ionicons name="checkmark" size={26} color={Colors.primary} />}
+              icon={<Ionicons name="shield-checkmark-outline" size={26} color={Colors.primary} />}
               label="Approvals"
               tintColor={Colors.quickActionApprovalsBg}
               badgeCount={pendingApprovals}

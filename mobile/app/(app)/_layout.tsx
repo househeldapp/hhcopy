@@ -29,7 +29,7 @@ export default function AppLayout() {
           title: 'My Chores',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? 'reorder-three' : 'reorder-three-outline'}
+              name={focused ? 'checkmark-done' : 'checkmark-done-outline'}
               size={24}
               color={color}
             />
