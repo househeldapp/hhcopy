@@ -7,13 +7,7 @@ import { format, parseISO } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useSubscriptionStore } from '../../../src/stores';
-import {
-  Button,
-  ConfirmDialog,
-  ProgressRing,
-  ScreenHero,
-  Text,
-} from '../../../src/components/ui';
+import { Button, ConfirmDialog, ProgressRing, ScreenHero, Text } from '../../../src/components/ui';
 
 export default function SubscriptionScreen() {
   const router = useRouter();

@@ -371,9 +371,7 @@ export default function ManageChoresScreen() {
       <ConfirmDialog
         visible={pendingDelete !== null}
         title="Delete Chore"
-        message={
-          pendingDelete ? `Are you sure you want to delete "${pendingDelete.name}"?` : ''
-        }
+        message={pendingDelete ? `Are you sure you want to delete "${pendingDelete.name}"?` : ''}
         confirmLabel="Delete"
         destructive
         onConfirm={handleDeleteConfirm}
