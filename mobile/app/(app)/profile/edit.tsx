@@ -21,6 +21,7 @@ import { useProfileStore } from '../../../src/stores';
 import { Button, TextInput, PinInput, Toast } from '../../../src/components/ui';
 import { Role } from '../../../src/types';
 import { AVATAR_PALETTE } from '../../../src/constants/avatarPalette';
+import * as auth from '../../../src/services/auth';
 
 const AVATAR_COLORS = AVATAR_PALETTE;
 
@@ -272,7 +273,23 @@ export default function EditProfile() {
                 </Text>
               </Pressable>
               <Pressable
-                onPress={() => setRole('member')}
+                onPress={() => {
+                  // Last-admin guard: surface immediately on tap, don't flip the toggle.
+                  if (profile.role === 'admin') {
+                    const remainingAdmins = profiles.filter(
+                      p => p.role === 'admin' && p.id !== profile.id
+                    );
+                    if (remainingAdmins.length === 0) {
+                      Alert.alert(
+                        'Cannot change role',
+                        'There must be at least one parent in your household.',
+                        [{ text: 'OK' }]
+                      );
+                      return;
+                    }
+                  }
+                  setRole('member');
+                }}
                 style={[
                   styles.roleButton,
                   role === 'member' ? styles.roleButtonSelected : styles.roleButtonUnselected,
@@ -349,18 +366,30 @@ export default function EditProfile() {
                 </Text>
                 <PinInput
                   key={`pin-${pinAction}`}
-                  onComplete={pin => {
+                  onComplete={async pin => {
                     if (pinAction === 'verify') {
-                      if (
-                        useProfileStore.getState().validateProfilePin(profile.id, pin) ||
-                        useProfileStore.getState().validateMasterPin(pin)
-                      ) {
+                      // Backend verify accepts profile PIN OR master PIN as override.
+                      let ok = false;
+                      try {
+                        ok = await auth.verifyProfilePin(profile.id, pin);
+                      } catch {
+                        // Offline / dev fallback only — local validators have no
+                        // master_pin / pin in production (backend never returns them).
+                        ok =
+                          useProfileStore.getState().validateProfilePin(profile.id, pin) ||
+                          useProfileStore.getState().validateMasterPin(pin);
+                      }
+                      if (ok) {
                         setPinError(undefined);
                         if (newPinValue === 'remove') {
-                          useProfileStore.getState().removeProfilePin(profile.id);
-                          setPinAction('idle');
-                          setPinToastMessage('PIN removed');
-                          setPinToastVisible(true);
+                          try {
+                            await useProfileStore.getState().removeProfilePin(profile.id);
+                            setPinAction('idle');
+                            setPinToastMessage('PIN removed');
+                            setPinToastVisible(true);
+                          } catch {
+                            Alert.alert('Could not remove PIN', 'Try again in a moment.');
+                          }
                         } else {
                           setNewPinValue('');
                           setPinAction('new');
@@ -374,11 +403,15 @@ export default function EditProfile() {
                       setPinAction('confirm');
                     } else if (pinAction === 'confirm') {
                       if (pin === newPinValue) {
-                        useProfileStore.getState().setProfilePin(profile.id, pin);
-                        setPinAction('idle');
-                        setNewPinValue('');
-                        setPinToastMessage('PIN updated');
-                        setPinToastVisible(true);
+                        try {
+                          await useProfileStore.getState().setProfilePin(profile.id, pin);
+                          setPinAction('idle');
+                          setNewPinValue('');
+                          setPinToastMessage('PIN updated');
+                          setPinToastVisible(true);
+                        } catch {
+                          Alert.alert('Could not save PIN', 'Try again in a moment.');
+                        }
                       } else {
                         setPinError('PINs do not match');
                       }

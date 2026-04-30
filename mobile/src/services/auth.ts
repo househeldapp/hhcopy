@@ -162,6 +162,7 @@ export interface PatchProfilePayload {
   avatarColor?: string;
   dateOfBirth?: string;
   notificationsEnabled?: boolean;
+  pin?: string | null;
 }
 
 export async function patchProfile(
@@ -177,6 +178,7 @@ export async function patchProfile(
   if (updates.notificationsEnabled !== undefined) {
     body.notifications_enabled = updates.notificationsEnabled;
   }
+  if (updates.pin !== undefined) body.pin = updates.pin ?? '';
   const resp = await api.patch<ApiProfile>(`/profiles/${profileId}/`, body);
   return mapApiProfileToProfile(resp.data);
 }
