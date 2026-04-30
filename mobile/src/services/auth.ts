@@ -145,6 +145,16 @@ export async function changeMasterPin(newPin: string): Promise<void> {
   await api.patch('/household/', { master_pin: newPin });
 }
 
+export async function setProfileNotificationsEnabled(
+  profileId: string,
+  enabled: boolean
+): Promise<Profile> {
+  const resp = await api.patch<ApiProfile>(`/profiles/${profileId}/`, {
+    notifications_enabled: enabled,
+  });
+  return mapApiProfileToProfile(resp.data);
+}
+
 export async function requestMasterPinRecovery(email: string): Promise<void> {
   await api.post('/household/recover-master-pin/', { email });
 }
