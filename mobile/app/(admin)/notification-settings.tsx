@@ -6,10 +6,12 @@ import { useRouter } from 'expo-router';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../src/constants';
 import { Avatar, ScreenHero, Text } from '../../src/components/ui';
 import { useProfileStore } from '../../src/stores';
+import { sortProfilesParentsFirst } from '../../src/utils/sortProfiles';
 
 export default function NotificationSettings() {
   const router = useRouter();
-  const profiles = useProfileStore(s => s.profiles);
+  const rawProfiles = useProfileStore(s => s.profiles);
+  const profiles = sortProfilesParentsFirst(rawProfiles);
   const setNotificationsEnabled = useProfileStore(s => s.setNotificationsEnabled);
 
   const handleToggle = async (profileId: string, next: boolean) => {

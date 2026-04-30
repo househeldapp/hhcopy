@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  Alert,
-  TextInput as RNTextInput,
-} from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, TextInput as RNTextInput } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useRewardStore } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
-import { EmojiIcon, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
+import { ConfirmDialog, EmojiIcon, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
 import { Reward } from '../../../src/mocks/rewards';
 
 export default function ManageRewards() {
@@ -27,17 +20,18 @@ export default function ManageRewards() {
   }, []);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<Reward | null>(null);
   const filteredRewards = useMemo(() => {
     if (!searchQuery.trim()) return rewards;
     const q = searchQuery.toLowerCase();
     return rewards.filter(r => r.name.toLowerCase().includes(q));
   }, [rewards, searchQuery]);
 
-  const handleDelete = (reward: Reward) => {
-    Alert.alert('Delete Reward', `Delete "${reward.name}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => deleteReward(reward.id) },
-    ]);
+  const handleDelete = (reward: Reward) => setPendingDelete(reward);
+
+  const handleDeleteConfirm = () => {
+    if (pendingDelete) deleteReward(pendingDelete.id);
+    setPendingDelete(null);
   };
 
   return (
@@ -144,6 +138,15 @@ export default function ManageRewards() {
           ))}
         </ScrollView>
       )}
+      <ConfirmDialog
+        visible={pendingDelete !== null}
+        title="Delete Reward"
+        message={pendingDelete ? `Delete "${pendingDelete.name}"?` : ''}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => setPendingDelete(null)}
+      />
     </SafeAreaView>
   );
 }

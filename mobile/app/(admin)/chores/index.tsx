@@ -5,7 +5,6 @@ import {
   ScrollView,
   StyleSheet,
   TextInput as RNTextInput,
-  Alert,
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore } from '../../../src/stores';
 import { EffortDots } from '../../../src/components/chores';
-import { Chip, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
+import { Chip, ConfirmDialog, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
 import { choreTemplates, type ChoreTemplate } from '../../../src/mocks/choreTemplates';
 import type { Chore, ScheduleType } from '../../../src/types';
 import type { Href } from 'expo-router';
@@ -43,6 +42,7 @@ export default function ManageChoresScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestionsExpanded, setSuggestionsExpanded] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
+  const [pendingDelete, setPendingDelete] = useState<Chore | null>(null);
 
   useEffect(() => {
     if (chores.length === 0) load();
@@ -70,11 +70,11 @@ export default function ManageChoresScreen() {
   const handleEdit = (chore: Chore) => handleChorePress(chore);
   const handleTogglePause = (chore: Chore) => updateChore(chore.id, { isActive: !chore.isActive });
 
-  const handleDelete = (chore: Chore) => {
-    Alert.alert('Delete Chore', `Are you sure you want to delete "${chore.name}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => deleteChore(chore.id) },
-    ]);
+  const handleDelete = (chore: Chore) => setPendingDelete(chore);
+
+  const handleDeleteConfirm = () => {
+    if (pendingDelete) deleteChore(pendingDelete.id);
+    setPendingDelete(null);
   };
 
   const handleTemplatePress = (template: ChoreTemplate) => {
@@ -368,6 +368,15 @@ export default function ManageChoresScreen() {
         )}
         {renderPresetSuggestions()}
       </ScrollView>
+      <ConfirmDialog
+        visible={pendingDelete !== null}
+        title="Delete Chore"
+        message={pendingDelete ? `Are you sure you want to delete "${pendingDelete.name}"?` : ''}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => setPendingDelete(null)}
+      />
     </SafeAreaView>
   );
 }

@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, ActivityIndicator, Alert, Platform, Pressable } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Platform, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius } from '../../src/constants';
-import { Button, Text } from '../../src/components/ui';
+import { Button, ConfirmDialog, Text } from '../../src/components/ui';
 import { compliance } from '../../src/services';
 import { useProfileStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
@@ -36,6 +36,7 @@ export default function VPCVerification() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [amountCents, setAmountCents] = useState<number>(50);
   const [pendingIntentId, setPendingIntentId] = useState<string | null>(null);
+  const [cancelConfirmVisible, setCancelConfirmVisible] = useState(false);
 
   useEffect(() => {
     void prepare();
@@ -247,26 +248,26 @@ export default function VPCVerification() {
           {state === 'error' ? (
             <Button
               title="Cancel"
-              onPress={() =>
-                Alert.alert(
-                  'Cancel verification?',
-                  'Without verification, this profile cannot be used. You can try again later from the profile screen.',
-                  [
-                    { text: 'Keep trying', style: 'cancel' },
-                    {
-                      text: 'Cancel',
-                      style: 'destructive',
-                      onPress: () => router.replace('/profile-select' as Href),
-                    },
-                  ]
-                )
-              }
+              onPress={() => setCancelConfirmVisible(true)}
               variant="secondary"
               fullWidth
             />
           ) : null}
         </View>
       </View>
+      <ConfirmDialog
+        visible={cancelConfirmVisible}
+        title="Cancel verification?"
+        message="Without verification, this profile cannot be used. You can try again later from the profile screen."
+        confirmLabel="Cancel"
+        cancelLabel="Keep trying"
+        destructive
+        onConfirm={() => {
+          setCancelConfirmVisible(false);
+          router.replace('/profile-select' as Href);
+        }}
+        onCancel={() => setCancelConfirmVisible(false)}
+      />
     </SafeAreaView>
   );
 }

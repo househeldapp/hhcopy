@@ -7,10 +7,12 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore } from '../../../src/stores';
 import { Avatar, Badge, Button, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
 import { Profile } from '../../../src/types';
+import { sortProfilesParentsFirst } from '../../../src/utils/sortProfiles';
 
 export default function ManageProfiles() {
   const router = useRouter();
-  const { profiles } = useProfileStore();
+  const { profiles: rawProfiles } = useProfileStore();
+  const profiles = sortProfilesParentsFirst(rawProfiles);
 
   const handleProfilePress = (profile: Profile) => {
     router.push({

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Pressable, StyleSheet, ScrollView, Alert, Text as RNText } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView, Text as RNText } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import type { Href } from 'expo-router';
@@ -7,7 +7,7 @@ import { format, parseISO } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
-import { Button, ScreenHero, Text } from '../../../src/components/ui';
+import { Button, ConfirmDialog, ScreenHero, Text } from '../../../src/components/ui';
 import type { ChoreInstance } from '../../../src/types';
 
 const ACTIVE_STATUSES: ChoreInstance['status'][] = [
@@ -34,6 +34,8 @@ export default function RequestDetailScreen() {
   const chore = useMemo(() => chores.find(c => c.id === choreId), [chores, choreId]);
 
   const [loading, setLoading] = useState(false);
+  const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
+  const [pendingDeclineId, setPendingDeclineId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!choreId) return;
@@ -53,17 +55,19 @@ export default function RequestDetailScreen() {
 
   const handleApprove = (id: string) => approveChore(id);
   const handleReject = (id: string) => rejectChore(id, '');
-  const handleCancel = (id: string) =>
-    Alert.alert('Cancel request', 'Delete this request without rewarding the user?', [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Cancel request', style: 'destructive', onPress: () => cancelInstance(id) },
-    ]);
+  const handleCancel = (id: string) => setPendingCancelId(id);
   const handleAccept = (id: string) => acceptKidRequest(id, null);
-  const handleDecline = (id: string) =>
-    Alert.alert('Decline request', 'Decline this chore request?', [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Decline', style: 'destructive', onPress: () => declineKidRequest(id, '') },
-    ]);
+  const handleDecline = (id: string) => setPendingDeclineId(id);
+
+  const handleCancelConfirm = () => {
+    if (pendingCancelId) cancelInstance(pendingCancelId);
+    setPendingCancelId(null);
+  };
+
+  const handleDeclineConfirm = () => {
+    if (pendingDeclineId) declineKidRequest(pendingDeclineId, '');
+    setPendingDeclineId(null);
+  };
 
   if (!chore) {
     return (
@@ -186,6 +190,26 @@ export default function RequestDetailScreen() {
           }
         />
       </View>
+      <ConfirmDialog
+        visible={pendingCancelId !== null}
+        title="Cancel request"
+        message="Delete this request without rewarding the user?"
+        confirmLabel="Cancel request"
+        cancelLabel="Keep"
+        destructive
+        onConfirm={handleCancelConfirm}
+        onCancel={() => setPendingCancelId(null)}
+      />
+      <ConfirmDialog
+        visible={pendingDeclineId !== null}
+        title="Decline request"
+        message="Decline this chore request?"
+        confirmLabel="Decline"
+        cancelLabel="Keep"
+        destructive
+        onConfirm={handleDeclineConfirm}
+        onCancel={() => setPendingDeclineId(null)}
+      />
     </SafeAreaView>
   );
 }

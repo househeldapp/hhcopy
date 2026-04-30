@@ -22,3 +22,5 @@ export { CustomTabBar } from './CustomTabBar';
 export { ScreenHero } from './ScreenHero';
 export { PortalSafeModal } from './PortalSafeModal';
 export { TabHeader } from './TabHeader';
+export { MasterPinGate } from './MasterPinGate';
+export { ConfirmDialog } from './ConfirmDialog';

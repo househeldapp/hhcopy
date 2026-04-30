@@ -26,6 +26,7 @@ import { EffortDots, RecurrenceConfig, SchedulePreview } from '../../../../src/c
 import {
   Avatar,
   Button,
+  ConfirmDialog,
   Modal,
   PointStepper,
   Toast,
@@ -201,6 +202,7 @@ export default function ChoreDetailEditScreen() {
   const [showAssigneePicker, setShowAssigneePicker] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
 
   // Load data
   useEffect(() => {
@@ -347,17 +349,14 @@ export default function ChoreDetailEditScreen() {
 
   const handleDelete = useCallback(() => {
     if (!chore) return;
-    Alert.alert(`Delete "${chore.name}"?`, 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          deleteChore(chore.id);
-          router.back();
-        },
-      },
-    ]);
+    setDeleteConfirmVisible(true);
+  }, [chore]);
+
+  const handleDeleteConfirm = useCallback(() => {
+    if (!chore) return;
+    deleteChore(chore.id);
+    setDeleteConfirmVisible(false);
+    router.back();
   }, [chore, deleteChore, router]);
 
   const handleToggleAssignee = useCallback(
@@ -830,6 +829,15 @@ export default function ChoreDetailEditScreen() {
         categories={CHORE_ICON_CATEGORIES}
         title="Choose an Icon"
         selectedEmoji={icon ?? undefined}
+      />
+      <ConfirmDialog
+        visible={deleteConfirmVisible}
+        title={chore ? `Delete "${chore.name}"?` : 'Delete chore?'}
+        message="This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={handleDeleteConfirm}
+        onCancel={() => setDeleteConfirmVisible(false)}
       />
     </SafeAreaView>
   );

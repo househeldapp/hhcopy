@@ -745,11 +745,11 @@ class Command(BaseCommand):
         ChoreProgress.objects.create(
             profile=emma,
             chore=walk_dog,
-            completion_count=22,
+            completion_count=35,
             current_tier=2,
-            current_streak=6,
-            longest_streak=9,
-            last_completed_date=today - timedelta(days=1),
+            current_streak=21,
+            longest_streak=24,
+            last_completed_date=today,
         )
         for tier in (1, 2):
             BadgeAward.objects.create(profile=emma, chore=walk_dog, tier=tier)
@@ -758,21 +758,21 @@ class Command(BaseCommand):
         ChoreProgress.objects.create(
             profile=jack,
             chore=trash,
-            completion_count=16,
+            completion_count=18,
             current_tier=2,
-            current_streak=4,
-            longest_streak=7,
-            last_completed_date=today - timedelta(days=1),
+            current_streak=7,
+            longest_streak=12,
+            last_completed_date=today,
         )
         for tier in (1, 2):
             BadgeAward.objects.create(profile=jack, chore=trash, tier=tier)
         ChoreProgress.objects.create(
             profile=jack,
             chore=make_bed,
-            completion_count=26,
+            completion_count=32,
             current_tier=2,
-            current_streak=8,
-            longest_streak=14,
+            current_streak=14,
+            longest_streak=21,
             last_completed_date=today,
         )
         for tier in (1, 2):
@@ -860,6 +860,56 @@ class Command(BaseCommand):
                 data={},
                 is_read=False,
             )
+
+        # --- Approval queue: guarantee 3 fresh awaiting_approval today --
+        # The day_offset == 0 branch above is probabilistic, so explicitly
+        # add a few so the Approvals badge always shows realistic volume.
+        clean_kitchen = chores_by_name["Clean Kitchen"]
+        vacuum = chores_by_name["Vacuum Living Room"]
+        laundry = chores_by_name["Laundry"]
+        approval_specs = [
+            (clean_kitchen, emma, time(18, 0)),
+            (vacuum, jack, time(17, 0)),
+            (laundry, emma, time(17, 0)),
+        ]
+        for chore, profile, due in approval_specs:
+            ChoreInstance.objects.create(
+                chore=chore,
+                assigned_to=profile,
+                due_date=today,
+                due_time=due,
+                status=ChoreInstance.Status.AWAITING_APPROVAL,
+                completed_at=djtz.now() - timedelta(hours=1),
+            )
+
+        # --- One more kid-initiated chore request -----------------------
+        ChoreInstance.objects.create(
+            chore=garage,
+            assigned_to=emma,
+            due_date=today + timedelta(days=2),
+            due_time=time(14, 0),
+            status=ChoreInstance.Status.PENDING_REQUEST,
+            requested_by=emma,
+        )
+
+        # --- Lily: extra redemption history so each kid has 3-4 ---------
+        Redemption.objects.create(
+            reward=rewards_by_name["Stay Up Late (30m)"],
+            profile=lily,
+            points_spent=rewards_by_name["Stay Up Late (30m)"].user_pricing["__all__"],
+            status=Redemption.Status.APPROVED,
+            created_at=djtz.now() - timedelta(days=12),
+            processed_at=djtz.now() - timedelta(days=12, hours=-1),
+            approved_by=mom,
+        )
+        Redemption.objects.create(
+            reward=rewards_by_name["Movie Night Pick"],
+            profile=lily,
+            points_spent=rewards_by_name["Movie Night Pick"].user_pricing["__all__"],
+            status=Redemption.Status.PENDING,
+            scheduled_date=today + timedelta(days=3),
+            scheduled_time=time(19, 30),
+        )
 
         # --- Admin-side XP transactions to back the totals up -----------
         # These reflect admin "approval activity" so their profile page
