@@ -21,7 +21,7 @@ import {
   useGamificationStore,
   useAllowanceStore,
 } from '../../src/stores';
-import { useTodayStats, useTotalPendingApprovals } from '../../src/hooks';
+import { useTodayStats, useTotalPendingApprovals, useTotalPendingRequests } from '../../src/hooks';
 import type { ChoreInstance, Profile } from '../../src/types';
 
 function formatChoreTime(dueTime: string): string {
@@ -62,6 +62,7 @@ export default function Home() {
 
   const todayStats = useTodayStats(activeProfileId);
   const pendingApprovals = useTotalPendingApprovals();
+  const pendingRequests = useTotalPendingRequests();
 
   const selectedDateStr = format(selectedDate, 'yyyy-MM-dd');
   const selectedIsToday = isSameDay(selectedDate, new Date());
@@ -136,7 +137,7 @@ export default function Home() {
               icon={<Ionicons name="add" size={28} color={Colors.white} />}
               label="Add chore"
               variant="primary"
-              onPress={() => router.push('/(app)/chores/request' as Href)}
+              onPress={() => router.push('/(admin)/chores/create' as Href)}
             />
           )}
           {isAdmin && (
@@ -154,12 +155,15 @@ export default function Home() {
             tintColor={Colors.quickActionCalendarBg}
             onPress={() => router.push('/(app)/calendar' as Href)}
           />
-          <QuickActionCircle
-            icon={<Ionicons name="gift-outline" size={26} color={Colors.primary} />}
-            label="Rewards"
-            tintColor={Colors.quickActionRewardsBg}
-            onPress={() => router.push('/(app)/rewards' as Href)}
-          />
+          {isAdmin && (
+            <QuickActionCircle
+              icon={<Ionicons name="hand-right-outline" size={26} color={Colors.primary} />}
+              label="Requests"
+              tintColor={Colors.quickActionRequestsBg}
+              badgeCount={pendingRequests}
+              onPress={() => router.push('/(admin)/requests' as Href)}
+            />
+          )}
         </View>
 
         {/* Week strip */}

@@ -45,7 +45,7 @@ export const Colors = {
   // Quick-action soft tints (UR-1)
   quickActionApprovalsBg: '#EEF2FF',
   quickActionCalendarBg: '#EEF2FF',
-  quickActionRewardsBg: '#EEF2FF',
+  quickActionRequestsBg: '#EEF2FF',
 
   // Streak chip (UR-1) — amber pill in hero row
   streakChipBg: '#FEF3C7',
