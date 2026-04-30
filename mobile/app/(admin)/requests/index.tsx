@@ -8,7 +8,7 @@
 // Footer: Send custom notification.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Pressable, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,7 +16,15 @@ import type { Href } from 'expo-router';
 import { parseISO, differenceInCalendarDays } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
-import { Button, Chip, EmojiIcon, ScreenHero, Text, TextInput } from '../../../src/components/ui';
+import {
+  Button,
+  Chip,
+  ConfirmDialog,
+  EmojiIcon,
+  ScreenHero,
+  Text,
+  TextInput,
+} from '../../../src/components/ui';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import type { ChoreInstance } from '../../../src/types';
 
@@ -53,6 +61,16 @@ export default function RequestsScreen() {
   const [query, setQuery] = useState('');
   const [incomingOpen, setIncomingOpen] = useState(true);
   const [outgoingOpen, setOutgoingOpen] = useState(true);
+  const [pendingCancel, setPendingCancel] = useState<{
+    instanceId: string;
+    who: string;
+    what: string;
+  } | null>(null);
+  const [pendingDecline, setPendingDecline] = useState<{
+    instanceId: string;
+    who: string;
+    what: string;
+  } | null>(null);
 
   useEffect(() => {
     load();
@@ -98,16 +116,20 @@ export default function RequestsScreen() {
   const choreIcon = (id: string) => chores.find(c => c.id === id)?.icon ?? null;
 
   const confirmCancel = (instanceId: string, who: string, what: string) =>
-    Alert.alert('Cancel assignment', `Cancel "${what}" for ${who}? They won't be rewarded.`, [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Cancel', style: 'destructive', onPress: () => cancelInstance(instanceId) },
-    ]);
+    setPendingCancel({ instanceId, who, what });
 
   const confirmDecline = (instanceId: string, who: string, what: string) =>
-    Alert.alert('Decline request', `Decline ${who}'s request to do "${what}"?`, [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Decline', style: 'destructive', onPress: () => declineKidRequest(instanceId, '') },
-    ]);
+    setPendingDecline({ instanceId, who, what });
+
+  const handleCancelConfirm = () => {
+    if (pendingCancel) cancelInstance(pendingCancel.instanceId);
+    setPendingCancel(null);
+  };
+
+  const handleDeclineConfirm = () => {
+    if (pendingDecline) declineKidRequest(pendingDecline.instanceId, '');
+    setPendingDecline(null);
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -360,6 +382,34 @@ export default function RequestsScreen() {
           onPress={() => router.push('/(admin)/notifications/compose' as Href)}
         />
       </View>
+      <ConfirmDialog
+        visible={pendingCancel !== null}
+        title="Cancel assignment"
+        message={
+          pendingCancel
+            ? `Cancel "${pendingCancel.what}" for ${pendingCancel.who}? They won't be rewarded.`
+            : ''
+        }
+        confirmLabel="Cancel"
+        cancelLabel="Keep"
+        destructive
+        onConfirm={handleCancelConfirm}
+        onCancel={() => setPendingCancel(null)}
+      />
+      <ConfirmDialog
+        visible={pendingDecline !== null}
+        title="Decline request"
+        message={
+          pendingDecline
+            ? `Decline ${pendingDecline.who}'s request to do "${pendingDecline.what}"?`
+            : ''
+        }
+        confirmLabel="Decline"
+        cancelLabel="Keep"
+        destructive
+        onConfirm={handleDeclineConfirm}
+        onCancel={() => setPendingDecline(null)}
+      />
     </SafeAreaView>
   );
 }

@@ -251,6 +251,25 @@ export default function ProfileTab() {
             )}
             <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
           </Pressable>
+
+          {/* Switch Profile — soft sign-out: clear active profile, keep household session */}
+          <Pressable
+            style={({ pressed }) => [styles.navCard, pressed && styles.navCardPressed]}
+            onPress={() => {
+              profileStore.clearActiveProfile();
+              router.replace('/profile-select' as Href);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Switch profile"
+          >
+            <View style={styles.switchIconWrap}>
+              <Ionicons name="swap-horizontal-outline" size={20} color={Colors.textPrimary} />
+            </View>
+            <Text variant="body" weight="semiBold" style={styles.navLabel}>
+              Switch Profile
+            </Text>
+            <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
+          </Pressable>
         </View>
       </ScrollView>
 
@@ -372,6 +391,14 @@ const styles = StyleSheet.create({
   },
   navLabel: {
     flex: 1,
+  },
+  switchIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: BorderRadius.md,
+    backgroundColor: Colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   // PIN modal

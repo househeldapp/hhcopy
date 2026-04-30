@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { View, Pressable, ScrollView, Alert, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,7 +7,7 @@ import { format, parseISO } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useSubscriptionStore } from '../../../src/stores';
-import { Button, ProgressRing, ScreenHero, Text } from '../../../src/components/ui';
+import { Button, ConfirmDialog, ProgressRing, ScreenHero, Text } from '../../../src/components/ui';
 
 export default function SubscriptionScreen() {
   const router = useRouter();
@@ -22,16 +22,13 @@ export default function SubscriptionScreen() {
   const plan = getActivePlan();
   const daysRemaining = getDaysRemaining();
   const status = subscription?.status ?? 'none';
+  const [cancelConfirmVisible, setCancelConfirmVisible] = useState(false);
 
-  const handleCancel = () => {
-    Alert.alert(
-      'Cancel Subscription',
-      'Are you sure you want to cancel? You will still have access until your current period ends.',
-      [
-        { text: 'Keep Subscription', style: 'cancel' },
-        { text: 'Cancel', style: 'destructive', onPress: () => cancelSubscription() },
-      ]
-    );
+  const handleCancel = () => setCancelConfirmVisible(true);
+
+  const handleCancelConfirm = () => {
+    cancelSubscription();
+    setCancelConfirmVisible(false);
   };
 
   const formatDate = (iso: string | null) => {
@@ -188,6 +185,16 @@ export default function SubscriptionScreen() {
           <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
         </Pressable>
       </ScrollView>
+      <ConfirmDialog
+        visible={cancelConfirmVisible}
+        title="Cancel Subscription"
+        message="Are you sure you want to cancel? You will still have access until your current period ends."
+        confirmLabel="Cancel"
+        cancelLabel="Keep Subscription"
+        destructive
+        onConfirm={handleCancelConfirm}
+        onCancel={() => setCancelConfirmVisible(false)}
+      />
     </SafeAreaView>
   );
 }
