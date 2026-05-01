@@ -1,5 +1,4 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { format, parseISO } from 'date-fns';
 import {
   View,
   Text,
@@ -24,17 +23,11 @@ import {
 } from '../../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import { RecurrenceConfig, SchedulePreview } from '../../../../src/components/chores';
-import {
-  Toast,
-  PointStepper,
-  DateWheelPicker,
-  CalendarDatePicker,
-  EmojiPicker,
-  Avatar,
-} from '../../../../src/components/ui';
+import { Toast, PointStepper, EmojiPicker, Avatar } from '../../../../src/components/ui';
 import type {
   ScheduleType,
   RecurrencePattern,
+  ReminderInterval,
   ChecklistItem,
   ChoreAssignment,
   MonthlyRule,
@@ -83,6 +76,14 @@ const SCHEDULE_TYPES: { value: ScheduleType; label: string }[] = [
   { value: 'on_request', label: 'On-Request' },
 ];
 
+const REMINDER_INTERVAL_OPTIONS: { value: ReminderInterval; label: string }[] = [
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'biweekly', label: 'Bi-weekly' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'never', label: 'Never' },
+];
+
 // ===========================================================================
 // Screen
 // ===========================================================================
@@ -119,13 +120,7 @@ export default function EditChoreScreen() {
   const [monthlyDays, setMonthlyDays] = useState<number[]>([1]);
   const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([{ ordinal: 1, dayOfWeek: 1 }]);
   const [completeByTime, setCompleteByTime] = useState('23:59');
-  const [oneTimeTime, setOneTimeTime] = useState('');
-  const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
-  const [oneTimeTimeObj, setOneTimeTimeObj] = useState<Date>(() => {
-    const d = new Date();
-    d.setHours(17, 0, 0, 0);
-    return d;
-  });
+  const [reminderInterval, setReminderInterval] = useState<ReminderInterval>('weekly');
   const [icon, setIcon] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [nameError, setNameError] = useState('');
@@ -166,26 +161,7 @@ export default function EditChoreScreen() {
         chore.monthlyRules.length > 0 ? chore.monthlyRules : [{ ordinal: 1, dayOfWeek: 1 }]
       );
       setCompleteByTime(chore.completeByTime);
-      // Pre-populate on-request date/time fields
-      if (chore.scheduleType === 'on_request') {
-        if (chore.oneTimeDate) {
-          try {
-            setOneTimeDateObj(parseISO(chore.oneTimeDate));
-          } catch {
-            // keep default
-          }
-        }
-        const timeStr = chore.completeByTime || '17:00';
-        setOneTimeTime(timeStr);
-        const [hStr, mStr] = timeStr.split(':');
-        const h = parseInt(hStr, 10);
-        const m = parseInt(mStr, 10);
-        if (!isNaN(h) && !isNaN(m)) {
-          const d = new Date();
-          d.setHours(h, m, 0, 0);
-          setOneTimeTimeObj(d);
-        }
-      }
+      setReminderInterval(chore.reminderInterval ?? 'weekly');
       // Pre-populate assignees
       const sorted = [...chore.assignments].sort((a, b) => a.rotationOrder - b.rotationOrder);
       setSelectedAssignees(sorted.map(a => a.profileId));
@@ -301,8 +277,9 @@ export default function EditChoreScreen() {
             ? 2
             : recurrenceInterval
           : 0,
-      completeByTime: scheduleType === 'on_request' ? oneTimeTime || '17:00' : completeByTime,
-      oneTimeDate: scheduleType === 'on_request' ? format(oneTimeDateObj, 'yyyy-MM-dd') : null,
+      completeByTime,
+      oneTimeDate: null,
+      reminderInterval,
       room: room === 'Custom' ? customRoom || 'General' : room || 'General',
       category: category === 'Custom' ? customCategory || 'General' : category || 'General',
       checklist: checklist.filter(c => c.description.trim() !== ''),
@@ -325,8 +302,7 @@ export default function EditChoreScreen() {
     monthlyDays,
     monthlyRules,
     completeByTime,
-    oneTimeTime,
-    oneTimeDateObj,
+    reminderInterval,
     room,
     customRoom,
     category,
@@ -677,26 +653,32 @@ export default function EditChoreScreen() {
 
           {/* On-Request config */}
           {scheduleType === 'on_request' && (
-            <View style={styles.oneTimeConfig}>
-              <CalendarDatePicker
-                value={oneTimeDateObj}
-                onChange={date => {
-                  setOneTimeDateObj(date);
-                }}
-                label="Date"
-                minimumDate={new Date()}
-              />
-              <DateWheelPicker
-                value={oneTimeTimeObj}
-                onChange={date => {
-                  setOneTimeTimeObj(date);
-                  const hours = date.getHours().toString().padStart(2, '0');
-                  const minutes = date.getMinutes().toString().padStart(2, '0');
-                  setOneTimeTime(`${hours}:${minutes}`);
-                }}
-                mode="time"
-                label="Complete By Time"
-              />
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Reminder Interval</Text>
+              <View style={styles.pillRow}>
+                {REMINDER_INTERVAL_OPTIONS.map(opt => (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => setReminderInterval(opt.value)}
+                    style={[styles.pill, reminderInterval === opt.value && styles.pillActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.pillText,
+                        reminderInterval === opt.value && styles.pillTextActive,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <View style={styles.infoRow}>
+                <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
+                <Text style={styles.infoText}>
+                  How often parents are reminded this chore is available to be requested.
+                </Text>
+              </View>
             </View>
           )}
 
@@ -728,84 +710,8 @@ export default function EditChoreScreen() {
           <View style={styles.formSection}>
             <Text style={styles.sectionTitle}>Assign To</Text>
 
-            {profiles.length === 0 ? (
-              <Text style={styles.emptyAssigneesText}>No household members found</Text>
-            ) : (
-              <View style={styles.assigneeListContainer}>
-                {profiles.map(p => {
-                  const isSelected = selectedAssignees.includes(p.id);
-                  return (
-                    <Pressable
-                      key={p.id}
-                      onPress={() => toggleAssignee(p.id)}
-                      style={[styles.assigneeCheckRow, isSelected && styles.assigneeCheckRowActive]}
-                    >
-                      <Avatar
-                        name={p.name}
-                        size="sm"
-                        backgroundColor={p.avatarColor}
-                        imageUrl={p.avatarUrl}
-                      />
-                      <Text style={styles.assigneeCheckName}>{p.name}</Text>
-                      <Ionicons
-                        name={isSelected ? 'checkbox' : 'square-outline'}
-                        size={24}
-                        color={isSelected ? Colors.primary : Colors.textTertiary}
-                      />
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-
-            {/* Reorder selected assignees */}
-            {selectedAssignees.length >= 2 && (
-              <View style={styles.assigneeOrderSection}>
-                <Text style={styles.fieldLabel}>Rotation Order</Text>
-                {selectedAssignees.map((aid, index) => {
-                  const p = profiles.find(pr => pr.id === aid);
-                  if (!p) return null;
-                  return (
-                    <View key={aid} style={styles.assigneeOrderRow}>
-                      <Avatar
-                        name={p.name}
-                        size="sm"
-                        backgroundColor={p.avatarColor}
-                        imageUrl={p.avatarUrl}
-                      />
-                      <Text style={styles.assigneeOrderName}>{p.name}</Text>
-                      {index > 0 && (
-                        <Pressable
-                          onPress={() => swapAssignees(index, 'up')}
-                          style={styles.reorderArrowBtn}
-                          hitSlop={8}
-                        >
-                          <Ionicons name="chevron-up" size={22} color={Colors.primary} />
-                        </Pressable>
-                      )}
-                      {index < selectedAssignees.length - 1 && (
-                        <Pressable
-                          onPress={() => swapAssignees(index, 'down')}
-                          style={styles.reorderArrowBtn}
-                          hitSlop={8}
-                        >
-                          <Ionicons name="chevron-down" size={22} color={Colors.primary} />
-                        </Pressable>
-                      )}
-                      <Pressable
-                        onPress={() => toggleAssignee(aid)}
-                        style={styles.reorderArrowBtn}
-                        hitSlop={8}
-                      >
-                        <Ionicons name="close-circle" size={20} color={Colors.error} />
-                      </Pressable>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-
-            {/* Same Schedule / Rotate toggle — recurring only */}
+            {/* Same Schedule / Rotate toggle — at the top of the section. Hidden
+                for the on-request branch above. */}
             {selectedAssignees.length >= 2 && scheduleType === 'recurring' && (
               <View style={styles.rotationContainer}>
                 <Text style={styles.fieldLabel}>Assignment Mode</Text>
@@ -861,6 +767,83 @@ export default function EditChoreScreen() {
                       : 'Members take turns in order each cycle.'}
                   </Text>
                 </View>
+              </View>
+            )}
+
+            {profiles.length === 0 ? (
+              <Text style={styles.emptyAssigneesText}>No household members found</Text>
+            ) : (
+              <View style={styles.assigneeListContainer}>
+                {profiles.map(p => {
+                  const isSelected = selectedAssignees.includes(p.id);
+                  return (
+                    <Pressable
+                      key={p.id}
+                      onPress={() => toggleAssignee(p.id)}
+                      style={[styles.assigneeCheckRow, isSelected && styles.assigneeCheckRowActive]}
+                    >
+                      <Avatar
+                        name={p.name}
+                        size="sm"
+                        backgroundColor={p.avatarColor}
+                        imageUrl={p.avatarUrl}
+                      />
+                      <Text style={styles.assigneeCheckName}>{p.name}</Text>
+                      <Ionicons
+                        name={isSelected ? 'checkbox' : 'square-outline'}
+                        size={24}
+                        color={isSelected ? Colors.primary : Colors.textTertiary}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+
+            {/* Rotation Order — only when Rotate mode is active. */}
+            {selectedAssignees.length >= 2 && rotationMode === 'rotate' && (
+              <View style={styles.assigneeOrderSection}>
+                <Text style={styles.fieldLabel}>Rotation Order</Text>
+                {selectedAssignees.map((aid, index) => {
+                  const p = profiles.find(pr => pr.id === aid);
+                  if (!p) return null;
+                  return (
+                    <View key={aid} style={styles.assigneeOrderRow}>
+                      <Avatar
+                        name={p.name}
+                        size="sm"
+                        backgroundColor={p.avatarColor}
+                        imageUrl={p.avatarUrl}
+                      />
+                      <Text style={styles.assigneeOrderName}>{p.name}</Text>
+                      {index > 0 && (
+                        <Pressable
+                          onPress={() => swapAssignees(index, 'up')}
+                          style={styles.reorderArrowBtn}
+                          hitSlop={8}
+                        >
+                          <Ionicons name="chevron-up" size={22} color={Colors.primary} />
+                        </Pressable>
+                      )}
+                      {index < selectedAssignees.length - 1 && (
+                        <Pressable
+                          onPress={() => swapAssignees(index, 'down')}
+                          style={styles.reorderArrowBtn}
+                          hitSlop={8}
+                        >
+                          <Ionicons name="chevron-down" size={22} color={Colors.primary} />
+                        </Pressable>
+                      )}
+                      <Pressable
+                        onPress={() => toggleAssignee(aid)}
+                        style={styles.reorderArrowBtn}
+                        hitSlop={8}
+                      >
+                        <Ionicons name="close-circle" size={20} color={Colors.error} />
+                      </Pressable>
+                    </View>
+                  );
+                })}
               </View>
             )}
           </View>

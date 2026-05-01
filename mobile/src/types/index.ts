@@ -94,6 +94,7 @@ export interface RecentActivity {
 
 export type ScheduleType = 'recurring' | 'on_request';
 export type RecurrencePattern = 'daily' | 'weekly' | 'bi_weekly' | 'monthly' | 'custom';
+export type ReminderInterval = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'never';
 
 export interface ChecklistItem {
   id: string;
@@ -131,6 +132,7 @@ export interface Chore {
   recurrenceInterval: number;
   completeByTime: string;
   oneTimeDate?: string | null; // yyyy-MM-dd, only used when scheduleType === 'on_request'
+  reminderInterval: ReminderInterval; // on-request cadence; default 'weekly'
   room: string;
   category: string;
   isActive: boolean;
