@@ -1,13 +1,21 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, ViewStyle } from 'react-native';
+import {
+  View,
+  Text,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  ViewStyle,
+  BackHandler,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import { AssignmentGrid } from '../../../src/components/chores';
-import { EmojiIcon, Toast } from '../../../src/components/ui';
-import type { Chore } from '../../../src/types';
+import { ConfirmDialog, EmojiIcon, Toast } from '../../../src/components/ui';
+import type { Chore, ChoreAssignment } from '../../../src/types';
 import type { Href } from 'expo-router';
 
 // ---------------------------------------------------------------------------
@@ -63,7 +71,7 @@ export default function AssignChoresScreen() {
   const chores = useChoreStore(s => s.chores);
   const choreInstances = useChoreStore(s => s.choreInstances);
   const loadChoreData = useChoreStore(s => s.load);
-  const toggleAssignment = useChoreStore(s => s.toggleAssignment);
+  const updateChore = useChoreStore(s => s.updateChore);
   const profiles = useProfileStore(s => s.profiles);
   const loadProfileData = useProfileStore(s => s.load);
 
@@ -73,15 +81,14 @@ export default function AssignChoresScreen() {
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [pendingDiscardVisible, setPendingDiscardVisible] = useState(false);
 
-  // Track original assignments for visual state distinction
-  const [originalAssignments] = useState<Record<string, string[]>>(() => {
-    const map: Record<string, string[]> = {};
-    for (const chore of chores) {
-      map[chore.id] = chore.assignments.map(a => a.profileId);
-    }
-    return map;
-  });
+  // -- Saved vs pending state for the 4-state assignment circles ----------
+  // savedMap = committed-to-backend assignments (mirrors store's chore.assignments)
+  // pendingMap = staged assignments. Tap mutates pendingMap only.
+  // Apply diffs them and persists each changed chore via updateChore.
+  const [savedMap, setSavedMap] = useState<Record<string, string[]>>({});
+  const [pendingMap, setPendingMap] = useState<Record<string, string[]>>({});
 
   // Always refetch on mount so newly-created chores show up immediately.
   useEffect(() => {
@@ -89,6 +96,23 @@ export default function AssignChoresScreen() {
     if (profiles.length === 0) loadProfileData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Hydrate savedMap + pendingMap from the store. Re-runs when chores reload
+  // (e.g., after a successful Apply or when a new chore was just created).
+  // We only re-seed pendingMap for chores not already tracked locally — that
+  // way in-flight edits aren't clobbered by store reloads.
+  useEffect(() => {
+    const next: Record<string, string[]> = {};
+    for (const c of chores) next[c.id] = c.assignments.map(a => a.profileId);
+    setSavedMap(next);
+    setPendingMap(prev => {
+      const merged: Record<string, string[]> = { ...next };
+      for (const id of Object.keys(prev)) {
+        if (Object.prototype.hasOwnProperty.call(merged, id)) merged[id] = prev[id];
+      }
+      return merged;
+    });
+  }, [chores]);
 
   // -- Derived data ---------------------------------------------------------
   const scheduledChores = useMemo(() => {
@@ -111,13 +135,46 @@ export default function AssignChoresScreen() {
 
   const activeChores = activeTab === 'scheduled' ? scheduledChores : requestOnlyChores;
 
+  // -- Pending diff helpers -------------------------------------------------
+  const changedChoreIds = useMemo(() => {
+    const changed: string[] = [];
+    for (const id of Object.keys(pendingMap)) {
+      const saved = savedMap[id] ?? [];
+      const pending = pendingMap[id] ?? [];
+      if (
+        saved.length !== pending.length ||
+        saved.some(p => !pending.includes(p)) ||
+        pending.some(p => !saved.includes(p))
+      ) {
+        changed.push(id);
+      }
+    }
+    return changed;
+  }, [pendingMap, savedMap]);
+
+  const pendingChangeCount = useMemo(() => {
+    let count = 0;
+    for (const id of changedChoreIds) {
+      const saved = savedMap[id] ?? [];
+      const pending = pendingMap[id] ?? [];
+      for (const p of pending) if (!saved.includes(p)) count++;
+      for (const p of saved) if (!pending.includes(p)) count++;
+    }
+    return count;
+  }, [changedChoreIds, pendingMap, savedMap]);
+
+  const hasPendingChanges = changedChoreIds.length > 0;
+
   // -- Handlers -------------------------------------------------------------
-  const handleToggleAssignment = useCallback(
-    (choreId: string, profileId: string) => {
-      toggleAssignment(choreId, profileId);
-    },
-    [toggleAssignment]
-  );
+  const handleToggleAssignment = useCallback((choreId: string, profileId: string) => {
+    setPendingMap(prev => {
+      const current = prev[choreId] ?? [];
+      const next = current.includes(profileId)
+        ? current.filter(id => id !== profileId)
+        : [...current, profileId];
+      return { ...prev, [choreId]: next };
+    });
+  }, []);
 
   const handleCreateChore = useCallback(() => {
     const href =
@@ -137,15 +194,106 @@ export default function AssignChoresScreen() {
     [router]
   );
 
-  const handleApply = useCallback(() => {
-    setToastMessage('Assignments saved successfully!');
+  // Build a full ChoreAssignment[] for a chore from its pending profile-id list.
+  // Preserves existing rotationOrder / timesAssigned / lastAssigned for profiles
+  // that were already assigned; new entries get reasonable defaults.
+  const buildAssignmentsForChore = useCallback(
+    (choreId: string, pendingIds: string[]): ChoreAssignment[] => {
+      const chore = chores.find(c => c.id === choreId);
+      if (!chore) return [];
+      return pendingIds.map((profileId, index) => {
+        const existing = chore.assignments.find(a => a.profileId === profileId);
+        return (
+          existing ?? {
+            profileId,
+            rotationOrder: index,
+            timesAssigned: 0,
+            lastAssigned: null,
+          }
+        );
+      });
+    },
+    [chores]
+  );
+
+  const handleApply = useCallback(async () => {
+    if (changedChoreIds.length === 0) return;
+    const results = await Promise.allSettled(
+      changedChoreIds.map(async choreId => {
+        const assignments = buildAssignmentsForChore(choreId, pendingMap[choreId] ?? []);
+        await updateChore(choreId, { assignments });
+        return choreId;
+      })
+    );
+    const failedNames: string[] = [];
+    for (let i = 0; i < results.length; i++) {
+      if (results[i].status === 'rejected') {
+        const failedId = changedChoreIds[i];
+        const c = chores.find(x => x.id === failedId);
+        failedNames.push(c?.name ?? failedId);
+      }
+    }
+    // Refresh savedMap from successfully-applied subset. The chores selector
+    // will re-emit after updateChore mutates the store; the hydrate effect
+    // will pick that up. We also nudge savedMap directly so the visual state
+    // settles immediately for the success cases.
+    setSavedMap(prev => {
+      const next = { ...prev };
+      for (let i = 0; i < results.length; i++) {
+        if (results[i].status === 'fulfilled') {
+          const id = changedChoreIds[i];
+          next[id] = pendingMap[id] ?? [];
+        }
+      }
+      return next;
+    });
+    if (failedNames.length === 0) {
+      setToastMessage(
+        `Saved ${changedChoreIds.length} chore${changedChoreIds.length === 1 ? '' : 's'}.`
+      );
+    } else if (failedNames.length === changedChoreIds.length) {
+      setToastMessage(`Save failed for: ${failedNames.join(', ')}.`);
+    } else {
+      setToastMessage(
+        `Saved ${changedChoreIds.length - failedNames.length}; failed: ${failedNames.join(', ')}.`
+      );
+    }
     setToastVisible(true);
-  }, []);
+  }, [changedChoreIds, pendingMap, chores, buildAssignmentsForChore, updateChore]);
 
   const handleSortSelect = useCallback((key: SortKey) => {
     setSortBy(key);
     setShowSortMenu(false);
   }, []);
+
+  // -- Unsaved-changes guard ------------------------------------------------
+  const requestBack = useCallback(() => {
+    if (hasPendingChanges) {
+      setPendingDiscardVisible(true);
+      return;
+    }
+    router.back();
+  }, [hasPendingChanges, router]);
+
+  const handleDiscardConfirm = useCallback(() => {
+    setPendingMap(() => {
+      const reset: Record<string, string[]> = {};
+      for (const c of chores) reset[c.id] = c.assignments.map(a => a.profileId);
+      return reset;
+    });
+    setPendingDiscardVisible(false);
+    router.back();
+  }, [chores, router]);
+
+  // Android hardware back button — same intercept.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!hasPendingChanges) return false;
+      setPendingDiscardVisible(true);
+      return true;
+    });
+    return () => sub.remove();
+  }, [hasPendingChanges]);
 
   // =========================================================================
   // Render
@@ -154,7 +302,7 @@ export default function AssignChoresScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.headerButton} hitSlop={8}>
+        <Pressable onPress={requestBack} style={styles.headerButton} hitSlop={8}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </Pressable>
         <Text style={styles.headerTitle}>Assign Chores</Text>
@@ -230,7 +378,8 @@ export default function AssignChoresScreen() {
             profiles={profiles}
             onToggleAssignment={handleToggleAssignment}
             showTimesAssigned={false}
-            originalAssignments={originalAssignments}
+            savedMap={savedMap}
+            pendingMap={pendingMap}
           />
         </View>
       ) : (
@@ -288,15 +437,16 @@ export default function AssignChoresScreen() {
         </ScrollView>
       )}
 
-      {/* Apply Button — only meaningful for Scheduled (assignment edits) */}
-      {activeTab === 'scheduled' && (
+      {/* Apply Button — only on Scheduled tab AND only when pending changes
+          differ from saved. Label shows the count of staged add+remove ops. */}
+      {activeTab === 'scheduled' && hasPendingChanges && (
         <View style={styles.applyContainer}>
           <Pressable
             onPress={handleApply}
             style={({ pressed }) => [styles.applyButton, pressed && styles.applyButtonPressed]}
           >
             <Ionicons name="checkmark-circle-outline" size={22} color={Colors.white} />
-            <Text style={styles.applyButtonText}>Apply</Text>
+            <Text style={styles.applyButtonText}>Apply ({pendingChangeCount})</Text>
           </Pressable>
         </View>
       )}
@@ -307,6 +457,18 @@ export default function AssignChoresScreen() {
         type="success"
         visible={toastVisible}
         onHide={() => setToastVisible(false)}
+      />
+
+      {/* Unsaved-changes guard */}
+      <ConfirmDialog
+        visible={pendingDiscardVisible}
+        title="Discard pending changes?"
+        message={`You have ${pendingChangeCount} unsaved assignment change${pendingChangeCount === 1 ? '' : 's'}. Leaving will discard them.`}
+        confirmLabel="Discard"
+        cancelLabel="Stay"
+        destructive
+        onConfirm={handleDiscardConfirm}
+        onCancel={() => setPendingDiscardVisible(false)}
       />
     </SafeAreaView>
   );
