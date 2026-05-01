@@ -1,12 +1,26 @@
 import type { Href } from 'expo-router';
 import type { Household, Profile } from '../types';
-import { ageFrom } from './age';
 
-// Detection: does this household have any child profile (member role + under 18)?
-// Mirrors the lock from PR-N: chore/reward/allowance setup is a parent→child
-// construct, so adult-only households should bypass it.
+/**
+ * "Household has children" check for the onboarding gate.
+ *
+ * In this app's data model, role='member' IS the child distinction — the
+ * registration flow always creates the first profile as 'admin', and
+ * members are only added via the add-members form which is explicitly the
+ * child-profile flow.
+ *
+ * We do NOT check date_of_birth here. DOB is for COPPA (under-13 threshold),
+ * not for onboarding-or-not. A member profile without a DOB is still a child
+ * for routing purposes; downstream COPPA logic handles the under-13 case
+ * separately.
+ *
+ * Earlier this check required `p.dateOfBirth && ageFrom(p.dateOfBirth) < 18`,
+ * which silently failed when the API mapper's `?? ''` fallback produced an
+ * empty DOB string — the gate then routed every household with non-empty-DOB
+ * children to profile-select instead of onboarding.
+ */
 export function householdHasChildren(profiles: Profile[]): boolean {
-  return profiles.some(p => p.role === 'member' && p.dateOfBirth && ageFrom(p.dateOfBirth) < 18);
+  return profiles.some(p => p.role === 'member');
 }
 
 export interface OnboardingGateResult {
