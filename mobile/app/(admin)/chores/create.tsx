@@ -11,7 +11,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   Colors,
@@ -97,7 +97,9 @@ export default function CreateChoreScreen() {
     room?: string;
     category?: string;
     scheduleType?: string;
+    fromOnboarding?: string;
   }>();
+  const fromOnboarding = params.fromOnboarding === 'true';
   const createChore = useChoreStore(s => s.createChore);
   const profiles = useProfileStore(s => s.profiles);
   const loadProfileData = useProfileStore(s => s.load);
@@ -277,7 +279,13 @@ export default function CreateChoreScreen() {
     createChore(newChore);
     setToastMessage('Chore created successfully!');
     setToastVisible(true);
-    setTimeout(() => router.back(), 500);
+    setTimeout(() => {
+      if (fromOnboarding) {
+        router.replace('/(onboarding)/chores' as Href);
+      } else {
+        router.back();
+      }
+    }, 500);
   }, [
     name,
     icon,
@@ -302,6 +310,7 @@ export default function CreateChoreScreen() {
     rotationMode,
     createChore,
     router,
+    fromOnboarding,
   ]);
 
   // =========================================================================
