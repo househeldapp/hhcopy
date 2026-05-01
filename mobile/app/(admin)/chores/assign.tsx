@@ -81,6 +81,7 @@ export default function AssignChoresScreen() {
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [toastType, setToastType] = useState<'success' | 'error'>('success');
   // The unsaved-changes guard parks the user's intended navigation here when
   // they have pending changes. Confirming the dialog runs it; cancelling
   // clears it. Storing a callback (rather than a boolean + duplicate handler
@@ -238,50 +239,69 @@ export default function AssignChoresScreen() {
     [chores]
   );
 
-  const handleApply = useCallback(async () => {
+  // Optimistic Apply:
+  //   1. Snapshot current savedMap (rollback target)
+  //   2. Settle savedMap = pendingMap immediately so the grid + Apply button
+  //      update without waiting on the network
+  //   3. Show success toast right away (assume success — common case)
+  //   4. Fire updateChore calls in parallel in the background
+  //   5. On any rejection, roll back BOTH savedMap and pendingMap for the
+  //      failed chores to the snapshot, and show an error toast naming them
+  //
+  // Snapshot is captured at tap time as a local const, so subsequent state
+  // changes can't poison the rollback target.
+  const handleApply = useCallback(() => {
     if (changedChoreIds.length === 0) return;
-    const results = await Promise.allSettled(
-      changedChoreIds.map(async choreId => {
-        const assignments = buildAssignmentsForChore(choreId, pendingMap[choreId] ?? []);
-        await updateChore(choreId, { assignments });
-        return choreId;
-      })
-    );
-    const failedNames: string[] = [];
-    for (let i = 0; i < results.length; i++) {
-      if (results[i].status === 'rejected') {
-        const failedId = changedChoreIds[i];
-        const c = chores.find(x => x.id === failedId);
-        failedNames.push(c?.name ?? failedId);
-      }
+    const idsAtTap = changedChoreIds.slice();
+    const snapshotSaved: Record<string, string[]> = {};
+    const snapshotPending: Record<string, string[]> = {};
+    for (const id of idsAtTap) {
+      snapshotSaved[id] = (savedMap[id] ?? []).slice();
+      snapshotPending[id] = (pendingMap[id] ?? []).slice();
     }
-    // Refresh savedMap from successfully-applied subset. The chores selector
-    // will re-emit after updateChore mutates the store; the hydrate effect
-    // will pick that up. We also nudge savedMap directly so the visual state
-    // settles immediately for the success cases.
+    const payloads = idsAtTap.map(id => ({
+      choreId: id,
+      assignments: buildAssignmentsForChore(id, pendingMap[id] ?? []),
+    }));
+
+    // Optimistic settle: savedMap catches up to pendingMap for these chores.
     setSavedMap(prev => {
       const next = { ...prev };
-      for (let i = 0; i < results.length; i++) {
-        if (results[i].status === 'fulfilled') {
-          const id = changedChoreIds[i];
-          next[id] = pendingMap[id] ?? [];
-        }
-      }
+      for (const id of idsAtTap) next[id] = (pendingMap[id] ?? []).slice();
       return next;
     });
-    if (failedNames.length === 0) {
-      setToastMessage(
-        `Saved ${changedChoreIds.length} chore${changedChoreIds.length === 1 ? '' : 's'}.`
-      );
-    } else if (failedNames.length === changedChoreIds.length) {
-      setToastMessage(`Save failed for: ${failedNames.join(', ')}.`);
-    } else {
-      setToastMessage(
-        `Saved ${changedChoreIds.length - failedNames.length}; failed: ${failedNames.join(', ')}.`
-      );
-    }
+    setToastMessage(`Saved ${idsAtTap.length} chore${idsAtTap.length === 1 ? '' : 's'}.`);
+    setToastType('success');
     setToastVisible(true);
-  }, [changedChoreIds, pendingMap, chores, buildAssignmentsForChore, updateChore]);
+
+    // Background save — no await blocking the UI.
+    void Promise.allSettled(
+      payloads.map(({ choreId, assignments }) => updateChore(choreId, { assignments }))
+    ).then(results => {
+      const failedIds: string[] = [];
+      for (let i = 0; i < results.length; i++) {
+        if (results[i].status === 'rejected') failedIds.push(idsAtTap[i]);
+      }
+      if (failedIds.length === 0) return;
+      // Roll back both maps for failed chores. snapshotSaved is the
+      // pre-Apply baseline; both maps revert to it so the user sees their
+      // original-saved state, not a half-staged middle.
+      setSavedMap(prev => {
+        const next = { ...prev };
+        for (const id of failedIds) next[id] = snapshotSaved[id] ?? [];
+        return next;
+      });
+      setPendingMap(prev => {
+        const next = { ...prev };
+        for (const id of failedIds) next[id] = snapshotPending[id] ?? [];
+        return next;
+      });
+      const failedNames = failedIds.map(id => chores.find(c => c.id === id)?.name ?? id).join(', ');
+      setToastMessage(`Failed to save: ${failedNames}. Reverted.`);
+      setToastType('error');
+      setToastVisible(true);
+    });
+  }, [changedChoreIds, savedMap, pendingMap, chores, buildAssignmentsForChore, updateChore]);
 
   const handleSortSelect = useCallback((key: SortKey) => {
     setSortBy(key);
@@ -472,7 +492,7 @@ export default function AssignChoresScreen() {
       {/* Toast */}
       <Toast
         message={toastMessage}
-        type="success"
+        type={toastType}
         visible={toastVisible}
         onHide={() => setToastVisible(false)}
       />
