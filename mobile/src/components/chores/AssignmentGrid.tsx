@@ -14,7 +14,12 @@ export interface AssignmentGridProps {
   onToggleAssignment: (choreId: string, profileId: string) => void;
   showTimesAssigned?: boolean;
   onExpandChore?: (choreId: string) => void;
-  originalAssignments?: Record<string, string[]>;
+  // Pending/saved separation — savedMap is the committed baseline, pendingMap
+  // is what the user has staged but not yet applied. State derivation works
+  // off these two; chore.assignments is only used for read-only metadata
+  // (rotation icon, timesAssigned).
+  savedMap?: Record<string, string[]>;
+  pendingMap?: Record<string, string[]>;
 }
 
 const CHORE_COL_WIDTH = 160;
@@ -82,7 +87,8 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
   onToggleAssignment,
   showTimesAssigned = false,
   onExpandChore,
-  originalAssignments,
+  savedMap,
+  pendingMap,
 }) => {
   const [expandedChoreId, setExpandedChoreId] = useState<string | null>(null);
 
@@ -94,10 +100,6 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
     [onExpandChore]
   );
 
-  const isAssigned = useCallback((chore: Chore, profileId: string): boolean => {
-    return chore.assignments.some(a => a.profileId === profileId);
-  }, []);
-
   const getTimesAssigned = useCallback((chore: Chore, profileId: string): number => {
     const assignment = chore.assignments.find(a => a.profileId === profileId);
     return assignment?.timesAssigned ?? 0;
@@ -105,19 +107,21 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
 
   const getAssignmentState = useCallback(
     (chore: Chore, profileId: string): AssignmentState => {
-      if (!originalAssignments) {
-        return isAssigned(chore, profileId) ? 'assigned' : 'unselected';
+      // Fallback for legacy callers that don't pass the maps: derive from the
+      // chore's saved assignments only (no pending/staged distinction).
+      if (!savedMap || !pendingMap) {
+        const assigned = chore.assignments.some(a => a.profileId === profileId);
+        return assigned ? 'assigned' : 'unselected';
       }
-      const originals = originalAssignments[chore.id] ?? [];
-      const wasOriginal = originals.includes(profileId);
-      const currentlyAssigned = isAssigned(chore, profileId);
+      const wasSaved = (savedMap[chore.id] ?? []).includes(profileId);
+      const isPending = (pendingMap[chore.id] ?? []).includes(profileId);
 
-      if (wasOriginal && currentlyAssigned) return 'assigned';
-      if (!wasOriginal && currentlyAssigned) return 'new';
-      if (wasOriginal && !currentlyAssigned) return 'removed';
+      if (wasSaved && isPending) return 'assigned';
+      if (!wasSaved && isPending) return 'new';
+      if (wasSaved && !isPending) return 'removed';
       return 'unselected';
     },
-    [originalAssignments, isAssigned]
+    [savedMap, pendingMap]
   );
 
   if (chores.length === 0) {
@@ -160,7 +164,8 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
   );
 
   const renderGridCell = (chore: Chore, profile: Profile) => {
-    const assigned = isAssigned(chore, profile.id);
+    const state = getAssignmentState(chore, profile.id);
+    const assigned = state === 'assigned' || state === 'removed'; // i.e. saved
     const times = getTimesAssigned(chore, profile.id);
 
     if (showTimesAssigned) {
@@ -184,7 +189,6 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
       );
     }
 
-    const state = getAssignmentState(chore, profile.id);
     const stateStyleMap: Record<AssignmentState, ViewStyle | undefined> = {
       assigned: styles.checkCircleAssigned,
       new: styles.checkCircleNew,
@@ -193,11 +197,11 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
     };
     const stateLabelMap: Record<AssignmentState, string> = {
       assigned: 'Assigned',
-      new: 'New',
-      removed: 'Will Remove',
+      new: 'To Add',
+      removed: 'To Remove',
       unselected: '',
     };
-    const showLabel = originalAssignments && state !== 'unselected';
+    const showLabel = Boolean(savedMap && pendingMap) && state !== 'unselected';
 
     return (
       <Pressable
