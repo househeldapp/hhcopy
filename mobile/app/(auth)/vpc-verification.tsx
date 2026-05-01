@@ -26,12 +26,16 @@ export default function VPCVerification() {
     third_party?: string;
     remaining_ids?: string;
     remaining_names?: string;
+    total?: string;
   }>();
   const profileId = params.profile_id ?? '';
   const thirdPartyConsent = params.third_party === '1';
   const remainingIds = (params.remaining_ids ?? '').split(',').filter(Boolean);
   const remainingNames = (params.remaining_names ?? '').split(',').filter(Boolean);
   const hasRemaining = remainingIds.length > 0;
+  const total = Math.max(1, Number(params.total ?? '1') || 1);
+  const step = total - remainingIds.length;
+  const isChain = total > 1;
 
   const { initPaymentSheet, presentPaymentSheet } = useStripeVpc();
 
@@ -102,7 +106,22 @@ export default function VPCVerification() {
           typeof window !== 'undefined'
             ? window.location.origin
             : 'https://househeld-web.vercel.app';
-        const successUrl = `${origin}/profile-select?vpc=success&profile=${profileId}`;
+        let successUrl: string;
+        if (hasRemaining) {
+          const [nextId, ...restIds] = remainingIds;
+          const [nextName, ...restNames] = remainingNames;
+          const nextQuery = new URLSearchParams({
+            profile_id: nextId,
+            name: nextName ?? '',
+            third_party: thirdPartyConsent ? '1' : '0',
+            remaining_ids: restIds.join(','),
+            remaining_names: restNames.join(','),
+            total: String(total),
+          }).toString();
+          successUrl = `${origin}/(auth)/vpc-verification?${nextQuery}`;
+        } else {
+          successUrl = `${origin}/profile-select?vpc=success&profile=${profileId}`;
+        }
         const cancelUrl = `${origin}/profile-select?vpc=cancel`;
         const resp = await compliance.initiateVPCCheckout(profileId, successUrl, cancelUrl);
         if (typeof window !== 'undefined' && resp.url) {
@@ -169,6 +188,7 @@ export default function VPCVerification() {
         third_party: thirdPartyConsent ? '1' : '0',
         remaining_ids: restIds.join(','),
         remaining_names: restNames.join(','),
+        total: String(total),
       }).toString();
       router.replace(`/(auth)/vpc-verification?${query}` as Href);
       return;
@@ -197,6 +217,11 @@ export default function VPCVerification() {
       </View>
       <View style={styles.content}>
         <View style={styles.header}>
+          {isChain && state !== 'verified' ? (
+            <Text variant="caption" color={Colors.textSecondary} style={styles.stepIndicator}>
+              Step {step} of {total} — Verifying {params.name || 'your child'}
+            </Text>
+          ) : null}
           <Ionicons
             name={state === 'verified' ? 'checkmark-circle' : 'card'}
             size={64}
@@ -324,6 +349,10 @@ const styles = StyleSheet.create({
   },
   content: { flex: 1, padding: Spacing.md, justifyContent: 'center' },
   header: { alignItems: 'center', marginBottom: Spacing.lg },
+  stepIndicator: {
+    marginBottom: Spacing.xs,
+    textAlign: 'center',
+  },
   headingSpacing: {
     marginTop: Spacing.md,
     textAlign: 'center',

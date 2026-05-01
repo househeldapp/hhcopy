@@ -41,6 +41,7 @@ export default function DirectNotice() {
       third_party: thirdPartyConsent ? '1' : '0',
       remaining_ids: rest.join(','),
       remaining_names: restNames.join(','),
+      total: String(childIds.length),
     }).toString();
     router.push(`/(auth)/vpc-verification?${query}` as Href);
   };
