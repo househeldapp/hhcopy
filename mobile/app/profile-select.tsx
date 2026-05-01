@@ -239,8 +239,8 @@ export default function ProfileSelect() {
     (profile: Profile) => {
       if (needsVPC(profile)) {
         const query = new URLSearchParams({
-          profile_id: profile.id,
-          name: profile.name,
+          child_ids: profile.id,
+          child_names: profile.name,
         }).toString();
         router.push(`/(auth)/direct-notice?${query}` as Href);
         return;

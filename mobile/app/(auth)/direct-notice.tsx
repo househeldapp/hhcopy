@@ -12,18 +12,35 @@ import { Button, Text } from '../../src/components/ui';
 
 const PRIVACY_POLICY_URL = 'https://househeld.app/privacy';
 
+function formatNameList(names: string[]): string {
+  if (names.length === 0) return 'your child';
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
+}
+
 export default function DirectNotice() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ profile_id?: string; name?: string }>();
+  const params = useLocalSearchParams<{ child_ids?: string; child_names?: string }>();
   const [readNotice, setReadNotice] = useState(false);
   const [thirdPartyConsent, setThirdPartyConsent] = useState(false);
 
+  const childIds = (params.child_ids ?? '').split(',').filter(Boolean);
+  const childNames = (params.child_names ?? '').split(',').filter(Boolean);
+  const formattedNames = formatNameList(childNames);
+  const isMultiChild = childIds.length > 1;
+
   const handleContinue = () => {
     if (!readNotice) return;
+    if (childIds.length === 0) return;
+    const [firstId, ...rest] = childIds;
+    const [firstName, ...restNames] = childNames;
     const query = new URLSearchParams({
-      profile_id: params.profile_id ?? '',
-      name: params.name ?? '',
+      profile_id: firstId,
+      name: firstName ?? '',
       third_party: thirdPartyConsent ? '1' : '0',
+      remaining_ids: rest.join(','),
+      remaining_names: restNames.join(','),
     }).toString();
     router.push(`/(auth)/vpc-verification?${query}` as Href);
   };
@@ -54,14 +71,14 @@ export default function DirectNotice() {
           <Text variant="body" color={Colors.textSecondary} style={styles.subheadingSpacing}>
             Federal law (COPPA) requires us to tell you what data we collect about{' '}
             <Text variant="body" weight="bold">
-              {params.name || 'your child'}
+              {formattedNames}
             </Text>{' '}
             before you consent.
           </Text>
         </View>
 
         <Section title="What we collect">
-          <Bullet text={`${params.name || 'Your child'}'s name, avatar, and date of birth.`} />
+          <Bullet text={`${formattedNames}'s name, avatar, and date of birth.`} />
           <Bullet text="Chores assigned and completed, with optional photo proof." />
           <Bullet text="XP, level, badges, streaks, and points balance." />
           <Bullet text="Push notification token (if enabled on this device)." />
@@ -107,8 +124,8 @@ export default function DirectNotice() {
               color={readNotice ? Colors.primary : Colors.textSecondary}
             />
             <Text variant="bodySmall" style={styles.checkText}>
-              I am the parent or legal guardian of {params.name || 'this child'} and I have read the
-              information above.
+              I am the parent or legal guardian of {formattedNames} and I have read the information
+              above.
             </Text>
           </Pressable>
           <Pressable
@@ -123,15 +140,17 @@ export default function DirectNotice() {
               color={thirdPartyConsent ? Colors.primary : Colors.textSecondary}
             />
             <Text variant="bodySmall" style={styles.checkText}>
-              (Optional) I consent to the processors above receiving my child&apos;s data for the
-              integral purposes listed.
+              I understand that {isMultiChild ? "my children's" : "my child's"} data will be
+              processed by DigitalOcean, Expo, Sentry, and Stripe as required for HouseHeld to
+              function. These processors are listed above with their roles.
             </Text>
           </Pressable>
         </View>
 
         <Text variant="bodySmall" color={Colors.textSecondary} style={styles.nextStepHint}>
-          Next: we&apos;ll verify your identity as a parent via a $0.50 charge to your card —
-          refunded immediately. This is an FTC-approved method to confirm you are an adult.
+          {isMultiChild
+            ? `Next: we'll verify your identity as a parent via a $0.50 charge per child (${childIds.length} total) — all refunded immediately. This is an FTC-approved method to confirm you are an adult.`
+            : "Next: we'll verify your identity as a parent via a $0.50 charge to your card — refunded immediately. This is an FTC-approved method to confirm you are an adult."}
         </Text>
 
         <Button

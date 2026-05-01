@@ -24,9 +24,14 @@ export default function VPCVerification() {
     profile_id?: string;
     name?: string;
     third_party?: string;
+    remaining_ids?: string;
+    remaining_names?: string;
   }>();
   const profileId = params.profile_id ?? '';
   const thirdPartyConsent = params.third_party === '1';
+  const remainingIds = (params.remaining_ids ?? '').split(',').filter(Boolean);
+  const remainingNames = (params.remaining_names ?? '').split(',').filter(Boolean);
+  const hasRemaining = remainingIds.length > 0;
 
   const { initPaymentSheet, presentPaymentSheet } = useStripeVpc();
 
@@ -153,7 +158,20 @@ export default function VPCVerification() {
       const me = await auth.me();
       useProfileStore.getState().loadFromApiUser(me);
     } catch {
-      /* fall through — profile-select will still render */
+      /* fall through — next screen will still render */
+    }
+    if (hasRemaining) {
+      const [nextId, ...restIds] = remainingIds;
+      const [nextName, ...restNames] = remainingNames;
+      const query = new URLSearchParams({
+        profile_id: nextId,
+        name: nextName ?? '',
+        third_party: thirdPartyConsent ? '1' : '0',
+        remaining_ids: restIds.join(','),
+        remaining_names: restNames.join(','),
+      }).toString();
+      router.replace(`/(auth)/vpc-verification?${query}` as Href);
+      return;
     }
     router.replace('/profile-select' as Href);
   }
@@ -189,7 +207,9 @@ export default function VPCVerification() {
           </Text>
           <Text variant="body" color={Colors.textSecondary} style={styles.subheadingSpacing}>
             {state === 'verified'
-              ? `Thanks — ${params.name || 'your child'}'s profile is now active.`
+              ? hasRemaining
+                ? `Thanks — ${params.name || 'your child'}'s profile is now active. ${remainingIds.length} more child${remainingIds.length === 1 ? '' : 'ren'} to verify next.`
+                : `Thanks — ${params.name || 'your child'}'s profile is now active.`
               : `We'll authorize $${amountDollars} on your card to confirm you are an adult parent or guardian. The charge is refunded immediately. This satisfies the FTC's Verifiable Parental Consent requirement.`}
           </Text>
         </View>
@@ -243,7 +263,12 @@ export default function VPCVerification() {
             <Button title="Try again" onPress={prepare} variant="primary" fullWidth />
           ) : null}
           {state === 'verified' ? (
-            <Button title="Continue" onPress={handleContinue} variant="primary" fullWidth />
+            <Button
+              title={hasRemaining ? `Verify ${remainingNames[0] || 'next child'}` : 'Continue'}
+              onPress={handleContinue}
+              variant="primary"
+              fullWidth
+            />
           ) : null}
           {state === 'error' ? (
             <Button
