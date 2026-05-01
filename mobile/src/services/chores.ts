@@ -36,6 +36,8 @@ interface ApiChore {
   recurrence_interval: number;
   complete_by_time: string;
   one_time_date: string | null;
+  reminder_interval: 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'never';
+  last_on_request_reminder: string | null;
   room: string;
   category: string;
   is_active: boolean;
@@ -109,6 +111,7 @@ export function mapApiChoreToChore(c: ApiChore): Chore {
     recurrenceInterval: c.recurrence_interval,
     completeByTime: c.complete_by_time.slice(0, 5),
     oneTimeDate: c.one_time_date,
+    reminderInterval: c.reminder_interval ?? 'weekly',
     room: c.room,
     category: c.category,
     isActive: c.is_active,
@@ -198,6 +201,7 @@ interface ChorePayload {
   recurrence_interval?: number;
   complete_by_time?: string;
   one_time_date?: string | null;
+  reminder_interval?: 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'never';
   room?: string;
   category?: string;
   checklist?: { description: string; order: number }[];
@@ -222,6 +226,7 @@ export function choreToPayload(chore: Partial<Chore>): ChorePayload {
     recurrence_interval: chore.recurrenceInterval,
     complete_by_time: chore.completeByTime,
     one_time_date: chore.oneTimeDate ?? null,
+    reminder_interval: chore.reminderInterval,
     room: chore.room,
     category: chore.category,
     checklist: chore.checklist?.map(c => ({ description: c.description, order: c.order })),

@@ -28,6 +28,7 @@ export const mockChores: Chore[] = [
     completeByTime: '18:00',
     room: 'Kitchen',
     category: 'Cleaning',
+    reminderInterval: 'weekly',
     isActive: true,
     checklist: [
       { id: 'cl-001', description: 'Wipe all counters', order: 0 },
@@ -62,6 +63,7 @@ export const mockChores: Chore[] = [
     completeByTime: '09:00',
     room: 'Bedroom',
     category: 'General',
+    reminderInterval: 'weekly',
     isActive: true,
     checklist: [],
     assignments: [
@@ -90,6 +92,7 @@ export const mockChores: Chore[] = [
     completeByTime: '20:00',
     room: 'General',
     category: 'General',
+    reminderInterval: 'weekly',
     isActive: true,
     checklist: [],
     assignments: [
@@ -119,6 +122,7 @@ export const mockChores: Chore[] = [
     completeByTime: '17:00',
     room: 'Living Room',
     category: 'Cleaning',
+    reminderInterval: 'weekly',
     isActive: true,
     checklist: [
       { id: 'cl-010', description: 'Move small furniture out of the way', order: 0 },
@@ -148,6 +152,7 @@ export const mockChores: Chore[] = [
     completeByTime: '17:00',
     room: 'General',
     category: 'Laundry',
+    reminderInterval: 'weekly',
     isActive: true,
     checklist: [],
     assignments: [{ profileId: 'p-004', rotationOrder: 0, timesAssigned: 4, lastAssigned: null }],
@@ -173,6 +178,7 @@ export const mockChores: Chore[] = [
     completeByTime: '16:00',
     room: 'Bathroom',
     category: 'Cleaning',
+    reminderInterval: 'weekly',
     isActive: true,
     checklist: [
       { id: 'cl-020', description: 'Scrub bathtub/shower', order: 0 },
@@ -207,6 +213,7 @@ export const mockChores: Chore[] = [
     completeByTime: '17:00',
     room: 'Outdoor',
     category: 'Outdoor',
+    reminderInterval: 'weekly',
     isActive: true,
     checklist: [],
     assignments: [],
@@ -232,6 +239,7 @@ export const mockChores: Chore[] = [
     completeByTime: '17:00',
     room: 'Bathroom',
     category: 'Cleaning',
+    reminderInterval: 'weekly',
     isActive: true,
     checklist: [],
     assignments: [],
@@ -257,6 +265,7 @@ export const mockChores: Chore[] = [
     completeByTime: '17:00',
     room: 'Garage',
     category: 'Organization',
+    reminderInterval: 'weekly',
     isActive: true,
     checklist: [
       { id: 'cl-030', description: 'Sort all tools into bins', order: 0 },
@@ -285,6 +294,7 @@ export const mockChores: Chore[] = [
     completeByTime: '12:00',
     room: 'General',
     category: 'General',
+    reminderInterval: 'weekly',
     isActive: true,
     checklist: [],
     assignments: [{ profileId: 'p-003', rotationOrder: 0, timesAssigned: 2, lastAssigned: null }],

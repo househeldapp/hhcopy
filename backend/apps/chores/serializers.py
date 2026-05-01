@@ -56,6 +56,8 @@ class ChoreSerializer(serializers.ModelSerializer):
             "recurrence_interval",
             "complete_by_time",
             "one_time_date",
+            "reminder_interval",
+            "last_on_request_reminder",
             "room",
             "category",
             "is_active",
@@ -63,7 +65,7 @@ class ChoreSerializer(serializers.ModelSerializer):
             "checklist",
             "assignments",
         ]
-        read_only_fields = ["id", "household", "created_at"]
+        read_only_fields = ["id", "household", "created_at", "last_on_request_reminder"]
 
     @transaction.atomic
     def create(self, validated_data):
