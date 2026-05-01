@@ -81,7 +81,11 @@ export default function AssignChoresScreen() {
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
-  const [pendingDiscardVisible, setPendingDiscardVisible] = useState(false);
+  // The unsaved-changes guard parks the user's intended navigation here when
+  // they have pending changes. Confirming the dialog runs it; cancelling
+  // clears it. Storing a callback (rather than a boolean + duplicate handler
+  // logic) lets every navigation trigger feed into the same dialog.
+  const [pendingNavAction, setPendingNavAction] = useState<(() => void) | null>(null);
 
   // -- Saved vs pending state for the 4-state assignment circles ----------
   // savedMap = committed-to-backend assignments (mirrors store's chore.assignments)
@@ -165,6 +169,24 @@ export default function AssignChoresScreen() {
 
   const hasPendingChanges = changedChoreIds.length > 0;
 
+  // -- Unsaved-changes guard ------------------------------------------------
+  // Single entry point for "user wants to navigate away from this screen".
+  // If there are pending assignment changes, park the action and prompt;
+  // otherwise just run it. Defined here (above the handlers) because every
+  // navigation trigger threads through it.
+  const guardNav = useCallback(
+    (action: () => void) => {
+      if (hasPendingChanges) {
+        // useState callable shorthand stores () => action, not action itself,
+        // so wrap it in another arrow.
+        setPendingNavAction(() => action);
+        return;
+      }
+      action();
+    },
+    [hasPendingChanges]
+  );
+
   // -- Handlers -------------------------------------------------------------
   const handleToggleAssignment = useCallback((choreId: string, profileId: string) => {
     setPendingMap(prev => {
@@ -181,8 +203,8 @@ export default function AssignChoresScreen() {
       activeTab === 'request_only'
         ? '/(admin)/chores/create?scheduleType=on_request'
         : '/(admin)/chores/create';
-    router.push(href as Href);
-  }, [router, activeTab]);
+    guardNav(() => router.push(href as Href));
+  }, [router, activeTab, guardNav]);
 
   const handleRequestChorePress = useCallback(
     (choreId: string) => {
@@ -266,14 +288,9 @@ export default function AssignChoresScreen() {
     setShowSortMenu(false);
   }, []);
 
-  // -- Unsaved-changes guard ------------------------------------------------
   const requestBack = useCallback(() => {
-    if (hasPendingChanges) {
-      setPendingDiscardVisible(true);
-      return;
-    }
-    router.back();
-  }, [hasPendingChanges, router]);
+    guardNav(() => router.back());
+  }, [guardNav, router]);
 
   const handleDiscardConfirm = useCallback(() => {
     setPendingMap(() => {
@@ -281,19 +298,20 @@ export default function AssignChoresScreen() {
       for (const c of chores) reset[c.id] = c.assignments.map(a => a.profileId);
       return reset;
     });
-    setPendingDiscardVisible(false);
-    router.back();
-  }, [chores, router]);
+    const action = pendingNavAction;
+    setPendingNavAction(null);
+    action?.();
+  }, [chores, pendingNavAction]);
 
-  // Android hardware back button — same intercept.
+  // Android hardware back button — feeds the same guard.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!hasPendingChanges) return false;
-      setPendingDiscardVisible(true);
+      setPendingNavAction(() => () => router.back());
       return true;
     });
     return () => sub.remove();
-  }, [hasPendingChanges]);
+  }, [hasPendingChanges, router]);
 
   // =========================================================================
   // Render
@@ -459,16 +477,18 @@ export default function AssignChoresScreen() {
         onHide={() => setToastVisible(false)}
       />
 
-      {/* Unsaved-changes guard */}
+      {/* Unsaved-changes guard — single dialog handles every nav trigger
+          (back arrow, hardware back, '+ New Chore' button, etc.) by way of
+          the parked pendingNavAction. */}
       <ConfirmDialog
-        visible={pendingDiscardVisible}
+        visible={pendingNavAction !== null}
         title="Discard pending changes?"
         message={`You have ${pendingChangeCount} unsaved assignment change${pendingChangeCount === 1 ? '' : 's'}. Leaving will discard them.`}
         confirmLabel="Discard"
         cancelLabel="Stay"
         destructive
         onConfirm={handleDiscardConfirm}
-        onCancel={() => setPendingDiscardVisible(false)}
+        onCancel={() => setPendingNavAction(null)}
       />
     </SafeAreaView>
   );
