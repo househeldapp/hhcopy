@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
+
+from django.utils import timezone
 
 from apps.users.models import Profile
 
@@ -44,3 +47,68 @@ def notify_admins(
         if result is not None:
             notifications.append(result)
     return notifications
+
+
+# ---------------------------------------------------------------------------
+# On-request chore reminders
+# ---------------------------------------------------------------------------
+# NOT YET WIRED — needs a scheduler PR (Heroku Scheduler / Celery beat /
+# GitHub Actions cron — TBD). Same architectural deferral as PR-F's allowance
+# auto-trigger and the chore-instance generator. To activate, call
+# create_on_request_reminders() once per scheduling tick.
+#
+# When it runs, it:
+#   1. Walks every active on-request chore with a non-'never' reminder_interval
+#   2. Compares now() against last_on_request_reminder and the configured
+#      cadence
+#   3. Notifies all admins in that household if the cadence has elapsed
+#   4. Stamps last_on_request_reminder so the same chore is not reminded twice
+#      within one interval window
+# ---------------------------------------------------------------------------
+
+_INTERVAL_TO_DELTA: dict[str, timedelta] = {
+    "daily": timedelta(days=1),
+    "weekly": timedelta(weeks=1),
+    "biweekly": timedelta(weeks=2),
+    "monthly": timedelta(days=30),
+}
+
+
+def create_on_request_reminders() -> int:
+    """Notify household admins about available on-request chores when due.
+
+    Returns the number of chores for which a reminder was emitted (one chore
+    can fan out to multiple admin notifications; this counts chores, not
+    notifications).
+    """
+    # Local import to avoid circular import with apps.chores.
+    from apps.chores.models import Chore
+
+    now = timezone.now()
+    chores = (
+        Chore.objects.filter(
+            schedule_type=Chore.ScheduleType.ON_REQUEST,
+            is_active=True,
+        )
+        .exclude(reminder_interval=Chore.ReminderInterval.NEVER)
+        .select_related("household")
+    )
+
+    reminded = 0
+    for chore in chores:
+        delta = _INTERVAL_TO_DELTA.get(chore.reminder_interval)
+        if delta is None:
+            continue
+        if chore.last_on_request_reminder and (now - chore.last_on_request_reminder) < delta:
+            continue
+        notify_admins(
+            chore.household,
+            type=Notification.Type.ON_REQUEST_REMINDER,
+            title="On-request chore available",
+            body=f"{chore.name} is ready to be requested.",
+            data={"chore_id": str(chore.id), "chore_name": chore.name},
+        )
+        chore.last_on_request_reminder = now
+        chore.save(update_fields=["last_on_request_reminder"])
+        reminded += 1
+    return reminded

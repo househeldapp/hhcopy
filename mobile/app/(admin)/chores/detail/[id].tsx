@@ -30,10 +30,14 @@ import {
   Modal,
   PointStepper,
   Toast,
-  DateWheelPicker,
   EmojiPicker,
 } from '../../../../src/components/ui';
-import type { ScheduleType, RecurrencePattern, MonthlyRule } from '../../../../src/types';
+import type {
+  ScheduleType,
+  RecurrencePattern,
+  ReminderInterval,
+  MonthlyRule,
+} from '../../../../src/types';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -60,6 +64,14 @@ const CATEGORIES = [
   'Education',
   'General',
   'Custom',
+];
+
+const REMINDER_INTERVAL_OPTIONS: { value: ReminderInterval; label: string }[] = [
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'biweekly', label: 'Bi-weekly' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'never', label: 'Never' },
 ];
 
 const EFFORT_OPTIONS: { value: 1 | 2 | 3; label: string; color: string; defaultPts: number }[] = [
@@ -187,12 +199,7 @@ export default function ChoreDetailEditScreen() {
   const [monthlyDays, setMonthlyDays] = useState<number[]>([1]);
   const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([{ ordinal: 1, dayOfWeek: 1 }]);
   const [completeByTime, setCompleteByTime] = useState('11:59 PM');
-  const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
-  const [oneTimeTimeObj, setOneTimeTimeObj] = useState<Date>(() => {
-    const d = new Date();
-    d.setHours(17, 0, 0, 0);
-    return d;
-  });
+  const [reminderInterval, setReminderInterval] = useState<ReminderInterval>('weekly');
 
   const [icon, setIcon] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
@@ -241,6 +248,7 @@ export default function ChoreDetailEditScreen() {
       chore.monthlyRules.length > 0 ? chore.monthlyRules : [{ ordinal: 1, dayOfWeek: 1 }]
     );
     setCompleteByTime(chore.completeByTime);
+    setReminderInterval(chore.reminderInterval ?? 'weekly');
     // Detect rotation mode from existing assignments
     const hasRotation =
       chore.assignments.length >= 2 && chore.assignments.some(a => a.rotationOrder > 0);
@@ -319,6 +327,7 @@ export default function ChoreDetailEditScreen() {
       monthlyDays: recurrencePattern === 'monthly' ? monthlyDays : [1],
       monthlyRules: recurrencePattern === 'custom' ? monthlyRules : [],
       completeByTime,
+      reminderInterval,
       assignments: updatedAssignments,
     });
     setToastMessage('Changes saved!');
@@ -343,6 +352,7 @@ export default function ChoreDetailEditScreen() {
     monthlyDays,
     monthlyRules,
     completeByTime,
+    reminderInterval,
     rotationMode,
     updateChore,
   ]);
@@ -520,51 +530,7 @@ export default function ChoreDetailEditScreen() {
           title="Assignees"
           summary={`Assigned to ${assignedProfiles.length} user${assignedProfiles.length !== 1 ? 's' : ''}`}
         >
-          {assignedProfiles.length > 0 ? (
-            <View style={styles.assigneeList}>
-              {assignedProfiles.map((p, index) => (
-                <View key={p.id} style={styles.assigneeRow}>
-                  <Avatar
-                    name={p.name}
-                    size="sm"
-                    backgroundColor={p.avatarColor}
-                    imageUrl={p.avatarUrl}
-                  />
-                  <Text style={styles.assigneeName}>{p.name}</Text>
-                  {assignedProfiles.length >= 2 && index > 0 && (
-                    <Pressable
-                      onPress={() => swapAssignees(index, 'up')}
-                      style={styles.reorderArrowBtn}
-                      hitSlop={8}
-                    >
-                      <Ionicons name="chevron-up" size={22} color={Colors.primary} />
-                    </Pressable>
-                  )}
-                  {assignedProfiles.length >= 2 && index < assignedProfiles.length - 1 && (
-                    <Pressable
-                      onPress={() => swapAssignees(index, 'down')}
-                      style={styles.reorderArrowBtn}
-                      hitSlop={8}
-                    >
-                      <Ionicons name="chevron-down" size={22} color={Colors.primary} />
-                    </Pressable>
-                  )}
-                </View>
-              ))}
-            </View>
-          ) : (
-            <Text style={styles.emptyAssignees}>No assignees yet</Text>
-          )}
-
-          <Pressable
-            onPress={() => setShowAssigneePicker(true)}
-            style={styles.selectAssigneesButton}
-          >
-            <Ionicons name="people-outline" size={18} color={Colors.primary} />
-            <Text style={styles.selectAssigneesText}>Select Assignees</Text>
-          </Pressable>
-
-          {/* Same Schedule / Rotate toggle — shown when 2+ assignees */}
+          {/* Same Schedule / Rotate toggle — at the top of the section */}
           {assignedProfiles.length >= 2 && (
             <View style={styles.rotationContainer}>
               <Text style={styles.rotationLabel}>Assignment Mode</Text>
@@ -622,6 +588,52 @@ export default function ChoreDetailEditScreen() {
               </View>
             </View>
           )}
+
+          {assignedProfiles.length > 0 ? (
+            <View style={styles.assigneeList}>
+              {assignedProfiles.map((p, index) => (
+                <View key={p.id} style={styles.assigneeRow}>
+                  <Avatar
+                    name={p.name}
+                    size="sm"
+                    backgroundColor={p.avatarColor}
+                    imageUrl={p.avatarUrl}
+                  />
+                  <Text style={styles.assigneeName}>{p.name}</Text>
+                  {assignedProfiles.length >= 2 && rotationMode === 'rotate' && index > 0 && (
+                    <Pressable
+                      onPress={() => swapAssignees(index, 'up')}
+                      style={styles.reorderArrowBtn}
+                      hitSlop={8}
+                    >
+                      <Ionicons name="chevron-up" size={22} color={Colors.primary} />
+                    </Pressable>
+                  )}
+                  {assignedProfiles.length >= 2 &&
+                    rotationMode === 'rotate' &&
+                    index < assignedProfiles.length - 1 && (
+                      <Pressable
+                        onPress={() => swapAssignees(index, 'down')}
+                        style={styles.reorderArrowBtn}
+                        hitSlop={8}
+                      >
+                        <Ionicons name="chevron-down" size={22} color={Colors.primary} />
+                      </Pressable>
+                    )}
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={styles.emptyAssignees}>No assignees yet</Text>
+          )}
+
+          <Pressable
+            onPress={() => setShowAssigneePicker(true)}
+            style={styles.selectAssigneesButton}
+          >
+            <Ionicons name="people-outline" size={18} color={Colors.primary} />
+            <Text style={styles.selectAssigneesText}>Select Assignees</Text>
+          </Pressable>
         </AccordionSection>
 
         {/* ▸ Options */}
@@ -657,9 +669,6 @@ export default function ChoreDetailEditScreen() {
 
           <Text style={styles.fieldLabel}>Reward Points</Text>
           <PointStepper value={rewardPoints} onChange={setRewardPoints} />
-          {rewardPoints > 0 && (
-            <Text style={styles.infoText}>Chores with points auto-require approval</Text>
-          )}
 
           <View style={styles.toggleRow}>
             <Text style={styles.toggleLabel}>Require photo proof</Text>
@@ -670,14 +679,23 @@ export default function ChoreDetailEditScreen() {
             />
           </View>
 
-          <View style={styles.toggleRow}>
-            <Text style={styles.toggleLabel}>Require approval</Text>
-            <Switch
-              value={requiresApproval}
-              onValueChange={setRequiresApproval}
-              trackColor={{ false: Colors.border, true: Colors.primary }}
-              disabled={rewardPoints > 0}
-            />
+          <View style={[styles.approvalBlock, rewardPoints > 0 && styles.approvalBlockLocked]}>
+            <View style={styles.toggleRow}>
+              <Text style={styles.toggleLabel}>
+                Require parent approval before completion is marked done
+              </Text>
+              <Switch
+                value={requiresApproval}
+                onValueChange={setRequiresApproval}
+                trackColor={{ false: Colors.border, true: Colors.primary }}
+                disabled={rewardPoints > 0}
+              />
+            </View>
+            <Text style={styles.approvalHelpText}>
+              {rewardPoints > 0
+                ? 'Locked on — chores with reward points always require approval.'
+                : 'Parents review the completion (and any photo) before points are awarded.'}
+            </Text>
           </View>
 
           <View style={styles.toggleRow}>
@@ -744,25 +762,29 @@ export default function ChoreDetailEditScreen() {
           )}
 
           {scheduleType === 'on_request' && (
-            <View style={{ gap: Spacing.sm }}>
-              <DateWheelPicker
-                value={oneTimeDateObj}
-                onChange={date => setOneTimeDateObj(date)}
-                mode="date"
-                label="Date"
-                minimumDate={new Date()}
-              />
-              <DateWheelPicker
-                value={oneTimeTimeObj}
-                onChange={date => {
-                  setOneTimeTimeObj(date);
-                  const hours = date.getHours().toString().padStart(2, '0');
-                  const minutes = date.getMinutes().toString().padStart(2, '0');
-                  setCompleteByTime(`${hours}:${minutes}`);
-                }}
-                mode="time"
-                label="Time"
-              />
+            <View style={{ gap: 6 }}>
+              <Text style={styles.fieldLabel}>Reminder Interval</Text>
+              <View style={styles.pillRow}>
+                {REMINDER_INTERVAL_OPTIONS.map(opt => (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => setReminderInterval(opt.value)}
+                    style={[styles.pill, reminderInterval === opt.value && styles.pillActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.pillText,
+                        reminderInterval === opt.value && styles.pillTextActive,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.approvalHelpText}>
+                How often parents are reminded this chore is available to be requested.
+              </Text>
             </View>
           )}
         </AccordionSection>
@@ -1120,6 +1142,22 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_400Regular',
     color: Colors.textPrimary,
     flex: 1,
+    paddingRight: Spacing.sm,
+  },
+
+  // -- Require Approval block (toggle + inline help) -----------------------
+  approvalBlock: {
+    gap: 2,
+  },
+  approvalBlockLocked: {
+    opacity: 0.5,
+  },
+  approvalHelpText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
+    color: Colors.textSecondary,
+    marginTop: -4,
   },
 
   // -- Schedule type --------------------------------------------------------

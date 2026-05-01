@@ -1,22 +1,25 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import { View, Text, Pressable, StyleSheet, ViewStyle } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import { AssignmentGrid } from '../../../src/components/chores';
-import { Toast } from '../../../src/components/ui';
+import { EmojiIcon, Toast } from '../../../src/components/ui';
 import type { Chore } from '../../../src/types';
 import type { Href } from 'expo-router';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-type TabKey = 'scheduled';
+type TabKey = 'scheduled' | 'request_only';
 type SortKey = 'alpha' | 'recently_used' | 'room' | 'category';
 
-const TABS: { key: TabKey; label: string }[] = [{ key: 'scheduled', label: 'Scheduled' }];
+const TABS: { key: TabKey; label: string }[] = [
+  { key: 'scheduled', label: 'Scheduled' },
+  { key: 'request_only', label: 'On-Request' },
+];
 
 const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'alpha', label: 'Alphabetical' },
@@ -58,6 +61,7 @@ export default function AssignChoresScreen() {
 
   // -- Store data -----------------------------------------------------------
   const chores = useChoreStore(s => s.chores);
+  const choreInstances = useChoreStore(s => s.choreInstances);
   const loadChoreData = useChoreStore(s => s.load);
   const toggleAssignment = useChoreStore(s => s.toggleAssignment);
   const profiles = useProfileStore(s => s.profiles);
@@ -88,13 +92,24 @@ export default function AssignChoresScreen() {
 
   // -- Derived data ---------------------------------------------------------
   const scheduledChores = useMemo(() => {
-    // Bulk-assign only applies to scheduled (recurring) chores.
-    // On-request chores are assigned via the Requests page.
     const filtered = chores.filter(c => c.isActive && c.scheduleType === 'recurring');
     return sortChores(filtered, sortBy);
   }, [chores, sortBy]);
 
-  const activeChores = scheduledChores;
+  const requestOnlyChores = useMemo(() => {
+    const filtered = chores.filter(c => c.isActive && c.scheduleType === 'on_request');
+    return sortChores(filtered, sortBy);
+  }, [chores, sortBy]);
+
+  const completionCountsByChore = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const ci of choreInstances) {
+      if (ci.status === 'approved') counts[ci.choreId] = (counts[ci.choreId] ?? 0) + 1;
+    }
+    return counts;
+  }, [choreInstances]);
+
+  const activeChores = activeTab === 'scheduled' ? scheduledChores : requestOnlyChores;
 
   // -- Handlers -------------------------------------------------------------
   const handleToggleAssignment = useCallback(
@@ -105,8 +120,22 @@ export default function AssignChoresScreen() {
   );
 
   const handleCreateChore = useCallback(() => {
-    router.push('/(admin)/chores/create' as Href);
-  }, [router]);
+    const href =
+      activeTab === 'request_only'
+        ? '/(admin)/chores/create?scheduleType=on_request'
+        : '/(admin)/chores/create';
+    router.push(href as Href);
+  }, [router, activeTab]);
+
+  const handleRequestChorePress = useCallback(
+    (choreId: string) => {
+      router.push({
+        pathname: '/(admin)/requests/[choreId]/new',
+        params: { choreId },
+      } as unknown as Href);
+    },
+    [router]
+  );
 
   const handleApply = useCallback(() => {
     setToastMessage('Assignments saved successfully!');
@@ -193,27 +222,84 @@ export default function AssignChoresScreen() {
         </View>
       )}
 
-      {/* Assignment Grid */}
-      <View style={styles.gridContainer}>
-        <AssignmentGrid
-          chores={activeChores}
-          profiles={profiles}
-          onToggleAssignment={handleToggleAssignment}
-          showTimesAssigned={false}
-          originalAssignments={originalAssignments}
-        />
-      </View>
-
-      {/* Apply Button */}
-      <View style={styles.applyContainer}>
-        <Pressable
-          onPress={handleApply}
-          style={({ pressed }) => [styles.applyButton, pressed && styles.applyButtonPressed]}
+      {/* Body — grid for Scheduled, list for On-Request */}
+      {activeTab === 'scheduled' ? (
+        <View style={styles.gridContainer}>
+          <AssignmentGrid
+            chores={activeChores}
+            profiles={profiles}
+            onToggleAssignment={handleToggleAssignment}
+            showTimesAssigned={false}
+            originalAssignments={originalAssignments}
+          />
+        </View>
+      ) : (
+        <ScrollView
+          style={styles.listContainer}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
         >
-          <Ionicons name="checkmark-circle-outline" size={22} color={Colors.white} />
-          <Text style={styles.applyButtonText}>Apply</Text>
-        </Pressable>
-      </View>
+          {requestOnlyChores.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons name="hand-left-outline" size={48} color={Colors.textTertiary} />
+              <Text style={styles.emptyTitle}>No on-request chores yet</Text>
+              <Text style={styles.emptyMessage}>Tap + New Chore to create one</Text>
+            </View>
+          ) : (
+            requestOnlyChores.map(chore => {
+              const count = completionCountsByChore[chore.id] ?? 0;
+              const countLabel =
+                count === 0
+                  ? 'Not yet completed'
+                  : `Completed ${count} time${count === 1 ? '' : 's'} by family`;
+              return (
+                <Pressable
+                  key={chore.id}
+                  onPress={() => handleRequestChorePress(chore.id)}
+                  style={({ pressed }) => [styles.choreRow, pressed && styles.choreRowPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Request ${chore.name}. ${countLabel}.`}
+                >
+                  {chore.icon ? (
+                    <EmojiIcon
+                      emoji={chore.icon}
+                      size="sm"
+                      containerBg={Colors.surfaceSecondary}
+                      containerRadius="md"
+                    />
+                  ) : (
+                    <View style={styles.choreRowIconFallback}>
+                      <Ionicons name="hand-left" size={20} color={Colors.primary} />
+                    </View>
+                  )}
+                  <View style={styles.choreRowText}>
+                    <Text style={styles.choreRowName} numberOfLines={1}>
+                      {chore.name}
+                    </Text>
+                    <Text style={styles.choreRowMeta} numberOfLines={1}>
+                      {countLabel}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
+                </Pressable>
+              );
+            })
+          )}
+        </ScrollView>
+      )}
+
+      {/* Apply Button — only meaningful for Scheduled (assignment edits) */}
+      {activeTab === 'scheduled' && (
+        <View style={styles.applyContainer}>
+          <Pressable
+            onPress={handleApply}
+            style={({ pressed }) => [styles.applyButton, pressed && styles.applyButtonPressed]}
+          >
+            <Ionicons name="checkmark-circle-outline" size={22} color={Colors.white} />
+            <Text style={styles.applyButtonText}>Apply</Text>
+          </Pressable>
+        </View>
+      )}
 
       {/* Toast */}
       <Toast
@@ -373,6 +459,71 @@ const styles = StyleSheet.create({
     flex: 1,
     marginHorizontal: Spacing.md,
     marginBottom: Spacing.xs,
+  },
+
+  // -- On-Request list -------------------------------------------------------
+  listContainer: {
+    flex: 1,
+  },
+  listContent: {
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.xl,
+    gap: Spacing.sm,
+  },
+  choreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    gap: Spacing.sm,
+    minHeight: 64,
+    ...Shadows.sm,
+  } as ViewStyle,
+  choreRowPressed: {
+    opacity: 0.7,
+  },
+  choreRowIconFallback: {
+    width: 36,
+    height: 36,
+    borderRadius: BorderRadius.md,
+    backgroundColor: Colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  choreRowText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  choreRowName: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontFamily: 'Inter_600SemiBold',
+    color: Colors.textPrimary,
+  },
+  choreRowMeta: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: Spacing.xl,
+    gap: Spacing.xs,
+  },
+  emptyTitle: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Inter_500Medium',
+    color: Colors.textSecondary,
+  },
+  emptyMessage: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Inter_400Regular',
+    color: Colors.textTertiary,
   },
 
   // -- Apply button ----------------------------------------------------------

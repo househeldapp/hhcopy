@@ -152,12 +152,11 @@ export default function AddMembers() {
       if (hasAnyUnder13) {
         const under13 = useProfileStore
           .getState()
-          .profiles.find(p => p.role === 'member' && ageFrom(p.dateOfBirth) < 13);
-        if (under13) {
+          .profiles.filter(p => p.role === 'member' && ageFrom(p.dateOfBirth) < 13);
+        if (under13.length > 0) {
           const query = new URLSearchParams({
-            profile_id: under13.id,
-            name: under13.name,
-            third_party: '0',
+            child_ids: under13.map(p => p.id).join(','),
+            child_names: under13.map(p => p.name).join(','),
           }).toString();
           pendingRegistration.clear();
           router.replace(`/(auth)/direct-notice?${query}` as Href);

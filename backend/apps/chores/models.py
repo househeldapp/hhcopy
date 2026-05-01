@@ -17,6 +17,13 @@ class Chore(models.Model):
         MONTHLY = "monthly", "Monthly"
         CUSTOM = "custom", "Custom"
 
+    class ReminderInterval(models.TextChoices):
+        DAILY = "daily", "Daily"
+        WEEKLY = "weekly", "Weekly"
+        BIWEEKLY = "biweekly", "Bi-Weekly"
+        MONTHLY = "monthly", "Monthly"
+        NEVER = "never", "Never"
+
     class EffortLevel(models.IntegerChoices):
         LOW = 1, "Low"
         MEDIUM = 2, "Medium"
@@ -44,6 +51,18 @@ class Chore(models.Model):
 
     complete_by_time = models.TimeField(default="23:59")
     one_time_date = models.DateField(null=True, blank=True)
+
+    # On-request reminder cadence — how often to nudge admins that this
+    # on-request chore is available to be requested. Stored on every Chore
+    # but only acted on when schedule_type == ON_REQUEST. The auto-trigger
+    # scheduler is a separate architectural follow-up (see notifications/
+    # services.py::create_on_request_reminders).
+    reminder_interval = models.CharField(
+        max_length=16,
+        choices=ReminderInterval.choices,
+        default=ReminderInterval.WEEKLY,
+    )
+    last_on_request_reminder = models.DateTimeField(null=True, blank=True)
 
     room = models.CharField(max_length=50, blank=True, default="")
     category = models.CharField(max_length=50, blank=True, default="")

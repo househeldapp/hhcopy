@@ -1,5 +1,4 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { format } from 'date-fns';
 import {
   View,
   Text,
@@ -28,18 +27,13 @@ import {
   RecurrenceConfig,
   SchedulePreview,
 } from '../../../src/components/chores';
-import {
-  Toast,
-  PointStepper,
-  DateWheelPicker,
-  CalendarDatePicker,
-  EmojiPicker,
-} from '../../../src/components/ui';
+import { Toast, PointStepper, EmojiPicker } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import type {
   Chore,
   ScheduleType,
   RecurrencePattern,
+  ReminderInterval,
   ChecklistItem,
   ChoreAssignment,
   MonthlyRule,
@@ -81,6 +75,14 @@ const EFFORT_OPTIONS: { value: 1 | 2 | 3; label: string; color: string; defaultP
 const SCHEDULE_TYPES: { value: ScheduleType; label: string }[] = [
   { value: 'recurring', label: 'Recurring' },
   { value: 'on_request', label: 'On-Request' },
+];
+
+const REMINDER_INTERVAL_OPTIONS: { value: ReminderInterval; label: string }[] = [
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'biweekly', label: 'Bi-weekly' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'never', label: 'Never' },
 ];
 
 // ===========================================================================
@@ -125,13 +127,7 @@ export default function CreateChoreScreen() {
   const [monthlyDays, setMonthlyDays] = useState<number[]>([1]);
   const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([{ ordinal: 1, dayOfWeek: 1 }]);
   const [completeByTime, setCompleteByTime] = useState('23:59');
-  const [oneTimeTime, setOneTimeTime] = useState('');
-  const [oneTimeDateObj, setOneTimeDateObj] = useState<Date>(new Date());
-  const [oneTimeTimeObj, setOneTimeTimeObj] = useState<Date>(() => {
-    const d = new Date();
-    d.setHours(17, 0, 0, 0);
-    return d;
-  });
+  const [reminderInterval, setReminderInterval] = useState<ReminderInterval>('weekly');
   const [selectedAssignees, setSelectedAssignees] = useState<string[]>([]);
   const [rotationMode, setRotationMode] = useState<'same' | 'rotate'>('same');
   const [icon, setIcon] = useState<string | null>(null);
@@ -267,8 +263,9 @@ export default function CreateChoreScreen() {
             ? 2
             : recurrenceInterval
           : 0,
-      completeByTime: scheduleType === 'on_request' ? oneTimeTime || '17:00' : completeByTime,
-      oneTimeDate: scheduleType === 'on_request' ? format(oneTimeDateObj, 'yyyy-MM-dd') : null,
+      completeByTime,
+      oneTimeDate: null,
+      reminderInterval,
       room: room === 'Custom' ? customRoom || 'General' : room || 'General',
       category: category === 'Custom' ? customCategory || 'General' : category || 'General',
       isActive: true,
@@ -295,8 +292,7 @@ export default function CreateChoreScreen() {
     monthlyDays,
     monthlyRules,
     completeByTime,
-    oneTimeTime,
-    oneTimeDateObj,
+    reminderInterval,
     room,
     customRoom,
     category,
@@ -624,28 +620,35 @@ export default function CreateChoreScreen() {
             />
           )}
 
-          {/* On-Request config */}
+          {/* On-Request config — reminder cadence (date/time aren't relevant; this
+              is a chore template, not a scheduled instance). */}
           {scheduleType === 'on_request' && (
-            <View style={styles.oneTimeConfig}>
-              <CalendarDatePicker
-                value={oneTimeDateObj}
-                onChange={date => {
-                  setOneTimeDateObj(date);
-                }}
-                label="Date"
-                minimumDate={new Date()}
-              />
-              <DateWheelPicker
-                value={oneTimeTimeObj}
-                onChange={date => {
-                  setOneTimeTimeObj(date);
-                  const hours = date.getHours().toString().padStart(2, '0');
-                  const minutes = date.getMinutes().toString().padStart(2, '0');
-                  setOneTimeTime(`${hours}:${minutes}`);
-                }}
-                mode="time"
-                label="Complete By Time"
-              />
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Reminder Interval</Text>
+              <View style={styles.pillRow}>
+                {REMINDER_INTERVAL_OPTIONS.map(opt => (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => setReminderInterval(opt.value)}
+                    style={[styles.pill, reminderInterval === opt.value && styles.pillActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.pillText,
+                        reminderInterval === opt.value && styles.pillTextActive,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <View style={styles.infoRow}>
+                <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
+                <Text style={styles.infoText}>
+                  How often parents are reminded this chore is available to be requested.
+                </Text>
+              </View>
             </View>
           )}
 
@@ -678,92 +681,9 @@ export default function CreateChoreScreen() {
           <View style={styles.formSection}>
             <Text style={styles.sectionTitle}>Assign To</Text>
 
-            {assignableProfiles.length === 0 ? (
-              <Text style={styles.emptyAssigneesText}>No household members found</Text>
-            ) : (
-              <View style={styles.assigneeListContainer}>
-                {assignableProfiles.map(p => {
-                  const isSelected = selectedAssignees.includes(p.id);
-                  return (
-                    <Pressable
-                      key={p.id}
-                      onPress={() => toggleAssignee(p.id)}
-                      style={[styles.assigneeCheckRow, isSelected && styles.assigneeCheckRowActive]}
-                    >
-                      <Avatar
-                        name={p.name}
-                        size="sm"
-                        backgroundColor={p.avatarColor}
-                        imageUrl={p.avatarUrl}
-                      />
-                      <Text style={styles.assigneeCheckName}>{p.name}</Text>
-                      <Ionicons
-                        name={isSelected ? 'checkbox' : 'square-outline'}
-                        size={24}
-                        color={isSelected ? Colors.primary : Colors.textTertiary}
-                      />
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-
-            {/* Reorder selected assignees */}
-            {selectedAssignees.length >= 2 && (
-              <View style={styles.assigneeOrderSection}>
-                <Text style={styles.fieldLabel}>Rotation Order</Text>
-                {selectedAssignees.map((id, index) => {
-                  const p = assignableProfiles.find(pr => pr.id === id);
-                  if (!p) return null;
-                  return (
-                    <View key={id} style={styles.assigneeOrderRow}>
-                      <Avatar
-                        name={p.name}
-                        size="sm"
-                        backgroundColor={p.avatarColor}
-                        imageUrl={p.avatarUrl}
-                      />
-                      <Text style={styles.assigneeOrderName}>{p.name}</Text>
-                      {index > 0 && (
-                        <Pressable
-                          onPress={() => {
-                            const arr = [...selectedAssignees];
-                            [arr[index - 1], arr[index]] = [arr[index], arr[index - 1]];
-                            setSelectedAssignees(arr);
-                          }}
-                          style={styles.assigneeReorderBtn}
-                          hitSlop={4}
-                        >
-                          <Ionicons name="arrow-up" size={18} color={Colors.textSecondary} />
-                        </Pressable>
-                      )}
-                      {index < selectedAssignees.length - 1 && (
-                        <Pressable
-                          onPress={() => {
-                            const arr = [...selectedAssignees];
-                            [arr[index], arr[index + 1]] = [arr[index + 1], arr[index]];
-                            setSelectedAssignees(arr);
-                          }}
-                          style={styles.assigneeReorderBtn}
-                          hitSlop={4}
-                        >
-                          <Ionicons name="arrow-down" size={18} color={Colors.textSecondary} />
-                        </Pressable>
-                      )}
-                      <Pressable
-                        onPress={() => toggleAssignee(id)}
-                        style={styles.assigneeReorderBtn}
-                        hitSlop={4}
-                      >
-                        <Ionicons name="close-circle" size={18} color={Colors.error} />
-                      </Pressable>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-
-            {/* Same Schedule / Rotate toggle — shown when 2+ members selected, recurring only */}
+            {/* Same Schedule / Rotate toggle — at the top of the section.
+                Shown when 2+ members selected (recurring only, since on-request
+                is its own branch above). */}
             {selectedAssignees.length >= 2 && scheduleType === 'recurring' && (
               <View style={styles.rotationContainer}>
                 <Text style={styles.fieldLabel}>Assignment Mode</Text>
@@ -819,6 +739,93 @@ export default function CreateChoreScreen() {
                       : 'Members take turns in order each cycle.'}
                   </Text>
                 </View>
+              </View>
+            )}
+
+            {assignableProfiles.length === 0 ? (
+              <Text style={styles.emptyAssigneesText}>No household members found</Text>
+            ) : (
+              <View style={styles.assigneeListContainer}>
+                {assignableProfiles.map(p => {
+                  const isSelected = selectedAssignees.includes(p.id);
+                  return (
+                    <Pressable
+                      key={p.id}
+                      onPress={() => toggleAssignee(p.id)}
+                      style={[styles.assigneeCheckRow, isSelected && styles.assigneeCheckRowActive]}
+                    >
+                      <Avatar
+                        name={p.name}
+                        size="sm"
+                        backgroundColor={p.avatarColor}
+                        imageUrl={p.avatarUrl}
+                      />
+                      <Text style={styles.assigneeCheckName}>{p.name}</Text>
+                      <Ionicons
+                        name={isSelected ? 'checkbox' : 'square-outline'}
+                        size={24}
+                        color={isSelected ? Colors.primary : Colors.textTertiary}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+
+            {/* Rotation Order — only when Rotate mode is active. Hidden under Same
+                Schedule because the order has no meaning when everyone is assigned
+                every cycle. */}
+            {selectedAssignees.length >= 2 && rotationMode === 'rotate' && (
+              <View style={styles.assigneeOrderSection}>
+                <Text style={styles.fieldLabel}>Rotation Order</Text>
+                {selectedAssignees.map((id, index) => {
+                  const p = assignableProfiles.find(pr => pr.id === id);
+                  if (!p) return null;
+                  return (
+                    <View key={id} style={styles.assigneeOrderRow}>
+                      <Avatar
+                        name={p.name}
+                        size="sm"
+                        backgroundColor={p.avatarColor}
+                        imageUrl={p.avatarUrl}
+                      />
+                      <Text style={styles.assigneeOrderName}>{p.name}</Text>
+                      {index > 0 && (
+                        <Pressable
+                          onPress={() => {
+                            const arr = [...selectedAssignees];
+                            [arr[index - 1], arr[index]] = [arr[index], arr[index - 1]];
+                            setSelectedAssignees(arr);
+                          }}
+                          style={styles.assigneeReorderBtn}
+                          hitSlop={4}
+                        >
+                          <Ionicons name="arrow-up" size={18} color={Colors.textSecondary} />
+                        </Pressable>
+                      )}
+                      {index < selectedAssignees.length - 1 && (
+                        <Pressable
+                          onPress={() => {
+                            const arr = [...selectedAssignees];
+                            [arr[index], arr[index + 1]] = [arr[index + 1], arr[index]];
+                            setSelectedAssignees(arr);
+                          }}
+                          style={styles.assigneeReorderBtn}
+                          hitSlop={4}
+                        >
+                          <Ionicons name="arrow-down" size={18} color={Colors.textSecondary} />
+                        </Pressable>
+                      )}
+                      <Pressable
+                        onPress={() => toggleAssignee(id)}
+                        style={styles.assigneeReorderBtn}
+                        hitSlop={4}
+                      >
+                        <Ionicons name="close-circle" size={18} color={Colors.error} />
+                      </Pressable>
+                    </View>
+                  );
+                })}
               </View>
             )}
           </View>

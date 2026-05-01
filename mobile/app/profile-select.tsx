@@ -33,7 +33,15 @@ import { sortProfilesParentsFirst } from '../src/utils/sortProfiles';
 const CARD_GAP = Spacing.sm;
 
 // --- Profile Card with spring animation ---
-function ProfileCard({ profile, onPress }: { profile: Profile; onPress: () => void }) {
+function ProfileCard({
+  profile,
+  onPress,
+  needsConsent = false,
+}: {
+  profile: Profile;
+  onPress: () => void;
+  needsConsent?: boolean;
+}) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -105,6 +113,16 @@ function ProfileCard({ profile, onPress }: { profile: Profile; onPress: () => vo
               <Ionicons name="lock-closed" size={12} color={Colors.primary} />
             </View>
           )}
+          {/* Warning indicator — under-13 child not yet COPPA-verified */}
+          {needsConsent && (
+            <View
+              style={styles.warningIcon}
+              accessibilityLabel="Needs parental consent verification"
+              accessibilityRole="image"
+            >
+              <Ionicons name="warning" size={12} color={Colors.warning} />
+            </View>
+          )}
         </View>
 
         {/* Name */}
@@ -124,6 +142,13 @@ function ProfileCard({ profile, onPress }: { profile: Profile; onPress: () => vo
             {roleLabel}
           </Text>
         </View>
+
+        {/* Verification hint — only when consent is still missing */}
+        {needsConsent && (
+          <Text variant="caption" color={Colors.whiteLow} style={styles.tapToVerifyText}>
+            Tap to verify
+          </Text>
+        )}
       </Animated.View>
     </Pressable>
   );
@@ -239,8 +264,8 @@ export default function ProfileSelect() {
     (profile: Profile) => {
       if (needsVPC(profile)) {
         const query = new URLSearchParams({
-          profile_id: profile.id,
-          name: profile.name,
+          child_ids: profile.id,
+          child_names: profile.name,
         }).toString();
         router.push(`/(auth)/direct-notice?${query}` as Href);
         return;
@@ -434,7 +459,11 @@ export default function ProfileSelect() {
                     </View>
                   ) : (
                     <View key={item.id} style={styles.gridCell}>
-                      <ProfileCard profile={item} onPress={() => handleProfilePress(item)} />
+                      <ProfileCard
+                        profile={item}
+                        onPress={() => handleProfilePress(item)}
+                        needsConsent={needsVPC(item)}
+                      />
                     </View>
                   )
                 )}
@@ -708,6 +737,21 @@ const styles = StyleSheet.create({
     height: 20,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  warningIcon: {
+    position: 'absolute',
+    top: -2,
+    left: -4,
+    backgroundColor: Colors.white,
+    borderRadius: BorderRadius.circle,
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tapToVerifyText: {
+    marginTop: 2,
+    textAlign: 'center',
   },
 
   // Card text
