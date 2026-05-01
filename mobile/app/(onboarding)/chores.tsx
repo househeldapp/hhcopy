@@ -54,6 +54,14 @@ const PRESELECTED_IDS = PRESELECTED_CHORE_NAMES.map(({ category, name }) =>
   presetId(category, name)
 );
 
+// Chore presets ship with suggestedPoints: 0 — that's correct for the create-
+// form's suggestion picker where the parent sets points before saving. For
+// onboarding bulk-create we override to a sensible default so the new
+// household has a working points/rewards/allowance economy from day one
+// without a follow-up edit step. 5 maps to the "Easy" effort tier by the
+// existing chore-create convention.
+const ONBOARDING_CHORE_DEFAULT_POINTS = 5;
+
 export default function OnboardingChoresScreen() {
   const router = useRouter();
   const profiles = useProfileStore(s => s.profiles);
@@ -98,10 +106,10 @@ export default function OnboardingChoresScreen() {
             icon: item.template.icon,
             description: '',
             effortLevel: item.template.suggestedEffort,
-            rewardPoints: item.template.suggestedPoints,
+            rewardPoints: ONBOARDING_CHORE_DEFAULT_POINTS,
             defaultRequestPoints: 0,
             requiresPhoto: false,
-            requiresApproval: item.template.suggestedPoints > 0,
+            requiresApproval: ONBOARDING_CHORE_DEFAULT_POINTS > 0,
             scheduleType: 'recurring',
             recurrencePattern: 'weekly',
             recurrenceDays: [0, 1, 2, 3, 4, 5, 6],
