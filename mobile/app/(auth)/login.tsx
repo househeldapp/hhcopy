@@ -81,8 +81,8 @@ export default function Login() {
       // Under-13 + not verified → route through COPPA consent before entering.
       if (needsVPC(target)) {
         const query = new URLSearchParams({
-          profile_id: target.id,
-          name: target.name,
+          child_ids: target.id,
+          child_names: target.name,
         }).toString();
         router.replace(`/(auth)/direct-notice?${query}` as Href);
         return;

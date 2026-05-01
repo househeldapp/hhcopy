@@ -24,9 +24,18 @@ export default function VPCVerification() {
     profile_id?: string;
     name?: string;
     third_party?: string;
+    remaining_ids?: string;
+    remaining_names?: string;
+    total?: string;
   }>();
   const profileId = params.profile_id ?? '';
   const thirdPartyConsent = params.third_party === '1';
+  const remainingIds = (params.remaining_ids ?? '').split(',').filter(Boolean);
+  const remainingNames = (params.remaining_names ?? '').split(',').filter(Boolean);
+  const hasRemaining = remainingIds.length > 0;
+  const total = Math.max(1, Number(params.total ?? '1') || 1);
+  const step = total - remainingIds.length;
+  const isChain = total > 1;
 
   const { initPaymentSheet, presentPaymentSheet } = useStripeVpc();
 
@@ -97,7 +106,22 @@ export default function VPCVerification() {
           typeof window !== 'undefined'
             ? window.location.origin
             : 'https://househeld-web.vercel.app';
-        const successUrl = `${origin}/profile-select?vpc=success&profile=${profileId}`;
+        let successUrl: string;
+        if (hasRemaining) {
+          const [nextId, ...restIds] = remainingIds;
+          const [nextName, ...restNames] = remainingNames;
+          const nextQuery = new URLSearchParams({
+            profile_id: nextId,
+            name: nextName ?? '',
+            third_party: thirdPartyConsent ? '1' : '0',
+            remaining_ids: restIds.join(','),
+            remaining_names: restNames.join(','),
+            total: String(total),
+          }).toString();
+          successUrl = `${origin}/(auth)/vpc-verification?${nextQuery}`;
+        } else {
+          successUrl = `${origin}/profile-select?vpc=success&profile=${profileId}`;
+        }
         const cancelUrl = `${origin}/profile-select?vpc=cancel`;
         const resp = await compliance.initiateVPCCheckout(profileId, successUrl, cancelUrl);
         if (typeof window !== 'undefined' && resp.url) {
@@ -153,7 +177,21 @@ export default function VPCVerification() {
       const me = await auth.me();
       useProfileStore.getState().loadFromApiUser(me);
     } catch {
-      /* fall through — profile-select will still render */
+      /* fall through — next screen will still render */
+    }
+    if (hasRemaining) {
+      const [nextId, ...restIds] = remainingIds;
+      const [nextName, ...restNames] = remainingNames;
+      const query = new URLSearchParams({
+        profile_id: nextId,
+        name: nextName ?? '',
+        third_party: thirdPartyConsent ? '1' : '0',
+        remaining_ids: restIds.join(','),
+        remaining_names: restNames.join(','),
+        total: String(total),
+      }).toString();
+      router.replace(`/(auth)/vpc-verification?${query}` as Href);
+      return;
     }
     router.replace('/profile-select' as Href);
   }
@@ -179,6 +217,11 @@ export default function VPCVerification() {
       </View>
       <View style={styles.content}>
         <View style={styles.header}>
+          {isChain && state !== 'verified' ? (
+            <Text variant="caption" color={Colors.textSecondary} style={styles.stepIndicator}>
+              Step {step} of {total} — Verifying {params.name || 'your child'}
+            </Text>
+          ) : null}
           <Ionicons
             name={state === 'verified' ? 'checkmark-circle' : 'card'}
             size={64}
@@ -189,7 +232,9 @@ export default function VPCVerification() {
           </Text>
           <Text variant="body" color={Colors.textSecondary} style={styles.subheadingSpacing}>
             {state === 'verified'
-              ? `Thanks — ${params.name || 'your child'}'s profile is now active.`
+              ? hasRemaining
+                ? `Thanks — ${params.name || 'your child'}'s profile is now active. ${remainingIds.length} more child${remainingIds.length === 1 ? '' : 'ren'} to verify next.`
+                : `Thanks — ${params.name || 'your child'}'s profile is now active.`
               : `We'll authorize $${amountDollars} on your card to confirm you are an adult parent or guardian. The charge is refunded immediately. This satisfies the FTC's Verifiable Parental Consent requirement.`}
           </Text>
         </View>
@@ -243,7 +288,12 @@ export default function VPCVerification() {
             <Button title="Try again" onPress={prepare} variant="primary" fullWidth />
           ) : null}
           {state === 'verified' ? (
-            <Button title="Continue" onPress={handleContinue} variant="primary" fullWidth />
+            <Button
+              title={hasRemaining ? `Verify ${remainingNames[0] || 'next child'}` : 'Continue'}
+              onPress={handleContinue}
+              variant="primary"
+              fullWidth
+            />
           ) : null}
           {state === 'error' ? (
             <Button
@@ -299,6 +349,10 @@ const styles = StyleSheet.create({
   },
   content: { flex: 1, padding: Spacing.md, justifyContent: 'center' },
   header: { alignItems: 'center', marginBottom: Spacing.lg },
+  stepIndicator: {
+    marginBottom: Spacing.xs,
+    textAlign: 'center',
+  },
   headingSpacing: {
     marginTop: Spacing.md,
     textAlign: 'center',
