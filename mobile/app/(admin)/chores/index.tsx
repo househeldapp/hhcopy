@@ -15,7 +15,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore } from '../../../src/stores';
 import { EffortDots } from '../../../src/components/chores';
-import { Chip, ConfirmDialog, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
+import {
+  ConfirmDialog,
+  EmptyState,
+  ScreenHero,
+  SegmentedToggle,
+  Text,
+} from '../../../src/components/ui';
 import { choreTemplates, type ChoreTemplate } from '../../../src/mocks/choreTemplates';
 import type { Chore, ScheduleType } from '../../../src/types';
 import type { Href } from 'expo-router';
@@ -94,40 +100,20 @@ export default function ManageChoresScreen() {
     setExpandedCategories(prev => ({ ...prev, [cat]: !prev[cat] }));
 
   const renderFilterTabs = () => {
-    const tabs: { key: FilterTab; label: string }[] = [
-      { key: 'all', label: 'All' },
-      { key: 'active', label: 'Active' },
-      { key: 'paused', label: 'Paused' },
+    const tabs: { value: FilterTab; label: string }[] = [
+      { value: 'all', label: 'All' },
+      { value: 'active', label: 'Active' },
+      { value: 'paused', label: 'Paused' },
     ];
-    const typeTabs: { key: TypeTab; label: string }[] = [
-      { key: 'all', label: 'All types' },
-      { key: 'scheduled', label: 'Scheduled' },
-      { key: 'one_time', label: 'One-Time' },
+    const typeTabs: { value: TypeTab; label: string }[] = [
+      { value: 'all', label: 'All types' },
+      { value: 'scheduled', label: 'Scheduled' },
+      { value: 'one_time', label: 'One-Time' },
     ];
     return (
-      <View>
-        <View style={styles.filterRow}>
-          {tabs.map(t => (
-            <Chip
-              key={t.key}
-              label={t.label}
-              size="sm"
-              variant={filterTab === t.key ? 'primary' : 'subtle'}
-              onPress={() => setFilterTab(t.key)}
-            />
-          ))}
-        </View>
-        <View style={styles.filterRow}>
-          {typeTabs.map(t => (
-            <Chip
-              key={t.key}
-              label={t.label}
-              size="sm"
-              variant={typeTab === t.key ? 'primary' : 'subtle'}
-              onPress={() => setTypeTab(t.key)}
-            />
-          ))}
-        </View>
+      <View style={styles.filterStack}>
+        <SegmentedToggle options={tabs} value={filterTab} onChange={setFilterTab} size="sm" />
+        <SegmentedToggle options={typeTabs} value={typeTab} onChange={setTypeTab} size="sm" />
       </View>
     );
   };
@@ -389,12 +375,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterRow: {
-    flexDirection: 'row',
+  filterStack: {
     paddingHorizontal: Spacing.md,
     marginBottom: Spacing.sm,
     gap: Spacing.xs,
-    flexWrap: 'wrap',
   },
   searchContainer: {
     flexDirection: 'row',

@@ -5,7 +5,13 @@ import { useRouter, Href } from 'expo-router';
 import { format, isToday, isTomorrow, parseISO } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { Chip, EmptyState, IconButton, TabHeader, Text } from '../../../src/components/ui';
+import {
+  EmptyState,
+  IconButton,
+  SegmentedToggle,
+  TabHeader,
+  Text,
+} from '../../../src/components/ui';
 import { ChoreCard } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import { getDisplayStatus, type DisplayStatus } from '../../../src/stores/choreStore';
@@ -15,17 +21,17 @@ import type { ChoreInstance } from '../../../src/types';
 type SubTab = 'today' | 'upcoming' | 'completed';
 type SortMode = 'status' | 'room' | 'category' | 'all';
 
-const SUB_TABS: { key: SubTab; label: string }[] = [
-  { key: 'today', label: 'Today' },
-  { key: 'upcoming', label: 'Upcoming' },
-  { key: 'completed', label: 'Completed' },
+const SUB_TABS: { value: SubTab; label: string }[] = [
+  { value: 'today', label: 'Today' },
+  { value: 'upcoming', label: 'Upcoming' },
+  { value: 'completed', label: 'Completed' },
 ];
 
-const SORT_OPTIONS: { key: SortMode; label: string }[] = [
-  { key: 'status', label: 'By Status' },
-  { key: 'room', label: 'By Room' },
-  { key: 'category', label: 'By Category' },
-  { key: 'all', label: 'All' },
+const SORT_OPTIONS: { value: SortMode; label: string }[] = [
+  { value: 'status', label: 'By Status' },
+  { value: 'room', label: 'By Room' },
+  { value: 'category', label: 'By Category' },
+  { value: 'all', label: 'All' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -112,34 +118,6 @@ const ProgressBar: React.FC<{ completed: number; total: number }> = ({ completed
     </View>
   );
 };
-
-// ---------------------------------------------------------------------------
-// Chip segment row
-// ---------------------------------------------------------------------------
-
-function ChipRow<T extends string>({
-  options,
-  active,
-  onChange,
-}: {
-  options: { key: T; label: string }[];
-  active: T;
-  onChange: (next: T) => void;
-}) {
-  return (
-    <View style={styles.chipRow}>
-      {options.map(opt => (
-        <Chip
-          key={opt.key}
-          label={opt.label}
-          variant={opt.key === active ? 'primary' : 'subtle'}
-          size="sm"
-          onPress={() => onChange(opt.key)}
-        />
-      ))}
-    </View>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Screen
@@ -349,14 +327,12 @@ export default function MyChoresScreen() {
           )}
         </View>
 
-        {/* Sub-tab filter chips */}
-        <ChipRow options={SUB_TABS} active={activeTab} onChange={setActiveTab} />
+        {/* Sub-tab filter */}
+        <SegmentedToggle options={SUB_TABS} value={activeTab} onChange={setActiveTab} size="sm" />
 
-        {/* Sort chips — Today tab only */}
+        {/* Sort — Today tab only */}
         {activeTab === 'today' && (
-          <View style={styles.sortRow}>
-            <ChipRow options={SORT_OPTIONS} active={sortBy} onChange={setSortBy} />
-          </View>
+          <SegmentedToggle options={SORT_OPTIONS} value={sortBy} onChange={setSortBy} size="sm" />
         )}
 
         {/* Content */}
@@ -389,16 +365,6 @@ const styles = StyleSheet.create({
   },
   heroText: {
     flexShrink: 1,
-  },
-
-  // Chip rows
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.xs,
-  },
-  sortRow: {
-    // spacing handled by scrollContent.gap
   },
 
   // Content

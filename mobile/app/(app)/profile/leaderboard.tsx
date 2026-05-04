@@ -1,4 +1,4 @@
-import { StyleSheet, ScrollView } from 'react-native';
+import { StyleSheet, ScrollView, View } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -6,7 +6,7 @@ import { Colors, Spacing } from '../../../src/constants';
 import { useProfileStore, useGamificationStore } from '../../../src/stores';
 import { LeaderboardPodium } from '../../../src/components/gamification/LeaderboardPodium';
 import { LeaderboardRow } from '../../../src/components/gamification/LeaderboardRow';
-import { Chip, ScreenHero, Text } from '../../../src/components/ui';
+import { ScreenHero, SegmentedToggle, Text } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 
 type PeriodOption = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'allTime';
@@ -52,39 +52,25 @@ export default function Leaderboard() {
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <ScreenHero title="Leaderboard" subtitle="Family rankings" onBack={goBack} />
 
-      {/* Sort chips */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chipsRow}
-      >
-        {SORT_OPTIONS.map(opt => (
-          <Chip
-            key={opt.value}
-            label={opt.label}
-            size="sm"
-            variant={leaderboardSort === opt.value ? 'primary' : 'subtle'}
-            onPress={() => setLeaderboardSort(opt.value)}
-          />
-        ))}
-      </ScrollView>
+      {/* Sort toggle */}
+      <View style={styles.toggleRow}>
+        <SegmentedToggle
+          options={SORT_OPTIONS}
+          value={leaderboardSort}
+          onChange={setLeaderboardSort}
+          size="sm"
+        />
+      </View>
 
-      {/* Period chips */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chipsRow}
-      >
-        {PERIOD_OPTIONS.map(opt => (
-          <Chip
-            key={opt.value}
-            label={opt.label}
-            size="sm"
-            variant={leaderboardPeriod === opt.value ? 'primary' : 'subtle'}
-            onPress={() => setLeaderboardPeriod(opt.value)}
-          />
-        ))}
-      </ScrollView>
+      {/* Period toggle */}
+      <View style={styles.toggleRow}>
+        <SegmentedToggle
+          options={PERIOD_OPTIONS}
+          value={leaderboardPeriod}
+          onChange={setLeaderboardPeriod}
+          size="sm"
+        />
+      </View>
 
       {sorted.length === 0 ? (
         <Text variant="body" color={Colors.textTertiary} style={styles.emptyText}>
@@ -126,10 +112,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  chipsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
+  toggleRow: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.xs,
   },

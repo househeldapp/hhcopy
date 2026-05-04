@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
-  Pressable,
   StyleSheet,
   StatusBar,
   TextInput as RNTextInput,
@@ -11,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import { Colors, Spacing, BorderRadius } from '../../src/constants';
-import { Button, Text, Toast, Avatar } from '../../src/components/ui';
+import { Button, Text, Toast, Avatar, SegmentedToggle } from '../../src/components/ui';
 import { useAllowanceStore, useProfileStore } from '../../src/stores';
 import { completeOnboarding } from '../../src/services/auth';
 import type { AllowancePeriod, AllowanceConfig } from '../../src/mocks/allowance';
@@ -137,26 +136,7 @@ export default function OnboardingAllowanceScreen() {
           <Text variant="bodySmall" color={Colors.textSecondary} style={styles.sectionLabel}>
             How often
           </Text>
-          <View style={styles.periodRow}>
-            {PERIOD_OPTIONS.map(opt => {
-              const selected = period === opt.value;
-              return (
-                <Pressable
-                  key={opt.value}
-                  onPress={() => setPeriod(opt.value)}
-                  style={[styles.periodPill, selected && styles.periodPillSelected]}
-                >
-                  <Text
-                    variant="bodySmall"
-                    weight={selected ? 'semiBold' : 'regular'}
-                    color={selected ? Colors.white : Colors.textPrimary}
-                  >
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <SegmentedToggle options={PERIOD_OPTIONS} value={period} onChange={setPeriod} />
 
           <Text variant="bodySmall" color={Colors.textSecondary} style={styles.sectionLabel}>
             Points per child
@@ -264,21 +244,6 @@ const styles = StyleSheet.create({
   subhead: { marginTop: 4 },
   body: { flex: 1, gap: Spacing.md },
   sectionLabel: { marginTop: Spacing.sm },
-  periodRow: {
-    flexDirection: 'row',
-    gap: Spacing.xs,
-  },
-  periodPill: {
-    flex: 1,
-    height: 44,
-    borderRadius: BorderRadius.md,
-    backgroundColor: Colors.surfaceSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  periodPillSelected: {
-    backgroundColor: Colors.primary,
-  },
   amountRow: {
     flexDirection: 'row',
     alignItems: 'center',

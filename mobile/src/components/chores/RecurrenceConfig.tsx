@@ -3,7 +3,7 @@ import { View, Pressable, TextInput as RNTextInput, StyleSheet } from 'react-nat
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius } from '../../constants';
 import { DateWheelPicker } from '../ui/DateWheelPicker';
-import { Text } from '../ui';
+import { Text, SegmentedToggle } from '../ui';
 import type { MonthlyRule } from '../../types';
 
 interface RecurrenceConfigProps {
@@ -113,23 +113,12 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
         <Text variant="bodySmall" color={Colors.textSecondary}>
           Recurrence Pattern
         </Text>
-        <View style={styles.patternRow}>
-          {PATTERN_OPTIONS.map(opt => {
-            const isActive = recurrencePattern === opt.value;
-            return (
-              <Pressable
-                key={opt.value}
-                onPress={() => onChangePattern(opt.value)}
-                style={[styles.patternPill, isActive && styles.patternPillActive]}
-                accessibilityRole="button"
-              >
-                <Text variant="buttonSmall" color={isActive ? Colors.white : Colors.textSecondary}>
-                  {opt.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <SegmentedToggle
+          options={PATTERN_OPTIONS}
+          value={recurrencePattern}
+          onChange={v => onChangePattern(v)}
+          size="sm"
+        />
       </View>
 
       {recurrencePattern === 'daily' && (
@@ -410,23 +399,6 @@ const styles = StyleSheet.create({
   },
   labelMarginTop: {
     marginTop: Spacing.sm,
-  },
-  patternRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.xs,
-  },
-  patternPill: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.surfaceSecondary,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  patternPillActive: {
-    backgroundColor: Colors.primary,
   },
   intervalRow: {
     flexDirection: 'row',
