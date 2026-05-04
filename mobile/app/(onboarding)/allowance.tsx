@@ -1,16 +1,16 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  View,
-  StyleSheet,
-  StatusBar,
-  TextInput as RNTextInput,
-  ViewStyle,
-  Switch,
-} from 'react-native';
+import { View, StyleSheet, StatusBar, TextInput as RNTextInput, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import { Colors, Spacing, BorderRadius } from '../../src/constants';
-import { Button, Text, Toast, Avatar, SegmentedToggle } from '../../src/components/ui';
+import {
+  Button,
+  Text,
+  Toast,
+  Avatar,
+  SegmentedToggle,
+  ToggleSwitch,
+} from '../../src/components/ui';
 import { useAllowanceStore, useProfileStore } from '../../src/stores';
 import { completeOnboarding } from '../../src/services/auth';
 import type { AllowancePeriod, AllowanceConfig } from '../../src/mocks/allowance';
@@ -199,11 +199,7 @@ export default function OnboardingAllowanceScreen() {
                 Automatically send points each period instead of approving manually.
               </Text>
             </View>
-            <Switch
-              value={autoPayout}
-              onValueChange={setAutoPayout}
-              trackColor={{ false: Colors.border, true: Colors.primary }}
-            />
+            <ToggleSwitch value={autoPayout} onValueChange={setAutoPayout} />
           </View>
         </View>
 

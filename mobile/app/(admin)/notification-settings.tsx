@@ -1,10 +1,10 @@
 import React from 'react';
-import { View, ScrollView, StyleSheet, Switch, Alert } from 'react-native';
+import { View, ScrollView, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../src/constants';
-import { Avatar, ScreenHero, Text } from '../../src/components/ui';
+import { Avatar, ScreenHero, Text, ToggleSwitch } from '../../src/components/ui';
 import { useProfileStore } from '../../src/stores';
 import { sortProfilesParentsFirst } from '../../src/utils/sortProfiles';
 
@@ -47,10 +47,9 @@ export default function NotificationSettings() {
                 {profile.role === 'admin' ? 'Parent' : 'Child'}
               </Text>
             </View>
-            <Switch
+            <ToggleSwitch
               value={profile.notificationsEnabled}
               onValueChange={next => handleToggle(profile.id, next)}
-              trackColor={{ true: Colors.primary }}
               accessibilityLabel={`Notifications for ${profile.name}`}
             />
           </View>

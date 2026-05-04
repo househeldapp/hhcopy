@@ -4,7 +4,6 @@ import {
   Text,
   Pressable,
   ScrollView,
-  Switch,
   TextInput as RNTextInput,
   StyleSheet,
   StatusBar,
@@ -27,7 +26,13 @@ import {
   RecurrenceConfig,
   SchedulePreview,
 } from '../../../src/components/chores';
-import { Toast, PointStepper, EmojiPicker, SegmentedToggle } from '../../../src/components/ui';
+import {
+  Toast,
+  PointStepper,
+  EmojiPicker,
+  SegmentedToggle,
+  ToggleSwitch,
+} from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import type {
   Chore,
@@ -525,12 +530,7 @@ export default function CreateChoreScreen() {
               <Ionicons name="camera-outline" size={20} color={Colors.textSecondary} />
               <Text style={styles.toggleLabel}>Require photo proof for completion</Text>
             </View>
-            <Switch
-              value={requiresPhoto}
-              onValueChange={setRequiresPhoto}
-              trackColor={{ false: Colors.border, true: Colors.primaryLight }}
-              thumbColor={requiresPhoto ? Colors.primary : Colors.surfaceSecondary}
-            />
+            <ToggleSwitch value={requiresPhoto} onValueChange={setRequiresPhoto} />
           </View>
 
           {/* Checklist */}

@@ -7,7 +7,6 @@ import {
   ScrollView,
   StatusBar,
   Pressable,
-  Switch,
   Alert,
 } from 'react-native';
 import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
@@ -16,7 +15,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius, REWARD_ICON_CATEGORIES } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
-import { Button, PointStepper, TextInput, EmojiPicker, Avatar } from '../../../src/components/ui';
+import {
+  Button,
+  PointStepper,
+  TextInput,
+  EmojiPicker,
+  Avatar,
+  ToggleSwitch,
+} from '../../../src/components/ui';
 import { RewardSuggestionPicker } from '../../../src/components/rewards/RewardSuggestionPicker';
 import { LimitPeriod, LimitType } from '../../../src/mocks/rewards';
 
@@ -238,13 +244,12 @@ export default function CreateReward() {
             <Text style={styles.toggleLabel}>All Users</Text>
             <Text style={styles.toggleHelper}>Apply the same price to everyone</Text>
           </View>
-          <Switch
+          <ToggleSwitch
             value={allUsers}
             onValueChange={v => {
               setAllUsers(v);
               if (v) setSelectedUserIds([]);
             }}
-            trackColor={{ true: Colors.primary }}
           />
         </View>
 
@@ -415,13 +420,12 @@ export default function CreateReward() {
             <Text style={styles.toggleLabel}>Require scheduling</Text>
             <Text style={styles.toggleHelper}>Users must pick a date/time when redeeming</Text>
           </View>
-          <Switch
+          <ToggleSwitch
             value={requiresScheduling}
             onValueChange={val => {
               setRequiresScheduling(val);
               if (val) setRequiresApproval(true);
             }}
-            trackColor={{ true: Colors.primary }}
           />
         </View>
 
@@ -434,10 +438,9 @@ export default function CreateReward() {
                 : 'Redemption requires parent approval'}
             </Text>
           </View>
-          <Switch
+          <ToggleSwitch
             value={requiresApproval}
             onValueChange={setRequiresApproval}
-            trackColor={{ true: Colors.primary }}
             disabled={requiresScheduling}
           />
         </View>
