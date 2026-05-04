@@ -121,7 +121,11 @@ export default function VPCVerification() {
           }).toString();
           successUrl = `${origin}/(auth)/vpc-verification?${nextQuery}`;
         } else {
-          successUrl = `${origin}/profile-select?vpc=success&profile=${profileId}`;
+          // Last child in the COPPA chain. Land on a gate-aware route
+          // instead of /profile-select directly — vpc-complete runs
+          // nextRouteAfterAuth so households still mid-onboarding go to
+          // the chore step rather than skipping past it.
+          successUrl = `${origin}/(auth)/vpc-complete?profile=${profileId}`;
         }
         const cancelUrl = `${origin}/profile-select?vpc=cancel`;
         const resp = await compliance.initiateVPCCheckout(profileId, successUrl, cancelUrl);
