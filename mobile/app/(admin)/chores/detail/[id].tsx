@@ -4,7 +4,6 @@ import {
   Text,
   Pressable,
   ScrollView,
-  Switch,
   TextInput as RNTextInput,
   StyleSheet,
   StatusBar,
@@ -31,6 +30,7 @@ import {
   PointStepper,
   Toast,
   EmojiPicker,
+  ToggleSwitch,
 } from '../../../../src/components/ui';
 import type {
   ScheduleType,
@@ -672,11 +672,7 @@ export default function ChoreDetailEditScreen() {
 
           <View style={styles.toggleRow}>
             <Text style={styles.toggleLabel}>Require photo proof</Text>
-            <Switch
-              value={requiresPhoto}
-              onValueChange={setRequiresPhoto}
-              trackColor={{ false: Colors.border, true: Colors.primary }}
-            />
+            <ToggleSwitch value={requiresPhoto} onValueChange={setRequiresPhoto} />
           </View>
 
           <View style={[styles.approvalBlock, rewardPoints > 0 && styles.approvalBlockLocked]}>
@@ -684,10 +680,9 @@ export default function ChoreDetailEditScreen() {
               <Text style={styles.toggleLabel}>
                 Require parent approval before completion is marked done
               </Text>
-              <Switch
+              <ToggleSwitch
                 value={requiresApproval}
                 onValueChange={setRequiresApproval}
-                trackColor={{ false: Colors.border, true: Colors.primary }}
                 disabled={rewardPoints > 0}
               />
             </View>
@@ -700,11 +695,7 @@ export default function ChoreDetailEditScreen() {
 
           <View style={styles.toggleRow}>
             <Text style={styles.toggleLabel}>Pause this chore</Text>
-            <Switch
-              value={!isActive}
-              onValueChange={v => setIsActive(!v)}
-              trackColor={{ false: Colors.border, true: Colors.warning }}
-            />
+            <ToggleSwitch value={!isActive} onValueChange={v => setIsActive(!v)} />
           </View>
         </AccordionSection>
 
