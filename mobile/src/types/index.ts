@@ -33,6 +33,7 @@ export interface Household {
   name: string;
   masterPin: string;
   createdAt: string;
+  onboardingCompletedAt: string | null; // ISO datetime; null = onboarding not yet finished
 }
 
 export type ChoreStatus =

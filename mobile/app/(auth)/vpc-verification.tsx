@@ -8,6 +8,7 @@ import { Button, ConfirmDialog, Text } from '../../src/components/ui';
 import { compliance } from '../../src/services';
 import { useProfileStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
+import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
 // Metro resolves stripeHook.native.ts or stripeHook.web.ts per platform,
 // so stripe-react-native is never touched on web.
 import { useStripeVpc } from '../../src/services/stripeHook';
@@ -120,7 +121,11 @@ export default function VPCVerification() {
           }).toString();
           successUrl = `${origin}/(auth)/vpc-verification?${nextQuery}`;
         } else {
-          successUrl = `${origin}/profile-select?vpc=success&profile=${profileId}`;
+          // Last child in the COPPA chain. Land on a gate-aware route
+          // instead of /profile-select directly — vpc-complete runs
+          // nextRouteAfterAuth so households still mid-onboarding go to
+          // the chore step rather than skipping past it.
+          successUrl = `${origin}/(auth)/vpc-complete?profile=${profileId}`;
         }
         const cancelUrl = `${origin}/profile-select?vpc=cancel`;
         const resp = await compliance.initiateVPCCheckout(profileId, successUrl, cancelUrl);
@@ -193,7 +198,17 @@ export default function VPCVerification() {
       router.replace(`/(auth)/vpc-verification?${query}` as Href);
       return;
     }
-    router.replace('/profile-select' as Href);
+    // Last child verified. Onboarding gate decides where next.
+    const { household, profiles } = useProfileStore.getState();
+    const gate = nextRouteAfterAuth(household, profiles);
+    if (gate.shouldStampCompletion) {
+      try {
+        await auth.completeOnboarding();
+      } catch {
+        // Stamp failure is best-effort — re-route still works.
+      }
+    }
+    router.replace(gate.href);
   }
 
   const amountDollars = (amountCents / 100).toFixed(2);

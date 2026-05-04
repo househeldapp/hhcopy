@@ -14,6 +14,8 @@ import { useRouter, Href } from 'expo-router';
 import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import { Avatar, Button, Text, TextInput } from '../../src/components/ui';
 import { useAuthStore, useProfileStore } from '../../src/stores';
+import * as auth from '../../src/services/auth';
+import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
 
 const DEMO_EMAIL = 'bryson@demo.household';
 const DEMO_PASSWORD = 'demoPassword123';
@@ -126,7 +128,20 @@ export default function Login() {
     setSubmitting(true);
     try {
       await login(email, password);
-      router.replace('/profile-select' as Href);
+      // authStore.login hydrates useProfileStore via loadFromApiUser before
+      // returning, so household + profiles are populated here. Gate the
+      // post-login redirect through the same helper used at the end of the
+      // signup chain so users who force-quit mid-onboarding land back in
+      // the onboarding flow on next login instead of /profile-select.
+      const { household, profiles } = useProfileStore.getState();
+      const gate = nextRouteAfterAuth(household, profiles);
+      if (gate.shouldStampCompletion) {
+        await auth.completeOnboarding().catch(() => {
+          // Best-effort — gate re-evaluates correctly on next login if this
+          // failed. Do not block navigation.
+        });
+      }
+      router.replace(gate.href);
     } catch {
       setApiError('Invalid email or password.');
     } finally {

@@ -68,6 +68,13 @@ class Household(models.Model):
     coppa_consent_at = models.DateTimeField(null=True, blank=True)
     coppa_consent_method = models.CharField(max_length=32, blank=True, default="")
 
+    # Stamped when the parent completes (or explicitly skips through) the
+    # post-signup onboarding setup flow — chore setup, reward setup,
+    # allowance setup. Households created before this field existed are
+    # backfilled to created_at by the migration so they don't get funneled
+    # back through onboarding.
+    onboarding_completed_at = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         db_table = "households"
 

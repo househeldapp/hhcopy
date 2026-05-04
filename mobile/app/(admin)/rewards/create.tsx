@@ -10,7 +10,7 @@ import {
   Switch,
   Alert,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -38,6 +38,8 @@ const MONTHLY_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
 
 export default function CreateReward() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ fromOnboarding?: string }>();
+  const fromOnboarding = params.fromOnboarding === 'true';
   const { createReward } = useRewardStore();
   const profiles = useProfileStore(s => s.profiles);
   const members = profiles.filter(p => p.role === 'member');
@@ -144,7 +146,11 @@ export default function CreateReward() {
       requiresApproval,
       isActive: true,
     });
-    router.back();
+    if (fromOnboarding) {
+      router.replace('/(onboarding)/rewards' as Href);
+    } else {
+      router.back();
+    }
   };
 
   return (

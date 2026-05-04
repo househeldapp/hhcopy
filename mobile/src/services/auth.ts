@@ -7,6 +7,7 @@ export interface ApiHousehold {
   name: string;
   created_at: string;
   updated_at: string;
+  onboarding_completed_at: string | null;
   profiles: ApiProfile[];
 }
 
@@ -84,7 +85,13 @@ export function mapApiHouseholdToHousehold(h: ApiHousehold): Household {
     name: h.name,
     masterPin: '',
     createdAt: h.created_at,
+    onboardingCompletedAt: h.onboarding_completed_at ?? null,
   };
+}
+
+export async function completeOnboarding(): Promise<Household> {
+  const resp = await api.post<ApiHousehold>('/household/complete-onboarding/');
+  return mapApiHouseholdToHousehold(resp.data);
 }
 
 export async function login(email: string, password: string): Promise<LoginResponse> {
