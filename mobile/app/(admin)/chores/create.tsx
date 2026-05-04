@@ -27,7 +27,7 @@ import {
   RecurrenceConfig,
   SchedulePreview,
 } from '../../../src/components/chores';
-import { Toast, PointStepper, EmojiPicker } from '../../../src/components/ui';
+import { Toast, PointStepper, EmojiPicker, SegmentedToggle } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import type {
   Chore,
@@ -634,24 +634,12 @@ export default function CreateChoreScreen() {
           {scheduleType === 'on_request' && (
             <View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>Reminder Interval</Text>
-              <View style={styles.pillRow}>
-                {REMINDER_INTERVAL_OPTIONS.map(opt => (
-                  <Pressable
-                    key={opt.value}
-                    onPress={() => setReminderInterval(opt.value)}
-                    style={[styles.pill, reminderInterval === opt.value && styles.pillActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.pillText,
-                        reminderInterval === opt.value && styles.pillTextActive,
-                      ]}
-                    >
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
+              <SegmentedToggle
+                options={REMINDER_INTERVAL_OPTIONS}
+                value={reminderInterval}
+                onChange={setReminderInterval}
+                size="sm"
+              />
               <View style={styles.infoRow}>
                 <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
                 <Text style={styles.infoText}>
@@ -983,7 +971,7 @@ const styles = StyleSheet.create({
     color: Colors.error,
   },
 
-  // -- Pill selectors -------------------------------------------------------
+  // -- Pill selectors (Room / Category) -------------------------------------
   pillRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

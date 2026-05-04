@@ -10,6 +10,7 @@ import {
   EmptyState,
   EmojiIcon,
   IconButton,
+  SegmentedToggle,
   TabHeader,
   Text,
 } from '../../../src/components/ui';
@@ -113,39 +114,16 @@ export default function RewardShop() {
           )}
         </View>
 
-        {/* Sort chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsScrollContent}
-        >
-          {SORT_OPTIONS.map(opt => (
-            <Chip
-              key={opt.value}
-              label={opt.label}
-              size="sm"
-              variant={sortBy === opt.value ? 'primary' : 'subtle'}
-              onPress={() => setSortBy(opt.value)}
-            />
-          ))}
-        </ScrollView>
+        {/* Sort toggle */}
+        <SegmentedToggle options={SORT_OPTIONS} value={sortBy} onChange={setSortBy} size="sm" />
 
-        {/* Filter chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsScrollContent}
-        >
-          {FILTER_OPTIONS.map(opt => (
-            <Chip
-              key={opt.value}
-              label={opt.label}
-              size="sm"
-              variant={filterBy === opt.value ? 'primary' : 'subtle'}
-              onPress={() => setFilterBy(opt.value)}
-            />
-          ))}
-        </ScrollView>
+        {/* Filter toggle */}
+        <SegmentedToggle
+          options={FILTER_OPTIONS}
+          value={filterBy}
+          onChange={setFilterBy}
+          size="sm"
+        />
 
         {/* Reward rows */}
         {rewards.length === 0 ? (
@@ -296,13 +274,6 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     fontSize: 14,
     lineHeight: 20,
-  },
-
-  // Chip row
-  chipsScrollContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
   },
 
   // Reward rows

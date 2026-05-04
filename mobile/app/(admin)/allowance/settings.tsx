@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
-import { Avatar, Button } from '../../../src/components/ui';
+import { Avatar, Button, SegmentedToggle } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import {
   AllowancePeriod,
@@ -259,19 +259,7 @@ export default function AllowanceSettingsScreen() {
 
         {/* Period selector */}
         <Text style={styles.sectionTitle}>Distribution Period</Text>
-        <View style={styles.segmentedControl}>
-          {PERIODS.map(opt => (
-            <Pressable
-              key={opt.value}
-              style={[styles.segment, period === opt.value && styles.segmentActive]}
-              onPress={() => setPeriod(opt.value)}
-            >
-              <Text style={[styles.segmentText, period === opt.value && styles.segmentTextActive]}>
-                {opt.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        <SegmentedToggle options={PERIODS} value={period} onChange={setPeriod} size="sm" />
 
         {period === 'disabled' && (
           <View style={styles.infoBox}>
@@ -592,46 +580,32 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     marginBottom: 4,
   },
-  segmentedControl: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surfaceSecondary,
-    borderRadius: BorderRadius.md,
-    padding: 2,
-  },
-  segment: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: BorderRadius.md - 2,
-    alignItems: 'center',
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  segmentActive: { backgroundColor: Colors.primary },
-  segmentText: {
-    fontSize: 11,
-    lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
-    color: Colors.textSecondary,
-  },
-  segmentTextActive: { color: Colors.white, fontFamily: 'Inter_600SemiBold' },
   dayRow: { flexDirection: 'row', marginVertical: Spacing.xs },
   dayPill: {
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: BorderRadius.full,
     backgroundColor: Colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: 'transparent',
     marginRight: 8,
     minHeight: 44,
     justifyContent: 'center',
   },
-  dayPillActive: { backgroundColor: Colors.primary },
+  dayPillActive: {
+    backgroundColor: Colors.surface,
+    borderColor: Colors.primary,
+  },
   dayPillText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Inter_500Medium',
     color: Colors.textSecondary,
   },
-  dayPillTextActive: { color: Colors.white },
+  dayPillTextActive: {
+    color: Colors.primary,
+    fontFamily: 'Inter_600SemiBold',
+  },
   stepperRow: {
     flexDirection: 'row',
     alignItems: 'center',
