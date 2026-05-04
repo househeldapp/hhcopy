@@ -16,6 +16,7 @@ export { EmojiPicker } from './EmojiPicker';
 export { Text } from './Text';
 export { Chip } from './Chip';
 export { SegmentedToggle } from './SegmentedToggle';
+export { ToggleSwitch } from './ToggleSwitch';
 export { EmojiIcon } from './EmojiIcon';
 export { WeekStrip } from './WeekStrip';
 export { QuickActionCircle } from './QuickActionCircle';

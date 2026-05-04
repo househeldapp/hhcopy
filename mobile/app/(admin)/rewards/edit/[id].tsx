@@ -7,7 +7,6 @@ import {
   ScrollView,
   StatusBar,
   Pressable,
-  Switch,
   Alert,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -22,6 +21,7 @@ import {
   TextInput,
   EmojiPicker,
   Avatar,
+  ToggleSwitch,
 } from '../../../../src/components/ui';
 import { LimitPeriod, LimitType } from '../../../../src/mocks/rewards';
 
@@ -268,13 +268,12 @@ export default function EditReward() {
             <Text style={styles.toggleLabel}>All Users</Text>
             <Text style={styles.toggleHelper}>Apply the same price to everyone</Text>
           </View>
-          <Switch
+          <ToggleSwitch
             value={allUsers}
             onValueChange={v => {
               setAllUsers(v);
               if (v) setSelectedUserIds([]);
             }}
-            trackColor={{ true: Colors.primary }}
           />
         </View>
 
@@ -426,13 +425,12 @@ export default function EditReward() {
           <View style={styles.toggleInfo}>
             <Text style={styles.toggleLabel}>Require scheduling</Text>
           </View>
-          <Switch
+          <ToggleSwitch
             value={requiresScheduling}
             onValueChange={val => {
               setRequiresScheduling(val);
               if (val) setRequiresApproval(true);
             }}
-            trackColor={{ true: Colors.primary }}
           />
         </View>
         <View style={styles.toggleRow}>
@@ -442,10 +440,9 @@ export default function EditReward() {
               <Text style={styles.toggleHelper}>Scheduled rewards always require approval</Text>
             )}
           </View>
-          <Switch
+          <ToggleSwitch
             value={requiresApproval}
             onValueChange={setRequiresApproval}
-            trackColor={{ true: Colors.primary }}
             disabled={requiresScheduling}
           />
         </View>

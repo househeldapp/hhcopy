@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable, Switch } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
 import { addDays, addMonths, parseISO } from 'date-fns';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
-import { Avatar, Button, SegmentedToggle } from '../../../src/components/ui';
+import { Avatar, Button, SegmentedToggle, ToggleSwitch } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import {
   AllowancePeriod,
@@ -448,11 +448,7 @@ export default function AllowanceSettingsScreen() {
                     : "Manual — you'll be notified to approve each distribution"}
                 </Text>
               </View>
-              <Switch
-                value={autoPayout}
-                onValueChange={setAutoPayout}
-                trackColor={{ true: Colors.primary }}
-              />
+              <ToggleSwitch value={autoPayout} onValueChange={setAutoPayout} />
             </View>
 
             {/* Per-user amounts */}
