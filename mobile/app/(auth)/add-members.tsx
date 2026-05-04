@@ -23,6 +23,8 @@ import { useAuthStore, useProfileStore } from '../../src/stores';
 import { compliance } from '../../src/services';
 import * as auth from '../../src/services/auth';
 import { api } from '../../src/services/api';
+import { ageFrom } from '../../src/utils/age';
+import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
 
 const AVATAR_COLORS = AVATAR_PALETTE.slice(0, 12);
 
@@ -34,16 +36,6 @@ function pickRandomColorIdx(usedColors: ReadonlySet<string>): number {
   const pool = available.length > 0 ? available : AVATAR_COLORS;
   const color = pool[Math.floor(Math.random() * pool.length)];
   return AVATAR_COLORS.indexOf(color);
-}
-
-function ageFrom(iso: string): number {
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return 99;
-  const now = new Date();
-  let age = now.getFullYear() - d.getFullYear();
-  const mDiff = now.getMonth() - d.getMonth();
-  if (mDiff < 0 || (mDiff === 0 && now.getDate() < d.getDate())) age--;
-  return age;
 }
 
 export default function AddMembers() {
@@ -165,7 +157,22 @@ export default function AddMembers() {
       }
 
       pendingRegistration.clear();
-      router.replace('/profile-select' as Href);
+      // Onboarding gate. For households with no under-13 kids we may still
+      // have kids 13–17 who need the onboarding setup flow; the gate decides.
+      // Adult-only households get silently stamped as completed so we don't
+      // re-prompt them on every login.
+      const { household, profiles } = useProfileStore.getState();
+      const gate = nextRouteAfterAuth(household, profiles);
+      if (gate.shouldStampCompletion) {
+        try {
+          await auth.completeOnboarding();
+        } catch {
+          // Stamp failure shouldn't block — adult-only users will just be
+          // re-routed correctly anyway because the gate would still send
+          // them to /profile-select on next login.
+        }
+      }
+      router.replace(gate.href);
     } catch (err) {
       console.warn('signup finish failed', err);
       Alert.alert('Sign up failed', 'Please check your connection and try again.');

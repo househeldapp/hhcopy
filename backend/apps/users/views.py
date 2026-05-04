@@ -108,6 +108,23 @@ class HouseholdView(APIView):
         return Response(HouseholdSerializer(household).data)
 
 
+class CompleteOnboardingView(APIView):
+    """Stamp the requesting user's household as having completed the
+    post-signup onboarding flow. Idempotent — repeated calls don't update
+    the timestamp once it's set."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        from django.utils import timezone
+
+        household = get_object_or_404(Household, owner=request.user)
+        if household.onboarding_completed_at is None:
+            household.onboarding_completed_at = timezone.now()
+            household.save(update_fields=["onboarding_completed_at"])
+        return Response(HouseholdSerializer(household).data)
+
+
 class VerifyMasterPinView(APIView):
     permission_classes = [IsAuthenticated]
 

@@ -4,6 +4,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
+    CompleteOnboardingView,
     ConfirmMasterPinRecoveryView,
     HouseholdView,
     LoginView,
@@ -28,6 +29,11 @@ urlpatterns = [
     path("auth/logout/", LogoutView.as_view(), name="auth-logout"),
     path("auth/me/", MeView.as_view(), name="auth-me"),
     path("household/", HouseholdView.as_view(), name="household"),
+    path(
+        "household/complete-onboarding/",
+        CompleteOnboardingView.as_view(),
+        name="household-complete-onboarding",
+    ),
     path("household/verify-master-pin/", VerifyMasterPinView.as_view(), name="verify-master-pin"),
     path(
         "household/recover-master-pin/",

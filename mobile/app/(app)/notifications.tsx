@@ -5,7 +5,15 @@ import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useNotificationStore, useProfileStore } from '../../src/stores';
-import { Button, Chip, EmptyState, ScreenHero, Text, Toast } from '../../src/components/ui';
+import {
+  Button,
+  Chip,
+  EmptyState,
+  ScreenHero,
+  SegmentedToggle,
+  Text,
+  Toast,
+} from '../../src/components/ui';
 import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import { NotificationItem } from '../../src/components/notifications/NotificationItem';
 import { TutorialPopup } from '../../src/components/tutorial/TutorialPopup';
@@ -169,17 +177,17 @@ export default function Notifications() {
         }
       />
 
-      {/* View mode chips */}
+      {/* View mode toggle */}
       <View style={styles.chipRow}>
-        {(['time', 'type'] as ViewMode[]).map(mode => (
-          <Chip
-            key={mode}
-            label={mode === 'time' ? 'By Time' : 'By Type'}
-            size="sm"
-            variant={viewMode === mode ? 'primary' : 'subtle'}
-            onPress={() => setViewMode(mode)}
-          />
-        ))}
+        <SegmentedToggle<ViewMode>
+          options={[
+            { value: 'time', label: 'By Time' },
+            { value: 'type', label: 'By Type' },
+          ]}
+          value={viewMode}
+          onChange={setViewMode}
+          size="sm"
+        />
       </View>
 
       {/* Content */}

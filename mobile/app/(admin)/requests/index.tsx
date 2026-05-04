@@ -18,10 +18,10 @@ import { parseISO, differenceInCalendarDays } from 'date-fns';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import {
   Button,
-  Chip,
   ConfirmDialog,
   EmojiIcon,
   ScreenHero,
+  SegmentedToggle,
   Text,
   TextInput,
 } from '../../../src/components/ui';
@@ -151,20 +151,14 @@ export default function RequestsScreen() {
 
       {/* Tabs */}
       <View style={styles.tabs}>
-        {(
-          [
-            { key: 'chores', label: 'Chores' },
-            { key: 'requests', label: `Requests (${incoming.length + outgoing.length})` },
-          ] as const
-        ).map(t => (
-          <Chip
-            key={t.key}
-            label={t.label}
-            size="md"
-            variant={tab === t.key ? 'primary' : 'subtle'}
-            onPress={() => setTab(t.key)}
-          />
-        ))}
+        <SegmentedToggle<TabKey>
+          options={[
+            { value: 'chores', label: 'Chores' },
+            { value: 'requests', label: `Requests (${incoming.length + outgoing.length})` },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
       </View>
 
       {tab === 'chores' ? (
@@ -423,8 +417,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tabs: {
-    flexDirection: 'row',
-    gap: Spacing.xs,
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.sm,
   },
