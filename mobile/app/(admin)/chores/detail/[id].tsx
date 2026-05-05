@@ -147,13 +147,13 @@ const accordionStyles = StyleSheet.create({
   title: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
   },
   summary: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
     maxWidth: '40%',
   },
@@ -657,7 +657,7 @@ export default function ChoreDetailEditScreen() {
                   <Text
                     style={[
                       styles.effortLabel,
-                      selected && { color: opt.color, fontFamily: 'Inter_600SemiBold' },
+                      selected && { color: opt.color, fontFamily: 'Nunito_600SemiBold' },
                     ]}
                   >
                     {opt.label}
@@ -873,7 +873,7 @@ const styles = StyleSheet.create({
   notFoundText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
 
@@ -900,13 +900,13 @@ const styles = StyleSheet.create({
   headerLabel: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
   headerTitle: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
   },
   deleteButton: {
@@ -929,7 +929,7 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textSecondary,
     marginBottom: 4,
   },
@@ -943,7 +943,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textPrimary,
     minHeight: 44,
   },
@@ -972,12 +972,12 @@ const styles = StyleSheet.create({
   pillText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
   pillTextActive: {
     color: Colors.white,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   },
 
   // -- Assignees ------------------------------------------------------------
@@ -993,14 +993,14 @@ const styles = StyleSheet.create({
   assigneeName: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textPrimary,
     flex: 1,
   },
   assigneeRole: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textTertiary,
   },
   reorderArrowBtn: {
@@ -1014,7 +1014,7 @@ const styles = StyleSheet.create({
   emptyAssignees: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textTertiary,
     fontStyle: 'italic',
     paddingVertical: Spacing.xs,
@@ -1029,7 +1029,7 @@ const styles = StyleSheet.create({
   selectAssigneesText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.primary,
   },
 
@@ -1041,7 +1041,7 @@ const styles = StyleSheet.create({
   rotationLabel: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textSecondary,
     marginBottom: 4,
   },
@@ -1067,12 +1067,12 @@ const styles = StyleSheet.create({
   rotationSegmentText: {
     fontSize: 14,
     lineHeight: 18,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
   rotationSegmentTextActive: {
     color: Colors.primary,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   },
   rotationInfoRow: {
     flexDirection: 'row',
@@ -1083,7 +1083,7 @@ const styles = StyleSheet.create({
   rotationInfoText: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.info,
     flex: 1,
   },
@@ -1108,14 +1108,14 @@ const styles = StyleSheet.create({
   effortLabel: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
 
   infoText: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.info,
     marginTop: 2,
   },
@@ -1130,7 +1130,7 @@ const styles = StyleSheet.create({
   toggleLabel: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textPrimary,
     flex: 1,
     paddingRight: Spacing.sm,
@@ -1146,7 +1146,7 @@ const styles = StyleSheet.create({
   approvalHelpText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
     marginTop: -4,
   },
@@ -1172,12 +1172,12 @@ const styles = StyleSheet.create({
   scheduleTypeText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
   scheduleTypeTextActive: {
     color: Colors.primary,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   },
 
   // -- Save button ----------------------------------------------------------
@@ -1195,7 +1195,7 @@ const styles = StyleSheet.create({
   saveButtonText: {
     fontSize: 16,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.white,
   },
 
@@ -1222,13 +1222,13 @@ const styles = StyleSheet.create({
   iconLabelSelected: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.primary,
   },
   iconPlaceholderText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textTertiary,
   },
 
@@ -1247,7 +1247,7 @@ const styles = StyleSheet.create({
   pickerName: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textPrimary,
     flex: 1,
   },

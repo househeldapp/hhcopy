@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
     flex: 1,
     textAlign: 'center',
@@ -506,7 +506,7 @@ const styles = StyleSheet.create({
   notFoundText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
   // Avatar preview
@@ -529,7 +529,7 @@ const styles = StyleSheet.create({
   avatarPreviewInitial: {
     fontSize: 36,
     color: Colors.white,
-    fontFamily: 'Inter_700Bold',
+    fontFamily: 'Nunito_700Bold',
   },
   cameraOverlay: {
     position: 'absolute',
@@ -550,7 +550,7 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
     marginBottom: Spacing.xs,
   },
@@ -596,7 +596,7 @@ const styles = StyleSheet.create({
   roleText: {
     fontSize: 16,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   },
   roleTextSelected: {
     color: Colors.white,
@@ -617,7 +617,7 @@ const styles = StyleSheet.create({
   readOnlyText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
   // Buttons
@@ -638,7 +638,7 @@ const styles = StyleSheet.create({
   deleteText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.error,
   },
   pinStatusRow: {
@@ -650,7 +650,7 @@ const styles = StyleSheet.create({
   pinStatusText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
   },
   pinActions: {
@@ -660,13 +660,13 @@ const styles = StyleSheet.create({
   pinActionText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.primary,
   },
   pinRemoveText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.error,
   },
   pinFlowSection: {
@@ -677,13 +677,13 @@ const styles = StyleSheet.create({
   pinFlowHeading: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
   pinCancelText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textTertiary,
   },
 });

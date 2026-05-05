@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
 import { addDays, addMonths, parseISO } from 'date-fns';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
-import { Avatar, Button, SegmentedToggle, ToggleSwitch } from '../../../src/components/ui';
+import { Avatar, Button, SegmentedToggle, Text, ToggleSwitch } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import {
   AllowancePeriod,
@@ -112,7 +112,7 @@ const scheduleStyles = StyleSheet.create({
   title: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
     marginBottom: 4,
   },
@@ -125,19 +125,19 @@ const scheduleStyles = StyleSheet.create({
   label: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
   date: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textPrimary,
   },
   nextDate: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.info,
   },
 });
@@ -537,7 +537,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
     flex: 1,
     textAlign: 'center',
@@ -555,7 +555,7 @@ const styles = StyleSheet.create({
   pendingText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.warning,
 
     flex: 1,
@@ -563,7 +563,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
     marginTop: Spacing.md,
     marginBottom: Spacing.xs,
@@ -571,7 +571,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textSecondary,
     marginTop: Spacing.sm,
     marginBottom: 4,
@@ -595,12 +595,12 @@ const styles = StyleSheet.create({
   dayPillText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
   dayPillTextActive: {
     color: Colors.primary,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   },
   stepperRow: {
     flexDirection: 'row',
@@ -620,7 +620,7 @@ const styles = StyleSheet.create({
   stepperValueText: {
     fontSize: 20,
     lineHeight: 28,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
   },
   toggleRow: {
@@ -635,13 +635,13 @@ const styles = StyleSheet.create({
   toggleLabel: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
   },
   toggleHelper: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textTertiary,
   },
   userRow: {
@@ -656,7 +656,7 @@ const styles = StyleSheet.create({
   userName: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
     flex: 1,
     marginLeft: Spacing.xs,
@@ -674,13 +674,13 @@ const styles = StyleSheet.create({
   amountText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_700Bold',
+    fontFamily: 'Nunito_700Bold',
     color: Colors.textPrimary,
   },
   amountDollar: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.secondary,
   },
   infoBox: {
@@ -694,7 +694,7 @@ const styles = StyleSheet.create({
   infoText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
     flex: 1,
   },
@@ -711,7 +711,7 @@ const styles = StyleSheet.create({
   navLinkText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.primary,
   },
 
@@ -736,17 +736,17 @@ const styles = StyleSheet.create({
   monthDayCellText: {
     fontSize: 13,
     lineHeight: 16,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
   monthDayCellTextActive: {
     color: Colors.white,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   },
   previewText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textTertiary,
     fontStyle: 'italic',
     marginTop: Spacing.xs,
@@ -773,7 +773,7 @@ const styles = StyleSheet.create({
   ruleChipText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.white,
   },
   addRuleSection: {
@@ -786,7 +786,7 @@ const styles = StyleSheet.create({
   addRuleLabel: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textSecondary,
   },
   addRuleRow: {
@@ -809,12 +809,12 @@ const styles = StyleSheet.create({
   ruleSelectChipText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
   ruleSelectChipTextActive: {
     color: Colors.white,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   },
   addRuleButton: {
     flexDirection: 'row',
@@ -827,7 +827,7 @@ const styles = StyleSheet.create({
   addRuleButtonText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.primary,
   },
 });

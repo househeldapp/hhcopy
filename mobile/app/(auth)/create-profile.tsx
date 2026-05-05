@@ -259,7 +259,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   swatchSelected: {
-    borderColor: Colors.textPrimary,
+    borderColor: Colors.primary,
   },
   submitWrap: {
     marginTop: Spacing.md,
