@@ -540,7 +540,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 20,
     lineHeight: 28,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
     flex: 1,
     textAlign: 'center',
@@ -558,7 +558,7 @@ const styles = StyleSheet.create({
   newChoreButtonText: {
     fontSize: 14,
     lineHeight: 18,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.white,
   },
 
@@ -586,12 +586,12 @@ const styles = StyleSheet.create({
   tabText: {
     fontSize: 14,
     lineHeight: 18,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
   tabTextActive: {
     color: Colors.primary,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   },
 
   // -- Sort control ----------------------------------------------------------
@@ -605,7 +605,7 @@ const styles = StyleSheet.create({
   sortLabel: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
   sortButton: {
@@ -618,7 +618,7 @@ const styles = StyleSheet.create({
   sortButtonText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.primary,
   },
 
@@ -648,12 +648,12 @@ const styles = StyleSheet.create({
   sortOptionText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textPrimary,
   },
   sortOptionTextActive: {
     color: Colors.primary,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   },
 
   // -- Grid container --------------------------------------------------------
@@ -700,13 +700,13 @@ const styles = StyleSheet.create({
   choreRowName: {
     fontSize: 16,
     lineHeight: 22,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
   },
   choreRowMeta: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
     marginTop: 2,
   },
@@ -718,13 +718,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
   emptyMessage: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textTertiary,
   },
 
@@ -751,7 +751,7 @@ const styles = StyleSheet.create({
   applyButtonText: {
     fontSize: 16,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.white,
   },
 });

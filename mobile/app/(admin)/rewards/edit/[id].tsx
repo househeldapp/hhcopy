@@ -100,7 +100,7 @@ export default function EditReward() {
           style={{
             fontSize: 14,
             lineHeight: 20,
-            fontFamily: 'Inter_400Regular',
+            fontFamily: 'Nunito_400Regular',
             color: Colors.error,
             textAlign: 'center',
             marginTop: Spacing.xl,
@@ -473,13 +473,13 @@ const styles = StyleSheet.create({
   cancelText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
   headerTitle: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
     flex: 1,
     textAlign: 'center',
@@ -488,7 +488,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
     marginTop: Spacing.sm,
     marginBottom: 4,
@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
     marginTop: Spacing.md,
     marginBottom: Spacing.xs,
@@ -519,13 +519,13 @@ const styles = StyleSheet.create({
   stepperValueText: {
     fontSize: 20,
     lineHeight: 28,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
   },
   helperText: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textTertiary,
     textAlign: 'center',
     marginBottom: Spacing.xs,
@@ -548,10 +548,10 @@ const styles = StyleSheet.create({
   segmentText: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
-  segmentTextActive: { color: Colors.white, fontFamily: 'Inter_600SemiBold' },
+  segmentTextActive: { color: Colors.white, fontFamily: 'Nunito_600SemiBold' },
   toggleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -563,13 +563,13 @@ const styles = StyleSheet.create({
   toggleLabel: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
   },
   toggleHelper: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textTertiary,
   },
   imagePicker: {
@@ -586,7 +586,7 @@ const styles = StyleSheet.create({
   imagePickerText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textTertiary,
     marginTop: 4,
   },
@@ -606,7 +606,7 @@ const styles = StyleSheet.create({
   removeImageText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.error,
   },
   iconRow: {
@@ -631,19 +631,19 @@ const styles = StyleSheet.create({
   iconLabelSelected: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.primary,
   },
   iconPlaceholderText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textTertiary,
   },
   removeIconText: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.error,
   },
   // Member pricing
@@ -674,7 +674,7 @@ const styles = StyleSheet.create({
   memberName: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textPrimary,
     flex: 1,
   },
@@ -705,7 +705,7 @@ const styles = StyleSheet.create({
   dayChipText: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textSecondary,
   },
   dayChipTextActive: {

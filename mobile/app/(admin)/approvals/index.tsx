@@ -1,12 +1,12 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
-import { View, Text, Pressable, ScrollView, Image, StyleSheet, StatusBar } from 'react-native';
+import { View, Pressable, ScrollView, Image, StyleSheet, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
-import { Avatar, PortalSafeModal, Toast, EmptyState } from '../../../src/components/ui';
+import { Avatar, PortalSafeModal, Text, Toast, EmptyState } from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
 
 type Tab = 'chores' | 'rewards';
@@ -617,7 +617,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 24,
     lineHeight: 32,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
   },
   segmentedControl: {
@@ -642,7 +642,7 @@ const styles = StyleSheet.create({
   segmentText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textSecondary,
   },
   segmentTextActive: {
@@ -680,13 +680,13 @@ const styles = StyleSheet.create({
   listRowTitle: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
   },
   listRowSub: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
     marginTop: 2,
   },
@@ -708,13 +708,13 @@ const styles = StyleSheet.create({
   cardAssignee: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
   cardTitle: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
     marginBottom: 4,
   },
@@ -727,13 +727,13 @@ const styles = StyleSheet.create({
   cardMetaText: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
   cardPoints: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.secondary,
   },
   checklistRow: {
@@ -745,7 +745,7 @@ const styles = StyleSheet.create({
   checklistText: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
   photoRow: {
@@ -832,7 +832,7 @@ const styles = StyleSheet.create({
   popupTitle: {
     fontSize: 20,
     lineHeight: 28,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
     flex: 1,
     marginRight: Spacing.xs,
@@ -865,13 +865,13 @@ const styles = StyleSheet.create({
   detailLabel: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
   detailValue: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textPrimary,
   },
   detailValueRow: {
@@ -889,7 +889,7 @@ const styles = StyleSheet.create({
   popupChecklistText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
   popupXpRow: {
@@ -902,7 +902,7 @@ const styles = StyleSheet.create({
   popupXpText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.secondary,
   },
   popupActions: {
@@ -929,7 +929,7 @@ const styles = StyleSheet.create({
   actionButtonText: {
     fontSize: 16,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.white,
   },
   rejectModeContainer: {
@@ -951,7 +951,7 @@ const styles = StyleSheet.create({
   cancelLinkText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
 });
