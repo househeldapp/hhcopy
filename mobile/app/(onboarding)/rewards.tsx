@@ -2,8 +2,9 @@ import React, { useCallback, useState } from 'react';
 import { View, StyleSheet, StatusBar, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
-import { Colors, Spacing } from '../../src/constants';
+import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import { Button, Text, Toast } from '../../src/components/ui';
+import { CheckmarkAnimation } from '../../src/components/subscription/CheckmarkAnimation';
 import {
   SuggestionGrid,
   type SuggestionItem,
@@ -52,6 +53,7 @@ export default function OnboardingRewardsScreen() {
 
   const [selectedIds, setSelectedIds] = useState<string[]>(PRESELECTED_IDS);
   const [submitting, setSubmitting] = useState(false);
+  const [showCheck, setShowCheck] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
@@ -126,9 +128,19 @@ export default function OnboardingRewardsScreen() {
       <StatusBar barStyle="dark-content" />
       <View style={styles.content}>
         <View style={styles.headerArea}>
-          <Text variant="caption" color={Colors.textSecondary}>
-            Step 2 of 3
-          </Text>
+          <View style={styles.emojiHero}>
+            <Text style={styles.emojiHeroText}>⭐</Text>
+          </View>
+          <View style={styles.stepIndicator}>
+            <View style={styles.stepBarRow}>
+              <View style={[styles.stepSegment, styles.stepSegmentActive]} />
+              <View style={[styles.stepSegment, styles.stepSegmentActive]} />
+              <View style={styles.stepSegment} />
+            </View>
+            <Text variant="caption" color={Colors.textSecondary} style={styles.stepLabel}>
+              Step 2 of 3
+            </Text>
+          </View>
           <Text variant="h2" style={styles.title}>
             Add some rewards
           </Text>
@@ -166,7 +178,10 @@ export default function OnboardingRewardsScreen() {
           </View>
           <Button
             title={submitting ? 'Adding…' : 'Continue'}
-            onPress={handleContinue}
+            onPress={() => {
+              setShowCheck(true);
+              setTimeout(() => handleContinue(), 600);
+            }}
             variant="primary"
             disabled={submitting}
             fullWidth
@@ -182,6 +197,12 @@ export default function OnboardingRewardsScreen() {
         </View>
       </View>
 
+      {showCheck && (
+        <View style={styles.checkOverlay} pointerEvents="none">
+          <CheckmarkAnimation />
+        </View>
+      )}
+
       <Toast
         message={toastMessage}
         type={toastType}
@@ -196,6 +217,30 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
   content: { flex: 1, paddingHorizontal: Spacing.md, paddingTop: Spacing.md },
   headerArea: { marginBottom: Spacing.md, gap: 4 },
+  emojiHero: {
+    alignItems: 'center',
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.xs,
+  },
+  emojiHeroText: { fontSize: 52 },
+  stepIndicator: {
+    alignItems: 'center',
+    marginBottom: Spacing.sm,
+  },
+  stepBarRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  stepSegment: {
+    height: 4,
+    width: 56,
+    borderRadius: BorderRadius.full,
+    backgroundColor: Colors.border,
+  },
+  stepSegmentActive: {
+    backgroundColor: Colors.primary,
+  },
+  stepLabel: { marginTop: 6 },
   title: { marginTop: 4 },
   subhead: { marginTop: 4 },
   gridArea: { flex: 1 },
@@ -215,4 +260,11 @@ const styles = StyleSheet.create({
   },
   customLink: { textDecorationLine: 'underline' },
   skipLink: { textAlign: 'center', textDecorationLine: 'underline', paddingVertical: Spacing.xs },
+  checkOverlay: {
+    position: 'absolute',
+    bottom: 80,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  } as ViewStyle,
 });

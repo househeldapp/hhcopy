@@ -5,12 +5,14 @@ import { useRouter, type Href } from 'expo-router';
 import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import {
   Button,
+  Card,
   Text,
   Toast,
   Avatar,
   SegmentedToggle,
   ToggleSwitch,
 } from '../../src/components/ui';
+import { CheckmarkAnimation } from '../../src/components/subscription/CheckmarkAnimation';
 import { useAllowanceStore, useProfileStore } from '../../src/stores';
 import { completeOnboarding } from '../../src/services/auth';
 import type { AllowancePeriod, AllowanceConfig } from '../../src/mocks/allowance';
@@ -47,6 +49,7 @@ export default function OnboardingAllowanceScreen() {
   );
   const [autoPayout, setAutoPayout] = useState(DEFAULT_AUTO_PAYOUT);
   const [submitting, setSubmitting] = useState(false);
+  const [showCheck, setShowCheck] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
@@ -121,9 +124,19 @@ export default function OnboardingAllowanceScreen() {
       <StatusBar barStyle="dark-content" />
       <View style={styles.content}>
         <View style={styles.headerArea}>
-          <Text variant="caption" color={Colors.textSecondary}>
-            Step 3 of 3
-          </Text>
+          <View style={styles.emojiHero}>
+            <Text style={styles.emojiHeroText}>💰</Text>
+          </View>
+          <View style={styles.stepIndicator}>
+            <View style={styles.stepBarRow}>
+              <View style={[styles.stepSegment, styles.stepSegmentActive]} />
+              <View style={[styles.stepSegment, styles.stepSegmentActive]} />
+              <View style={[styles.stepSegment, styles.stepSegmentActive]} />
+            </View>
+            <Text variant="caption" color={Colors.textSecondary} style={styles.stepLabel}>
+              Step 3 of 3
+            </Text>
+          </View>
           <Text variant="h2" style={styles.title}>
             Set up allowance
           </Text>
@@ -133,80 +146,89 @@ export default function OnboardingAllowanceScreen() {
         </View>
 
         <View style={styles.body}>
-          <Text variant="bodySmall" color={Colors.textSecondary} style={styles.sectionLabel}>
-            How often
-          </Text>
-          <SegmentedToggle options={PERIOD_OPTIONS} value={period} onChange={setPeriod} />
+          <Card style={styles.sectionCard}>
+            <Text variant="bodySmall" style={styles.sectionLabel}>
+              How often
+            </Text>
+            <SegmentedToggle options={PERIOD_OPTIONS} value={period} onChange={setPeriod} />
+          </Card>
 
-          <Text variant="bodySmall" color={Colors.textSecondary} style={styles.sectionLabel}>
-            Points per child
-          </Text>
-          {!perChildExpanded ? (
-            <View style={styles.amountRow}>
-              <RNTextInput
-                value={globalAmount}
-                onChangeText={setGlobalAmount}
-                keyboardType="number-pad"
-                style={styles.amountInput}
-                placeholder="0"
-                placeholderTextColor={Colors.textTertiary}
-              />
-              <Text variant="bodySmall" color={Colors.textSecondary}>
-                pts / {period}
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.perChildList}>
-              {childProfiles.map(p => (
-                <View key={p.id} style={styles.perChildRow}>
-                  <Avatar
-                    name={p.name}
-                    size="sm"
-                    backgroundColor={p.avatarColor}
-                    imageUrl={p.avatarUrl}
-                  />
-                  <Text variant="body" style={styles.perChildName}>
-                    {p.name}
-                  </Text>
-                  <RNTextInput
-                    value={perChildAmounts[p.id] ?? ''}
-                    onChangeText={text => setPerChildAmounts(prev => ({ ...prev, [p.id]: text }))}
-                    keyboardType="number-pad"
-                    style={styles.perChildAmount}
-                    placeholder="0"
-                    placeholderTextColor={Colors.textTertiary}
-                  />
-                  <Text variant="caption" color={Colors.textTertiary}>
-                    pts
-                  </Text>
-                </View>
-              ))}
-            </View>
-          )}
-          <Text
-            variant="caption"
-            color={Colors.primary}
-            style={styles.expandLink}
-            onPress={() => setPerChildExpanded(prev => !prev)}
-          >
-            {perChildExpanded ? 'Use one amount for everyone' : 'Customize per child'}
-          </Text>
+          <Card style={styles.sectionCard}>
+            <Text variant="bodySmall" style={styles.sectionLabel}>
+              Points per child
+            </Text>
+            {!perChildExpanded ? (
+              <View style={styles.amountRow}>
+                <RNTextInput
+                  value={globalAmount}
+                  onChangeText={setGlobalAmount}
+                  keyboardType="number-pad"
+                  style={styles.amountInput}
+                  placeholder="0"
+                  placeholderTextColor={Colors.textTertiary}
+                />
+                <Text variant="bodySmall" color={Colors.textSecondary}>
+                  pts / {period}
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.perChildList}>
+                {childProfiles.map(p => (
+                  <View key={p.id} style={styles.perChildRow}>
+                    <Avatar
+                      name={p.name}
+                      size="sm"
+                      backgroundColor={p.avatarColor}
+                      imageUrl={p.avatarUrl}
+                    />
+                    <Text variant="body" style={styles.perChildName}>
+                      {p.name}
+                    </Text>
+                    <RNTextInput
+                      value={perChildAmounts[p.id] ?? ''}
+                      onChangeText={text => setPerChildAmounts(prev => ({ ...prev, [p.id]: text }))}
+                      keyboardType="number-pad"
+                      style={styles.perChildAmount}
+                      placeholder="0"
+                      placeholderTextColor={Colors.textTertiary}
+                    />
+                    <Text variant="caption" color={Colors.textTertiary}>
+                      pts
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            <Text
+              variant="caption"
+              color={Colors.primary}
+              style={styles.expandLink}
+              onPress={() => setPerChildExpanded(prev => !prev)}
+            >
+              {perChildExpanded ? 'Use one amount for everyone' : 'Customize per child'}
+            </Text>
+          </Card>
 
-          <View style={styles.toggleRow}>
-            <View style={styles.toggleTextArea}>
-              <Text variant="body">Auto-payout when due</Text>
-              <Text variant="caption" color={Colors.textTertiary}>
-                Automatically send points each period instead of approving manually.
-              </Text>
+          <Card style={styles.sectionCard}>
+            <View style={styles.toggleRow}>
+              <View style={styles.toggleTextArea}>
+                <Text variant="body">Auto-payout when due</Text>
+                <Text variant="caption" color={Colors.textTertiary}>
+                  Automatically send points each period instead of approving manually.
+                </Text>
+              </View>
+              <ToggleSwitch value={autoPayout} onValueChange={setAutoPayout} />
             </View>
-            <ToggleSwitch value={autoPayout} onValueChange={setAutoPayout} />
-          </View>
+          </Card>
         </View>
 
         <View style={styles.footer}>
           <Button
             title={submitting ? 'Saving…' : 'Finish setup'}
-            onPress={handleFinish}
+            onPress={() => {
+              setShowCheck(true);
+              setTimeout(() => handleFinish(), 600);
+            }}
             variant="primary"
             disabled={submitting}
             fullWidth
@@ -221,6 +243,12 @@ export default function OnboardingAllowanceScreen() {
           </Text>
         </View>
       </View>
+
+      {showCheck && (
+        <View style={styles.checkOverlay} pointerEvents="none">
+          <CheckmarkAnimation />
+        </View>
+      )}
 
       <Toast
         message={toastMessage}
@@ -238,8 +266,39 @@ const styles = StyleSheet.create({
   headerArea: { marginBottom: Spacing.md, gap: 4 },
   title: { marginTop: 4 },
   subhead: { marginTop: 4 },
-  body: { flex: 1, gap: Spacing.md },
-  sectionLabel: { marginTop: Spacing.sm },
+  body: { flex: 1 },
+  emojiHero: {
+    alignItems: 'center',
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.xs,
+  },
+  emojiHeroText: { fontSize: 52 },
+  stepIndicator: {
+    alignItems: 'center',
+    marginBottom: Spacing.sm,
+  },
+  stepBarRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  stepSegment: {
+    height: 4,
+    width: 56,
+    borderRadius: BorderRadius.full,
+    backgroundColor: Colors.border,
+  },
+  stepSegmentActive: {
+    backgroundColor: Colors.primary,
+  },
+  stepLabel: { marginTop: 6 },
+  sectionCard: {
+    marginBottom: Spacing.sm,
+    padding: Spacing.md,
+  },
+  sectionLabel: {
+    color: Colors.textSecondary,
+    marginBottom: Spacing.xs,
+  },
   amountRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -291,4 +350,11 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   skipLink: { textAlign: 'center', textDecorationLine: 'underline', paddingVertical: Spacing.xs },
+  checkOverlay: {
+    position: 'absolute',
+    bottom: 80,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  } as ViewStyle,
 });
