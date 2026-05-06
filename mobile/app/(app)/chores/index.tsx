@@ -140,8 +140,13 @@ export default function MyChoresScreen() {
   const profileFilter = activeProfile?.id;
 
   useEffect(() => {
-    load();
-  }, [load]);
+    void (async () => {
+      await load();
+      if (activeProfile?.role === 'admin') {
+        await useChoreStore.getState().generateInstancesIfNeeded();
+      }
+    })();
+  }, [load, activeProfile?.role]);
 
   const todayInstances = useMemo(
     () => getTodayInstances(profileFilter),

@@ -10,6 +10,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.allowance.models import PointTransaction
 from apps.gamification.services import award_for_chore_completion
@@ -219,6 +220,57 @@ class ChoreViewSet(viewsets.ModelViewSet):
             created.append(instance)
 
         return Response(ChoreInstanceSerializer(created, many=True).data, status=status.HTTP_201_CREATED)
+
+
+class GenerateInstancesView(APIView):
+    """Self-healing trigger: generate ChoreInstances for the next 30 days
+    across every active recurring chore in the requester's household.
+
+    Used by the frontend when it detects no instances for today or beyond
+    (i.e. the daily cron isn't running). `_household_for(request)` 404s
+    if the requester isn't the household owner, which is the established
+    admin gate in this codebase. Idempotent — generate_instances_for_chore
+    skips per-(chore, profile, day) duplicates against existing rows.
+    Per-chore failures are logged but don't break the rest of the loop.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        household = _household_for(request)
+
+        start = date.today()
+        end = date.today() + timedelta(days=30)
+
+        chores = Chore.objects.filter(
+            household=household,
+            is_active=True,
+            schedule_type=Chore.ScheduleType.RECURRING,
+        )
+
+        created_total = 0
+        errors: list[str] = []
+
+        for chore in chores:
+            try:
+                created, _ = generate_instances_for_chore(
+                    chore=chore,
+                    start_date=start,
+                    end_date=end,
+                )
+                created_total += created
+            except Exception as exc:  # noqa: BLE001 — best-effort per chore
+                logger.error("Instance generation failed for chore %s: %s", chore.id, exc)
+                errors.append(str(chore.id))
+
+        return Response(
+            {
+                "created": created_total,
+                "errors": errors,
+                "start_date": str(start),
+                "end_date": str(end),
+            }
+        )
 
 
 class ChoreInstanceViewSet(viewsets.ModelViewSet):
