@@ -239,6 +239,18 @@ export default function CreateChoreScreen() {
     }
     setNameError('');
 
+    // Weekly / bi-weekly chores must have at least one day picked, otherwise
+    // the backend's instance generator silently produces zero rows.
+    if (
+      scheduleType === 'recurring' &&
+      (recurrencePattern === 'weekly' || recurrencePattern === 'bi_weekly') &&
+      recurrenceDays.length === 0
+    ) {
+      setToastMessage('Please select at least one day for this schedule.');
+      setToastVisible(true);
+      return;
+    }
+
     const requiresApproval = rewardPoints > 0;
 
     // Build assignments from selected assignees
