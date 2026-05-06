@@ -126,29 +126,25 @@ export default function OnboardingRewardsScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <StatusBar barStyle="dark-content" />
-      <View style={styles.content}>
-        <View style={styles.headerArea}>
-          <View style={styles.emojiHero}>
-            <Text style={styles.emojiHeroText}>⭐</Text>
-          </View>
-          <View style={styles.stepIndicator}>
-            <View style={styles.stepBarRow}>
-              <View style={[styles.stepSegment, styles.stepSegmentActive]} />
-              <View style={[styles.stepSegment, styles.stepSegmentActive]} />
-              <View style={styles.stepSegment} />
-            </View>
-            <Text variant="caption" color={Colors.textSecondary} style={styles.stepLabel}>
-              Step 2 of 3
-            </Text>
-          </View>
-          <Text variant="h2" style={styles.title}>
-            Add some rewards
-          </Text>
-          <Text variant="body" color={Colors.textSecondary} style={styles.subhead}>
-            Things kids can earn with their points.
-          </Text>
-        </View>
 
+      <View style={styles.heroSection}>
+        <View style={styles.stepDots}>
+          <View style={[styles.dot, styles.dotActive]} />
+          <View style={[styles.dot, styles.dotActive]} />
+          <View style={styles.dot} />
+        </View>
+        <View style={styles.emojiCircle}>
+          <Text style={styles.emojiText}>⭐</Text>
+        </View>
+        <Text variant="h2" style={styles.heroTitle}>
+          Add some rewards
+        </Text>
+        <Text variant="body" style={styles.heroSubtitle}>
+          Things kids can earn with their points.
+        </Text>
+      </View>
+
+      <View style={styles.content}>
         <View style={styles.gridArea}>
           <SuggestionGrid
             items={ALL_REWARD_SUGGESTIONS}
@@ -215,34 +211,57 @@ export default function OnboardingRewardsScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
-  content: { flex: 1, paddingHorizontal: Spacing.md, paddingTop: Spacing.md },
-  headerArea: { marginBottom: Spacing.md, gap: 4 },
-  emojiHero: {
+  heroSection: {
+    backgroundColor: Colors.primaryLight + '22',
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.xl,
+    paddingHorizontal: Spacing.md,
     alignItems: 'center',
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xs,
-  },
-  emojiHeroText: { fontSize: 52 },
-  stepIndicator: {
-    alignItems: 'center',
-    marginBottom: Spacing.sm,
-  },
-  stepBarRow: {
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
+    marginBottom: Spacing.md,
+  } as ViewStyle,
+  stepDots: {
     flexDirection: 'row',
-    gap: 6,
+    gap: 8,
+    marginBottom: Spacing.lg,
   },
-  stepSegment: {
-    height: 4,
-    width: 56,
-    borderRadius: BorderRadius.full,
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: BorderRadius.circle,
     backgroundColor: Colors.border,
   },
-  stepSegmentActive: {
+  dotActive: {
     backgroundColor: Colors.primary,
+    width: 24,
   },
-  stepLabel: { marginTop: 6 },
-  title: { marginTop: 4 },
-  subhead: { marginTop: 4 },
+  emojiCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: BorderRadius.circle,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+  } as ViewStyle,
+  emojiText: { fontSize: 40 },
+  heroTitle: {
+    textAlign: 'center',
+    color: Colors.textPrimary,
+    marginBottom: Spacing.xs,
+  },
+  heroSubtitle: {
+    textAlign: 'center',
+    color: Colors.textSecondary,
+    paddingHorizontal: Spacing.sm,
+  },
+  content: { flex: 1, paddingHorizontal: Spacing.md },
   gridArea: { flex: 1 },
   footer: {
     paddingTop: Spacing.sm,
