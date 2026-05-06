@@ -48,10 +48,26 @@ export default function Home() {
   const loadAllowanceData = useAllowanceStore(s => s.load);
 
   useEffect(() => {
-    if (choreInstances.length === 0) loadChoreData();
+    void (async () => {
+      if (choreInstances.length === 0) {
+        await loadChoreData();
+      }
+      // Self-heal an empty/expired instance window. Parent profiles only —
+      // child profiles never trigger backend generation. Idempotent on the
+      // backend; the action's own gap check skips when not needed.
+      if (activeProfile?.role === 'admin') {
+        await useChoreStore.getState().generateInstancesIfNeeded();
+      }
+    })();
     loadGamificationData();
     loadAllowanceData();
-  }, [choreInstances.length, loadChoreData, loadGamificationData, loadAllowanceData]);
+  }, [
+    choreInstances.length,
+    loadChoreData,
+    loadGamificationData,
+    loadAllowanceData,
+    activeProfile?.role,
+  ]);
 
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});

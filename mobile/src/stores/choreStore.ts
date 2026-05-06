@@ -30,7 +30,7 @@ interface ChoreState {
   loading: boolean;
 
   // Actions
-  load: () => void;
+  load: () => Promise<void>;
   loadFromApi: () => Promise<void>;
   setActiveTab: (tab: 'today' | 'upcoming' | 'completed') => void;
   setSortBy: (sort: 'status' | 'room' | 'category' | 'all') => void;
@@ -61,6 +61,7 @@ interface ChoreState {
   createChore: (chore: Chore) => Promise<Chore | null>;
   updateChore: (choreId: string, updates: Partial<Chore>) => Promise<void>;
   deleteChore: (choreId: string) => Promise<void>;
+  generateInstancesIfNeeded: () => Promise<void>;
   toggleAssignment: (choreId: string, profileId: string) => Promise<void>;
   toggleChecklistItem: (instanceId: string, checklistItemId: string) => void;
   addPhoto: (instanceId: string, photoUri: string) => void;
@@ -83,9 +84,9 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   searchQuery: '',
   loading: false,
 
-  load: () => {
+  load: async () => {
     if (useAuthStore.getState().isAuthenticated) {
-      get().loadFromApi();
+      await get().loadFromApi();
     }
   },
 
@@ -287,6 +288,24 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       }));
     } catch (err) {
       console.warn('deleteChore failed', err);
+    }
+  },
+
+  // Self-healing: when the daily cron isn't running, the backend can have
+  // a gap of zero instances for today onward. Detect that and trigger the
+  // backend's generate-instances endpoint, then reload. Silent on failure;
+  // never blocks the UI. Idempotent on the backend.
+  generateInstancesIfNeeded: async () => {
+    const { choreInstances } = get();
+    const today = format(new Date(), 'yyyy-MM-dd');
+    const hasFutureInstances = choreInstances.some(ci => ci.dueDate >= today);
+    if (hasFutureInstances) return;
+
+    try {
+      await choresApi.triggerInstanceGeneration();
+      await get().loadFromApi();
+    } catch (err) {
+      console.warn('generateInstancesIfNeeded failed', err);
     }
   },
 
