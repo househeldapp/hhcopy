@@ -261,6 +261,20 @@ export async function generateOnRequestInstances(
   return resp.data.map(mapApiInstanceToInstance);
 }
 
+interface GenerateInstancesResponse {
+  created: number;
+  errors: string[];
+  start_date: string;
+  end_date: string;
+}
+
+// Self-healing trigger — backend regenerates the next 30 days of recurring
+// instances across the household. Idempotent; safe to call repeatedly.
+export async function triggerInstanceGeneration(): Promise<GenerateInstancesResponse> {
+  const resp = await api.post<GenerateInstancesResponse>('/chores/generate-instances/', {});
+  return resp.data;
+}
+
 // ---------- Instance CRUD ----------
 
 export async function listInstances(params?: {
