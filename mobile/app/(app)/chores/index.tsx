@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { View, ScrollView, StyleSheet, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, Href } from 'expo-router';
+import { useRouter, useFocusEffect, Href } from 'expo-router';
 import { format, isToday, isTomorrow, parseISO } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
@@ -126,7 +126,6 @@ const ProgressBar: React.FC<{ completed: number; total: number }> = ({ completed
 export default function MyChoresScreen() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const load = useChoreStore(s => s.load);
   const choreInstances = useChoreStore(s => s.choreInstances);
   const activeTab = useChoreStore(s => s.activeTab);
   const setActiveTab = useChoreStore(s => s.setActiveTab);
@@ -139,14 +138,26 @@ export default function MyChoresScreen() {
   const isAdmin = activeProfile?.role === 'admin';
   const profileFilter = activeProfile?.id;
 
-  useEffect(() => {
-    void (async () => {
-      await load();
-      if (activeProfile?.role === 'admin') {
-        await useChoreStore.getState().generateInstancesIfNeeded();
-      }
-    })();
-  }, [load, activeProfile?.role]);
+  // Reload on every focus so navigating back from chore-create / detail
+  // shows fresh data without a manual refresh. Self-heal still admin-gated.
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+
+      const run = async () => {
+        await useChoreStore.getState().loadFromApi();
+        if (!cancelled && activeProfile?.role === 'admin') {
+          await useChoreStore.getState().generateInstancesIfNeeded();
+        }
+      };
+
+      run();
+
+      return () => {
+        cancelled = true;
+      };
+    }, [activeProfile?.role])
+  );
 
   const todayInstances = useMemo(
     () => getTodayInstances(profileFilter),

@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, Href } from 'expo-router';
+import { useRouter, useFocusEffect, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, isSameDay, parseISO, subDays } from 'date-fns';
 
@@ -41,33 +41,33 @@ export default function Home() {
   const profiles = useProfileStore(s => s.profiles);
 
   const choreInstances = useChoreStore(s => s.choreInstances);
-  const loadChoreData = useChoreStore(s => s.load);
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
 
   const loadGamificationData = useGamificationStore(s => s.load);
   const loadAllowanceData = useAllowanceStore(s => s.load);
 
-  useEffect(() => {
-    void (async () => {
-      if (choreInstances.length === 0) {
-        await loadChoreData();
-      }
-      // Self-heal an empty/expired instance window. Parent profiles only —
-      // child profiles never trigger backend generation. Idempotent on the
-      // backend; the action's own gap check skips when not needed.
-      if (activeProfile?.role === 'admin') {
-        await useChoreStore.getState().generateInstancesIfNeeded();
-      }
-    })();
-    loadGamificationData();
-    loadAllowanceData();
-  }, [
-    choreInstances.length,
-    loadChoreData,
-    loadGamificationData,
-    loadAllowanceData,
-    activeProfile?.role,
-  ]);
+  // Reload on every focus so navigating back from chore-create / approvals
+  // shows fresh data without a manual refresh. Self-heal still admin-gated.
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+
+      const run = async () => {
+        await useChoreStore.getState().loadFromApi();
+        if (!cancelled && activeProfile?.role === 'admin') {
+          await useChoreStore.getState().generateInstancesIfNeeded();
+        }
+      };
+
+      run();
+      loadGamificationData();
+      loadAllowanceData();
+
+      return () => {
+        cancelled = true;
+      };
+    }, [activeProfile?.role, loadGamificationData, loadAllowanceData])
+  );
 
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
