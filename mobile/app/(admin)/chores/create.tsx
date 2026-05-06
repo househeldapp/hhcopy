@@ -231,13 +231,23 @@ export default function CreateChoreScreen() {
   }, []);
 
   // ---- Validate & Save ----------------------------------------------------
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
     // Validate
     if (!name.trim()) {
       setNameError('Chore name is required');
       return;
     }
     setNameError('');
+
+    // Without at least one assignee, the backend's instance generator has
+    // nothing to fan out to and silently produces zero ChoreInstance rows.
+    // selectedAssignees is the state that drives the local `assignments`
+    // array built later in this function.
+    if (selectedAssignees.length === 0) {
+      setToastMessage('Please assign this chore to at least one person.');
+      setToastVisible(true);
+      return;
+    }
 
     // Weekly / bi-weekly chores must have at least one day picked, otherwise
     // the backend's instance generator silently produces zero rows.
@@ -293,7 +303,12 @@ export default function CreateChoreScreen() {
       createdAt: new Date().toISOString(),
     };
 
-    createChore(newChore);
+    const created = await createChore(newChore);
+    if (!created) {
+      setToastMessage('Failed to create chore. Please try again.');
+      setToastVisible(true);
+      return;
+    }
     setToastMessage('Chore created successfully!');
     setToastVisible(true);
     setTimeout(() => {
