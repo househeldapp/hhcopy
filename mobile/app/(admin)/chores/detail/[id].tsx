@@ -303,6 +303,18 @@ export default function ChoreDetailEditScreen() {
   const handleSave = useCallback(() => {
     if (!chore || !name.trim()) return;
 
+    // Weekly / bi-weekly chores must have at least one day picked, otherwise
+    // the backend's instance generator silently produces zero rows.
+    if (
+      scheduleType === 'recurring' &&
+      (recurrencePattern === 'weekly' || recurrencePattern === 'bi_weekly') &&
+      recurrenceDays.length === 0
+    ) {
+      setToastMessage('Please select at least one day for this schedule.');
+      setToastVisible(true);
+      return;
+    }
+
     // Update rotation order on existing assignments
     const updatedAssignments = chore.assignments.map((a, index) => ({
       ...a,
