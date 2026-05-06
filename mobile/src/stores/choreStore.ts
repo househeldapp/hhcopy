@@ -256,6 +256,10 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       set(state => ({
         chores: [...state.chores, created],
       }));
+      // Backend generates instances on chore creation; pull both chores
+      // and choreInstances so Home / My Chores see the new entries on
+      // the next render. Optimistic push above is harmlessly overwritten.
+      await get().loadFromApi();
       return created;
     } catch (err) {
       console.warn('createChore failed', err);
