@@ -28,6 +28,7 @@ interface ChoreState {
   sortBy: 'status' | 'room' | 'category' | 'all';
   searchQuery: string;
   loading: boolean;
+  lastInstanceGeneration: number;
 
   // Actions
   load: () => Promise<void>;
@@ -83,6 +84,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   sortBy: 'status',
   searchQuery: '',
   loading: false,
+  lastInstanceGeneration: 0,
 
   load: async () => {
     if (useAuthStore.getState().isAuthenticated) {
@@ -261,6 +263,10 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       // and choreInstances so Home / My Chores see the new entries on
       // the next render. Optimistic push above is harmlessly overwritten.
       await get().loadFromApi();
+      // Belt-and-braces: if perform_create silently failed to generate
+      // instances on the backend (caught + logged but not surfaced),
+      // self-heal now rather than waiting for the next focus.
+      await get().generateInstancesIfNeeded();
       return created;
     } catch (err) {
       console.warn('createChore failed', err);
@@ -295,14 +301,23 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   // a gap of zero instances for today onward. Detect that and trigger the
   // backend's generate-instances endpoint, then reload. Silent on failure;
   // never blocks the UI. Idempotent on the backend.
+  //
+  // Gating: skip if there are already future instances AND the last
+  // generation ran within the last 6 hours. Otherwise run, so a chore
+  // that silently failed to generate at create time still gets healed
+  // even if other chores already cover the future-instance check.
   generateInstancesIfNeeded: async () => {
-    const { choreInstances } = get();
+    const { choreInstances, lastInstanceGeneration } = get();
     const today = format(new Date(), 'yyyy-MM-dd');
-    const hasFutureInstances = choreInstances.some(ci => ci.dueDate >= today);
-    if (hasFutureInstances) return;
+    const hasAnyFutureInstances = choreInstances.some(ci => ci.dueDate >= today);
+    const sixHours = 6 * 60 * 60 * 1000;
+    const stale = Date.now() - lastInstanceGeneration > sixHours;
+
+    if (hasAnyFutureInstances && !stale) return;
 
     try {
       await choresApi.triggerInstanceGeneration();
+      set({ lastInstanceGeneration: Date.now() });
       await get().loadFromApi();
     } catch (err) {
       console.warn('generateInstancesIfNeeded failed', err);
