@@ -2,8 +2,9 @@ import React, { useCallback, useState } from 'react';
 import { View, StyleSheet, StatusBar, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
-import { Colors, Spacing } from '../../src/constants';
+import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import { Button, Text, Toast } from '../../src/components/ui';
+import { CheckmarkAnimation } from '../../src/components/subscription/CheckmarkAnimation';
 import {
   SuggestionGrid,
   type SuggestionItem,
@@ -52,6 +53,7 @@ export default function OnboardingRewardsScreen() {
 
   const [selectedIds, setSelectedIds] = useState<string[]>(PRESELECTED_IDS);
   const [submitting, setSubmitting] = useState(false);
+  const [showCheck, setShowCheck] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
@@ -124,19 +126,25 @@ export default function OnboardingRewardsScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <StatusBar barStyle="dark-content" />
-      <View style={styles.content}>
-        <View style={styles.headerArea}>
-          <Text variant="caption" color={Colors.textSecondary}>
-            Step 2 of 3
-          </Text>
-          <Text variant="h2" style={styles.title}>
-            Add some rewards
-          </Text>
-          <Text variant="body" color={Colors.textSecondary} style={styles.subhead}>
-            Things kids can earn with their points.
-          </Text>
-        </View>
 
+      <View style={styles.heroSection}>
+        <View style={styles.stepDots}>
+          <View style={[styles.dot, styles.dotActive]} />
+          <View style={[styles.dot, styles.dotActive]} />
+          <View style={styles.dot} />
+        </View>
+        <View style={styles.emojiCircle}>
+          <Text style={styles.emojiText}>⭐</Text>
+        </View>
+        <Text variant="h2" style={styles.heroTitle}>
+          Add some rewards
+        </Text>
+        <Text variant="body" style={styles.heroSubtitle}>
+          Things kids can earn with their points.
+        </Text>
+      </View>
+
+      <View style={styles.content}>
         <View style={styles.gridArea}>
           <SuggestionGrid
             items={ALL_REWARD_SUGGESTIONS}
@@ -166,7 +174,10 @@ export default function OnboardingRewardsScreen() {
           </View>
           <Button
             title={submitting ? 'Adding…' : 'Continue'}
-            onPress={handleContinue}
+            onPress={() => {
+              setShowCheck(true);
+              setTimeout(() => handleContinue(), 600);
+            }}
             variant="primary"
             disabled={submitting}
             fullWidth
@@ -182,6 +193,12 @@ export default function OnboardingRewardsScreen() {
         </View>
       </View>
 
+      {showCheck && (
+        <View style={styles.checkOverlay} pointerEvents="none">
+          <CheckmarkAnimation />
+        </View>
+      )}
+
       <Toast
         message={toastMessage}
         type={toastType}
@@ -194,10 +211,57 @@ export default function OnboardingRewardsScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
-  content: { flex: 1, paddingHorizontal: Spacing.md, paddingTop: Spacing.md },
-  headerArea: { marginBottom: Spacing.md, gap: 4 },
-  title: { marginTop: 4 },
-  subhead: { marginTop: 4 },
+  heroSection: {
+    backgroundColor: Colors.primaryLight + '22',
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.xl,
+    paddingHorizontal: Spacing.md,
+    alignItems: 'center',
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
+    marginBottom: Spacing.md,
+  } as ViewStyle,
+  stepDots: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: Spacing.lg,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: BorderRadius.circle,
+    backgroundColor: Colors.border,
+  },
+  dotActive: {
+    backgroundColor: Colors.primary,
+    width: 24,
+  },
+  emojiCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: BorderRadius.circle,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+  } as ViewStyle,
+  emojiText: { fontSize: 40 },
+  heroTitle: {
+    textAlign: 'center',
+    color: Colors.textPrimary,
+    marginBottom: Spacing.xs,
+  },
+  heroSubtitle: {
+    textAlign: 'center',
+    color: Colors.textSecondary,
+    paddingHorizontal: Spacing.sm,
+  },
+  content: { flex: 1, paddingHorizontal: Spacing.md },
   gridArea: { flex: 1 },
   footer: {
     paddingTop: Spacing.sm,
@@ -215,4 +279,11 @@ const styles = StyleSheet.create({
   },
   customLink: { textDecorationLine: 'underline' },
   skipLink: { textAlign: 'center', textDecorationLine: 'underline', paddingVertical: Spacing.xs },
+  checkOverlay: {
+    position: 'absolute',
+    bottom: 80,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  } as ViewStyle,
 });

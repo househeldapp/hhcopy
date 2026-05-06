@@ -92,13 +92,13 @@ const styles = StyleSheet.create({
     ...Shadows.sm,
   } as ViewStyle,
   label: {
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
   } as TextStyle,
   labelInactive: {
     color: Colors.textSecondary,
   } as TextStyle,
   labelActive: {
     color: Colors.primary,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   } as TextStyle,
 });

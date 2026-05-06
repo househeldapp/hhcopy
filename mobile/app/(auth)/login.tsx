@@ -12,7 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 
 import { Colors, Spacing, BorderRadius } from '../../src/constants';
-import { Avatar, Button, Text, TextInput } from '../../src/components/ui';
+import { Avatar, Button, Text, TextInput, Toast } from '../../src/components/ui';
 import { useAuthStore, useProfileStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
 import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
@@ -44,6 +44,7 @@ export default function Login() {
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [resettingDemo, setResettingDemo] = useState(false);
+  const [resetToastVisible, setResetToastVisible] = useState(false);
 
   const handleResetDemo = async () => {
     setResettingDemo(true);
@@ -61,6 +62,14 @@ export default function Login() {
       if (!resp.ok) {
         const text = await resp.text();
         setApiError(`Reset failed: ${text.slice(0, 200)}`);
+      } else {
+        // Show success toast briefly, then remount the login screen so any
+        // local component state from this session is cleared. Stores reload
+        // from the freshly-reset backend on the next demo-login tap.
+        setResetToastVisible(true);
+        setTimeout(() => {
+          router.replace('/(auth)/login' as Href);
+        }, 500);
       }
     } catch (err) {
       setApiError(`Reset failed: ${String(err)}`);
@@ -253,6 +262,12 @@ export default function Login() {
             ))}
           </View>
 
+          {apiError ? (
+            <Text variant="bodySmall" color={Colors.error} style={styles.resetError}>
+              {apiError}
+            </Text>
+          ) : null}
+
           <View style={styles.resetWrapper}>
             <Button
               title={resettingDemo ? 'Resetting demo…' : 'Reset Demo Data'}
@@ -263,6 +278,12 @@ export default function Login() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      <Toast
+        message="Demo data reset ✓"
+        type="success"
+        visible={resetToastVisible}
+        onHide={() => setResetToastVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -353,6 +374,10 @@ const styles = StyleSheet.create({
   },
   apiError: {
     marginTop: Spacing.sm,
+    textAlign: 'center',
+  },
+  resetError: {
+    marginTop: Spacing.md,
     textAlign: 'center',
   },
 });

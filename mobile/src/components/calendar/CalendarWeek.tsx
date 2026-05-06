@@ -199,13 +199,13 @@ const styles = StyleSheet.create({
   // one-component density variant.
   choreCardName: {
     fontSize: 10,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textPrimary,
     lineHeight: 13,
   },
   choreCardTime: {
     fontSize: 9,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
     lineHeight: 12,
     marginTop: 1,

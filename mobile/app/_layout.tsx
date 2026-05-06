@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -9,11 +9,12 @@ import { FeedbackButton } from '../src/components/FeedbackButton';
 import { useAuthStore } from '../src/stores';
 import {
   useFonts,
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-} from '@expo-google-fonts/inter';
+  Nunito_400Regular,
+  Nunito_500Medium,
+  Nunito_600SemiBold,
+  Nunito_700Bold,
+  Nunito_800ExtraBold,
+} from '@expo-google-fonts/nunito';
 
 // Only initialize Sentry if a real DSN is configured. Placeholder values
 // (the "https://...@sentry.io/..." stub in .env) would throw on init.
@@ -30,17 +31,24 @@ SplashScreen.preventAutoHideAsync();
 
 function RootLayout() {
   const [fontsLoaded] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
+    Nunito_400Regular,
+    Nunito_500Medium,
+    Nunito_600SemiBold,
+    Nunito_700Bold,
+    Nunito_800ExtraBold,
   });
+  const [fontTimeout, setFontTimeout] = useState(false);
 
   useEffect(() => {
-    if (fontsLoaded) {
+    const timer = setTimeout(() => setFontTimeout(true), 3000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (fontsLoaded || fontTimeout) {
       SplashScreen.hideAsync();
     }
-  }, [fontsLoaded]);
+  }, [fontsLoaded, fontTimeout]);
 
   // Hydrate auth + profiles from the stored token on every entry point, not
   // just `/`. Otherwise a hard-refresh on `/profile-select` lands with an
@@ -49,7 +57,7 @@ function RootLayout() {
     useAuthStore.getState().checkStoredAuth();
   }, []);
 
-  if (!fontsLoaded) {
+  if (!fontsLoaded && !fontTimeout) {
     return null;
   }
 

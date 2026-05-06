@@ -899,7 +899,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 20,
     lineHeight: 28,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
     flex: 1,
     textAlign: 'center',
@@ -915,7 +915,7 @@ const styles = StyleSheet.create({
   notFoundText: {
     fontSize: 16,
     lineHeight: 24,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textTertiary,
   },
 
@@ -940,7 +940,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
     marginBottom: 4,
   },
@@ -952,7 +952,7 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
   required: {
@@ -975,7 +975,7 @@ const styles = StyleSheet.create({
   textInput: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textPrimary,
     height: '100%',
   },
@@ -991,14 +991,14 @@ const styles = StyleSheet.create({
   textArea: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textPrimary,
     minHeight: 60,
   },
   errorText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.error,
   },
 
@@ -1023,12 +1023,12 @@ const styles = StyleSheet.create({
   pillText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textSecondary,
   },
   pillTextActive: {
     color: Colors.white,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   },
 
   // -- Effort ---------------------------------------------------------------
@@ -1049,12 +1049,12 @@ const styles = StyleSheet.create({
   effortButtonText: {
     fontSize: 14,
     lineHeight: 18,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
   effortButtonTextActive: {
     color: Colors.white,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   },
 
   // -- Stepper / Points -----------------------------------------------------
@@ -1080,7 +1080,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 16,
     lineHeight: 24,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
   },
 
@@ -1094,7 +1094,7 @@ const styles = StyleSheet.create({
   infoText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.info,
     flex: 1,
   },
@@ -1116,7 +1116,7 @@ const styles = StyleSheet.create({
   toggleLabel: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textPrimary,
     flex: 1,
   },
@@ -1136,13 +1136,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textPrimary,
   },
   checklistNumber: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.textTertiary,
 
     width: 20,
@@ -1170,7 +1170,7 @@ const styles = StyleSheet.create({
   addStepText: {
     fontSize: 14,
     lineHeight: 18,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.primary,
   },
 
@@ -1195,12 +1195,12 @@ const styles = StyleSheet.create({
   segmentText: {
     fontSize: 14,
     lineHeight: 18,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
   segmentTextActive: {
     color: Colors.primary,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   },
 
   // -- On-Request config ----------------------------------------------------
@@ -1237,7 +1237,7 @@ const styles = StyleSheet.create({
   assigneeOrderName: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textPrimary,
     flex: 1,
   },
@@ -1258,14 +1258,14 @@ const styles = StyleSheet.create({
   assigneeCheckName: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textPrimary,
     flex: 1,
   },
   emptyAssigneesText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textTertiary,
     fontStyle: 'italic',
     paddingVertical: Spacing.xs,
@@ -1298,12 +1298,12 @@ const styles = StyleSheet.create({
   rotationSegmentText: {
     fontSize: 14,
     lineHeight: 18,
-    fontFamily: 'Inter_500Medium',
+    fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
   },
   rotationSegmentTextActive: {
     color: Colors.primary,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
   },
 
   // -- Icon selector --------------------------------------------------------
@@ -1329,13 +1329,13 @@ const styles = StyleSheet.create({
   iconLabelSelected: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.primary,
   },
   iconPlaceholderText: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Nunito_400Regular',
     color: Colors.textTertiary,
   },
 
@@ -1354,7 +1354,7 @@ const styles = StyleSheet.create({
   saveButtonText: {
     fontSize: 16,
     lineHeight: 20,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Nunito_600SemiBold',
     color: Colors.white,
   },
 });

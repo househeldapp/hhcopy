@@ -172,7 +172,11 @@ export default function Notifications() {
         onBack={() => router.back()}
         trailing={
           unreadCount > 0 ? (
-            <Button title="Mark all read" variant="ghost" onPress={() => markAllRead()} />
+            <Button
+              title="Mark all read"
+              variant="ghost"
+              onPress={() => markAllRead(activeProfile?.id)}
+            />
           ) : null
         }
       />
