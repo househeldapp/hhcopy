@@ -50,22 +50,12 @@ export default function Home() {
   // shows fresh data without a manual refresh. Self-heal still admin-gated.
   useFocusEffect(
     useCallback(() => {
-      console.log('[HOME] useFocusEffect FIRED');
       let cancelled = false;
 
       const run = async () => {
-        console.log('[HOME] before loadFromApi');
         await useChoreStore.getState().loadFromApi();
-        console.log('[HOME] after loadFromApi, store:', {
-          chores: useChoreStore.getState().chores.length,
-          instances: useChoreStore.getState().choreInstances.length,
-        });
         if (!cancelled && activeProfile?.role === 'admin') {
-          console.log('[HOME] before generateInstancesIfNeeded');
           await useChoreStore.getState().generateInstancesIfNeeded();
-          console.log('[HOME] after generateInstancesIfNeeded, store:', {
-            instances: useChoreStore.getState().choreInstances.length,
-          });
         }
       };
 
@@ -95,21 +85,13 @@ export default function Home() {
 
   // Chores for the selected day, grouped by assignee.
   const choresByProfile = useMemo(() => {
-    const filtered = getInstancesForDate(selectedDateStr);
-    console.log('[HOME] choresByProfile compute:', {
-      selectedDateStr,
-      totalInstancesInStore: choreInstances.length,
-      filteredForDate: filtered.length,
-      profileIdsInFiltered: [...new Set(filtered.map(ci => ci.assignedTo))],
-      profileIdsInProfilesList: profiles.map(p => p.id),
-    });
     const map: Record<string, ChoreInstance[]> = {};
-    for (const ci of filtered) {
+    for (const ci of getInstancesForDate(selectedDateStr)) {
       if (!map[ci.assignedTo]) map[ci.assignedTo] = [];
       map[ci.assignedTo].push(ci);
     }
     return map;
-  }, [getInstancesForDate, selectedDateStr, choreInstances, profiles]);
+  }, [getInstancesForDate, selectedDateStr, choreInstances]);
 
   // Markers for the week strip: which upcoming days have any chore?
   const weekMarkers = useMemo(() => {
