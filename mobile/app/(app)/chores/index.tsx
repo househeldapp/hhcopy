@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
-import { View, ScrollView, StyleSheet, ViewStyle } from 'react-native';
+import { ActivityIndicator, View, ScrollView, StyleSheet, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect, Href } from 'expo-router';
 import { format, isToday, isTomorrow, parseISO } from 'date-fns';
@@ -127,6 +127,11 @@ export default function MyChoresScreen() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
   const choreInstances = useChoreStore(s => s.choreInstances);
+  const loading = useChoreStore(s => s.loading);
+  // Show a loading indicator only on the very first fetch — subsequent
+  // refreshes (focus reload, post-create refetch) keep the existing list
+  // visible while the new data lands.
+  const isInitialLoad = loading && choreInstances.length === 0;
   const activeTab = useChoreStore(s => s.activeTab);
   const setActiveTab = useChoreStore(s => s.setActiveTab);
   const sortBy = useChoreStore(s => s.sortBy);
@@ -304,6 +309,13 @@ export default function MyChoresScreen() {
   };
 
   const renderTabContent = () => {
+    if (isInitialLoad) {
+      return (
+        <View style={styles.loadingPlaceholder}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      );
+    }
     switch (activeTab) {
       case 'today':
         return renderTodayContent();
@@ -386,6 +398,11 @@ const styles = StyleSheet.create({
   // Content
   contentArea: {
     minHeight: 240,
+  },
+  loadingPlaceholder: {
+    paddingVertical: Spacing.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sectionStack: {
     gap: Spacing.md,
