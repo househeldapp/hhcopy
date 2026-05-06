@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   Pressable,
@@ -140,6 +141,7 @@ export default function CreateChoreScreen() {
   const [icon, setIcon] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [nameError, setNameError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
@@ -303,21 +305,27 @@ export default function CreateChoreScreen() {
       createdAt: new Date().toISOString(),
     };
 
-    const created = await createChore(newChore);
-    if (!created) {
-      setToastMessage('Failed to create chore. Please try again.');
-      setToastVisible(true);
-      return;
-    }
-    setToastMessage('Chore created successfully!');
-    setToastVisible(true);
-    setTimeout(() => {
-      if (fromOnboarding) {
-        router.replace('/(onboarding)/chores' as Href);
-      } else {
-        router.back();
+    setSubmitting(true);
+    try {
+      const created = await createChore(newChore);
+      if (!created) {
+        setToastMessage('Failed to create chore. Please try again.');
+        setToastVisible(true);
+        setSubmitting(false);
+        return;
       }
-    }, 500);
+      setToastMessage('Chore created successfully!');
+      setToastVisible(true);
+      setTimeout(() => {
+        if (fromOnboarding) {
+          router.replace('/(onboarding)/chores' as Href);
+        } else {
+          router.back();
+        }
+      }, 500);
+    } finally {
+      setSubmitting(false);
+    }
   }, [
     name,
     icon,
@@ -858,9 +866,18 @@ export default function CreateChoreScreen() {
         {/* ---- Save Button ---- */}
         <Pressable
           onPress={handleSave}
-          style={({ pressed }) => [styles.saveButton, pressed && styles.saveButtonPressed]}
+          disabled={submitting}
+          style={({ pressed }) => [
+            styles.saveButton,
+            pressed && !submitting && styles.saveButtonPressed,
+            submitting && styles.saveButtonDisabled,
+          ]}
         >
-          <Text style={styles.saveButtonText}>Create Chore</Text>
+          {submitting ? (
+            <ActivityIndicator size="small" color={Colors.white} />
+          ) : (
+            <Text style={styles.saveButtonText}>Create Chore</Text>
+          )}
         </Pressable>
       </ScrollView>
 
@@ -1338,6 +1355,9 @@ const styles = StyleSheet.create({
   },
   saveButtonPressed: {
     opacity: 0.7,
+  },
+  saveButtonDisabled: {
+    opacity: 0.5,
   },
   saveButtonText: {
     fontSize: 16,

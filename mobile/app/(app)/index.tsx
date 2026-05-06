@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, ScrollView, Pressable, StyleSheet } from 'react-native';
+import { ActivityIndicator, View, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -42,6 +42,11 @@ export default function Home() {
 
   const choreInstances = useChoreStore(s => s.choreInstances);
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
+  const loading = useChoreStore(s => s.loading);
+  // Show a loading indicator only on the very first fetch — subsequent
+  // refreshes (focus reload, post-create refetch) keep the existing list
+  // visible while the new data lands.
+  const isInitialLoad = loading && choreInstances.length === 0;
 
   const loadGamificationData = useGamificationStore(s => s.load);
   const loadAllowanceData = useAllowanceStore(s => s.load);
@@ -220,114 +225,120 @@ export default function Home() {
         </View>
 
         {/* Grouped chore list */}
-        {profiles.map((profile: Profile) => {
-          const userChores = choresByProfile[profile.id] ?? [];
-          const userCompleted = userChores.filter(c => c.status === 'approved').length;
-          const userPoints = userChores
-            .filter(c => c.status === 'approved')
-            .reduce((sum, c) => sum + (c.rewardPoints ?? 0), 0);
-          const hasAny = userChores.length > 0;
-          const defaultCollapsed = !hasAny;
-          const isCollapsed = collapsedSections[profile.id] ?? defaultCollapsed;
+        {isInitialLoad ? (
+          <View style={styles.loadingPlaceholder}>
+            <ActivityIndicator size="large" color={Colors.primary} />
+          </View>
+        ) : null}
+        {!isInitialLoad &&
+          profiles.map((profile: Profile) => {
+            const userChores = choresByProfile[profile.id] ?? [];
+            const userCompleted = userChores.filter(c => c.status === 'approved').length;
+            const userPoints = userChores
+              .filter(c => c.status === 'approved')
+              .reduce((sum, c) => sum + (c.rewardPoints ?? 0), 0);
+            const hasAny = userChores.length > 0;
+            const defaultCollapsed = !hasAny;
+            const isCollapsed = collapsedSections[profile.id] ?? defaultCollapsed;
 
-          return (
-            <View key={profile.id} style={styles.groupCard}>
-              <Pressable
-                onPress={() => toggleSection(profile.id)}
-                style={styles.groupHeader}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: !isCollapsed }}
-              >
-                <Avatar
-                  name={profile.name}
-                  imageUrl={profile.avatarUrl}
-                  size="sm"
-                  backgroundColor={profile.avatarColor ?? undefined}
-                />
-                <View style={styles.groupText}>
-                  <Text variant="bodyLarge" weight="semiBold">
-                    {profile.name}
-                  </Text>
-                  <View style={styles.groupMeta}>
-                    <Text variant="bodySmall" color={Colors.textSecondary}>
-                      {userCompleted} of {userChores.length} done
+            return (
+              <View key={profile.id} style={styles.groupCard}>
+                <Pressable
+                  onPress={() => toggleSection(profile.id)}
+                  style={styles.groupHeader}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: !isCollapsed }}
+                >
+                  <Avatar
+                    name={profile.name}
+                    imageUrl={profile.avatarUrl}
+                    size="sm"
+                    backgroundColor={profile.avatarColor ?? undefined}
+                  />
+                  <View style={styles.groupText}>
+                    <Text variant="bodyLarge" weight="semiBold">
+                      {profile.name}
                     </Text>
-                    <Text variant="bodySmall" color={Colors.primary} weight="semiBold">
-                      {`+${userPoints} pts`}
+                    <View style={styles.groupMeta}>
+                      <Text variant="bodySmall" color={Colors.textSecondary}>
+                        {userCompleted} of {userChores.length} done
+                      </Text>
+                      <Text variant="bodySmall" color={Colors.primary} weight="semiBold">
+                        {`+${userPoints} pts`}
+                      </Text>
+                    </View>
+                  </View>
+                  <Ionicons
+                    name={isCollapsed ? 'chevron-forward' : 'chevron-down'}
+                    size={20}
+                    color={Colors.textTertiary}
+                  />
+                </Pressable>
+
+                {!isCollapsed && hasAny && (
+                  <View style={styles.choreList}>
+                    {userChores.map(chore => {
+                      const done = chore.status === 'approved';
+                      const isOwn = chore.assignedTo === activeProfileId;
+                      const canTap = isAdmin || isOwn;
+                      return (
+                        <Pressable
+                          key={chore.id}
+                          onPress={
+                            canTap
+                              ? () =>
+                                  router.push({
+                                    pathname: '/(app)/chores/[id]',
+                                    params: { id: chore.id },
+                                  } as Href)
+                              : undefined
+                          }
+                          style={({ pressed }) => [
+                            styles.choreRow,
+                            pressed && canTap && styles.choreRowPressed,
+                          ]}
+                          accessibilityRole={canTap ? 'button' : undefined}
+                          accessibilityLabel={chore.choreName}
+                        >
+                          <View style={[styles.checkbox, done && styles.checkboxDone]}>
+                            {done && <Ionicons name="checkmark" size={14} color={Colors.white} />}
+                          </View>
+                          <EmojiIcon
+                            emoji={chore.icon || '📋'}
+                            size="sm"
+                            containerBg={Colors.emojiTintNeutral}
+                            containerRadius="md"
+                          />
+                          <View style={styles.choreInfo}>
+                            <Text
+                              variant="body"
+                              weight="semiBold"
+                              color={done ? Colors.textTertiary : Colors.textPrimary}
+                              style={done ? styles.struck : undefined}
+                            >
+                              {chore.choreName}
+                            </Text>
+                            <Text variant="bodySmall" color={Colors.textSecondary}>
+                              {formatChoreTime(chore.dueTime)} · {chore.room}
+                            </Text>
+                          </View>
+                          <Chip variant="success" size="sm" label={`+${chore.rewardPoints}`} />
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
+
+                {!isCollapsed && !hasAny && (
+                  <View style={styles.choreList}>
+                    <Text variant="bodySmall" color={Colors.textTertiary}>
+                      No chores due {selectedIsToday ? 'today' : 'that day'}.
                     </Text>
                   </View>
-                </View>
-                <Ionicons
-                  name={isCollapsed ? 'chevron-forward' : 'chevron-down'}
-                  size={20}
-                  color={Colors.textTertiary}
-                />
-              </Pressable>
-
-              {!isCollapsed && hasAny && (
-                <View style={styles.choreList}>
-                  {userChores.map(chore => {
-                    const done = chore.status === 'approved';
-                    const isOwn = chore.assignedTo === activeProfileId;
-                    const canTap = isAdmin || isOwn;
-                    return (
-                      <Pressable
-                        key={chore.id}
-                        onPress={
-                          canTap
-                            ? () =>
-                                router.push({
-                                  pathname: '/(app)/chores/[id]',
-                                  params: { id: chore.id },
-                                } as Href)
-                            : undefined
-                        }
-                        style={({ pressed }) => [
-                          styles.choreRow,
-                          pressed && canTap && styles.choreRowPressed,
-                        ]}
-                        accessibilityRole={canTap ? 'button' : undefined}
-                        accessibilityLabel={chore.choreName}
-                      >
-                        <View style={[styles.checkbox, done && styles.checkboxDone]}>
-                          {done && <Ionicons name="checkmark" size={14} color={Colors.white} />}
-                        </View>
-                        <EmojiIcon
-                          emoji={chore.icon || '📋'}
-                          size="sm"
-                          containerBg={Colors.emojiTintNeutral}
-                          containerRadius="md"
-                        />
-                        <View style={styles.choreInfo}>
-                          <Text
-                            variant="body"
-                            weight="semiBold"
-                            color={done ? Colors.textTertiary : Colors.textPrimary}
-                            style={done ? styles.struck : undefined}
-                          >
-                            {chore.choreName}
-                          </Text>
-                          <Text variant="bodySmall" color={Colors.textSecondary}>
-                            {formatChoreTime(chore.dueTime)} · {chore.room}
-                          </Text>
-                        </View>
-                        <Chip variant="success" size="sm" label={`+${chore.rewardPoints}`} />
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              )}
-
-              {!isCollapsed && !hasAny && (
-                <View style={styles.choreList}>
-                  <Text variant="bodySmall" color={Colors.textTertiary}>
-                    No chores due {selectedIsToday ? 'today' : 'that day'}.
-                  </Text>
-                </View>
-              )}
-            </View>
-          );
-        })}
+                )}
+              </View>
+            );
+          })}
 
         {/* Yesterday's Recap — preserved per "functionality survives the restyle" */}
         {yesterdayRecap && (
@@ -461,6 +472,13 @@ const styles = StyleSheet.create({
   },
   struck: {
     textDecorationLine: 'line-through',
+  },
+
+  // Loading placeholder for initial chore-list load
+  loadingPlaceholder: {
+    paddingVertical: Spacing.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   // Recap
