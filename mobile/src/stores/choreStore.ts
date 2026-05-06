@@ -93,14 +93,26 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   },
 
   loadFromApi: async () => {
+    console.log('[STORE] loadFromApi START');
     set({ loading: true });
     try {
       const [chores, choreInstances] = await Promise.all([
         choresApi.listChores(),
         choresApi.listInstances(),
       ]);
+      const today = new Date().toISOString().split('T')[0];
+      const todayInstances = choreInstances.filter(ci => ci.dueDate === today);
+      console.log('[STORE] loadFromApi RESULT:', {
+        choresCount: chores.length,
+        instancesCount: choreInstances.length,
+        today,
+        todayInstancesCount: todayInstances.length,
+        sampleInstance: choreInstances[0],
+      });
       set({ chores, choreInstances, loading: false });
-    } catch {
+      console.log('[STORE] loadFromApi STATE SET');
+    } catch (err) {
+      console.error('[STORE] loadFromApi FAILED:', err);
       set({ loading: false });
     }
   },
@@ -307,20 +319,34 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   // that silently failed to generate at create time still gets healed
   // even if other chores already cover the future-instance check.
   generateInstancesIfNeeded: async () => {
+    console.log('[STORE] generateInstancesIfNeeded START');
     const { choreInstances, lastInstanceGeneration } = get();
     const today = format(new Date(), 'yyyy-MM-dd');
     const hasAnyFutureInstances = choreInstances.some(ci => ci.dueDate >= today);
     const sixHours = 6 * 60 * 60 * 1000;
     const stale = Date.now() - lastInstanceGeneration > sixHours;
+    console.log('[STORE] generateInstancesIfNeeded CHECK:', {
+      today,
+      currentInstancesCount: choreInstances.length,
+      hasAnyFutureInstances,
+      lastInstanceGeneration,
+      stale,
+      willTrigger: !(hasAnyFutureInstances && !stale),
+    });
 
-    if (hasAnyFutureInstances && !stale) return;
+    if (hasAnyFutureInstances && !stale) {
+      console.log('[STORE] generateInstancesIfNeeded SKIPPING');
+      return;
+    }
 
     try {
+      console.log('[STORE] generateInstancesIfNeeded TRIGGERING');
       await choresApi.triggerInstanceGeneration();
       set({ lastInstanceGeneration: Date.now() });
       await get().loadFromApi();
+      console.log('[STORE] generateInstancesIfNeeded DONE');
     } catch (err) {
-      console.warn('generateInstancesIfNeeded failed', err);
+      console.error('[STORE] generateInstancesIfNeeded FAILED:', err);
     }
   },
 
