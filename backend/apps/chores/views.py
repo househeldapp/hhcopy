@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import logging
+from datetime import UTC, date, datetime, timedelta
 
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
@@ -17,6 +18,9 @@ from apps.notifications.services import notify, notify_admins
 from apps.users.models import Household, Profile
 
 from .models import Chore, ChoreInstance
+from .services import generate_instances_for_chore
+
+logger = logging.getLogger(__name__)
 
 
 def _instance_reward_points(instance) -> int:
@@ -64,7 +68,18 @@ class ChoreViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         household = _household_for(self.request)
-        serializer.save(household=household)
+        chore = serializer.save(household=household)
+        # Generate instances for the next 14 days so newly-created recurring
+        # chores show up on Home / My Chores immediately, not just after the
+        # nightly cron. Failure must NEVER block chore creation.
+        try:
+            generate_instances_for_chore(
+                chore=chore,
+                start_date=date.today(),
+                end_date=date.today() + timedelta(days=14),
+            )
+        except Exception as exc:  # noqa: BLE001 — best-effort
+            logger.error("Instance generation failed for chore %s: %s", chore.id, exc)
 
     @action(detail=True, methods=["get", "post"], url_path="request-assignments")
     def request_assignments(self, request: Request, pk=None) -> Response:
