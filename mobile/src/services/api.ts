@@ -87,7 +87,10 @@ async function refreshAccessToken(): Promise<string | null> {
 export const api: AxiosInstance = axios.create({
   baseURL: `${BASE_URL}/api`,
   headers: { 'Content-Type': 'application/json' },
-  timeout: 10_000,
+  // 60s — Heroku can take 10+ seconds to respond on first hit after dyno
+  // sleep. The previous 10s caused loadFromApi to time out and the bare
+  // catch swallowed the error, leaving the store empty and the UI on 0/0.
+  timeout: 60_000,
 });
 
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
