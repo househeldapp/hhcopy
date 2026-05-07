@@ -5,3 +5,6 @@ export { CalendarWeek } from './CalendarWeek';
 export { CalendarWeekView } from './CalendarWeekView';
 export { CalendarDay } from './CalendarDay';
 export { ChoreChart } from './ChoreChart';
+export { ChoreStatusDot } from './ChoreStatusDot';
+export { ChartSectionHeader } from './ChartSectionHeader';
+export { ChartSubRow } from './ChartSubRow';
