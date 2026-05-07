@@ -2,14 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   View,
   ScrollView,
-  Pressable,
   StyleSheet,
-  Dimensions,
   ActionSheetIOS,
   Alert,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import {
   format,
@@ -20,65 +18,28 @@ import {
   isBefore,
   startOfDay,
 } from 'date-fns';
-import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
+import { Colors, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
 import { EffortDots } from '../chores/EffortDots';
-import { Text } from '../ui';
+import { Avatar, Text } from '../ui';
+import { ChoreStatusDot, type ChoreStatusDotStatus } from './ChoreStatusDot';
+import { ChartSectionHeader, CHART_SECTION_HEADER_HEIGHT } from './ChartSectionHeader';
+import { ChartSubRow, CHART_SUB_ROW_HEIGHT } from './ChartSubRow';
 import type { ChoreInstance } from '../../types';
 import type { Href } from 'expo-router';
 
-const PROFILE_COLORS: Record<string, string> = {
-  'p-001': Colors.accent,
-  'p-002': Colors.primary,
-  'p-003': Colors.warning,
-  'p-004': Colors.success,
-};
-
-const ROW_HEIGHT = 44;
-const HEADER_ROW_HEIGHT = 44;
+const ROW_HEIGHT = CHART_SUB_ROW_HEIGHT;
+const HEADER_ROW_HEIGHT = CHART_SECTION_HEADER_HEIGHT;
 const DATE_HEADER_HEIGHT = 48;
-const DOT_SIZE = 22;
 const DAYS_BEFORE = 30;
 const DAYS_AFTER = 30;
-const NAME_COL_WIDTH = Math.min(Math.max(Dimensions.get('window').width * 0.5, 160), 260);
 
-function getProfileColor(profileId: string): string {
-  return PROFILE_COLORS[profileId] ?? Colors.textTertiary;
+function instanceToStatus(instance: ChoreInstance | undefined): ChoreStatusDotStatus {
+  if (!instance) return 'empty';
+  if (instance.status === 'approved') return 'approved';
+  if (instance.status === 'awaiting_approval') return 'awaiting_approval';
+  return 'incomplete';
 }
-
-function getInitials(name: string): string {
-  return name
-    .split(' ')
-    .map(w => w[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2);
-}
-
-function MiniAvatar({ name, profileId }: { name: string; profileId: string }) {
-  const color = getProfileColor(profileId);
-  return (
-    <View style={[avatarStyles.circle, { backgroundColor: color }]}>
-      <Text weight="bold" color={Colors.white} style={avatarStyles.text}>
-        {getInitials(name)}
-      </Text>
-    </View>
-  );
-}
-
-const avatarStyles = StyleSheet.create({
-  circle: {
-    width: 24,
-    height: 24,
-    borderRadius: BorderRadius.circle,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  // Avatar initials sit in a 24px circle, smaller than the caption token.
-  text: {
-    fontSize: 10,
-  },
-});
 
 interface DotCellProps {
   instance: ChoreInstance | undefined;
@@ -87,43 +48,16 @@ interface DotCellProps {
   onPress?: (instance: ChoreInstance) => void;
 }
 
+// Thin wrapper: the cell holds the layout slot for the grid; the dot
+// inside is the shared ChoreStatusDot.
 function DotCell({ instance, cellWidth, isPast, onPress }: DotCellProps) {
-  if (!instance) {
-    return <View style={[dotStyles.cell, { width: cellWidth }, isPast && dotStyles.cellPast]} />;
-  }
-
-  const isApproved = instance.status === 'approved';
-  const isPending = instance.status === 'awaiting_approval';
-
-  let content: React.ReactNode;
-  if (isApproved) {
-    content = (
-      <View style={[dotStyles.filledDot, { backgroundColor: Colors.success }]}>
-        <Ionicons name="checkmark" size={12} color={Colors.white} />
-      </View>
-    );
-  } else if (isPending) {
-    content = (
-      <View style={[dotStyles.filledDot, { backgroundColor: Colors.warning }]}>
-        <Ionicons name="time" size={12} color={Colors.white} />
-      </View>
-    );
-  } else {
-    content = <View style={dotStyles.emptyDot} />;
-  }
+  const status = instanceToStatus(instance);
+  const handlePress = instance && onPress ? () => onPress(instance) : undefined;
 
   return (
-    <Pressable
-      onPress={() => onPress?.(instance)}
-      style={({ pressed }) => [
-        dotStyles.cell,
-        { width: cellWidth },
-        isPast && dotStyles.cellPast,
-        pressed && dotStyles.cellPressed,
-      ]}
-    >
-      {content}
-    </Pressable>
+    <View style={[dotStyles.cell, { width: cellWidth }, isPast && dotStyles.cellPast]}>
+      <ChoreStatusDot status={status} onPress={handlePress} />
+    </View>
   );
 }
 
@@ -136,24 +70,6 @@ const dotStyles = StyleSheet.create({
   cellPast: {
     opacity: 0.6,
   },
-  cellPressed: {
-    opacity: 0.6,
-  },
-  emptyDot: {
-    width: DOT_SIZE,
-    height: DOT_SIZE,
-    borderRadius: DOT_SIZE / 2,
-    borderWidth: 2,
-    borderColor: Colors.border,
-    backgroundColor: 'transparent',
-  },
-  filledDot: {
-    width: DOT_SIZE,
-    height: DOT_SIZE,
-    borderRadius: DOT_SIZE / 2,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
 });
 
 export function ChoreChart() {
@@ -164,6 +80,22 @@ export function ChoreChart() {
   const profiles = useProfileStore(s => s.profiles);
   const completeChore = useChoreStore(s => s.completeChore);
   const markIncomplete = useChoreStore(s => s.markIncomplete);
+
+  const { width: viewportWidth } = useWindowDimensions();
+
+  // Responsive sizing — name column shrinks on narrow phones; cell width
+  // shoots for ~7 visible day columns on phones, ~14 on wider screens.
+  const nameColWidth = useMemo(() => {
+    if (viewportWidth < 400) return 120;
+    if (viewportWidth < 600) return 160;
+    return 220;
+  }, [viewportWidth]);
+
+  const cellWidth = useMemo(() => {
+    const available = viewportWidth - nameColWidth;
+    const targetColumns = viewportWidth < 600 ? 7 : 14;
+    return Math.max(36, Math.floor(available / targetColumns));
+  }, [viewportWidth, nameColWidth]);
 
   const handleDotPress = useCallback(
     (instance: ChoreInstance) => {
@@ -213,16 +145,18 @@ export function ChoreChart() {
     [today]
   );
 
-  const cellWidth = 40;
   const totalGridWidth = cellWidth * totalDays;
 
+  // Initial scroll lands today flush against the left edge of the grid
+  // window. Previously we offset by -60 to show a sliver of past, but
+  // that always clipped the leftmost visible column.
   const initialScrollDone = useRef(false);
   useEffect(() => {
     if (!initialScrollDone.current) {
       const todayOffset = DAYS_BEFORE * cellWidth;
       setTimeout(() => {
-        headerScrollRef.current?.scrollTo({ x: todayOffset - 60, animated: false });
-        bodyScrollRef.current?.scrollTo({ x: todayOffset - 60, animated: false });
+        headerScrollRef.current?.scrollTo({ x: todayOffset, animated: false });
+        bodyScrollRef.current?.scrollTo({ x: todayOffset, animated: false });
       }, 100);
       initialScrollDone.current = true;
     }
@@ -297,23 +231,19 @@ export function ChoreChart() {
           type: 'section',
           id: `sh-${section.id}`,
           label: (
-            <Pressable onPress={() => toggleCollapse(section.id)} style={styles.sectionHeader}>
-              <MiniAvatar name={profile.name} profileId={profile.id} />
-              <Text
-                variant="bodySmall"
-                weight="semiBold"
-                style={styles.sectionHeaderText}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {profile.name}
-              </Text>
-              <Ionicons
-                name={isExpanded ? 'chevron-down' : 'chevron-forward'}
-                size={14}
-                color={Colors.textTertiary}
-              />
-            </Pressable>
+            <ChartSectionHeader
+              leading={
+                <Avatar
+                  name={profile.name}
+                  imageUrl={profile.avatarUrl}
+                  backgroundColor={profile.avatarColor ?? undefined}
+                  size="xs"
+                />
+              }
+              label={profile.name}
+              expanded={isExpanded}
+              onToggle={() => toggleCollapse(section.id)}
+            />
           ),
         });
         if (isExpanded) {
@@ -322,21 +252,11 @@ export function ChoreChart() {
               type: 'sub',
               id: `sr-${profile.id}-${chore.id}`,
               label: (
-                <Pressable
-                  style={styles.subRowLabel}
+                <ChartSubRow
+                  leading={<EffortDots level={chore.effortLevel} size={6} />}
+                  label={chore.name}
                   onPress={() => router.push(`/(app)/chores/${chore.id}` as Href)}
-                >
-                  <EffortDots level={chore.effortLevel} size={6} />
-                  <Text
-                    variant="caption"
-                    color={Colors.textSecondary}
-                    style={styles.subRowText}
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                  >
-                    {chore.name}
-                  </Text>
-                </Pressable>
+                />
               ),
               profileId: profile.id,
               choreId: chore.id,
@@ -349,23 +269,12 @@ export function ChoreChart() {
           type: 'section',
           id: `sh-${section.id}`,
           label: (
-            <Pressable onPress={() => toggleCollapse(section.id)} style={styles.sectionHeader}>
-              <EffortDots level={chore.effortLevel} size={6} />
-              <Text
-                variant="bodySmall"
-                weight="semiBold"
-                style={styles.sectionHeaderText}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {chore.name}
-              </Text>
-              <Ionicons
-                name={isExpanded ? 'chevron-down' : 'chevron-forward'}
-                size={14}
-                color={Colors.textTertiary}
-              />
-            </Pressable>
+            <ChartSectionHeader
+              leading={<EffortDots level={chore.effortLevel} size={6} />}
+              label={chore.name}
+              expanded={isExpanded}
+              onToggle={() => toggleCollapse(section.id)}
+            />
           ),
         });
         if (isExpanded) {
@@ -374,18 +283,17 @@ export function ChoreChart() {
               type: 'sub',
               id: `sr-${p.id}-${chore.id}`,
               label: (
-                <View style={styles.subRowLabel}>
-                  <MiniAvatar name={p.name} profileId={p.id} />
-                  <Text
-                    variant="caption"
-                    color={Colors.textSecondary}
-                    style={styles.subRowText}
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                  >
-                    {p.name}
-                  </Text>
-                </View>
+                <ChartSubRow
+                  leading={
+                    <Avatar
+                      name={p.name}
+                      imageUrl={p.avatarUrl}
+                      backgroundColor={p.avatarColor ?? undefined}
+                      size="xs"
+                    />
+                  }
+                  label={p.name}
+                />
               ),
               profileId: p.id,
               choreId: chore.id,
@@ -404,7 +312,7 @@ export function ChoreChart() {
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
-        <View style={styles.headerSpacer} />
+        <View style={[styles.headerSpacer, { width: nameColWidth }]} />
         <ScrollView
           ref={headerScrollRef}
           horizontal
@@ -451,7 +359,7 @@ export function ChoreChart() {
         nestedScrollEnabled
       >
         <View style={styles.bodyColumns}>
-          <View style={styles.nameColumn}>
+          <View style={[styles.nameColumn, { width: nameColWidth }]}>
             {rows.map(row => (
               <View
                 key={row.id}
@@ -512,7 +420,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceSecondary,
   },
   headerSpacer: {
-    width: NAME_COL_WIDTH,
     height: DATE_HEADER_HEIGHT,
     borderRightWidth: StyleSheet.hairlineWidth,
     borderRightColor: Colors.border,
@@ -529,7 +436,6 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   dateDayAbbr: {
-    fontSize: 9,
     marginTop: 1,
   },
   bodyVertical: {
@@ -539,7 +445,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   nameColumn: {
-    width: NAME_COL_WIDTH,
     borderRightWidth: StyleSheet.hairlineWidth,
     borderRightColor: Colors.border,
   },
@@ -548,31 +453,6 @@ const styles = StyleSheet.create({
   },
   subNameCell: {
     height: ROW_HEIGHT,
-  },
-  sectionHeader: {
-    height: HEADER_ROW_HEIGHT,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.xs,
-    gap: 4,
-    backgroundColor: Colors.surfaceSecondary,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.border,
-  },
-  sectionHeaderText: {
-    flex: 1,
-  },
-  subRowLabel: {
-    height: ROW_HEIGHT,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.xs,
-    gap: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.border,
-  },
-  subRowText: {
-    flex: 1,
   },
   gridRow: {
     flexDirection: 'row',
