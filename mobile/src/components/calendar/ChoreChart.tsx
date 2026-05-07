@@ -1,14 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  View,
-  ScrollView,
-  Pressable,
-  StyleSheet,
-  ActionSheetIOS,
-  Alert,
-  Platform,
-  type LayoutChangeEvent,
-} from 'react-native';
+import { View, ScrollView, StyleSheet, type LayoutChangeEvent } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   format,
@@ -49,35 +40,18 @@ interface DotCellProps {
   onPress?: (instance: ChoreInstance) => void;
 }
 
-// Cell wraps the entire grid slot in a Pressable so the press target
-// is the full cellWidth × ROW_HEIGHT — matches the original DotCell
-// behaviour. ChoreStatusDot is purely visual inside the cell.
+// Cell holds the layout slot. The Pressable lives inside ChoreStatusDot
+// so react-native-web reliably attaches the click handler to the dot
+// element itself rather than a nested ScrollView descendant whose
+// pointer events were getting swallowed.
 function DotCell({ instance, cellWidth, isPast, onPress }: DotCellProps) {
   const status = instanceToStatus(instance);
   const handlePress = instance && onPress ? () => onPress(instance) : undefined;
 
-  // Empty cells don't get a Pressable — nothing to press.
-  if (!handlePress) {
-    return (
-      <View style={[dotStyles.cell, { width: cellWidth }, isPast && dotStyles.cellPast]}>
-        <ChoreStatusDot status={status} />
-      </View>
-    );
-  }
-
   return (
-    <Pressable
-      onPress={handlePress}
-      style={({ pressed }) => [
-        dotStyles.cell,
-        { width: cellWidth },
-        isPast && dotStyles.cellPast,
-        pressed && dotStyles.cellPressed,
-      ]}
-      accessibilityRole="button"
-    >
-      <ChoreStatusDot status={status} />
-    </Pressable>
+    <View style={[dotStyles.cell, { width: cellWidth }, isPast && dotStyles.cellPast]}>
+      <ChoreStatusDot status={status} onPress={handlePress} />
+    </View>
   );
 }
 
@@ -88,9 +62,6 @@ const dotStyles = StyleSheet.create({
     alignItems: 'center',
   },
   cellPast: {
-    opacity: 0.6,
-  },
-  cellPressed: {
     opacity: 0.6,
   },
 });
@@ -134,35 +105,21 @@ export function ChoreChart() {
 
   const isAdmin = useProfileStore(s => s.activeProfile?.role) === 'admin';
 
+  // Direct toggle: tap an incomplete circle to complete it (auto-approved
+  // since admin is acting on behalf of the assignee), tap an approved
+  // circle to revert to incomplete. awaiting_approval is a no-op — the
+  // grown-up has to use the proper approvals flow to confirm or reject.
   const handleDotPress = useCallback(
     (instance: ChoreInstance) => {
-      const options = ['View details', 'Mark complete', 'Mark incomplete', 'Cancel'];
-      const handle = (index: number) => {
-        if (index === 0) {
-          router.push(`/(app)/chores/${instance.id}` as Href);
-        } else if (index === 1) {
-          completeChore(instance.id, instance.checklistCompleted, instance.photos, {
-            autoApprove: true,
-          });
-        } else if (index === 2) {
-          markIncomplete(instance.id);
-        }
-      };
-      if (Platform.OS === 'ios') {
-        ActionSheetIOS.showActionSheetWithOptions(
-          { options, cancelButtonIndex: 3, title: instance.choreName },
-          handle
-        );
-      } else {
-        Alert.alert(instance.choreName, undefined, [
-          { text: 'View details', onPress: () => handle(0) },
-          { text: 'Mark complete', onPress: () => handle(1) },
-          { text: 'Mark incomplete', onPress: () => handle(2) },
-          { text: 'Cancel', style: 'cancel' },
-        ]);
+      if (instance.status === 'approved') {
+        markIncomplete(instance.id);
+      } else if (instance.status === 'incomplete' || !instance.status) {
+        completeChore(instance.id, instance.checklistCompleted, instance.photos, {
+          autoApprove: true,
+        });
       }
     },
-    [router, completeChore, markIncomplete]
+    [completeChore, markIncomplete]
   );
 
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
