@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   View,
   ScrollView,
+  Pressable,
   StyleSheet,
   ActionSheetIOS,
   Alert,
   Platform,
-  useWindowDimensions,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
@@ -48,16 +49,35 @@ interface DotCellProps {
   onPress?: (instance: ChoreInstance) => void;
 }
 
-// Thin wrapper: the cell holds the layout slot for the grid; the dot
-// inside is the shared ChoreStatusDot.
+// Cell wraps the entire grid slot in a Pressable so the press target
+// is the full cellWidth × ROW_HEIGHT — matches the original DotCell
+// behaviour. ChoreStatusDot is purely visual inside the cell.
 function DotCell({ instance, cellWidth, isPast, onPress }: DotCellProps) {
   const status = instanceToStatus(instance);
   const handlePress = instance && onPress ? () => onPress(instance) : undefined;
 
+  // Empty cells don't get a Pressable — nothing to press.
+  if (!handlePress) {
+    return (
+      <View style={[dotStyles.cell, { width: cellWidth }, isPast && dotStyles.cellPast]}>
+        <ChoreStatusDot status={status} />
+      </View>
+    );
+  }
+
   return (
-    <View style={[dotStyles.cell, { width: cellWidth }, isPast && dotStyles.cellPast]}>
-      <ChoreStatusDot status={status} onPress={handlePress} />
-    </View>
+    <Pressable
+      onPress={handlePress}
+      style={({ pressed }) => [
+        dotStyles.cell,
+        { width: cellWidth },
+        isPast && dotStyles.cellPast,
+        pressed && dotStyles.cellPressed,
+      ]}
+      accessibilityRole="button"
+    >
+      <ChoreStatusDot status={status} />
+    </Pressable>
   );
 }
 
@@ -68,6 +88,9 @@ const dotStyles = StyleSheet.create({
     alignItems: 'center',
   },
   cellPast: {
+    opacity: 0.6,
+  },
+  cellPressed: {
     opacity: 0.6,
   },
 });
@@ -81,21 +104,35 @@ export function ChoreChart() {
   const completeChore = useChoreStore(s => s.completeChore);
   const markIncomplete = useChoreStore(s => s.markIncomplete);
 
-  const { width: viewportWidth } = useWindowDimensions();
+  // Measure the chart container's actual width via onLayout. On web with
+  // the iPhone-mockup frame, useWindowDimensions returns the full browser
+  // width (~1400 px) while the chart only has ~390 px to render in.
+  // containerWidth is the truthful "space the chart actually has".
+  const [containerWidth, setContainerWidth] = useState(0);
+  const handleLayout = useCallback((e: LayoutChangeEvent) => {
+    const w = Math.round(e.nativeEvent.layout.width);
+    setContainerWidth(prev => (prev === w ? prev : w));
+  }, []);
 
-  // Responsive sizing — name column shrinks on narrow phones; cell width
-  // shoots for ~7 visible day columns on phones, ~14 on wider screens.
+  // Sizing thresholds run off containerWidth, not the viewport. Pre-
+  // measurement (containerWidth === 0) we fall through to safe defaults
+  // so the first paint isn't wildly wrong; the post-layout re-render
+  // snaps to the correct size.
   const nameColWidth = useMemo(() => {
-    if (viewportWidth < 400) return 120;
-    if (viewportWidth < 600) return 160;
+    if (containerWidth === 0) return 160;
+    if (containerWidth < 400) return 120;
+    if (containerWidth < 600) return 160;
     return 220;
-  }, [viewportWidth]);
+  }, [containerWidth]);
 
   const cellWidth = useMemo(() => {
-    const available = viewportWidth - nameColWidth;
-    const targetColumns = viewportWidth < 600 ? 7 : 14;
+    if (containerWidth === 0) return 40;
+    const available = containerWidth - nameColWidth;
+    const targetColumns = containerWidth < 600 ? 7 : 14;
     return Math.max(36, Math.floor(available / targetColumns));
-  }, [viewportWidth, nameColWidth]);
+  }, [containerWidth, nameColWidth]);
+
+  const isAdmin = useProfileStore(s => s.activeProfile?.role) === 'admin';
 
   const handleDotPress = useCallback(
     (instance: ChoreInstance) => {
@@ -255,7 +292,11 @@ export function ChoreChart() {
                 <ChartSubRow
                   leading={<EffortDots level={chore.effortLevel} size={6} />}
                   label={chore.name}
-                  onPress={() => router.push(`/(app)/chores/${chore.id}` as Href)}
+                  onPress={
+                    isAdmin
+                      ? () => router.push(`/(admin)/chores/detail/${chore.id}` as Href)
+                      : undefined
+                  }
                 />
               ),
               profileId: profile.id,
@@ -303,14 +344,14 @@ export function ChoreChart() {
       }
     }
     return result;
-  }, [sections, collapsed, toggleCollapse, router]);
+  }, [sections, collapsed, toggleCollapse, router, isAdmin]);
 
   const handleBodyScroll = useCallback((e: { nativeEvent: { contentOffset: { x: number } } }) => {
     headerScrollRef.current?.scrollTo({ x: e.nativeEvent.contentOffset.x, animated: false });
   }, []);
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={handleLayout}>
       <View style={styles.headerRow}>
         <View style={[styles.headerSpacer, { width: nameColWidth }]} />
         <ScrollView
