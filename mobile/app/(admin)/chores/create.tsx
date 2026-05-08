@@ -21,6 +21,7 @@ import {
   CHORE_ICON_CATEGORIES,
 } from '../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { Avatar } from '../../../src/components/ui';
 import {
   SuggestionPicker,
@@ -307,15 +308,14 @@ export default function CreateChoreScreen() {
 
     setSubmitting(true);
     try {
-      const created = await createChore(newChore);
-      if (!created) {
-        setToastMessage('Failed to create chore. Please try again.');
-        setToastVisible(true);
-        setSubmitting(false);
-        return;
-      }
+      await createChore(newChore);
       setToastMessage('Chore created successfully!');
       setToastVisible(true);
+      // Intentionally do NOT setSubmitting(false) on success — the screen
+      // unmounts via the setTimeout below, and re-enabling the button
+      // before that fires opens a 500ms double-tap window where a second
+      // identical chore could be created. The screen leaving is the
+      // safe end-state.
       setTimeout(() => {
         if (fromOnboarding) {
           router.replace('/(onboarding)/chores' as Href);
@@ -323,7 +323,8 @@ export default function CreateChoreScreen() {
           router.back();
         }
       }, 500);
-    } finally {
+    } catch (err) {
+      apiErrorAlert(err, 'Failed to create chore');
       setSubmitting(false);
     }
   }, [
@@ -619,31 +620,17 @@ export default function CreateChoreScreen() {
         <View style={styles.formSection}>
           <Text style={styles.sectionTitle}>Schedule</Text>
 
-          {/* Schedule Type Segmented Control */}
-          <View style={styles.segmentedControl}>
-            {SCHEDULE_TYPES.map(st => (
-              <Pressable
-                key={st.value}
-                onPress={() => {
-                  setScheduleType(st.value);
-                  if (st.value === 'on_request') setRotationMode('same');
-                }}
-                style={[
-                  styles.segmentButton,
-                  scheduleType === st.value && styles.segmentButtonActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    scheduleType === st.value && styles.segmentTextActive,
-                  ]}
-                >
-                  {st.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          {/* Schedule Type — recurring vs on-request. Adopting the shared
+              SegmentedToggle keeps this in lockstep with the same control
+              elsewhere; the inline version was identical visually. */}
+          <SegmentedToggle
+            options={SCHEDULE_TYPES}
+            value={scheduleType}
+            onChange={value => {
+              setScheduleType(value);
+              if (value === 'on_request') setRotationMode('same');
+            }}
+          />
 
           {/* Recurring config */}
           {scheduleType === 'recurring' && (
@@ -715,7 +702,11 @@ export default function CreateChoreScreen() {
 
             {/* Same Schedule / Rotate toggle — at the top of the section.
                 Shown when 2+ members selected (recurring only, since on-request
-                is its own branch above). */}
+                is its own branch above).
+                Kept as inline Pressables (not SegmentedToggle) because each
+                option carries an Ionicon, and SegmentedToggle takes
+                label-only options. Adding icon support to SegmentedToggle
+                is deferred to its own follow-up. */}
             {selectedAssignees.length >= 2 && scheduleType === 'recurring' && (
               <View style={styles.rotationContainer}>
                 <Text style={styles.fieldLabel}>Assignment Mode</Text>
@@ -1185,35 +1176,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontFamily: 'Nunito_500Medium',
     color: Colors.primary,
-  },
-
-  // -- Segmented control ----------------------------------------------------
-  segmentedControl: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surfaceSecondary,
-    borderRadius: BorderRadius.md,
-    padding: 4,
-  },
-  segmentButton: {
-    flex: 1,
-    height: 44,
-    borderRadius: BorderRadius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentButtonActive: {
-    backgroundColor: Colors.surface,
-    ...Shadows.sm,
-  } as ViewStyle,
-  segmentText: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontFamily: 'Nunito_500Medium',
-    color: Colors.textSecondary,
-  },
-  segmentTextActive: {
-    color: Colors.primary,
-    fontFamily: 'Nunito_600SemiBold',
   },
 
   // -- On-Request config ----------------------------------------------------

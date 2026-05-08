@@ -73,6 +73,17 @@ class Chore(models.Model):
     class Meta:
         db_table = "chores"
         ordering = ["name"]
+        constraints = [
+            # Active chores must have a unique name per household. Inactive
+            # (deactivated) rows are allowed to share names so historical
+            # dupes that were deactivated by the 0004 dedup migration don't
+            # block the constraint.
+            models.UniqueConstraint(
+                fields=["household", "name"],
+                condition=models.Q(is_active=True),
+                name="unique_active_chore_name_per_household",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.name} ({self.household.name})"
@@ -160,4 +171,12 @@ class ChoreInstance(models.Model):
         indexes = [
             models.Index(fields=["assigned_to", "due_date"]),
             models.Index(fields=["status"]),
+        ]
+        constraints = [
+            # One instance per (chore, assignee, day). Closes the .exists()/
+            # .create() race in generate_instances_for_chore at the DB level.
+            models.UniqueConstraint(
+                fields=["chore", "assigned_to", "due_date"],
+                name="unique_chore_instance_per_day",
+            ),
         ]

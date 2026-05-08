@@ -59,7 +59,7 @@ interface ChoreState {
   kidRequestChore: (choreId: string, profileId: string) => Promise<ChoreInstance | null>;
   acceptKidRequest: (instanceId: string, rewardPoints?: number | null) => Promise<void>;
   declineKidRequest: (instanceId: string, feedback?: string) => Promise<void>;
-  createChore: (chore: Chore) => Promise<Chore | null>;
+  createChore: (chore: Chore) => Promise<Chore>;
   updateChore: (choreId: string, updates: Partial<Chore>) => Promise<void>;
   deleteChore: (choreId: string) => Promise<void>;
   generateInstancesIfNeeded: () => Promise<void>;
@@ -269,8 +269,12 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       await get().generateInstancesIfNeeded();
       return created;
     } catch (err) {
+      // Re-throw so callers can surface the specific backend error message
+      // (e.g. "A chore with this name already exists in your household.")
+      // via apiErrorAlert. Onboarding's Promise.allSettled handles the
+      // rejected branch in the same way it previously handled `value=null`.
       console.warn('createChore failed', err);
-      return null;
+      throw err;
     }
   },
 
