@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from apps.users.models import Household
+
 from .models import Redemption, Reward
 
 
@@ -26,6 +28,22 @@ class RewardSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = ["id", "household", "created_at"]
+
+    def validate_name(self, value):
+        # Mirrors ChoreSerializer.validate_name — surface a clean 400 before
+        # the partial unique constraint raises IntegrityError.
+        request = self.context.get("request")
+        if request is None or not request.user.is_authenticated:
+            return value
+        household = Household.objects.filter(owner=request.user).first()
+        if household is None:
+            return value
+        qs = Reward.objects.filter(household=household, name=value, is_active=True)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("A reward with this name already exists in your household.")
+        return value
 
 
 class RedemptionSerializer(serializers.ModelSerializer):

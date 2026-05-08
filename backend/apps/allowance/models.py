@@ -64,10 +64,22 @@ class AllowancePayment(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     processed_at = models.DateTimeField(null=True, blank=True)
+    # Idempotency: clients may retry pay-attempts on flaky networks. The
+    # client supplies a UUID per logical attempt; if a payment already
+    # exists with that key, the view returns the existing row instead of
+    # creating a new one. Empty key = idempotency disabled (legacy rows).
+    idempotency_key = models.CharField(max_length=64, blank=True, default="", db_index=True)
 
     class Meta:
         db_table = "allowance_payments"
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["idempotency_key"],
+                condition=models.Q(idempotency_key__gt=""),
+                name="unique_allowance_payment_idempotency_key",
+            ),
+        ]
 
 
 class PointAdjustment(models.Model):
@@ -107,7 +119,15 @@ class PointTransaction(models.Model):
     amount = models.IntegerField()
     reference_id = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    idempotency_key = models.CharField(max_length=64, blank=True, default="", db_index=True)
 
     class Meta:
         db_table = "point_transactions"
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["idempotency_key"],
+                condition=models.Q(idempotency_key__gt=""),
+                name="unique_point_transaction_idempotency_key",
+            ),
+        ]

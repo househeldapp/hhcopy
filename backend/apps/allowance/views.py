@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from django.db import transaction
+from django.db.models import F
+from django.db.models.functions import Greatest
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -63,6 +65,12 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def pay(self, request: Request, pk=None) -> Response:
         payment = self.get_object()
+        # Idempotency: client retries on flaky networks send the same key.
+        # If the stored key matches, return the current state regardless of
+        # status — that's the whole point of idempotency keys.
+        idempotency_key = request.data.get("idempotency_key", "") or ""
+        if idempotency_key and payment.idempotency_key == idempotency_key:
+            return Response(AllowancePaymentSerializer(payment).data)
         if payment.status != AllowancePayment.Status.PENDING:
             raise ValidationError("Only pending payments can be paid.")
         processor_id = request.data.get("processor_profile_id")
@@ -73,18 +81,21 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
         payment.status = AllowancePayment.Status.PAID
         payment.processed_at = now
         payment.processed_by = processor
+        if idempotency_key:
+            payment.idempotency_key = idempotency_key
         payment.save()
 
-        # Add points and log transaction
+        # Atomic credit so concurrent allowance pays for the same profile
+        # don't lose increments.
         profile = payment.profile
-        profile.points_balance += payment.amount
-        profile.save(update_fields=["points_balance"])
+        Profile.objects.filter(pk=profile.pk).update(points_balance=F("points_balance") + payment.amount)
         PointTransaction.objects.create(
             profile=profile,
             type=PointTransaction.Type.ALLOWANCE_PAID,
             description=payment.period_label or "Allowance payout",
             amount=payment.amount,
             reference_id=payment.id,
+            idempotency_key=idempotency_key,
         )
         period_suffix = f" for {payment.period_label}" if payment.period_label else ""
         notify(
@@ -139,6 +150,24 @@ class PointAdjustmentViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def create(self, request: Request, *args, **kwargs) -> Response:
+        # Idempotency: if the client supplies a key matching a prior
+        # adjustment we already booked, return the existing row instead
+        # of double-booking points.
+        idempotency_key = request.data.get("idempotency_key", "") or ""
+        if idempotency_key:
+            prior = (
+                PointTransaction.objects.filter(
+                    idempotency_key=idempotency_key,
+                    type=PointTransaction.Type.MANUAL_ADJUSTMENT,
+                )
+                .order_by("-created_at")
+                .first()
+            )
+            if prior and prior.reference_id:
+                existing = PointAdjustment.objects.filter(pk=prior.reference_id).first()
+                if existing:
+                    return Response(self.get_serializer(existing).data, status=status.HTTP_200_OK)
+
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         profile = serializer.validated_data["profile"]
@@ -146,9 +175,11 @@ class PointAdjustmentViewSet(viewsets.ModelViewSet):
             raise ValidationError("Profile not in your household.")
 
         amount = serializer.validated_data["amount"]
-        # Apply to balance (clamp at 0)
-        profile.points_balance = max(0, profile.points_balance + amount)
-        profile.save(update_fields=["points_balance"])
+        # Atomic balance update with floor at 0 (PositiveIntegerField cannot
+        # go negative). Greatest(F("points_balance") + amount, 0) is
+        # equivalent to the previous max() but evaluated in SQL so concurrent
+        # adjustments compose correctly.
+        Profile.objects.filter(pk=profile.pk).update(points_balance=Greatest(F("points_balance") + amount, 0))
 
         adjustment = serializer.save()
         PointTransaction.objects.create(
@@ -157,6 +188,7 @@ class PointAdjustmentViewSet(viewsets.ModelViewSet):
             description=adjustment.reason or "Manual adjustment",
             amount=amount,
             reference_id=adjustment.id,
+            idempotency_key=idempotency_key,
         )
         return Response(self.get_serializer(adjustment).data, status=status.HTTP_201_CREATED)
 

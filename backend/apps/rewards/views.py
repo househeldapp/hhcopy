@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from django.db import transaction
+from django.db.models import F
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -77,9 +78,11 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         if profile.points_balance < price:
             raise ValidationError(f"Insufficient points. Needs {price}, has {profile.points_balance}.")
 
-        # Deduct points and create redemption
-        profile.points_balance -= price
-        profile.save(update_fields=["points_balance"])
+        # Atomic deduct. The eligibility check above already verified
+        # balance >= price; concurrent purchases for the same profile would
+        # otherwise race and could leave the balance below zero (the
+        # PositiveIntegerField would then raise IntegrityError on save).
+        Profile.objects.filter(pk=profile.pk).update(points_balance=F("points_balance") - price)
 
         redemption = Redemption.objects.create(
             reward=reward,
@@ -136,10 +139,9 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         serializer = DenyRedemptionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        # Refund the points
+        # Refund the points atomically.
         profile = redemption.profile
-        profile.points_balance += redemption.points_spent
-        profile.save(update_fields=["points_balance"])
+        Profile.objects.filter(pk=profile.pk).update(points_balance=F("points_balance") + redemption.points_spent)
 
         redemption.status = Redemption.Status.DENIED
         redemption.denial_reason = serializer.validated_data.get("reason", "")
