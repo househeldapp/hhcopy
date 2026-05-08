@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius, REWARD_ICON_CATEGORIES } from '../../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../../src/stores';
+import { apiErrorAlert } from '../../../../src/utils/apiErrorAlert';
 import {
   Button,
   PointStepper,
@@ -69,6 +70,7 @@ export default function EditReward() {
   const [allUsers, setAllUsers] = useState(true);
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [perUserPrices, setPerUserPrices] = useState<Record<string, number>>({});
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (reward) {
@@ -165,7 +167,7 @@ export default function EditReward() {
     setImageUri(null);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!name.trim()) {
       Alert.alert('Required', 'Please enter a reward name');
       return;
@@ -182,20 +184,26 @@ export default function EditReward() {
     const assignedUsers = allUsers ? [] : selectedUserIds;
     const userPricing = allUsers ? { __all__: pointCost } : perUserPrices;
 
-    updateReward(reward.id, {
-      name: name.trim(),
-      icon,
-      description: description.trim(),
-      assignedUsers,
-      userPricing,
-      imageUrl: imageUri,
-      limitType,
-      limitPeriod,
-      limitCount: limitPeriod === 'unlimited' ? 0 : limitCount,
-      requiresScheduling,
-      requiresApproval,
-    });
-    router.back();
+    setSubmitting(true);
+    try {
+      await updateReward(reward.id, {
+        name: name.trim(),
+        icon,
+        description: description.trim(),
+        assignedUsers,
+        userPricing,
+        imageUrl: imageUri,
+        limitType,
+        limitPeriod,
+        limitCount: limitPeriod === 'unlimited' ? 0 : limitCount,
+        requiresScheduling,
+        requiresApproval,
+      });
+      router.back();
+    } catch (err) {
+      apiErrorAlert(err, 'Failed to update reward');
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -447,7 +455,12 @@ export default function EditReward() {
           />
         </View>
 
-        <Button title="Save Changes" onPress={handleSave} fullWidth />
+        <Button
+          title={submitting ? 'Saving…' : 'Save Changes'}
+          onPress={handleSave}
+          disabled={submitting}
+          fullWidth
+        />
       </ScrollView>
       <EmojiPicker
         visible={emojiPickerVisible}

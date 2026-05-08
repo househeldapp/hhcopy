@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { useProfileStore } from '../../../src/stores';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { Button, ConfirmDialog, TextInput, PinInput, Toast } from '../../../src/components/ui';
 import { Role } from '../../../src/types';
 import { AVATAR_PALETTE } from '../../../src/constants/avatarPalette';
@@ -149,8 +150,8 @@ export default function EditProfile() {
         avatarColor: selectedAvatarColor ?? undefined,
       });
       router.back();
-    } catch {
-      Alert.alert('Could not save', 'Try again in a moment.');
+    } catch (err) {
+      apiErrorAlert(err, 'Could not save profile');
     } finally {
       setSaving(false);
     }
