@@ -14,6 +14,8 @@ import { useRouter, Href } from 'expo-router';
 import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import { Button, Text, TextInput } from '../../src/components/ui';
 import { pendingRegistration } from '../../src/services/pendingRegistration';
+import * as auth from '../../src/services/auth';
+import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
 
 function getPasswordStrength(password: string) {
   const len = password.length;
@@ -40,6 +42,7 @@ export default function Register() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [attempted, setAttempted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const emailError =
     attempted && !/\S+@\S+\.\S+/.test(email) ? 'Please enter a valid email' : undefined;
@@ -52,17 +55,29 @@ export default function Register() {
 
   const strength = getPasswordStrength(password);
 
-  const handleRegister = () => {
+  const handleRegister = async () => {
     setAttempted(true);
 
     const isEmailValid = /\S+@\S+\.\S+/.test(email);
     const isPasswordValid = password.length >= 12;
     const isConfirmValid = confirmPassword === password;
 
-    if (isEmailValid && isPasswordValid && isConfirmValid) {
-      pendingRegistration.set({ email, password });
-      router.push('/(auth)/setup-household' as Href);
+    if (!isEmailValid || !isPasswordValid || !isConfirmValid) return;
+
+    // Pre-flight check: catch existing-email collision before the user
+    // walks through the rest of onboarding. Backend register still
+    // re-validates as defense in depth.
+    setSubmitting(true);
+    try {
+      await auth.checkEmailAvailability(email.trim().toLowerCase());
+    } catch (err) {
+      apiErrorAlert(err, 'Email check failed');
+      setSubmitting(false);
+      return;
     }
+    pendingRegistration.set({ email, password });
+    setSubmitting(false);
+    router.push('/(auth)/setup-household' as Href);
   };
 
   return (
@@ -145,7 +160,13 @@ export default function Register() {
           />
 
           <View style={styles.buttonWrapper}>
-            <Button title="Create Account" onPress={handleRegister} variant="primary" fullWidth />
+            <Button
+              title={submitting ? 'Checking…' : 'Create Account'}
+              onPress={handleRegister}
+              disabled={submitting}
+              variant="primary"
+              fullWidth
+            />
           </View>
 
           <View style={styles.footerRow}>

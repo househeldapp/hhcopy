@@ -24,7 +24,16 @@ export function extractApiErrorMessage(err: unknown, fallback: string): string {
   const data = response?.data;
   if (data == null) return fallback;
 
-  if (typeof data === 'string') return data;
+  if (typeof data === 'string') {
+    // Heroku 404/502 etc. return HTML error pages; dumping that into an
+    // alert is worse than a generic fallback. Detect and skip.
+    const trimmed = data.trim();
+    const lower = trimmed.toLowerCase();
+    if (lower.startsWith('<!doctype') || trimmed.startsWith('<')) {
+      return fallback;
+    }
+    return data;
+  }
 
   if (typeof data !== 'object') return fallback;
 

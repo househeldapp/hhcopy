@@ -47,6 +47,33 @@ class RegisterView(APIView):
         )
 
 
+class CheckEmailView(APIView):
+    """Pre-flight: is this email available before we walk the user through
+    the rest of signup? RegisterSerializer.validate_email is the source of
+    truth — this endpoint just lets the register form catch the conflict
+    early. Returns 409 if taken, 200 if free.
+    """
+
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        email = (request.data.get("email") or "").strip().lower()
+        if not email:
+            return Response(
+                {"email": ["Email is required."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if User.objects.filter(email__iexact=email).exists():
+            return Response(
+                {"email": ["An account with this email already exists."]},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response({"available": True}, status=status.HTTP_200_OK)
+
+
 class LoginView(TokenObtainPairView):
     """Email+password login. Returns access + refresh + user payload."""
 
