@@ -1,9 +1,10 @@
 import React from 'react';
-import { View, Image, Pressable, ScrollView, Alert, StyleSheet } from 'react-native';
+import { View, Image, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius } from '../../constants';
 import { Text } from '../ui';
+import { showAlert } from '../../utils/apiErrorAlert';
 
 interface PhotoCaptureProps {
   photos: string[];
@@ -27,7 +28,7 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
   const requestCameraPermission = async (): Promise<boolean> => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert(
+      showAlert(
         'Permission Required',
         'Camera access is needed to take photos. Please enable it in your device settings.'
       );

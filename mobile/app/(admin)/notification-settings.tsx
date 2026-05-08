@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, ScrollView, StyleSheet, Alert } from 'react-native';
+import { View, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
@@ -7,6 +7,7 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../src/constants';
 import { Avatar, ScreenHero, Text, ToggleSwitch } from '../../src/components/ui';
 import { useProfileStore } from '../../src/stores';
 import { sortProfilesParentsFirst } from '../../src/utils/sortProfiles';
+import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
 
 export default function NotificationSettings() {
   const router = useRouter();
@@ -17,8 +18,8 @@ export default function NotificationSettings() {
   const handleToggle = async (profileId: string, next: boolean) => {
     try {
       await setNotificationsEnabled(profileId, next);
-    } catch {
-      Alert.alert('Could not save', 'Try again in a moment.');
+    } catch (err) {
+      apiErrorAlert(err, 'Could not save');
     }
   };
 

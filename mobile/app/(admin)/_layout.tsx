@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { View, Pressable, StyleSheet, Alert } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import { useProfileStore } from '../../src/stores';
 import { Button, PinInput, Text, TextInput } from '../../src/components/ui';
 import * as auth from '../../src/services/auth';
+import { apiErrorAlert, showAlert } from '../../src/utils/apiErrorAlert';
 
 export default function AdminLayout() {
   const router = useRouter();
@@ -33,8 +34,7 @@ export default function AdminLayout() {
       await auth.requestMasterPinRecovery(recoveryEmail.trim());
       setRecoveryStep('token');
     } catch (err) {
-      Alert.alert('Could not send', 'Try again in a moment.');
-      console.warn(err);
+      apiErrorAlert(err, 'Could not send');
     } finally {
       setRecoveryBusy(false);
     }
@@ -48,11 +48,10 @@ export default function AdminLayout() {
       setRecoveryStep('idle');
       setRecoveryEmail('');
       setRecoveryToken('');
-      Alert.alert('PIN updated', 'Your new master PIN is active.');
+      showAlert('PIN updated', 'Your new master PIN is active.');
       setIsUnlocked(true);
     } catch (err) {
-      Alert.alert('Invalid or expired code', 'Request a new code and try again.');
-      console.warn(err);
+      apiErrorAlert(err, 'Invalid or expired code', 'Request a new code and try again.');
     } finally {
       setRecoveryBusy(false);
     }

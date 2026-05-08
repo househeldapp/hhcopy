@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius, REWARD_ICON_CATEGORIES } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
-import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
+import { apiErrorAlert, showAlert } from '../../../src/utils/apiErrorAlert';
 import {
   Button,
   PointStepper,
@@ -95,7 +95,7 @@ export default function CreateReward() {
       if (source === 'camera') {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) {
-          Alert.alert('Permission Needed', 'Camera access is required to take a photo.');
+          showAlert('Permission Needed', 'Camera access is required to take a photo.');
           return;
         }
       }
@@ -111,7 +111,7 @@ export default function CreateReward() {
         setImageUri(result.assets[0].uri);
       }
     } catch {
-      Alert.alert('Error', 'Could not open the image picker. Please try again.');
+      showAlert('Error', 'Could not open the image picker. Please try again.');
     }
   };
 
@@ -125,15 +125,15 @@ export default function CreateReward() {
 
   const handleSave = async () => {
     if (!name.trim()) {
-      Alert.alert('Required', 'Please enter a reward name');
+      showAlert('Required', 'Please enter a reward name');
       return;
     }
     if (allUsers && pointCost <= 0) {
-      Alert.alert('Required', 'Point cost must be greater than 0');
+      showAlert('Required', 'Point cost must be greater than 0');
       return;
     }
     if (!allUsers && selectedUserIds.length === 0) {
-      Alert.alert('Required', 'Select at least one member or enable "All Users"');
+      showAlert('Required', 'Select at least one member or enable "All Users"');
       return;
     }
 

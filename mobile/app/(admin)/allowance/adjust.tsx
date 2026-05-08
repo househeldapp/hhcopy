@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
-import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
+import { apiErrorAlert, showAlert } from '../../../src/utils/apiErrorAlert';
 import {
   Avatar,
   Button,
@@ -47,7 +47,7 @@ export default function ManualPointAdjustment() {
             setSubmitting(true);
             try {
               await adjustPoints(selectedProfileId, selectedProfile?.name ?? '', delta, reason);
-              Alert.alert('Done', `Points adjusted! ${selectedProfile?.name} has been notified.`);
+              showAlert('Done', `Points adjusted! ${selectedProfile?.name} has been notified.`);
               router.back();
             } catch (err) {
               apiErrorAlert(err, 'Could not adjust points');
