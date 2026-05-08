@@ -266,6 +266,14 @@ export default function EditChoreScreen() {
       return;
     }
 
+    // Empty checklist steps were previously silently dropped on save. See
+    // create.tsx for the matching guard.
+    if (checklist.some(c => c.description.trim() === '')) {
+      setToastMessage('You have an empty checklist step. Fill it in or remove it before saving.');
+      setToastVisible(true);
+      return;
+    }
+
     if (!id) return;
 
     const requiresApproval = rewardPoints > 0;

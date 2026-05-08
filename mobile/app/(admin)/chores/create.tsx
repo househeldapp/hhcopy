@@ -264,6 +264,15 @@ export default function CreateChoreScreen() {
       return;
     }
 
+    // Empty checklist steps were previously silently dropped on save. Make
+    // it explicit so the user knows their typed-but-unsaved row didn't get
+    // committed (mirrors the add-members.tsx draft guard pattern).
+    if (checklist.some(c => c.description.trim() === '')) {
+      setToastMessage('You have an empty checklist step. Fill it in or remove it before saving.');
+      setToastVisible(true);
+      return;
+    }
+
     const requiresApproval = rewardPoints > 0;
 
     // Build assignments from selected assignees
