@@ -4,6 +4,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
+    CheckEmailView,
     CompleteOnboardingView,
     ConfirmMasterPinRecoveryView,
     HouseholdView,
@@ -23,6 +24,7 @@ router.register(r"profiles", ProfileViewSet, basename="profile")
 
 urlpatterns = [
     path("auth/register/", RegisterView.as_view(), name="auth-register"),
+    path("auth/check-email/", CheckEmailView.as_view(), name="auth-check-email"),
     path("auth/login/", LoginView.as_view(), name="auth-login"),
     path("auth/refresh/", SafeTokenRefreshView.as_view(), name="auth-refresh"),
     path("demo/reset/", ResetDemoView.as_view(), name="demo-reset"),

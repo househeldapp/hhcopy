@@ -100,6 +100,13 @@ export async function login(email: string, password: string): Promise<LoginRespo
   return resp.data;
 }
 
+export async function checkEmailAvailability(email: string): Promise<void> {
+  // Pre-flight email-uniqueness check used by the register form so the
+  // user gets the conflict before walking through onboarding. Throws
+  // axios error on 409; resolves on 200.
+  await api.post('/auth/check-email/', { email });
+}
+
 export async function register(payload: {
   email: string;
   password: string;
