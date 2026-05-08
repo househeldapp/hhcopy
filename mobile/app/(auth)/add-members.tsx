@@ -10,7 +10,6 @@ import {
   Pressable,
   KeyboardAvoidingView,
   Platform,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,7 +30,7 @@ import { compliance } from '../../src/services';
 import * as auth from '../../src/services/auth';
 import { api } from '../../src/services/api';
 import { ageFrom } from '../../src/utils/age';
-import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
+import { apiErrorAlert, showAlert } from '../../src/utils/apiErrorAlert';
 import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
 
 const AVATAR_COLORS = AVATAR_PALETTE.slice(0, 12);
@@ -117,7 +116,7 @@ export default function AddMembers() {
     // adult-only navigation path otherwise leaves the user wondering where
     // their kid went.
     if (showDraft && (name.trim() || pin)) {
-      Alert.alert(
+      showAlert(
         'Unsaved member',
         'You started adding a family member but haven\'t tapped "Add to family". Add them or clear the form before continuing.'
       );
@@ -131,7 +130,7 @@ export default function AddMembers() {
       !pending.householdName ||
       !pending.masterPin
     ) {
-      Alert.alert('Missing info', 'Please start from the beginning of signup.');
+      showAlert('Missing info', 'Please start from the beginning of signup.');
       router.replace('/(auth)/register' as Href);
       return;
     }

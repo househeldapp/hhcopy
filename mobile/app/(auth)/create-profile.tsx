@@ -12,7 +12,6 @@ import {
   Pressable,
   KeyboardAvoidingView,
   Platform,
-  Alert,
   StatusBar,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,6 +23,7 @@ import { AVATAR_PALETTE } from '../../src/constants/avatarPalette';
 import { Button, TextInput, DateWheelPicker, PinInput, Text } from '../../src/components/ui';
 import { useProfileStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
+import { apiErrorAlert, showAlert } from '../../src/utils/apiErrorAlert';
 
 const AVATAR_COLORS = AVATAR_PALETTE.slice(0, 12);
 
@@ -60,11 +60,11 @@ export default function CreateProfile() {
 
   const submit = async () => {
     if (!name.trim()) {
-      Alert.alert('Name required', 'Please enter a name for the new profile.');
+      showAlert('Name required', 'Please enter a name for the new profile.');
       return;
     }
     if (role === 'admin' && pin.length !== 4) {
-      Alert.alert('PIN required', 'Parent profiles need a 4-digit PIN.');
+      showAlert('PIN required', 'Parent profiles need a 4-digit PIN.');
       return;
     }
     setSubmitting(true);
@@ -78,8 +78,8 @@ export default function CreateProfile() {
       });
       addProfile(created);
       goBack();
-    } catch {
-      Alert.alert('Could not create profile', 'Please check your connection and try again.');
+    } catch (err) {
+      apiErrorAlert(err, 'Could not create profile');
     } finally {
       setSubmitting(false);
     }

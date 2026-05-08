@@ -1,4 +1,19 @@
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
+
+// React-native-web's Alert.alert with a buttons array silently no-ops or
+// renders only the title (depends on RN version). Even the two-arg form
+// is unreliable across versions. Force a Platform branch so the user
+// actually sees the message on web.
+export function showAlert(title: string, message: string): void {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+      // eslint-disable-next-line no-alert
+      window.alert(`${title}\n\n${message}`);
+    }
+    return;
+  }
+  Alert.alert(title, message);
+}
 
 // Pull a useful message out of an axios-style error. DRF returns errors as
 // either { detail: string }, { non_field_errors: [string] }, or
@@ -9,7 +24,16 @@ export function extractApiErrorMessage(err: unknown, fallback: string): string {
   const data = response?.data;
   if (data == null) return fallback;
 
-  if (typeof data === 'string') return data;
+  if (typeof data === 'string') {
+    // Heroku 404/502 etc. return HTML error pages; dumping that into an
+    // alert is worse than a generic fallback. Detect and skip.
+    const trimmed = data.trim();
+    const lower = trimmed.toLowerCase();
+    if (lower.startsWith('<!doctype') || trimmed.startsWith('<')) {
+      return fallback;
+    }
+    return data;
+  }
 
   if (typeof data !== 'object') return fallback;
 
@@ -37,5 +61,5 @@ export function apiErrorAlert(
   fallback: string = 'Please check your connection and try again.'
 ): void {
   const message = extractApiErrorMessage(err, fallback);
-  Alert.alert(title, message);
+  showAlert(title, message);
 }
