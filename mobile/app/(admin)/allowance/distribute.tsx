@@ -1,14 +1,53 @@
-import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useAllowanceStore } from '../../../src/stores';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { Avatar, Chip, ScreenHero, Text } from '../../../src/components/ui';
 
 export default function AllowanceDistribution() {
   const router = useRouter();
   const { config, pendingPayments, paymentHistory, payUser, declineUser } = useAllowanceStore();
+  // Track which payment IDs have a pay/decline call in flight so we can
+  // disable just that row's buttons (and show a spinner) without freezing
+  // the whole list.
+  const [inFlight, setInFlight] = useState<Set<string>>(new Set());
+
+  const setRowInFlight = (id: string, on: boolean) => {
+    setInFlight(prev => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const handlePay = async (paymentId: string) => {
+    if (inFlight.has(paymentId)) return;
+    setRowInFlight(paymentId, true);
+    try {
+      await payUser(paymentId);
+    } catch (err) {
+      apiErrorAlert(err, 'Could not pay allowance');
+    } finally {
+      setRowInFlight(paymentId, false);
+    }
+  };
+
+  const handleDecline = async (paymentId: string) => {
+    if (inFlight.has(paymentId)) return;
+    setRowInFlight(paymentId, true);
+    try {
+      await declineUser(paymentId);
+    } catch (err) {
+      apiErrorAlert(err, 'Could not decline payment');
+    } finally {
+      setRowInFlight(paymentId, false);
+    }
+  };
 
   const hasPending = pendingPayments.some(p => p.status === 'pending');
   const allProcessed = pendingPayments.length > 0 && !hasPending;
@@ -70,18 +109,32 @@ export default function AllowanceDistribution() {
               {payment.status === 'pending' ? (
                 <View style={styles.actionRow}>
                   <Pressable
-                    style={[styles.actionButton, { backgroundColor: Colors.success }]}
-                    onPress={() => payUser(payment.id)}
+                    style={[
+                      styles.actionButton,
+                      { backgroundColor: Colors.success },
+                      inFlight.has(payment.id) && styles.actionButtonDisabled,
+                    ]}
+                    onPress={() => handlePay(payment.id)}
+                    disabled={inFlight.has(payment.id)}
                     accessibilityRole="button"
                     accessibilityLabel="Pay"
                   >
-                    <Text variant="button" color={Colors.white}>
-                      Pay
-                    </Text>
+                    {inFlight.has(payment.id) ? (
+                      <ActivityIndicator size="small" color={Colors.white} />
+                    ) : (
+                      <Text variant="button" color={Colors.white}>
+                        Pay
+                      </Text>
+                    )}
                   </Pressable>
                   <Pressable
-                    style={[styles.actionButton, { borderWidth: 1, borderColor: Colors.error }]}
-                    onPress={() => declineUser(payment.id)}
+                    style={[
+                      styles.actionButton,
+                      { borderWidth: 1, borderColor: Colors.error },
+                      inFlight.has(payment.id) && styles.actionButtonDisabled,
+                    ]}
+                    onPress={() => handleDecline(payment.id)}
+                    disabled={inFlight.has(payment.id)}
                     accessibilityRole="button"
                     accessibilityLabel="Decline"
                   >
@@ -169,6 +222,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: 44,
     justifyContent: 'center',
+  },
+  actionButtonDisabled: {
+    opacity: 0.5,
   },
   historyCard: {
     flexDirection: 'row',

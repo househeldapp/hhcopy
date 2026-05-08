@@ -3,6 +3,8 @@ from __future__ import annotations
 import logging
 from datetime import UTC, date, datetime, timedelta
 
+from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -154,6 +156,7 @@ class ChoreViewSet(viewsets.ModelViewSet):
         return Response(ChoreInstanceSerializer(created, many=True).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="kid-request")
+    @transaction.atomic
     def kid_request(self, request: Request, pk=None) -> Response:
         """Kid-initiated request: kid asks parent to approve a new on-request chore.
 
@@ -178,14 +181,21 @@ class ChoreViewSet(viewsets.ModelViewSet):
             raise ValidationError("You already have an active request for this chore.")
 
         now = datetime.now(UTC)
-        instance = ChoreInstance.objects.create(
-            chore=chore,
-            assigned_to=profile,
-            due_date=now.date(),
-            due_time=chore.complete_by_time,
-            status=ChoreInstance.Status.PENDING_REQUEST,
-            requested_by=profile,
-        )
+        try:
+            instance = ChoreInstance.objects.create(
+                chore=chore,
+                assigned_to=profile,
+                due_date=now.date(),
+                due_time=chore.complete_by_time,
+                status=ChoreInstance.Status.PENDING_REQUEST,
+                requested_by=profile,
+            )
+        except IntegrityError as exc:
+            # Race against the .exists() check above, or against the new
+            # unique_chore_instance_per_day constraint when a recurring
+            # instance already exists for today. Either way the user has
+            # an active row already.
+            raise ValidationError("You already have an active request for this chore.") from exc
         notify_admins(
             chore.household,
             type=Notification.Type.CHORE_REQUEST_RECEIVED,
@@ -196,6 +206,7 @@ class ChoreViewSet(viewsets.ModelViewSet):
         return Response(ChoreInstanceSerializer(instance).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="generate-on-request")
+    @transaction.atomic
     def generate_on_request(self, request: Request, pk=None) -> Response:
         """For an on_request chore, create one ChoreInstance per assignee on a given date."""
         chore = self.get_object()
@@ -207,16 +218,23 @@ class ChoreViewSet(viewsets.ModelViewSet):
 
         created = []
         for assignment in chore.assignments.all():
-            instance = ChoreInstance.objects.create(
+            # get_or_create rather than .create so a re-tap (or a race with
+            # generate_instances_for_chore) returns the existing row
+            # instead of raising IntegrityError on the new
+            # unique_chore_instance_per_day constraint.
+            instance, was_created = ChoreInstance.objects.get_or_create(
                 chore=chore,
                 assigned_to=assignment.profile,
                 due_date=due_date,
-                due_time=chore.complete_by_time,
-                status=ChoreInstance.Status.INCOMPLETE,
+                defaults={
+                    "due_time": chore.complete_by_time,
+                    "status": ChoreInstance.Status.INCOMPLETE,
+                },
             )
-            assignment.times_assigned += 1
-            assignment.last_assigned = datetime.now(UTC)
-            assignment.save(update_fields=["times_assigned", "last_assigned"])
+            if was_created:
+                assignment.times_assigned += 1
+                assignment.last_assigned = datetime.now(UTC)
+                assignment.save(update_fields=["times_assigned", "last_assigned"])
             created.append(instance)
 
         return Response(ChoreInstanceSerializer(created, many=True).data, status=status.HTTP_201_CREATED)
@@ -302,6 +320,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         return get_object_or_404(Profile, pk=profile_id, household__owner=self.request.user)
 
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def complete(self, request: Request, pk=None) -> Response:
         instance = self.get_object()
         serializer = CompleteInstanceSerializer(data=request.data)
@@ -326,10 +345,15 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             instance.approved_at = now
             instance.xp_awarded = points
             instance.save()
-            profile = instance.assigned_to
-            profile.points_balance += points
-            profile.total_xp += points
-            profile.save(update_fields=["points_balance", "total_xp"])
+            # Atomic SQL UPDATE on profile balances. Read-modify-write would
+            # lose increments under concurrent completes for the same profile.
+            Profile.objects.filter(pk=instance.assigned_to_id).update(
+                points_balance=F("points_balance") + points,
+                total_xp=F("total_xp") + points,
+            )
+            # Refetch so award_for_chore_completion sees the updated total_xp
+            # when computing level-up.
+            profile = Profile.objects.get(pk=instance.assigned_to_id)
             summary = award_for_chore_completion(
                 profile,
                 instance.chore,
@@ -367,6 +391,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         return Response(ChoreInstanceSerializer(instance).data)
 
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def approve(self, request: Request, pk=None) -> Response:
         instance = self.get_object()
         if instance.status not in (
@@ -387,10 +412,13 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         instance.approved_by = approver
         instance.xp_awarded = points
         instance.save()
-        profile = instance.assigned_to
-        profile.points_balance += points
-        profile.total_xp += points
-        profile.save(update_fields=["points_balance", "total_xp"])
+        # Atomic SQL UPDATE — see complete() for rationale.
+        Profile.objects.filter(pk=instance.assigned_to_id).update(
+            points_balance=F("points_balance") + points,
+            total_xp=F("total_xp") + points,
+        )
+        # Refetch for award_for_chore_completion's level computation.
+        profile = Profile.objects.get(pk=instance.assigned_to_id)
         summary = award_for_chore_completion(
             profile,
             instance.chore,

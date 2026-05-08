@@ -56,7 +56,7 @@ interface ChoreState {
     dueTime?: string;
     rewardPoints?: number | null;
   }) => Promise<ChoreInstance[]>;
-  kidRequestChore: (choreId: string, profileId: string) => Promise<ChoreInstance | null>;
+  kidRequestChore: (choreId: string, profileId: string) => Promise<ChoreInstance>;
   acceptKidRequest: (instanceId: string, rewardPoints?: number | null) => Promise<void>;
   declineKidRequest: (instanceId: string, feedback?: string) => Promise<void>;
   createChore: (chore: Chore) => Promise<Chore>;
@@ -122,6 +122,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       await refreshActiveProfileIfMatch(updated.assignedTo);
     } catch (err) {
       console.warn('completeChore failed', err);
+      throw err;
     }
   },
 
@@ -133,6 +134,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       }));
     } catch (err) {
       console.warn('markIncomplete failed', err);
+      throw err;
     }
   },
 
@@ -148,6 +150,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       }));
     } catch (err) {
       console.warn('redoChore failed', err);
+      throw err;
     }
   },
 
@@ -161,6 +164,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       await refreshActiveProfileIfMatch(updated.assignedTo);
     } catch (err) {
       console.warn('approveChore failed', err);
+      throw err;
     }
   },
 
@@ -172,6 +176,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       }));
     } catch (err) {
       console.warn('rejectChore failed', err);
+      throw err;
     }
   },
 
@@ -183,6 +188,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       }));
     } catch (err) {
       console.warn('cancelInstance failed', err);
+      throw err;
     }
   },
 
@@ -227,7 +233,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       return created;
     } catch (err) {
       console.warn('kidRequestChore failed', err);
-      return null;
+      throw err;
     }
   },
 
@@ -239,6 +245,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       }));
     } catch (err) {
       console.warn('acceptKidRequest failed', err);
+      throw err;
     }
   },
 
@@ -250,6 +257,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       }));
     } catch (err) {
       console.warn('declineKidRequest failed', err);
+      throw err;
     }
   },
 
@@ -286,6 +294,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       }));
     } catch (err) {
       console.warn('updateChore failed', err);
+      throw err;
     }
   },
 
@@ -298,6 +307,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       }));
     } catch (err) {
       console.warn('deleteChore failed', err);
+      throw err;
     }
   },
 

@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import {
   Avatar,
   Button,
@@ -27,6 +28,7 @@ export default function ManualPointAdjustment() {
   const [adjustType, setAdjustType] = useState<AdjustType>('add');
   const [amount, setAmount] = useState(10);
   const [reason, setReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const selectedProfile = profiles.find(p => p.id === selectedProfileId);
   const currentBalance = selectedProfile?.pointsBalance ?? 0;
@@ -41,10 +43,16 @@ export default function ManualPointAdjustment() {
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Confirm',
-          onPress: () => {
-            adjustPoints(selectedProfileId, selectedProfile?.name ?? '', delta, reason);
-            Alert.alert('Done', `Points adjusted! ${selectedProfile?.name} has been notified.`);
-            router.back();
+          onPress: async () => {
+            setSubmitting(true);
+            try {
+              await adjustPoints(selectedProfileId, selectedProfile?.name ?? '', delta, reason);
+              Alert.alert('Done', `Points adjusted! ${selectedProfile?.name} has been notified.`);
+              router.back();
+            } catch (err) {
+              apiErrorAlert(err, 'Could not adjust points');
+              setSubmitting(false);
+            }
           },
         },
       ]
@@ -140,8 +148,13 @@ export default function ManualPointAdjustment() {
         </View>
 
         <Button
-          title={`${adjustType === 'add' ? 'Add' : 'Remove'} ${amount} Points`}
+          title={
+            submitting
+              ? 'Adjusting…'
+              : `${adjustType === 'add' ? 'Add' : 'Remove'} ${amount} Points`
+          }
           onPress={handleConfirm}
+          disabled={submitting}
           fullWidth
           variant={adjustType === 'add' ? 'primary' : 'secondary'}
         />

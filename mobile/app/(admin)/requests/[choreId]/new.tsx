@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Pressable, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,7 @@ import {
   TextInput,
 } from '../../../../src/components/ui';
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
+import { apiErrorAlert } from '../../../../src/utils/apiErrorAlert';
 import type { ChoreInstance } from '../../../../src/types';
 
 const ACTIVE_STATUSES: ChoreInstance['status'][] = [
@@ -98,7 +99,11 @@ export default function NewRequestScreen() {
       });
       router.back();
     } catch (err) {
-      Alert.alert('Could not create request', String(err));
+      // Surface backend's specific message ("Users already have an active
+      // instance of this chore: [...]") instead of stringifying the
+      // axios error, which yields "AxiosError: Request failed with
+      // status code 400".
+      apiErrorAlert(err, 'Could not create request');
     } finally {
       setSubmitting(false);
     }

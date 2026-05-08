@@ -7,6 +7,7 @@ import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { TextInput, Text, ScreenHero } from '../../../src/components/ui';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import type { ChoreInstance } from '../../../src/types';
 
 const ACTIVE_STATUSES: ChoreInstance['status'][] = [
@@ -66,14 +67,24 @@ export default function KidRequestScreen() {
   const handleRequest = async (choreId: string) => {
     if (!activeProfile) return;
     setBusyId(choreId);
-    await kidRequestChore(choreId, activeProfile.id);
-    setBusyId(null);
+    try {
+      await kidRequestChore(choreId, activeProfile.id);
+    } catch (err) {
+      apiErrorAlert(err, 'Could not request chore');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const handleCancel = async (instanceId: string) => {
     setBusyId(instanceId);
-    await cancelInstance(instanceId);
-    setBusyId(null);
+    try {
+      await cancelInstance(instanceId);
+    } catch (err) {
+      apiErrorAlert(err, 'Could not cancel chore');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (

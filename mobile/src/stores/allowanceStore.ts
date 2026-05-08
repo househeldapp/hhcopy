@@ -31,6 +31,13 @@ interface AllowanceState {
   getTransactionsForProfile: (profileId: string) => PointTransaction[];
 }
 
+// Idempotency key used by the backend pay/adjust endpoints to dedupe
+// network-level retries. Doesn't need crypto-grade randomness — just
+// uniqueness within a single client process. Timestamp + base36 random.
+function makeIdempotencyKey(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 11)}`;
+}
+
 async function refreshProfile(profileId: string): Promise<void> {
   const activeProfile = useProfileStore.getState().activeProfile;
   if (activeProfile?.id !== profileId) return;
@@ -94,54 +101,43 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
   },
 
   updateConfig: async config => {
-    try {
-      const updated = await allowanceApi.updateConfig(config);
-      set({ config: updated });
-    } catch {
-      set({ config });
-    }
+    // Only commit to local state after the backend acknowledges the save.
+    // The previous behaviour wrote the requested config locally on
+    // failure, which silently misled the user — they thought their
+    // settings saved while the next reload reverted them.
+    const updated = await allowanceApi.updateConfig(config);
+    set({ config: updated });
   },
 
   payUser: async paymentId => {
     const activeProfile = useProfileStore.getState().activeProfile;
-    try {
-      const paid = await allowanceApi.payPayment(paymentId, activeProfile?.id);
-      set(state => ({
-        pendingPayments: state.pendingPayments.filter(p => p.id !== paymentId),
-        paymentHistory: [paid, ...state.paymentHistory],
-      }));
-      await refreshProfile(paid.profileId);
-    } catch {
-      /* ignore */
-    }
+    const paid = await allowanceApi.payPayment(paymentId, activeProfile?.id, makeIdempotencyKey());
+    set(state => ({
+      pendingPayments: state.pendingPayments.filter(p => p.id !== paymentId),
+      paymentHistory: [paid, ...state.paymentHistory],
+    }));
+    await refreshProfile(paid.profileId);
   },
 
   declineUser: async paymentId => {
-    try {
-      const declined = await allowanceApi.declinePayment(paymentId);
-      set(state => ({
-        pendingPayments: state.pendingPayments.filter(p => p.id !== paymentId),
-        paymentHistory: [declined, ...state.paymentHistory],
-      }));
-    } catch {
-      /* ignore */
-    }
+    const declined = await allowanceApi.declinePayment(paymentId);
+    set(state => ({
+      pendingPayments: state.pendingPayments.filter(p => p.id !== paymentId),
+      paymentHistory: [declined, ...state.paymentHistory],
+    }));
   },
 
   adjustPoints: async (profileId, _profileName, amount, reason) => {
     const activeProfile = useProfileStore.getState().activeProfile;
-    try {
-      const created = await allowanceApi.createAdjustment(
-        profileId,
-        amount,
-        reason,
-        activeProfile?.id
-      );
-      set(state => ({ adjustments: [created, ...state.adjustments] }));
-      await refreshProfile(profileId);
-    } catch {
-      /* ignore */
-    }
+    const created = await allowanceApi.createAdjustment(
+      profileId,
+      amount,
+      reason,
+      activeProfile?.id,
+      makeIdempotencyKey()
+    );
+    set(state => ({ adjustments: [created, ...state.adjustments] }));
+    await refreshProfile(profileId);
   },
 
   getTransactionsForProfile: (profileId: string) => {

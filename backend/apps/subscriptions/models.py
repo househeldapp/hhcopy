@@ -98,6 +98,18 @@ class HouseholdSubscription(models.Model):
 
     class Meta:
         db_table = "household_subscriptions"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["stripe_subscription_id"],
+                condition=~models.Q(stripe_subscription_id=""),
+                name="unique_stripe_subscription_id",
+            ),
+            models.UniqueConstraint(
+                fields=["stripe_customer_id"],
+                condition=~models.Q(stripe_customer_id=""),
+                name="unique_stripe_customer_id",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.household.name} · {self.status}"

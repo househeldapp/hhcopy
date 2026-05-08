@@ -151,10 +151,12 @@ export async function listPayments(
 
 export async function payPayment(
   id: string,
-  processorProfileId?: string
+  processorProfileId?: string,
+  idempotencyKey?: string
 ): Promise<AllowancePayment> {
   const resp = await api.post<ApiPayment>(`/allowance/payments/${id}/pay/`, {
     processor_profile_id: processorProfileId,
+    idempotency_key: idempotencyKey,
   });
   return {
     id: resp.data.id,
@@ -201,13 +203,15 @@ export async function createAdjustment(
   profileId: string,
   amount: number,
   reason: string,
-  createdByProfileId?: string
+  createdByProfileId?: string,
+  idempotencyKey?: string
 ): Promise<PointAdjustment> {
   const resp = await api.post<ApiAdjustment>('/allowance/adjustments/', {
     profile: profileId,
     amount,
     reason,
     created_by: createdByProfileId,
+    idempotency_key: idempotencyKey,
   });
   return {
     id: resp.data.id,

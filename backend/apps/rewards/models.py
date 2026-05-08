@@ -43,6 +43,13 @@ class Reward(models.Model):
     class Meta:
         db_table = "rewards"
         ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["household", "name"],
+                condition=models.Q(is_active=True),
+                name="unique_active_reward_name_per_household",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.name} ({self.household.name})"

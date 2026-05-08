@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius, REWARD_ICON_CATEGORIES } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import {
   Button,
   PointStepper,
@@ -70,6 +71,7 @@ export default function CreateReward() {
   const [allUsers, setAllUsers] = useState(true);
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [perUserPrices, setPerUserPrices] = useState<Record<string, number>>({});
+  const [submitting, setSubmitting] = useState(false);
 
   const toggleUserSelected = (userId: string) => {
     setSelectedUserIds(prev => {
@@ -121,7 +123,7 @@ export default function CreateReward() {
     ]);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!name.trim()) {
       Alert.alert('Required', 'Please enter a reward name');
       return;
@@ -138,24 +140,31 @@ export default function CreateReward() {
     const assignedUsers = allUsers ? [] : selectedUserIds;
     const userPricing = allUsers ? { __all__: pointCost } : perUserPrices;
 
-    createReward({
-      name: name.trim(),
-      icon,
-      description: description.trim(),
-      assignedUsers,
-      userPricing,
-      imageUrl: imageUri,
-      limitType,
-      limitPeriod,
-      limitCount: limitPeriod === 'unlimited' ? 0 : limitCount,
-      requiresScheduling,
-      requiresApproval,
-      isActive: true,
-    });
-    if (fromOnboarding) {
-      router.replace('/(onboarding)/rewards' as Href);
-    } else {
-      router.back();
+    setSubmitting(true);
+    try {
+      await createReward({
+        name: name.trim(),
+        icon,
+        description: description.trim(),
+        assignedUsers,
+        userPricing,
+        imageUrl: imageUri,
+        limitType,
+        limitPeriod,
+        limitCount: limitPeriod === 'unlimited' ? 0 : limitCount,
+        requiresScheduling,
+        requiresApproval,
+        isActive: true,
+      });
+      // Don't reset submitting on success — screen unmounts on navigation.
+      if (fromOnboarding) {
+        router.replace('/(onboarding)/rewards' as Href);
+      } else {
+        router.back();
+      }
+    } catch (err) {
+      apiErrorAlert(err, 'Failed to create reward');
+      setSubmitting(false);
     }
   };
 
@@ -446,7 +455,12 @@ export default function CreateReward() {
         </View>
         <Text style={styles.noteText}>All admins are notified on any redemption.</Text>
 
-        <Button title="Create Reward" onPress={handleSave} fullWidth />
+        <Button
+          title={submitting ? 'Creating…' : 'Create Reward'}
+          onPress={handleSave}
+          disabled={submitting}
+          fullWidth
+        />
       </ScrollView>
       <EmojiPicker
         visible={emojiPickerVisible}
