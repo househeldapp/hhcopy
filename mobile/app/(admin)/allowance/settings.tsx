@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { Avatar, Button, SegmentedToggle, Text, ToggleSwitch } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import {
@@ -171,6 +172,7 @@ export default function AllowanceSettingsScreen() {
     return [1];
   });
   const [customRules, setCustomRules] = useState<MonthlyRule[]>(config.customRules);
+  const [submitting, setSubmitting] = useState(false);
   const [ruleOrdinal, setRuleOrdinal] = useState(1);
   const [ruleDayOfWeek, setRuleDayOfWeek] = useState(1);
   const [autoPayout, setAutoPayout] = useState(config.autoPayout);
@@ -210,20 +212,26 @@ export default function AllowanceSettingsScreen() {
     setCustomRules(customRules.filter((_, i) => i !== index));
   };
 
-  const handleSave = () => {
-    updateConfig({
-      period,
-      dayOfWeek,
-      // Keep the legacy single-day field synced to the first selected day so
-      // back-end consumers that still read day_of_month don't break.
-      dayOfMonth: monthlyDays[0] ?? 1,
-      monthlyDays,
-      customRules,
-      autoPayout,
-      perUserAmounts: amounts,
-      lastPaymentDate: config.lastPaymentDate,
-    });
-    router.back();
+  const handleSave = async () => {
+    setSubmitting(true);
+    try {
+      await updateConfig({
+        period,
+        dayOfWeek,
+        // Keep the legacy single-day field synced to the first selected day so
+        // back-end consumers that still read day_of_month don't break.
+        dayOfMonth: monthlyDays[0] ?? 1,
+        monthlyDays,
+        customRules,
+        autoPayout,
+        perUserAmounts: amounts,
+        lastPaymentDate: config.lastPaymentDate,
+      });
+      router.back();
+    } catch (err) {
+      apiErrorAlert(err, 'Failed to save settings');
+      setSubmitting(false);
+    }
   };
 
   const updateAmount = (profileId: string, delta: number) => {
@@ -518,7 +526,12 @@ export default function AllowanceSettingsScreen() {
           </Pressable>
         </View>
 
-        <Button title="Save Settings" onPress={handleSave} fullWidth />
+        <Button
+          title={submitting ? 'Saving…' : 'Save Settings'}
+          onPress={handleSave}
+          disabled={submitting}
+          fullWidth
+        />
       </ScrollView>
       <TutorialPopup tutorialId="allowance_view" />
     </SafeAreaView>

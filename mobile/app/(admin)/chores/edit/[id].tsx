@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   Pressable,
@@ -21,6 +22,7 @@ import {
   CHORE_ICON_CATEGORIES,
 } from '../../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
+import { apiErrorAlert } from '../../../../src/utils/apiErrorAlert';
 import { RecurrenceConfig, SchedulePreview } from '../../../../src/components/chores';
 import {
   Toast,
@@ -133,6 +135,7 @@ export default function EditChoreScreen() {
   const [toastMessage, setToastMessage] = useState('');
   const [selectedAssignees, setSelectedAssignees] = useState<string[]>([]);
   const [rotationMode, setRotationMode] = useState<'same' | 'rotate'>('same');
+  const [submitting, setSubmitting] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   // ---- Pre-fill from existing chore ----------------------------------------
@@ -244,7 +247,7 @@ export default function EditChoreScreen() {
   );
 
   // ---- Validate & Save ----------------------------------------------------
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
     if (!name.trim()) {
       setNameError('Chore name is required');
       return;
@@ -263,6 +266,14 @@ export default function EditChoreScreen() {
       return;
     }
 
+    // Empty checklist steps were previously silently dropped on save. See
+    // create.tsx for the matching guard.
+    if (checklist.some(c => c.description.trim() === '')) {
+      setToastMessage('You have an empty checklist step. Fill it in or remove it before saving.');
+      setToastVisible(true);
+      return;
+    }
+
     if (!id) return;
 
     const requiresApproval = rewardPoints > 0;
@@ -275,37 +286,45 @@ export default function EditChoreScreen() {
       lastAssigned: chore?.assignments.find(a => a.profileId === profileId)?.lastAssigned ?? null,
     }));
 
-    updateChore(id, {
-      name: name.trim(),
-      icon,
-      description: description.trim(),
-      effortLevel,
-      rewardPoints,
-      requiresPhoto,
-      requiresApproval,
-      scheduleType,
-      recurrencePattern: scheduleType === 'recurring' ? recurrencePattern : null,
-      recurrenceDays: scheduleType === 'recurring' ? recurrenceDays : [],
-      monthlyDays: recurrencePattern === 'monthly' ? monthlyDays : [1],
-      monthlyRules: recurrencePattern === 'custom' ? monthlyRules : [],
-      recurrenceInterval:
-        scheduleType === 'recurring'
-          ? recurrencePattern === 'bi_weekly'
-            ? 2
-            : recurrenceInterval
-          : 0,
-      completeByTime,
-      oneTimeDate: null,
-      reminderInterval,
-      room: room === 'Custom' ? customRoom || 'General' : room || 'General',
-      category: category === 'Custom' ? customCategory || 'General' : category || 'General',
-      checklist: checklist.filter(c => c.description.trim() !== ''),
-      assignments,
-    });
-
-    setToastMessage('Chore updated successfully!');
-    setToastVisible(true);
-    setTimeout(() => router.back(), 500);
+    setSubmitting(true);
+    try {
+      await updateChore(id, {
+        name: name.trim(),
+        icon,
+        description: description.trim(),
+        effortLevel,
+        rewardPoints,
+        requiresPhoto,
+        requiresApproval,
+        scheduleType,
+        recurrencePattern: scheduleType === 'recurring' ? recurrencePattern : null,
+        recurrenceDays: scheduleType === 'recurring' ? recurrenceDays : [],
+        monthlyDays: recurrencePattern === 'monthly' ? monthlyDays : [1],
+        monthlyRules: recurrencePattern === 'custom' ? monthlyRules : [],
+        recurrenceInterval:
+          scheduleType === 'recurring'
+            ? recurrencePattern === 'bi_weekly'
+              ? 2
+              : recurrenceInterval
+            : 0,
+        completeByTime,
+        oneTimeDate: null,
+        reminderInterval,
+        room: room === 'Custom' ? customRoom || 'General' : room || 'General',
+        category: category === 'Custom' ? customCategory || 'General' : category || 'General',
+        checklist: checklist.filter(c => c.description.trim() !== ''),
+        assignments,
+      });
+      setToastMessage('Chore updated successfully!');
+      setToastVisible(true);
+      // No setSubmitting(false) on success — the screen unmounts via the
+      // setTimeout below. Re-enabling earlier opens a 500ms double-tap
+      // window that could fire two PATCHes (mirrors create.tsx).
+      setTimeout(() => router.back(), 500);
+    } catch (err) {
+      apiErrorAlert(err, 'Failed to update chore');
+      setSubmitting(false);
+    }
   }, [
     name,
     description,
@@ -861,9 +880,18 @@ export default function EditChoreScreen() {
         {/* ---- Save Button ---- */}
         <Pressable
           onPress={handleSave}
-          style={({ pressed }) => [styles.saveButton, pressed && styles.saveButtonPressed]}
+          disabled={submitting}
+          style={({ pressed }) => [
+            styles.saveButton,
+            pressed && !submitting && styles.saveButtonPressed,
+            submitting && styles.saveButtonDisabled,
+          ]}
         >
-          <Text style={styles.saveButtonText}>Save Changes</Text>
+          {submitting ? (
+            <ActivityIndicator size="small" color={Colors.white} />
+          ) : (
+            <Text style={styles.saveButtonText}>Save Changes</Text>
+          )}
         </Pressable>
       </ScrollView>
 
@@ -1359,6 +1387,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: Spacing.sm,
+  },
+  saveButtonDisabled: {
+    opacity: 0.5,
   },
   saveButtonPressed: {
     opacity: 0.7,

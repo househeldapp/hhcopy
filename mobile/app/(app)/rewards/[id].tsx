@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import {
   Button,
   DateWheelPicker,
@@ -61,16 +62,25 @@ export default function RewardDetail() {
     }
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (step !== 'confirm' || isRedeeming.current) return;
     isRedeeming.current = true;
-    setStep('done');
-    redeemReward(
-      reward.id,
-      activeProfile?.id ?? '',
-      scheduledDate || undefined,
-      scheduledTime || undefined
-    );
+    try {
+      await redeemReward(
+        reward.id,
+        activeProfile?.id ?? '',
+        scheduledDate || undefined,
+        scheduledTime || undefined
+      );
+      // Only advance to the success screen after the backend actually
+      // booked the redemption. Previously we set 'done' eagerly even
+      // when the backend returned "Insufficient points" — kid saw a
+      // confirmation that wasn't true.
+      setStep('done');
+    } catch (err) {
+      apiErrorAlert(err, 'Could not redeem reward');
+      isRedeeming.current = false;
+    }
   };
 
   const goBack = () => router.navigate('/(app)/rewards' as Href);

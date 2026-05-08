@@ -26,7 +26,7 @@ interface RewardState {
   setFilterBy: (filter: FilterBy) => void;
   setWeeklyResetDay: (day: number) => void;
   setMonthlyResetDay: (day: number) => void;
-  createReward: (reward: Omit<Reward, 'id' | 'createdAt'>) => Promise<Reward | null>;
+  createReward: (reward: Omit<Reward, 'id' | 'createdAt'>) => Promise<Reward>;
   updateReward: (id: string, updates: Partial<Reward>) => Promise<void>;
   deleteReward: (id: string) => Promise<void>;
   toggleRewardActive: (id: string) => Promise<void>;
@@ -127,8 +127,9 @@ export const useRewardStore = create<RewardState>((set, get) => ({
       });
       set(state => ({ rewards: [...state.rewards, created] }));
       return created;
-    } catch {
-      return null;
+    } catch (err) {
+      console.warn('createReward failed', err);
+      throw err;
     }
   },
 
@@ -138,8 +139,9 @@ export const useRewardStore = create<RewardState>((set, get) => ({
       set(state => ({
         rewards: state.rewards.map(r => (r.id === id ? updated : r)),
       }));
-    } catch {
-      /* ignore */
+    } catch (err) {
+      console.warn('updateReward failed', err);
+      throw err;
     }
   },
 
@@ -147,8 +149,9 @@ export const useRewardStore = create<RewardState>((set, get) => ({
     try {
       await rewardsApi.deleteReward(id);
       set(state => ({ rewards: state.rewards.filter(r => r.id !== id) }));
-    } catch {
-      /* ignore */
+    } catch (err) {
+      console.warn('deleteReward failed', err);
+      throw err;
     }
   },
 
@@ -170,6 +173,7 @@ export const useRewardStore = create<RewardState>((set, get) => ({
       await refreshProfile(profileId);
     } catch (err) {
       console.warn('redeemReward failed', err);
+      throw err;
     }
   },
 
@@ -180,8 +184,9 @@ export const useRewardStore = create<RewardState>((set, get) => ({
       set(state => ({
         redemptions: state.redemptions.map(r => (r.id === redemptionId ? updated : r)),
       }));
-    } catch {
-      /* ignore */
+    } catch (err) {
+      console.warn('approveRedemption failed', err);
+      throw err;
     }
   },
 
@@ -192,8 +197,9 @@ export const useRewardStore = create<RewardState>((set, get) => ({
         redemptions: state.redemptions.map(r => (r.id === redemptionId ? updated : r)),
       }));
       await refreshProfile(updated.profileId);
-    } catch {
-      /* ignore */
+    } catch (err) {
+      console.warn('denyRedemption failed', err);
+      throw err;
     }
   },
 

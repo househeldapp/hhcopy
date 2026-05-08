@@ -238,11 +238,11 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
     return household?.masterPin === pin;
   },
   changeMasterPin: async newPin => {
-    try {
-      await auth.changeMasterPin(newPin);
-    } catch (err) {
-      console.warn('changeMasterPin failed', err);
-    }
+    // Only commit the new PIN to local state after the backend
+    // acknowledges. The previous behaviour wrote it regardless of API
+    // failure, which left validateMasterPin matching a PIN that didn't
+    // actually persist — broken on next session.
+    await auth.changeMasterPin(newPin);
     set(state => ({
       household: state.household ? { ...state.household, masterPin: newPin } : state.household,
     }));
