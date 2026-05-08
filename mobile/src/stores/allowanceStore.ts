@@ -101,12 +101,12 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
   },
 
   updateConfig: async config => {
-    try {
-      const updated = await allowanceApi.updateConfig(config);
-      set({ config: updated });
-    } catch {
-      set({ config });
-    }
+    // Only commit to local state after the backend acknowledges the save.
+    // The previous behaviour wrote the requested config locally on
+    // failure, which silently misled the user — they thought their
+    // settings saved while the next reload reverted them.
+    const updated = await allowanceApi.updateConfig(config);
+    set({ config: updated });
   },
 
   payUser: async paymentId => {
