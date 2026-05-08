@@ -17,13 +17,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
 import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import { AVATAR_PALETTE } from '../../src/constants/avatarPalette';
-import { Button, TextInput, DateWheelPicker, PinInput, Text } from '../../src/components/ui';
+import {
+  Button,
+  TextInput,
+  DateWheelPicker,
+  PinInput,
+  SegmentedToggle,
+  Text,
+} from '../../src/components/ui';
 import { pendingRegistration, type PendingMember } from '../../src/services/pendingRegistration';
 import { useAuthStore, useProfileStore } from '../../src/stores';
 import { compliance } from '../../src/services';
 import * as auth from '../../src/services/auth';
 import { api } from '../../src/services/api';
 import { ageFrom } from '../../src/utils/age';
+import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
 import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
 
 const AVATAR_COLORS = AVATAR_PALETTE.slice(0, 12);
@@ -103,6 +111,18 @@ export default function AddMembers() {
   };
 
   const finish = async () => {
+    // If the draft form is open and partially filled, the user almost
+    // certainly meant to add this member but forgot to tap "Add to family".
+    // Refuse to continue rather than silently dropping their input — the
+    // adult-only navigation path otherwise leaves the user wondering where
+    // their kid went.
+    if (showDraft && (name.trim() || pin)) {
+      Alert.alert(
+        'Unsaved member',
+        'You started adding a family member but haven\'t tapped "Add to family". Add them or clear the form before continuing.'
+      );
+      return;
+    }
     const pending = pendingRegistration.get();
     if (
       !pending.admin ||
@@ -175,7 +195,7 @@ export default function AddMembers() {
       router.replace(gate.href);
     } catch (err) {
       console.warn('signup finish failed', err);
-      Alert.alert('Sign up failed', 'Please check your connection and try again.');
+      apiErrorAlert(err, 'Sign up failed');
     } finally {
       setSubmitting(false);
     }
@@ -256,27 +276,14 @@ export default function AddMembers() {
                 <Text variant="bodySmall" color={Colors.textSecondary}>
                   Role
                 </Text>
-                <View style={styles.roleRow}>
-                  {(['member', 'admin'] as const).map(r => (
-                    <Pressable
-                      key={r}
-                      onPress={() => setRole(r)}
-                      style={[
-                        styles.roleBtn,
-                        role === r ? styles.roleBtnActive : styles.roleBtnInactive,
-                      ]}
-                      accessibilityRole="button"
-                    >
-                      <Text
-                        variant="body"
-                        weight="semiBold"
-                        color={role === r ? Colors.white : Colors.textSecondary}
-                      >
-                        {r === 'member' ? 'Child' : 'Parent'}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                <SegmentedToggle
+                  options={[
+                    { value: 'member', label: 'Child' },
+                    { value: 'admin', label: 'Parent' },
+                  ]}
+                  value={role}
+                  onChange={setRole}
+                />
               </View>
 
               <View style={styles.section}>
@@ -441,15 +448,6 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   section: { marginTop: Spacing.sm, gap: 6 },
-  roleRow: { flexDirection: 'row', gap: Spacing.xs },
-  roleBtn: {
-    flex: 1,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.sm,
-    alignItems: 'center',
-  },
-  roleBtnActive: { backgroundColor: Colors.primary },
-  roleBtnInactive: { backgroundColor: Colors.surfaceSecondary },
   swatchRow: { flexDirection: 'row', gap: Spacing.xs, flexWrap: 'wrap' },
   swatch: { width: 36, height: 36, borderRadius: BorderRadius.circle },
   swatchSelected: { borderWidth: 3, borderColor: Colors.primary },

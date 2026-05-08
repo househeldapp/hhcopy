@@ -3,7 +3,7 @@ from __future__ import annotations
 from django.db import transaction
 from rest_framework import serializers
 
-from apps.users.models import Profile
+from apps.users.models import Household, Profile
 
 from .models import ChecklistItem, Chore, ChoreAssignment, ChoreInstance
 
@@ -66,6 +66,23 @@ class ChoreSerializer(serializers.ModelSerializer):
             "assignments",
         ]
         read_only_fields = ["id", "household", "created_at", "last_on_request_reminder"]
+
+    def validate_name(self, value):
+        # Surface a clean 400 before the DB-level partial unique constraint
+        # raises IntegrityError. On update, exclude self so renaming a chore
+        # to its own current name doesn't trip the check.
+        request = self.context.get("request")
+        if request is None or not request.user.is_authenticated:
+            return value
+        household = Household.objects.filter(owner=request.user).first()
+        if household is None:
+            return value
+        qs = Chore.objects.filter(household=household, name=value, is_active=True)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("A chore with this name already exists in your household.")
+        return value
 
     @transaction.atomic
     def create(self, validated_data):

@@ -133,10 +133,7 @@ export default function OnboardingChoresScreen() {
       );
       const failedNames: string[] = [];
       for (let i = 0; i < results.length; i++) {
-        const r = results[i];
-        // createChore catches its own errors and returns null on failure, so
-        // the promise will fulfill with null rather than reject.
-        if (r.status === 'rejected' || (r.status === 'fulfilled' && r.value === null)) {
+        if (results[i].status === 'rejected') {
           failedNames.push(itemsToCreate[i].template.name);
         }
       }
