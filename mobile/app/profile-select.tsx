@@ -5,9 +5,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Alert } from 'react-native';
-
 import { Colors, Spacing, BorderRadius } from '../src/constants';
+import { showAlert } from '../src/utils/apiErrorAlert';
 import {
   useAuthStore,
   useProfileStore,
@@ -563,10 +562,9 @@ export default function ProfileSelect() {
               {showForgotPin && (
                 <Pressable
                   onPress={() => {
-                    Alert.alert(
+                    showAlert(
                       'Master PIN Recovery',
-                      'An email with your master PIN will be sent to the account email. This feature will be available once connected to the server.',
-                      [{ text: 'OK' }]
+                      'An email with your master PIN will be sent to the account email. This feature will be available once connected to the server.'
                     );
                   }}
                   hitSlop={8}

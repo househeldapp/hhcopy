@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useGamificationStore } from '../../../src/stores';
 import { Avatar, Button, Chip, EmojiIcon, Modal, PinInput, Text } from '../../../src/components/ui';
+import { showAlert } from '../../../src/utils/apiErrorAlert';
 import { LevelProgress } from '../../../src/components/gamification/LevelProgress';
 import { StatsCard } from '../../../src/components/gamification/StatsCard';
 import { PointsBalanceBar } from '../../../src/components/rewards/PointsBalanceBar';
@@ -91,7 +92,7 @@ export default function ProfileTab() {
         if (pin === newPinVal) {
           profileStore.setProfilePin(activeProfile.id, pin);
           setPinModalVisible(false);
-          Alert.alert('PIN Updated', 'Your PIN has been changed successfully.');
+          showAlert('PIN Updated', 'Your PIN has been changed successfully.');
         } else {
           setPinAttempt(prev => prev + 1);
           setPinError('PINs do not match');

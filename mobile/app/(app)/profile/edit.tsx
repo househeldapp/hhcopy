@@ -18,7 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { useProfileStore } from '../../../src/stores';
-import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
+import { apiErrorAlert, showAlert } from '../../../src/utils/apiErrorAlert';
 import { Button, ConfirmDialog, TextInput, PinInput, Toast } from '../../../src/components/ui';
 import { Role } from '../../../src/types';
 import { AVATAR_PALETTE } from '../../../src/constants/avatarPalette';
@@ -89,7 +89,7 @@ export default function EditProfile() {
       if (source === 'camera') {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) {
-          Alert.alert('Permission Needed', 'Camera access is required to take a photo.');
+          showAlert('Permission Needed', 'Camera access is required to take a photo.');
           return;
         }
       }
@@ -106,7 +106,7 @@ export default function EditProfile() {
         setSelectedAvatarColor(null);
       }
     } catch {
-      Alert.alert('Error', 'Could not open the image picker. Please try again.');
+      showAlert('Error', 'Could not open the image picker. Please try again.');
     }
   };
 
@@ -125,7 +125,7 @@ export default function EditProfile() {
 
   const handleSave = async () => {
     if (!name.trim()) {
-      Alert.alert('Validation Error', 'Name is required.');
+      showAlert('Validation Error', 'Name is required.');
       return;
     }
 
@@ -133,7 +133,7 @@ export default function EditProfile() {
     if (role === 'member' && profile.role === 'admin') {
       const remainingAdmins = profiles.filter(p => p.role === 'admin' && p.id !== profile.id);
       if (remainingAdmins.length === 0) {
-        Alert.alert(
+        showAlert(
           'Cannot demote last admin',
           'There must be at least one parent in the household. Add another parent first.'
         );
@@ -272,10 +272,9 @@ export default function EditProfile() {
                       p => p.role === 'admin' && p.id !== profile.id
                     );
                     if (remainingAdmins.length === 0) {
-                      Alert.alert(
+                      showAlert(
                         'Cannot change role',
-                        'There must be at least one parent in your household.',
-                        [{ text: 'OK' }]
+                        'There must be at least one parent in your household.'
                       );
                       return;
                     }
@@ -380,7 +379,7 @@ export default function EditProfile() {
                             setPinToastMessage('PIN removed');
                             setPinToastVisible(true);
                           } catch {
-                            Alert.alert('Could not remove PIN', 'Try again in a moment.');
+                            showAlert('Could not remove PIN', 'Try again in a moment.');
                           }
                         } else {
                           setNewPinValue('');
@@ -402,7 +401,7 @@ export default function EditProfile() {
                           setPinToastMessage('PIN updated');
                           setPinToastVisible(true);
                         } catch {
-                          Alert.alert('Could not save PIN', 'Try again in a moment.');
+                          showAlert('Could not save PIN', 'Try again in a moment.');
                         }
                       } else {
                         setPinError('PINs do not match');
