@@ -153,9 +153,26 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
+        "rest_framework.throttling.ScopedRateThrottle",
     ],
-    "DEFAULT_THROTTLE_RATES": {"anon": "100/hour", "user": "1000/hour"},
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "100/hour",
+        "user": "1000/hour",
+        # Scoped throttles for credential-stuffing-vulnerable endpoints.
+        # Views opt in via `throttle_scope = "<scope>"`.
+        "auth_login": "10/min",
+        "auth_register": "5/min",
+        "auth_check_email": "30/min",
+        "master_pin_recovery": "3/hour",
+        "master_pin_confirm": "10/hour",
+        "demo_reset": "1/hour",
+    },
 }
+
+# Demo reset gate (Area 3 of PR α-1). Explicit env flag — never trust DEBUG
+# alone to gate destructive operations. prod.py hard-overrides this to False.
+DEMO_RESET_ALLOWED = env.bool("DEMO_RESET_ALLOWED", default=False)
+DEMO_RESET_SECRET = env("DEMO_RESET_SECRET", default="")
 
 # JWT Settings
 SIMPLE_JWT = {

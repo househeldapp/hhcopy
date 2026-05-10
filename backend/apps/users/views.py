@@ -36,6 +36,7 @@ def _tokens_for(user) -> dict[str, str]:
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "auth_register"
 
     def post(self, request: Request) -> Response:
         serializer = RegisterSerializer(data=request.data)
@@ -55,6 +56,7 @@ class CheckEmailView(APIView):
     """
 
     permission_classes = [AllowAny]
+    throttle_scope = "auth_check_email"
 
     def post(self, request: Request) -> Response:
         from django.contrib.auth import get_user_model
@@ -78,6 +80,7 @@ class LoginView(TokenObtainPairView):
     """Email+password login. Returns access + refresh + user payload."""
 
     permission_classes = [AllowAny]
+    throttle_scope = "auth_login"
 
     def post(self, request: Request, *args, **kwargs) -> Response:
         response = super().post(request, *args, **kwargs)
@@ -167,6 +170,7 @@ class RecoverMasterPinView(APIView):
     """Unauthed. Emails a 6-digit reset token to the household owner."""
 
     permission_classes = [AllowAny]
+    throttle_scope = "master_pin_recovery"
 
     def post(self, request: Request) -> Response:
         email = (request.data.get("email") or "").strip().lower()
@@ -196,6 +200,7 @@ class ConfirmMasterPinRecoveryView(APIView):
     """Unauthed. Consumes reset token + new PIN."""
 
     permission_classes = [AllowAny]
+    throttle_scope = "master_pin_confirm"
 
     def post(self, request: Request) -> Response:
         email = (request.data.get("email") or "").strip().lower()
@@ -282,21 +287,34 @@ class ProfileViewSet(viewsets.ModelViewSet):
 
 
 class ResetDemoView(APIView):
-    """Wipe and re-seed the demo household. Unauthed, dev-only.
+    """Wipe and re-seed the demo household.
 
-    Re-seeds chores/instances for today, resets COPPA consent state, clears
-    accumulated demo history. Intended for use from the login page's
-    "Reset Demo" button so reviewers get a clean state.
+    Gated by THREE layers of defense (PR α-1 Area 3 lockdown):
+    1. `DEMO_RESET_ALLOWED` setting must be True. prod.py hard-overrides
+       this to False so a misconfigured `DEMO_RESET_ALLOWED=true` env var
+       on production cannot reach this view.
+    2. `DEMO_RESET_SECRET` setting must be non-empty AND match the
+       `X-Demo-Reset-Token` request header.
+    3. Per-IP throttle at 1/hour (`demo_reset` scope).
+
+    Trusting `DEBUG` alone was unsafe — any environment where DEBUG is
+    accidentally True (typo, restored config, forgotten dev branch) would
+    have exposed "wipe demo household" to anyone on the internet.
     """
 
     permission_classes = [AllowAny]
+    throttle_scope = "demo_reset"
 
     def post(self, request: Request) -> Response:
         from django.conf import settings
         from django.core.management import call_command
 
-        if getattr(settings, "DEBUG", False) is not True:
-            raise PermissionDenied("Demo reset is disabled outside dev.")
+        if not getattr(settings, "DEMO_RESET_ALLOWED", False):
+            raise PermissionDenied("Demo reset is disabled.")
+        expected = getattr(settings, "DEMO_RESET_SECRET", "") or ""
+        provided = request.headers.get("X-Demo-Reset-Token", "")
+        if not expected or provided != expected:
+            raise PermissionDenied("Demo reset is disabled.")
         try:
             call_command("seed_demo", "--reset")
         except Exception as exc:
