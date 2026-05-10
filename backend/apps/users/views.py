@@ -39,11 +39,25 @@ class RegisterView(APIView):
     throttle_scope = "auth_register"
 
     def post(self, request: Request) -> Response:
+        from .admin_token import issue_admin_token
+
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        # Bootstrap admin token for the registering session. The user just
+        # set the master PIN as part of registration — we trust this single
+        # moment without requiring a separate PIN-verification round-trip,
+        # so the add-members flow that follows can hit POST /profiles/
+        # (now IsAdminProfile-gated) without re-prompting.
+        household = user.household
+        admin_token, expires_at = issue_admin_token(household)
         return Response(
-            {"user": UserSerializer(user).data, "tokens": _tokens_for(user)},
+            {
+                "user": UserSerializer(user).data,
+                "tokens": _tokens_for(user),
+                "admin_token": admin_token,
+                "admin_token_expires_at": expires_at.isoformat(),
+            },
             status=status.HTTP_201_CREATED,
         )
 
@@ -124,9 +138,14 @@ class HouseholdView(APIView):
         return Response(HouseholdSerializer(household).data)
 
     def patch(self, request: Request) -> Response:
+        from django.db.models import F
+
+        from .admin_token import issue_admin_token
+
         household = get_object_or_404(Household, owner=request.user)
         name = request.data.get("name")
         master_pin = request.data.get("master_pin")
+        pin_changed = False
         if name is not None:
             household.name = name
         if master_pin is not None:
@@ -134,7 +153,20 @@ class HouseholdView(APIView):
                 household.set_master_pin(master_pin)
             except ValueError as exc:
                 return Response({"master_pin": [str(exc)]}, status=400)
+            # Bump version atomically so admin tokens on other devices
+            # are invalidated. F() composes correctly under concurrent
+            # changes; refresh_from_db reads the bumped value before we
+            # encode it into the freshly-issued token below.
+            household.admin_token_version = F("admin_token_version") + 1
+            pin_changed = True
         household.save()
+        if pin_changed:
+            household.refresh_from_db()
+            admin_token, expires_at = issue_admin_token(household)
+            payload = HouseholdSerializer(household).data
+            payload["admin_token"] = admin_token
+            payload["admin_token_expires_at"] = expires_at.isoformat()
+            return Response(payload)
         return Response(HouseholdSerializer(household).data)
 
 
@@ -156,14 +188,32 @@ class CompleteOnboardingView(APIView):
 
 
 class VerifyMasterPinView(APIView):
+    """Verify the master PIN and issue an admin context token.
+
+    Response shape:
+        200 { valid: true, admin_token, admin_token_expires_at }
+        200 { valid: false }
+    """
+
     permission_classes = [IsAuthenticated]
 
     def post(self, request: Request) -> Response:
+        from .admin_token import issue_admin_token
+
         serializer = VerifyMasterPinSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         household = get_object_or_404(Household, owner=request.user)
         valid = household.check_master_pin(serializer.validated_data["master_pin"])
-        return Response({"valid": valid})
+        if not valid:
+            return Response({"valid": False})
+        admin_token, expires_at = issue_admin_token(household)
+        return Response(
+            {
+                "valid": True,
+                "admin_token": admin_token,
+                "admin_token_expires_at": expires_at.isoformat(),
+            }
+        )
 
 
 class RecoverMasterPinView(APIView):
@@ -182,7 +232,8 @@ class RecoverMasterPinView(APIView):
             token = f"{secrets.randbelow(1_000_000):06d}"
             household.pin_reset_token = token
             household.pin_reset_expires_at = timezone.now() + timedelta(minutes=15)
-            household.save(update_fields=["pin_reset_token", "pin_reset_expires_at"])
+            household.pin_reset_attempts = 0  # fresh code, fresh budget
+            household.save(update_fields=["pin_reset_token", "pin_reset_expires_at", "pin_reset_attempts"])
             send_mail(
                 subject="HouseHeld master PIN reset",
                 message=(
@@ -196,13 +247,30 @@ class RecoverMasterPinView(APIView):
         return Response({"ok": True})
 
 
+# Max wrong-code attempts before the token is burned. Combined with the 15-min
+# expiry and per-IP throttle, makes the 6-digit code non-brute-forceable.
+MAX_PIN_RESET_ATTEMPTS = 5
+
+
 class ConfirmMasterPinRecoveryView(APIView):
-    """Unauthed. Consumes reset token + new PIN."""
+    """Unauthed. Consumes reset token + new PIN. On success bumps
+    `admin_token_version` so any admin token attackers may have obtained
+    against the OLD PIN is invalidated, then issues a fresh admin token
+    for the recovering session.
+
+    Recovery does NOT replace authentication — the user must still be
+    logged in (have a valid access JWT) for the returned admin token to
+    be useful. See PR α-1 design doc.
+    """
 
     permission_classes = [AllowAny]
     throttle_scope = "master_pin_confirm"
 
     def post(self, request: Request) -> Response:
+        from django.db.models import F
+
+        from .admin_token import issue_admin_token  # local import to avoid cycle
+
         email = (request.data.get("email") or "").strip().lower()
         token = (request.data.get("token") or "").strip()
         new_pin = (request.data.get("new_pin") or "").strip()
@@ -211,7 +279,15 @@ class ConfirmMasterPinRecoveryView(APIView):
         household = Household.objects.filter(owner__email__iexact=email).first()
         if household is None or not household.pin_reset_token:
             raise ValidationError("Invalid reset request")
+        # Burn the token after MAX_PIN_RESET_ATTEMPTS wrong codes.
+        if household.pin_reset_attempts >= MAX_PIN_RESET_ATTEMPTS:
+            household.pin_reset_token = ""
+            household.pin_reset_expires_at = None
+            household.save(update_fields=["pin_reset_token", "pin_reset_expires_at"])
+            raise ValidationError("Reset code expired")
         if household.pin_reset_token != token:
+            household.pin_reset_attempts = F("pin_reset_attempts") + 1
+            household.save(update_fields=["pin_reset_attempts"])
             raise ValidationError("Invalid reset code")
         if household.pin_reset_expires_at is None or household.pin_reset_expires_at < timezone.now():
             raise ValidationError("Reset code expired")
@@ -221,13 +297,38 @@ class ConfirmMasterPinRecoveryView(APIView):
             raise ValidationError({"new_pin": str(exc)}) from exc
         household.pin_reset_token = ""
         household.pin_reset_expires_at = None
+        household.pin_reset_attempts = 0
+        # Invalidate any admin tokens issued under the old PIN. F() so
+        # concurrent recovery attempts compose; refresh_from_db so we
+        # encode the bumped version into the returned admin token.
+        household.admin_token_version = F("admin_token_version") + 1
         household.save()
-        return Response({"ok": True})
+        household.refresh_from_db()
+        admin_token, expires_at = issue_admin_token(household)
+        return Response(
+            {
+                "ok": True,
+                "admin_token": admin_token,
+                "admin_token_expires_at": expires_at.isoformat(),
+            }
+        )
 
 
 class ProfileViewSet(viewsets.ModelViewSet):
     serializer_class = ProfileSerializer
     permission_classes = [IsAuthenticated]
+
+    # Admin-only: creating, editing, or deleting profiles (esp. changing
+    # role) is privilege-elevation territory. Reads stay open so anyone
+    # signed in can see household profiles for profile-select.
+    _ADMIN_ACTIONS = {"create", "update", "partial_update", "destroy"}
+
+    def get_permissions(self):
+        from .permissions import IsAdminProfile
+
+        if self.action in self._ADMIN_ACTIONS:
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+        return super().get_permissions()
 
     def get_queryset(self):
         user = self.request.user
@@ -294,10 +395,10 @@ class ResetDemoView(APIView):
        this to False so a misconfigured `DEMO_RESET_ALLOWED=true` env var
        on production cannot reach this view.
     2. `DEMO_RESET_SECRET` setting must be non-empty AND match the
-       `X-Demo-Reset-Token` request header.
+       `X-Demo-Reset-Token` header.
     3. Per-IP throttle at 1/hour (`demo_reset` scope).
 
-    Trusting `DEBUG` alone was unsafe — any environment where DEBUG is
+    Trusting `DEBUG` alone is unsafe — any environment where DEBUG is
     accidentally True (typo, restored config, forgotten dev branch) would
     have exposed "wipe demo household" to anyone on the internet.
     """
