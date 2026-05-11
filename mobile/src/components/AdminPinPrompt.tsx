@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 
-import { Colors, Spacing, BorderRadius } from '../constants';
+import { Colors, Spacing } from '../constants';
 import { Button, Modal, PinInput, Text } from './ui';
 import * as auth from '../services/auth';
 import { useAdminPinPromptStore } from '../stores/adminPinPromptStore';

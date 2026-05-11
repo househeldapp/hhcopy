@@ -67,10 +67,12 @@ class AdminTokenInvalidError(Exception):
     """
 
 
-def verify_admin_token(token: str, request_user_id: int, household) -> dict:
+def verify_admin_token(token: str | None, request_user_id: int, household) -> dict:
     """Decode + verify an admin token against the request. Raises
     AdminTokenInvalidError on any failure; returns the decoded payload on
-    success.
+    success. Accepts None so callers can pass the result of
+    extract_admin_token (which returns None when the header is absent)
+    directly — the empty/None case is handled below.
     """
     if not token:
         raise AdminTokenInvalidError("Admin token required.")
