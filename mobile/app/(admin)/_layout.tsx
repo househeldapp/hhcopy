@@ -3,6 +3,7 @@ import { View, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import axios from 'axios';
 
 import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import { useProfileStore, useToastStore } from '../../src/stores';
@@ -10,6 +11,17 @@ import { Button, PinInput, Text, TextInput } from '../../src/components/ui';
 import { SubscriptionLapsedBanner } from '../../src/components/subscription/SubscriptionLapsedBanner';
 import * as auth from '../../src/services/auth';
 import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
+
+// True network failure (no `response` on the axios error) — the request
+// never reached the server. Falling back to local cache is correct in
+// this case so users aren't locked out offline. A `response` means the
+// server replied with a 4xx/5xx, which we must surface — otherwise we
+// silently mask real backend bugs (e.g. the PR α-1 migration that
+// didn't run on Heroku and made the new admin-token-issuing endpoint
+// 500 while the local fallback let the user in anyway).
+function isNetworkError(err: unknown): boolean {
+  return axios.isAxiosError(err) && !err.response;
+}
 
 export default function AdminLayout() {
   const router = useRouter();
@@ -64,28 +76,44 @@ export default function AdminLayout() {
   const handlePinComplete = async (pin: string) => {
     // Master PIN check — backend is the source of truth (client never stores it).
     // Successful verification also issues the admin context token (stored
-    // by the auth service so subsequent admin requests authenticate). The
-    // offline-fallback path doesn't issue a token, which is correct — admin
-    // endpoints are unreachable while offline anyway.
+    // by the auth service so subsequent admin requests authenticate).
+    //
+    // Fallback discipline: ONLY fall back to local `validateMasterPin` on a
+    // true network error (no response from server). A server response with
+    // 4xx/5xx must surface — falling back masks real backend bugs and lets
+    // the user "into" admin mode without an admin token, producing 403s on
+    // every subsequent admin action with no clear cause.
     let ok = false;
     try {
       const result = await auth.verifyMasterPin(pin);
       ok = result.valid;
-    } catch {
-      ok = validateMasterPin(pin); // offline fallback
+    } catch (err) {
+      if (isNetworkError(err)) {
+        ok = validateMasterPin(pin); // offline fallback
+      } else {
+        apiErrorAlert(err, 'Could not verify PIN');
+        errorCounter.current += 1;
+        return;
+      }
     }
     if (ok) {
       setError(undefined);
       setIsUnlocked(true);
       return;
     }
-    // Accept active admin's personal PIN too
+    // Accept active admin's personal PIN too — same fallback discipline.
     if (activeProfile?.role === 'admin' && activeProfile.hasPinSet) {
       let profileOk = false;
       try {
         profileOk = await auth.verifyProfilePin(activeProfile.id, pin);
-      } catch {
-        profileOk = validateProfilePin(activeProfile.id, pin);
+      } catch (err) {
+        if (isNetworkError(err)) {
+          profileOk = validateProfilePin(activeProfile.id, pin);
+        } else {
+          apiErrorAlert(err, 'Could not verify PIN');
+          errorCounter.current += 1;
+          return;
+        }
       }
       if (profileOk) {
         setError(undefined);
