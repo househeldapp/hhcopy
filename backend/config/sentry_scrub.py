@@ -1,0 +1,85 @@
+"""Sentry before_send filter — redact PII from outgoing events.
+
+`send_default_pii=False` covers Django's auto-attached user fields but
+not arbitrary request bodies, headers, or extras carried along with
+exceptions raised inside views (RegisterView, AllowancePaymentViewSet,
+ConfirmMasterPinRecoveryView, etc. all surface request.data on error).
+
+This filter walks the structured event payload before Sentry's HTTP
+flush and replaces any field name in SENSITIVE_FIELDS with the literal
+"[Filtered]" marker so the value is preserved-as-absent rather than
+silently stripped (matches Sentry's own convention).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+# Body fields. Lowercase comparison.
+SENSITIVE_FIELDS: frozenset[str] = frozenset(
+    {
+        "password",
+        "master_pin",
+        "pin",
+        "new_pin",
+        "old_pin",
+        "current_pin",
+        "idempotency_key",
+        "token",
+        "refresh",
+        "access",
+        "stripe_customer_id",
+        "stripe_subscription_id",
+    }
+)
+
+# Header names. Match case-insensitively.
+SENSITIVE_HEADERS: frozenset[str] = frozenset(
+    {
+        "authorization",
+        "cookie",
+        "x-admin-token",
+        "x-demo-reset-token",
+    }
+)
+
+FILTERED = "[Filtered]"
+
+
+def _scrub_dict(d: dict[str, Any], sensitive: frozenset[str]) -> None:
+    for key in list(d.keys()):
+        if key.lower() in sensitive:
+            d[key] = FILTERED
+            continue
+        val = d[key]
+        if isinstance(val, dict):
+            _scrub_dict(val, sensitive)
+        elif isinstance(val, list):
+            for item in val:
+                if isinstance(item, dict):
+                    _scrub_dict(item, sensitive)
+
+
+def scrub_event(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001
+    """Sentry before_send hook. Mutates the event in place and returns it.
+
+    hint is unused — we don't inspect the original exception, only the
+    structured event payload that Sentry built from it.
+    """
+    request = event.get("request") or {}
+    data = request.get("data")
+    if isinstance(data, dict):
+        _scrub_dict(data, SENSITIVE_FIELDS)
+    headers = request.get("headers")
+    if isinstance(headers, dict):
+        _scrub_dict(headers, SENSITIVE_HEADERS)
+
+    # extra and contexts are flat dicts of dev-supplied breadcrumb data
+    # plus framework-attached context. Walk recursively for safety.
+    extra = event.get("extra")
+    if isinstance(extra, dict):
+        _scrub_dict(extra, SENSITIVE_FIELDS)
+    contexts = event.get("contexts")
+    if isinstance(contexts, dict):
+        _scrub_dict(contexts, SENSITIVE_FIELDS)
+    return event

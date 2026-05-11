@@ -1,4 +1,5 @@
 import { Alert, Platform } from 'react-native';
+import * as Sentry from '@sentry/react-native';
 
 // React-native-web's Alert.alert with a buttons array silently no-ops or
 // renders only the title (depends on RN version). Even the two-arg form
@@ -60,6 +61,15 @@ export function apiErrorAlert(
   title: string = 'Something went wrong',
   fallback: string = 'Please check your connection and try again.'
 ): void {
+  // Report the structured error to Sentry before showing the user-facing
+  // alert. captureException collects HTTP context from the axios error
+  // automatically; the tags let us filter the dashboard by surface
+  // (apiErrorAlert vs other capture sites) and by the human-readable
+  // title the call site supplied.
+  Sentry.captureException(err, {
+    tags: { source: 'apiErrorAlert', title },
+    level: 'error',
+  });
   const message = extractApiErrorMessage(err, fallback);
   showAlert(title, message);
 }

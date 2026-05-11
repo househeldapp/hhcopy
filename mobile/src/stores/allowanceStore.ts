@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import * as Sentry from '@sentry/react-native';
 import {
   AllowanceConfig,
   AllowancePayment,
@@ -8,6 +9,8 @@ import {
 import { useProfileStore } from './profileStore';
 import { useAuthStore } from './authStore';
 import * as allowanceApi from '../services/allowance';
+
+const SYNC_TAGS = { area: 'background-sync', store: 'allowanceStore' } as const;
 
 interface AllowanceState {
   config: AllowanceConfig;
@@ -46,8 +49,8 @@ async function refreshProfile(profileId: string): Promise<void> {
     await useAuthStore.getState().checkStoredAuth();
     const updated = useProfileStore.getState().profiles.find(p => p.id === profileId);
     if (updated) useProfileStore.getState().setActiveProfile(updated);
-  } catch {
-    /* best-effort */
+  } catch (err) {
+    Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
   }
 }
 
@@ -95,7 +98,8 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
         transactions,
         loading: false,
       });
-    } catch {
+    } catch (err) {
+      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
       set({ loading: false });
     }
   },

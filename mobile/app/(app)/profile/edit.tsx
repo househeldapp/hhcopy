@@ -378,8 +378,8 @@ export default function EditProfile() {
                             setPinAction('idle');
                             setPinToastMessage('PIN removed');
                             setPinToastVisible(true);
-                          } catch {
-                            showAlert('Could not remove PIN', 'Try again in a moment.');
+                          } catch (err) {
+                            apiErrorAlert(err, 'Could not remove PIN');
                           }
                         } else {
                           setNewPinValue('');
@@ -400,8 +400,8 @@ export default function EditProfile() {
                           setNewPinValue('');
                           setPinToastMessage('PIN updated');
                           setPinToastVisible(true);
-                        } catch {
-                          showAlert('Could not save PIN', 'Try again in a moment.');
+                        } catch (err) {
+                          apiErrorAlert(err, 'Could not save PIN');
                         }
                       } else {
                         setPinError('PINs do not match');

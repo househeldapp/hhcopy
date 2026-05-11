@@ -1,9 +1,12 @@
 import { create } from 'zustand';
 import { format, addDays, subDays, parseISO } from 'date-fns';
+import * as Sentry from '@sentry/react-native';
 import { Chore, ChoreInstance, ChoreStatus } from '../types';
 import { useProfileStore } from './profileStore';
 import { useAuthStore } from './authStore';
 import * as choresApi from '../services/chores';
+
+const SYNC_TAGS = { area: 'background-sync', store: 'choreStore' } as const;
 
 // ---------------------------------------------------------------------------
 // Display status helper (computes "overdue" from stored "incomplete")
@@ -100,7 +103,8 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
         choresApi.listInstances(),
       ]);
       set({ chores, choreInstances, loading: false });
-    } catch {
+    } catch (err) {
+      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
       set({ loading: false });
     }
   },
@@ -446,7 +450,7 @@ async function refreshActiveProfileIfMatch(assigneeId: string): Promise<void> {
     // Re-sync activeProfile from the updated profiles list
     const updated = useProfileStore.getState().profiles.find(p => p.id === assigneeId);
     if (updated) useProfileStore.getState().setActiveProfile(updated);
-  } catch {
-    // best-effort
+  } catch (err) {
+    Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
   }
 }

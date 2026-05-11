@@ -3,11 +3,13 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Sentry from '@sentry/react-native';
+import Constants from 'expo-constants';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StripeProviderWrapper } from '../src/components/StripeProviderWrapper';
 import { FeedbackButton } from '../src/components/FeedbackButton';
 import { AdminPinPrompt } from '../src/components/AdminPinPrompt';
 import { useAuthStore } from '../src/stores';
+import { scrubSentryEvent } from '../src/utils/sentryScrub';
 import {
   useFonts,
   Nunito_400Regular,
@@ -23,8 +25,16 @@ const sentryDsn = process.env.EXPO_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN;
 if (sentryDsn && !sentryDsn.includes('...')) {
   Sentry.init({
     dsn: sentryDsn,
+    // EXPO_PUBLIC_ENV is set per Vercel deploy environment (development /
+    // preview / production). Absence falls back to 'development' so local
+    // dev doesn't fill the production Sentry project.
+    environment: process.env.EXPO_PUBLIC_ENV ?? 'development',
+    release: Constants.expoConfig?.version,
     tracesSampleRate: 1.0,
     sendDefaultPii: false,
+    // PII redaction — keep in sync with backend/config/sentry_scrub.py.
+    beforeSend: scrubSentryEvent,
+    integrations: [Sentry.reactNavigationIntegration({ enableTimeToInitialDisplay: true })],
   });
 }
 
