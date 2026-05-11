@@ -166,7 +166,8 @@ export default function AdminHome() {
                 if (changePinStep === 'current') {
                   let ok = false;
                   try {
-                    ok = await auth.verifyMasterPin(pin);
+                    const result = await auth.verifyMasterPin(pin);
+                    ok = result.valid;
                   } catch {
                     ok = validateMasterPin(pin);
                   }

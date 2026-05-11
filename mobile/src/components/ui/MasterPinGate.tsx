@@ -53,7 +53,8 @@ export const MasterPinGate: React.FC<MasterPinGateProps> = ({
     async (pin: string) => {
       let ok = false;
       try {
-        ok = await auth.verifyMasterPin(pin);
+        const result = await auth.verifyMasterPin(pin);
+        ok = result.valid;
       } catch {
         ok = validateMasterPin(pin);
       }

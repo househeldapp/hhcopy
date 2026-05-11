@@ -7,6 +7,12 @@ from .base import *
 
 DEBUG = False
 
+# Demo reset must NEVER fire in production, regardless of env-var settings.
+# Hard-override the base value so an accidental `DEMO_RESET_ALLOWED=true` on
+# Heroku can't expose the destructive seed-reset endpoint.
+DEMO_RESET_ALLOWED = False
+DEMO_RESET_SECRET = ""
+
 # Allowed hosts — Heroku injects its dyno hostname; also accept custom domains
 # from ALLOWED_HOSTS env (comma-separated).
 ALLOWED_HOSTS = env.list(

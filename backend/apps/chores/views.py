@@ -19,6 +19,7 @@ from apps.gamification.services import award_for_chore_completion
 from apps.notifications.models import Notification
 from apps.notifications.services import notify, notify_admins
 from apps.users.models import Household, Profile
+from apps.users.permissions import IsAdminProfile
 
 from .models import Chore, ChoreInstance
 from .services import generate_instances_for_chore
@@ -61,6 +62,24 @@ def _household_for(request):
 class ChoreViewSet(viewsets.ModelViewSet):
     serializer_class = ChoreSerializer
     permission_classes = [IsAuthenticated]
+
+    # Mutation actions that require a fresh admin context token. Reads
+    # (list/retrieve) stay on IsAuthenticated so kids can render their
+    # own chore lists. kid-request is the one ON_REQUEST flow allowed
+    # without admin gate.
+    _ADMIN_ACTIONS = {
+        "create",
+        "update",
+        "partial_update",
+        "destroy",
+        "request_assignments",
+        "generate_on_request",
+    }
+
+    def get_permissions(self):
+        if self.action in self._ADMIN_ACTIONS:
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+        return super().get_permissions()
 
     def get_queryset(self):
         if not self.request.user.is_authenticated:
@@ -170,6 +189,12 @@ class ChoreViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         profile_id = serializer.validated_data["profile_id"]
         profile = get_object_or_404(Profile, pk=profile_id, household=chore.household)
+        # Audit hardening (PR α-1 A4): refuse to file requests on behalf
+        # of admin profiles. Until per-profile PIN-context tokens land in
+        # a follow-up, this caps spoofing damage to kid↔kid impersonation
+        # within the same household — admin role can't be acquired here.
+        if profile.role != Profile.Role.MEMBER:
+            raise ValidationError("Only member profiles can request chores.")
 
         active_statuses = [
             ChoreInstance.Status.INCOMPLETE,
@@ -295,6 +320,27 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
     serializer_class = ChoreInstanceSerializer
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "patch", "delete", "head", "options", "post"]
+
+    # Actions kids legitimately perform on their own instances:
+    # complete (their assigned chore), unmark/mark_incomplete (their own
+    # mistake), redo (after rejection). Approve/reject/cancel/accept-
+    # request/decline-request and the implicit update/destroy paths are
+    # admin-only.
+    _ADMIN_ACTIONS = {
+        "update",
+        "partial_update",
+        "destroy",
+        "approve",
+        "reject",
+        "cancel",
+        "accept_request",
+        "decline_request",
+    }
+
+    def get_permissions(self):
+        if self.action in self._ADMIN_ACTIONS:
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+        return super().get_permissions()
 
     def get_queryset(self):
         if not self.request.user.is_authenticated:
