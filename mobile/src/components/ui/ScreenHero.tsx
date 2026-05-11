@@ -8,6 +8,11 @@ interface ScreenHeroProps {
   title: string;
   subtitle?: string;
   onBack?: () => void;
+  // Right-aligned action slot. Per PR α-2 convention, admin screens
+  // pass <AdminLockButton /> here to surface the Lock Now affordance
+  // explicitly per-screen (no default-magic — easier to grep where
+  // the lock button appears). Other screens use it for surface-
+  // specific actions (e.g. notifications/compose uses it for Send).
   trailing?: React.ReactNode;
 }
 

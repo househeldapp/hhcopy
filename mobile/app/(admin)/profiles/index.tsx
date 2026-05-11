@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore } from '../../../src/stores';
 import { Avatar, Badge, Button, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
+import { AdminLockButton } from '../../../src/components/AdminLockButton';
 import { Profile } from '../../../src/types';
 import { sortProfilesParentsFirst } from '../../../src/utils/sortProfiles';
 
@@ -31,14 +32,17 @@ export default function ManageProfiles() {
         title="Manage Profiles"
         onBack={() => router.back()}
         trailing={
-          <Pressable
-            onPress={handleAddProfile}
-            accessibilityRole="button"
-            accessibilityLabel="Add profile"
-            style={styles.headerAddButton}
-          >
-            <Ionicons name="add" size={24} color={Colors.primary} />
-          </Pressable>
+          <>
+            <Pressable
+              onPress={handleAddProfile}
+              accessibilityRole="button"
+              accessibilityLabel="Add profile"
+              style={styles.headerAddButton}
+            >
+              <Ionicons name="add" size={24} color={Colors.primary} />
+            </Pressable>
+            <AdminLockButton />
+          </>
         }
       />
 

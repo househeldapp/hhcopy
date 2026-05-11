@@ -12,6 +12,7 @@ import {
   useAllowanceStore,
 } from '../../src/stores';
 import { Button, PinInput, ScreenHero, Text, Toast } from '../../src/components/ui';
+import { AdminLockButton } from '../../src/components/AdminLockButton';
 import * as auth from '../../src/services/auth';
 
 import type { Href } from 'expo-router';
@@ -93,6 +94,7 @@ export default function AdminHome() {
       <ScreenHero
         title="Household Settings"
         subtitle={household?.name ?? 'My Household'}
+        trailing={<AdminLockButton />}
         onBack={() => router.back()}
       />
 

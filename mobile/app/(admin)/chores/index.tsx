@@ -22,6 +22,7 @@ import {
   SegmentedToggle,
   Text,
 } from '../../../src/components/ui';
+import { AdminLockButton } from '../../../src/components/AdminLockButton';
 import { choreTemplates, type ChoreTemplate } from '../../../src/mocks/choreTemplates';
 import type { Chore, ScheduleType } from '../../../src/types';
 import type { Href } from 'expo-router';
@@ -316,15 +317,18 @@ export default function ManageChoresScreen() {
         title="Manage Chores"
         onBack={() => router.back()}
         trailing={
-          <Pressable
-            onPress={handleCreateChore}
-            style={styles.trailingButton}
-            hitSlop={8}
-            accessibilityLabel="Create chore"
-            accessibilityRole="button"
-          >
-            <Ionicons name="add" size={28} color={Colors.primary} />
-          </Pressable>
+          <>
+            <Pressable
+              onPress={handleCreateChore}
+              style={styles.trailingButton}
+              hitSlop={8}
+              accessibilityLabel="Create chore"
+              accessibilityRole="button"
+            >
+              <Ionicons name="add" size={28} color={Colors.primary} />
+            </Pressable>
+            <AdminLockButton />
+          </>
         }
       />
       {renderFilterTabs()}
