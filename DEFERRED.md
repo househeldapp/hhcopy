@@ -10,3 +10,11 @@ with the reasoning and resolution path for each.
 Resolution path: when Expo SDK 55 lands and we do the corresponding upgrade, parent packages will pull patched transitives organically and most alerts will close without explicit action. At that point, re-evaluate any remaining alerts.
 
 Known unresolved transitives: @xmldom/xmldom, lodash, picomatch, node-forge, yaml, brace-expansion, follow-redirects, uuid.
+
+## kid_request profile context (PR α-1 A4 NOTE)
+
+- Code: backend/apps/chores/views.py:200-204
+- Current state: stopgap rejects admin-role spoofing; kid↔kid spoofing still possible
+- Proper fix: per-profile PIN-context tokens (new /auth/verify-profile-pin/ endpoint,
+  IsActiveKidProfile permission, separate frontend token storage)
+- Risk if not fixed: low — chore requests pending parent approval before any state change
