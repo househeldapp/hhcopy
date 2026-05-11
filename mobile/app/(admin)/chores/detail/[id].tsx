@@ -7,7 +7,6 @@ import {
   TextInput as RNTextInput,
   StyleSheet,
   StatusBar,
-  Alert,
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -210,6 +209,10 @@ export default function ChoreDetailEditScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
+  // Pending swap to perform if the user confirms the reorder warning.
+  // Stored separately from `swapAssignees` so the dialog has access to
+  // the captured indices when the user taps Reorder.
+  const [pendingReorder, setPendingReorder] = useState<(() => void) | null>(null);
 
   // Load data
   useEffect(() => {
@@ -284,14 +287,8 @@ export default function ChoreDetailEditScreen() {
       };
 
       if (hasActiveInstances) {
-        Alert.alert(
-          'Reorder Assignees',
-          'Reordering assignees will reset the rotation order for this chore. Are you sure?',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Reorder', onPress: performSwap },
-          ]
-        );
+        // Stash the swap; ConfirmDialog (rendered below) fires it on Reorder.
+        setPendingReorder(() => performSwap);
       } else {
         performSwap();
       }
@@ -863,6 +860,17 @@ export default function ChoreDetailEditScreen() {
         destructive
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteConfirmVisible(false)}
+      />
+      <ConfirmDialog
+        visible={pendingReorder !== null}
+        title="Reorder Assignees"
+        message="Reordering assignees will reset the rotation order for this chore. Are you sure?"
+        confirmLabel="Reorder"
+        onConfirm={() => {
+          pendingReorder?.();
+          setPendingReorder(null);
+        }}
+        onCancel={() => setPendingReorder(null)}
       />
     </SafeAreaView>
   );

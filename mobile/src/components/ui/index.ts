@@ -26,3 +26,4 @@ export { PortalSafeModal } from './PortalSafeModal';
 export { TabHeader } from './TabHeader';
 export { MasterPinGate } from './MasterPinGate';
 export { ConfirmDialog } from './ConfirmDialog';
+export { ActionSheet, type ActionSheetAction } from './ActionSheet';

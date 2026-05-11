@@ -17,11 +17,12 @@ import { Colors, Spacing, BorderRadius, REWARD_ICON_CATEGORIES } from '../../../
 import { useProfileStore, useRewardStore } from '../../../../src/stores';
 import { apiErrorAlert, showAlert } from '../../../../src/utils/apiErrorAlert';
 import {
+  ActionSheet,
+  Avatar,
   Button,
+  EmojiPicker,
   PointStepper,
   TextInput,
-  EmojiPicker,
-  Avatar,
   ToggleSwitch,
 } from '../../../../src/components/ui';
 import { LimitPeriod, LimitType } from '../../../../src/mocks/rewards';
@@ -71,6 +72,7 @@ export default function EditReward() {
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [perUserPrices, setPerUserPrices] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [imageSourceVisible, setImageSourceVisible] = useState(false);
 
   useEffect(() => {
     if (reward) {
@@ -156,11 +158,7 @@ export default function EditReward() {
   };
 
   const handleImagePress = () => {
-    Alert.alert('Reward Image', 'Choose a source', [
-      { text: 'Take Photo', onPress: pickImage('camera') },
-      { text: 'Choose from Gallery', onPress: pickImage('library') },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    setImageSourceVisible(true);
   };
 
   const handleRemoveImage = () => {
@@ -469,6 +467,28 @@ export default function EditReward() {
         categories={REWARD_ICON_CATEGORIES}
         title="Choose a Reward Icon"
         selectedEmoji={icon ?? undefined}
+      />
+      <ActionSheet
+        visible={imageSourceVisible}
+        title="Reward Image"
+        message="Choose a source"
+        actions={[
+          {
+            label: 'Take Photo',
+            onPress: async () => {
+              setImageSourceVisible(false);
+              await pickImage('camera')();
+            },
+          },
+          {
+            label: 'Choose from Gallery',
+            onPress: async () => {
+              setImageSourceVisible(false);
+              await pickImage('library')();
+            },
+          },
+        ]}
+        onCancel={() => setImageSourceVisible(false)}
       />
     </SafeAreaView>
   );
