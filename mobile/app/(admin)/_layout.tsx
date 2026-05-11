@@ -59,9 +59,14 @@ export default function AdminLayout() {
 
   const handlePinComplete = async (pin: string) => {
     // Master PIN check — backend is the source of truth (client never stores it).
+    // Successful verification also issues the admin context token (stored
+    // by the auth service so subsequent admin requests authenticate). The
+    // offline-fallback path doesn't issue a token, which is correct — admin
+    // endpoints are unreachable while offline anyway.
     let ok = false;
     try {
-      ok = await auth.verifyMasterPin(pin);
+      const result = await auth.verifyMasterPin(pin);
+      ok = result.valid;
     } catch {
       ok = validateMasterPin(pin); // offline fallback
     }

@@ -2,6 +2,8 @@ import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'ax
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { clearAdminToken, getAdminToken } from './adminToken';
+import { useAdminPinPromptStore } from '../stores/adminPinPromptStore';
 
 const BASE_URL =
   (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ??
@@ -98,9 +100,22 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   if (token && config.headers) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  // Attach the admin context token if one is stored. Backend admin
+  // endpoints require it; non-admin endpoints ignore it. Pre-emptively
+  // returns null if the stored token's expiry has passed, so we don't
+  // attach a guaranteed-403 header.
+  const adminToken = await getAdminToken();
+  if (adminToken && config.headers) {
+    config.headers['X-Admin-Token'] = adminToken;
+  }
   return config;
 });
 
+// Response interceptors run in REGISTRATION order. We register access-JWT
+// refresh first so 401s are handled before any 403 admin-token logic — if
+// the access token expires mid-session the refresh fires, then the retry
+// re-attaches the admin token (still valid) and succeeds without a PIN
+// prompt. Combined expiry takes two interceptor hops but no user prompt.
 api.interceptors.response.use(
   r => r,
   async (error: AxiosError) => {
@@ -114,6 +129,41 @@ api.interceptors.response.use(
       }
     }
     return Promise.reject(error);
+  }
+);
+
+// Admin-token re-prompt interceptor. Distinguishes 403 admin_token_required
+// (backend marker — needs PIN) from generic 403 (genuinely forbidden, don't
+// retry). On a match, awaits the shared prompt promise; if the user enters
+// the PIN successfully, retries the original request with the new admin
+// token. Concurrent admin requests all share the same prompt via the
+// mutex in adminPinPromptStore.
+//
+// Skip the prompt entirely for callers that opted out via the
+// `silentOnAdminRequired` config flag — background sync paths (loadFromApi,
+// generateInstancesIfNeeded, refreshProfile) should not pop a PIN overlay
+// out of nowhere.
+api.interceptors.response.use(
+  r => r,
+  async (error: AxiosError) => {
+    const original = error.config as InternalAxiosRequestConfig & {
+      _adminRetry?: boolean;
+      silentOnAdminRequired?: boolean;
+    };
+    const data = error.response?.data as { code?: string } | undefined;
+    const isAdminTokenError =
+      error.response?.status === 403 && data?.code === 'admin_token_required';
+    if (!isAdminTokenError || original._adminRetry || original.silentOnAdminRequired) {
+      return Promise.reject(error);
+    }
+    // Token is bad/missing/revoked — drop the stored copy so we don't keep
+    // re-sending it during the prompt window.
+    await clearAdminToken();
+    const newToken = await useAdminPinPromptStore.getState().prompt();
+    if (!newToken) return Promise.reject(error);
+    original._adminRetry = true;
+    if (original.headers) original.headers['X-Admin-Token'] = newToken;
+    return api.request(original);
   }
 );
 

@@ -6,6 +6,7 @@ import * as Sentry from '@sentry/react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StripeProviderWrapper } from '../src/components/StripeProviderWrapper';
 import { FeedbackButton } from '../src/components/FeedbackButton';
+import { AdminPinPrompt } from '../src/components/AdminPinPrompt';
 import { useAuthStore } from '../src/stores';
 import {
   useFonts,
@@ -80,6 +81,10 @@ function RootLayout() {
           <Stack.Screen name="(app)" />
           <Stack.Screen name="(admin)" />
         </Stack>
+        {/* Renders only when the axios interceptor needs a fresh admin
+            context token. Mounted at root so it stacks above any
+            screen-level modal (e.g. approve confirm dialog). */}
+        <AdminPinPrompt />
         <FeedbackButton />
       </StripeProviderWrapper>
     </GestureHandlerRootView>
