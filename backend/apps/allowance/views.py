@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 from apps.notifications.models import Notification
 from apps.notifications.services import notify
 from apps.users.models import Household, Profile
+from apps.users.permissions import IsAdminProfile
 
 from .models import AllowanceConfig, AllowancePayment, PointAdjustment, PointTransaction
 from .serializers import (
@@ -32,7 +33,15 @@ def _household(request):
 
 
 class AllowanceConfigView(APIView):
+    # Default to IsAuthenticated for GET (kids can read their household
+    # allowance schedule); per-method override below applies IsAdminProfile
+    # to PATCH which mutates household-wide config.
     permission_classes = [IsAuthenticated]
+
+    def get_permissions(self):
+        if self.request.method == "PATCH":
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+        return super().get_permissions()
 
     def get(self, request: Request) -> Response:
         household = _household(request)
@@ -52,6 +61,13 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
     serializer_class = AllowancePaymentSerializer
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "head", "options"]
+
+    _ADMIN_ACTIONS = {"pay", "decline"}
+
+    def get_permissions(self):
+        if self.action in self._ADMIN_ACTIONS:
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+        return super().get_permissions()
 
     def get_queryset(self):
         qs = AllowancePayment.objects.filter(profile__household__owner=self.request.user).select_related("profile")
@@ -141,6 +157,14 @@ class PointAdjustmentViewSet(viewsets.ModelViewSet):
     serializer_class = PointAdjustmentSerializer
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "head", "options"]
+
+    # Admin-only: granting/revoking points is a destructive admin action.
+    _ADMIN_ACTIONS = {"create"}
+
+    def get_permissions(self):
+        if self.action in self._ADMIN_ACTIONS:
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+        return super().get_permissions()
 
     def get_queryset(self):
         qs = PointAdjustment.objects.filter(profile__household__owner=self.request.user)

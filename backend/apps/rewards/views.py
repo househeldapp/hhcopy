@@ -16,6 +16,7 @@ from apps.allowance.models import PointTransaction
 from apps.notifications.models import Notification
 from apps.notifications.services import notify
 from apps.users.models import Household, Profile
+from apps.users.permissions import IsAdminProfile
 
 from .models import Redemption, Reward
 from .serializers import (
@@ -34,6 +35,13 @@ class RewardViewSet(viewsets.ModelViewSet):
     serializer_class = RewardSerializer
     permission_classes = [IsAuthenticated]
 
+    _ADMIN_ACTIONS = {"create", "update", "partial_update", "destroy"}
+
+    def get_permissions(self):
+        if self.action in self._ADMIN_ACTIONS:
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+        return super().get_permissions()
+
     def get_queryset(self):
         if not self.request.user.is_authenticated:
             return Reward.objects.none()
@@ -47,6 +55,14 @@ class RedemptionViewSet(viewsets.ModelViewSet):
     serializer_class = RedemptionSerializer
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "delete", "head", "options"]
+
+    # Kid actions (create = purchase) stay open; admin approves/denies.
+    _ADMIN_ACTIONS = {"approve", "deny", "destroy"}
+
+    def get_permissions(self):
+        if self.action in self._ADMIN_ACTIONS:
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+        return super().get_permissions()
 
     def get_queryset(self):
         if not self.request.user.is_authenticated:

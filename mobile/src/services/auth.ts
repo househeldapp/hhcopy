@@ -1,4 +1,5 @@
 import { api, setTokens, clearTokens, getRefreshToken } from './api';
+import { setAdminToken, clearAdminToken } from './adminToken';
 import type { Profile, Household } from '../types';
 
 // Backend user payload shape
@@ -55,6 +56,12 @@ export interface LoginResponse {
 export interface RegisterResponse {
   user: ApiUser;
   tokens: { access: string; refresh: string };
+  // Bootstrap admin token issued at registration. The user just set the
+  // master PIN, so we trust this single moment without a separate
+  // verify-master-pin round-trip — lets the add-members flow that
+  // follows post to /profiles/ (now admin-gated).
+  admin_token: string;
+  admin_token_expires_at: string;
 }
 
 export function mapApiProfileToProfile(p: ApiProfile): Profile {
@@ -128,6 +135,9 @@ export async function register(payload: {
     admin_pin: payload.adminPin,
   });
   await setTokens(resp.data.tokens.access, resp.data.tokens.refresh);
+  if (resp.data.admin_token) {
+    await setAdminToken(resp.data.admin_token, resp.data.admin_token_expires_at);
+  }
   return resp.data;
 }
 
@@ -141,6 +151,9 @@ export async function logout(): Promise<void> {
     // Best-effort
   }
   await clearTokens();
+  // Clear admin context too — logging out should invalidate the local
+  // admin token even if its server-side TTL hasn't expired yet.
+  await clearAdminToken();
 }
 
 export async function me(): Promise<ApiUser> {
@@ -148,15 +161,35 @@ export async function me(): Promise<ApiUser> {
   return resp.data;
 }
 
-export async function verifyMasterPin(masterPin: string): Promise<boolean> {
-  const resp = await api.post<{ valid: boolean }>('/household/verify-master-pin/', {
+export interface VerifyMasterPinResult {
+  valid: boolean;
+  // Present only when valid === true. Caller should pass these to
+  // setAdminToken() so subsequent admin requests authenticate.
+  admin_token?: string;
+  admin_token_expires_at?: string;
+}
+
+export async function verifyMasterPin(masterPin: string): Promise<VerifyMasterPinResult> {
+  const resp = await api.post<VerifyMasterPinResult>('/household/verify-master-pin/', {
     master_pin: masterPin,
   });
-  return resp.data.valid;
+  if (resp.data.valid && resp.data.admin_token && resp.data.admin_token_expires_at) {
+    await setAdminToken(resp.data.admin_token, resp.data.admin_token_expires_at);
+  }
+  return resp.data;
 }
 
 export async function changeMasterPin(newPin: string): Promise<void> {
-  await api.patch('/household/', { master_pin: newPin });
+  // Backend returns a fresh admin token (with bumped atv) in the response
+  // since the PIN change invalidates any tokens on other devices. Swap
+  // the local copy so the changing session doesn't get kicked out.
+  const resp = await api.patch<{
+    admin_token?: string;
+    admin_token_expires_at?: string;
+  }>('/household/', { master_pin: newPin });
+  if (resp.data.admin_token && resp.data.admin_token_expires_at) {
+    await setAdminToken(resp.data.admin_token, resp.data.admin_token_expires_at);
+  }
 }
 
 export async function setProfileNotificationsEnabled(
@@ -226,11 +259,19 @@ export async function confirmMasterPinRecovery(
   token: string,
   newPin: string
 ): Promise<void> {
-  await api.post('/household/confirm-master-pin-recovery/', {
+  // Backend returns a fresh admin token after recovery (atv bumped to
+  // invalidate any tokens an attacker may have under the OLD PIN).
+  const resp = await api.post<{
+    admin_token?: string;
+    admin_token_expires_at?: string;
+  }>('/household/confirm-master-pin-recovery/', {
     email,
     token,
     new_pin: newPin,
   });
+  if (resp.data.admin_token && resp.data.admin_token_expires_at) {
+    await setAdminToken(resp.data.admin_token, resp.data.admin_token_expires_at);
+  }
 }
 
 export async function verifyProfilePin(profileId: string, pin: string): Promise<boolean> {

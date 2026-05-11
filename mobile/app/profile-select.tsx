@@ -312,7 +312,8 @@ export default function ProfileSelect() {
       if (!pinProfile) return;
       let valid = false;
       try {
-        valid = await auth.verifyMasterPin(pin);
+        const result = await auth.verifyMasterPin(pin);
+        valid = result.valid;
       } catch {
         valid = profileStore.validateMasterPin(pin);
       }

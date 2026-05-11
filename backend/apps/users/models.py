@@ -60,6 +60,16 @@ class Household(models.Model):
 
     pin_reset_token = models.CharField(max_length=12, blank=True, default="")
     pin_reset_expires_at = models.DateTimeField(null=True, blank=True)
+    # Bumped on every wrong recovery-code submission; invalidates the
+    # current pin_reset_token after MAX_PIN_RESET_ATTEMPTS to make the
+    # 6-digit code non-brute-forceable inside its 15-minute window.
+    pin_reset_attempts = models.PositiveIntegerField(default=0)
+
+    # Bumped on master PIN change/recovery. Admin context tokens embed this
+    # in their `atv` claim; the IsAdminProfile permission rejects tokens
+    # whose atv doesn't match the current value, invalidating old sessions
+    # on other devices the moment the PIN is changed.
+    admin_token_version = models.PositiveIntegerField(default=1)
 
     # Household-level COPPA consent. Once a parent completes VPC (Stripe charge
     # or equivalent) for any child, the household is authorized. Subsequent
