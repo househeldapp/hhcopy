@@ -8,6 +8,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StripeProviderWrapper } from '../src/components/StripeProviderWrapper';
 import { FeedbackButton } from '../src/components/FeedbackButton';
 import { AdminPinPrompt } from '../src/components/AdminPinPrompt';
+import { ErrorBoundary } from '../src/components/ErrorBoundary';
+import { GlobalToast } from '../src/components/GlobalToast';
 import { useAuthStore } from '../src/stores';
 import { scrubSentryEvent } from '../src/utils/sentryScrub';
 import {
@@ -84,18 +86,24 @@ function RootLayout() {
         publishableKey={stripePk}
         merchantIdentifier="merchant.com.househeld.app"
       >
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="(auth)" />
-          <Stack.Screen name="profile-select" />
-          <Stack.Screen name="(app)" />
-          <Stack.Screen name="(admin)" />
-        </Stack>
-        {/* Renders only when the axios interceptor needs a fresh admin
-            context token. Mounted at root so it stacks above any
-            screen-level modal (e.g. approve confirm dialog). */}
-        <AdminPinPrompt />
-        <FeedbackButton />
+        {/* ErrorBoundary wraps the full screen tree so render-time
+            throws inside any screen surface a recoverable fallback
+            instead of a blank/red-screen. AdminPinPrompt + GlobalToast
+            + FeedbackButton render inside the boundary so they're
+            replaced by the fallback if THEY throw too. Sentry.wrap on
+            the default export adds telemetry around this whole tree. */}
+        <ErrorBoundary>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="(auth)" />
+            <Stack.Screen name="profile-select" />
+            <Stack.Screen name="(app)" />
+            <Stack.Screen name="(admin)" />
+          </Stack>
+          <AdminPinPrompt />
+          <GlobalToast />
+          <FeedbackButton />
+        </ErrorBoundary>
       </StripeProviderWrapper>
     </GestureHandlerRootView>
   );

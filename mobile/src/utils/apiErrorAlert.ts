@@ -1,19 +1,18 @@
-import { Alert, Platform } from 'react-native';
 import * as Sentry from '@sentry/react-native';
 
-// React-native-web's Alert.alert with a buttons array silently no-ops or
-// renders only the title (depends on RN version). Even the two-arg form
-// is unreliable across versions. Force a Platform branch so the user
-// actually sees the message on web.
+import { useToastStore } from '../stores/toastStore';
+
+// Cross-platform user-facing alert. Used to be Platform-branched
+// (Alert.alert on native, window.alert on web — both ugly) but now
+// routes through the global toast store. GlobalToast is mounted once
+// at the app root and surfaces the message via the existing animated
+// Toast component on every platform.
+//
+// Title + message are concatenated into a single line because the
+// Toast component is single-line. For cases where a destructive blocking
+// dialog is correct (e.g. "Delete profile?"), use ConfirmDialog instead.
 export function showAlert(title: string, message: string): void {
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && typeof window.alert === 'function') {
-      // eslint-disable-next-line no-alert
-      window.alert(`${title}\n\n${message}`);
-    }
-    return;
-  }
-  Alert.alert(title, message);
+  useToastStore.getState().show(`${title}: ${message}`, 'error');
 }
 
 // Pull a useful message out of an axios-style error. DRF returns errors as
