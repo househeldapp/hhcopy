@@ -13,7 +13,10 @@ silently stripped (matches Sentry's own convention).
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from sentry_sdk._types import Event, Hint
 
 # Body fields. Lowercase comparison.
 SENSITIVE_FIELDS: frozenset[str] = frozenset(
@@ -60,19 +63,20 @@ def _scrub_dict(d: dict[str, Any], sensitive: frozenset[str]) -> None:
                     _scrub_dict(item, sensitive)
 
 
-def scrub_event(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any]:  # noqa: ARG001
+def scrub_event(event: Event, hint: Hint) -> Event | None:  # noqa: ARG001
     """Sentry before_send hook. Mutates the event in place and returns it.
 
     hint is unused — we don't inspect the original exception, only the
     structured event payload that Sentry built from it.
     """
-    request = event.get("request") or {}
-    data = request.get("data")
-    if isinstance(data, dict):
-        _scrub_dict(data, SENSITIVE_FIELDS)
-    headers = request.get("headers")
-    if isinstance(headers, dict):
-        _scrub_dict(headers, SENSITIVE_HEADERS)
+    request = event.get("request")
+    if isinstance(request, dict):
+        data = request.get("data")
+        if isinstance(data, dict):
+            _scrub_dict(data, SENSITIVE_FIELDS)
+        headers = request.get("headers")
+        if isinstance(headers, dict):
+            _scrub_dict(headers, SENSITIVE_HEADERS)
 
     # extra and contexts are flat dicts of dev-supplied breadcrumb data
     # plus framework-attached context. Walk recursively for safety.

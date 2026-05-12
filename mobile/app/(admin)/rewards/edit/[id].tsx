@@ -1,14 +1,5 @@
 import { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  Image,
-  StyleSheet,
-  ScrollView,
-  StatusBar,
-  Pressable,
-  Alert,
-} from 'react-native';
+import { View, Text, Image, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
