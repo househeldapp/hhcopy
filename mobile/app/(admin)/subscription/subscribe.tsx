@@ -12,7 +12,7 @@ import { CheckmarkAnimation } from '../../../src/components/subscription/Checkma
 import { FailureAnimation } from '../../../src/components/subscription/FailureAnimation';
 import type { BillingCycle } from '../../../src/types';
 
-type Step = 'select' | 'redirecting' | 'result';
+type Step = 'select' | 'redirecting' | 'activating' | 'result';
 type ResultType = 'success' | 'failure';
 
 function buildReturnUrl(path: string): string {
@@ -24,12 +24,16 @@ function buildReturnUrl(path: string): string {
 
 export default function SubscribeScreen() {
   const router = useRouter();
-  const { plans, createCheckout, load } = useSubscriptionStore();
+  const { plans, createCheckout, load, pollUntilEntitled } = useSubscriptionStore();
 
   const [step, setStep] = useState<Step>('select');
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [resultType, setResultType] = useState<ResultType>('success');
+  // True once pollUntilEntitled times out without seeing is_entitled flip.
+  // The webhook is still in flight at Stripe's end; user can manually
+  // refresh or come back later.
+  const [activationTimedOut, setActivationTimedOut] = useState(false);
 
   useEffect(() => {
     load();
@@ -66,14 +70,20 @@ export default function SubscribeScreen() {
       }
 
       const result = await WebBrowser.openAuthSessionAsync(url, successUrl);
-      await load();
-      if (result.type === 'success') {
-        setResultType('success');
-      } else if (result.type === 'dismiss' || result.type === 'cancel') {
+      if (result.type === 'dismiss' || result.type === 'cancel') {
         setResultType('failure');
-      } else {
-        setResultType('success');
+        await load();
+        setStep('result');
+        return;
       }
+      // Stripe redirected back successfully — but the webhook that flips
+      // is_entitled to true is asynchronous. Show the activating loader
+      // and poll /subscriptions/me/ until the local mirror catches up.
+      setStep('activating');
+      setActivationTimedOut(false);
+      const ok = await pollUntilEntitled();
+      setResultType('success');
+      setActivationTimedOut(!ok);
       setStep('result');
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Could not start checkout. Please try again.';
@@ -121,8 +131,60 @@ export default function SubscribeScreen() {
     </View>
   );
 
+  const renderActivating = () => (
+    <View style={styles.centered}>
+      <ActivityIndicator size="large" color={Colors.primary} />
+      <Text variant="h3" style={styles.centeredText}>
+        Activating your subscription…
+      </Text>
+      <Text variant="body" color={Colors.textSecondary} style={styles.centeredText}>
+        Stripe is confirming the payment. This usually takes a few seconds.
+      </Text>
+    </View>
+  );
+
   const renderResult = () => {
     if (resultType === 'success') {
+      // Webhook lag fell through the 15s poll window. Local mirror still
+      // shows the pre-checkout state. Manual refresh attempt button +
+      // a softer copy so the user knows payment went through but
+      // activation is still in progress server-side.
+      if (activationTimedOut) {
+        return (
+          <View style={styles.confirmation}>
+            <CheckmarkAnimation />
+            <Text variant="h2" style={styles.confirmTitleSpacing}>
+              Payment Received
+            </Text>
+            <Text variant="body" color={Colors.textSecondary} style={styles.confirmSubtitleSpacing}>
+              Your payment went through but we&apos;re still waiting on Stripe to confirm
+              activation. Tap refresh in a moment, or come back later — your subscription will be
+              active soon.
+            </Text>
+            <View style={styles.continueWrapper}>
+              <Button
+                title="Refresh"
+                onPress={async () => {
+                  setStep('activating');
+                  const ok = await pollUntilEntitled();
+                  setActivationTimedOut(!ok);
+                  setStep('result');
+                }}
+                fullWidth
+              />
+            </View>
+            <Pressable
+              onPress={() => router.replace('/(admin)/subscription' as Href)}
+              style={styles.returnLink}
+              accessibilityRole="button"
+            >
+              <Text variant="body" color={Colors.textTertiary}>
+                Return to App
+              </Text>
+            </Pressable>
+          </View>
+        );
+      }
       return (
         <View style={styles.confirmation}>
           <CheckmarkAnimation />
@@ -176,6 +238,7 @@ export default function SubscribeScreen() {
         </>
       )}
       {step === 'redirecting' && renderRedirecting()}
+      {step === 'activating' && renderActivating()}
       {step === 'result' && (
         <ScrollView contentContainerStyle={styles.scrollContent}>{renderResult()}</ScrollView>
       )}
