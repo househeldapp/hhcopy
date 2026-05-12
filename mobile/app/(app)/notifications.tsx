@@ -61,7 +61,17 @@ const TYPE_GROUPS: TypeGroup[] = [
     key: 'chores',
     title: 'Chore Updates',
     icon: 'checkmark-done',
-    types: ['chore_approved', 'chore_rejected', 'chore_assigned', 'chore_pending'],
+    types: [
+      'chore_approved',
+      'chore_rejected',
+      'chore_assigned',
+      'chore_pending',
+      'chore_request_received',
+      'chore_request_accepted',
+      'chore_request_declined',
+      'chore_request_assigned',
+      'on_request_reminder',
+    ],
   },
   {
     key: 'rewards',
@@ -79,7 +89,7 @@ const TYPE_GROUPS: TypeGroup[] = [
     key: 'allowance',
     title: 'Allowance',
     icon: 'wallet',
-    types: ['allowance_paid'],
+    types: ['allowance_paid', 'allowance_declined'],
   },
   {
     key: 'other',
@@ -89,15 +99,29 @@ const TYPE_GROUPS: TypeGroup[] = [
   },
 ];
 
+// Backend persists data keys in snake_case (Notification.data passes JSON
+// through unchanged — DRF does not transform JSONField contents). All
+// reads here use snake_case to match.
 function getNotificationRoute(notification: AppNotification): string | null {
   const data = notification.data as Record<string, unknown>;
+  const choreInstanceId = data.chore_instance_id;
+  const choreId = data.chore_id;
   switch (notification.type) {
     case 'chore_approved':
     case 'chore_rejected':
     case 'chore_assigned':
-      return data.choreInstanceId ? `/(app)/chores/${data.choreInstanceId}` : '/(app)/chores';
+      return choreInstanceId ? `/(app)/chores/${choreInstanceId}` : '/(app)/chores';
     case 'chore_pending':
       return '/(admin)/approvals';
+    case 'chore_request_received':
+      return '/(admin)/requests';
+    case 'chore_request_accepted':
+    case 'chore_request_declined':
+      return '/(app)/chores';
+    case 'chore_request_assigned':
+      return choreInstanceId ? `/(app)/chores/${choreInstanceId}` : '/(app)/chores';
+    case 'on_request_reminder':
+      return choreId ? `/(admin)/chores/${choreId}` : '/(admin)/chores';
     case 'badge_earned':
       return '/(app)/profile/badges';
     case 'level_up':
@@ -106,11 +130,15 @@ function getNotificationRoute(notification: AppNotification): string | null {
     case 'reward_denied':
       return '/(app)/rewards';
     case 'allowance_paid':
+    case 'allowance_declined':
       return '/(admin)/allowance';
     case 'daily_overview':
       return '/(app)/';
     case 'custom_alert':
     default:
+      // Null route is intentional: custom alerts and unknown future types
+      // mark themselves read on tap but never navigate. handleNotificationPress
+      // handles this — see the early `if (!route) return` guard.
       return null;
   }
 }
