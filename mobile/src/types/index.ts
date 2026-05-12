@@ -24,6 +24,8 @@ export interface Profile {
   consentThirdPartyDisclosure?: boolean;
   notificationsEnabled: boolean;
   hasSeenNotificationPrompt?: boolean;
+  notificationPromptCount?: number;
+  notificationPromptDismissedAt?: string | null;
   pin: string | null;
   hasPinSet: boolean;
 }

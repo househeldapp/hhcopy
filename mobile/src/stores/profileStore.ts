@@ -121,16 +121,43 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
           : state.activeProfile;
       return { profiles, activeProfile };
     }),
-  setNotificationPermission: (profileId: string, granted: boolean) =>
+  setNotificationPermission: async (profileId: string, granted: boolean) => {
+    // Optimistic local update first so the UI doesn't lag the dismissal.
+    // On dismissal, bump the prompt-count and stamp dismissed_at — the
+    // 14-day single re-prompt rule keys off both fields.
+    const prev = get().profiles.find(p => p.id === profileId);
+    if (!prev) return;
+    const dismissedAt = granted ? null : new Date().toISOString();
+    const newCount = granted
+      ? (prev.notificationPromptCount ?? 0)
+      : (prev.notificationPromptCount ?? 0) + 1;
+    const updates: Partial<Profile> = {
+      notificationsEnabled: granted,
+      hasSeenNotificationPrompt: true,
+      notificationPromptCount: newCount,
+      notificationPromptDismissedAt: dismissedAt,
+    };
     set(state => {
-      const updates = { notificationsEnabled: granted, hasSeenNotificationPrompt: true };
       const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updates } : p));
       const activeProfile =
         state.activeProfile?.id === profileId
           ? { ...state.activeProfile, ...updates }
           : state.activeProfile;
       return { profiles, activeProfile };
-    }),
+    });
+    try {
+      await auth.patchProfile(profileId, {
+        notificationsEnabled: granted,
+        hasSeenNotificationPrompt: true,
+        notificationPromptCount: newCount,
+        notificationPromptDismissedAt: dismissedAt,
+      });
+    } catch {
+      // Best-effort persistence — UX should not block on this. The local
+      // state still reflects the dismissal so we don't re-prompt mid-
+      // session.
+    }
+  },
   setNotificationsEnabled: async (profileId, enabled) => {
     // Optimistic update
     const prev = get().profiles.find(p => p.id === profileId)?.notificationsEnabled ?? true;
