@@ -149,7 +149,10 @@ export default function ManualPointAdjustment() {
               : `${adjustType === 'add' ? 'Add' : 'Remove'} ${amount} Points`
           }
           onPress={handleConfirm}
-          disabled={submitting}
+          // Disable when a household has no members yet — the
+          // `selectedProfileId` falls back to '' which would post a
+          // 400 with no useful surface for the admin to recover from.
+          disabled={submitting || members.length === 0 || !selectedProfileId}
           fullWidth
           variant={adjustType === 'add' ? 'primary' : 'secondary'}
         />

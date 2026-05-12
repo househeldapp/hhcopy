@@ -64,6 +64,8 @@ export default function EditReward() {
   const [perUserPrices, setPerUserPrices] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
   const [imageSourceVisible, setImageSourceVisible] = useState(false);
+  // Flips true on the first save attempt with a per-user-price gap.
+  const [attemptedSave, setAttemptedSave] = useState(false);
 
   useEffect(() => {
     if (reward) {
@@ -168,6 +170,16 @@ export default function EditReward() {
     if (!allUsers && selectedUserIds.length === 0) {
       showAlert('Required', 'Select at least one member or enable "All Users"');
       return;
+    }
+    // Every selected user must have a price > 0. Same guard as create —
+    // edit may bring forward a row whose price was never bumped.
+    if (!allUsers) {
+      const zeroPriceIds = selectedUserIds.filter(id => (perUserPrices[id] ?? 0) <= 0);
+      if (zeroPriceIds.length > 0) {
+        setAttemptedSave(true);
+        showAlert('Required', 'Set a point cost for each selected member.');
+        return;
+      }
     }
 
     const assignedUsers = allUsers ? [] : selectedUserIds;
@@ -299,7 +311,14 @@ export default function EditReward() {
                     <Text style={styles.memberName}>{member.name}</Text>
                   </Pressable>
                   {isSelected && (
-                    <View style={styles.memberPriceStepper}>
+                    <View
+                      style={[
+                        styles.memberPriceStepper,
+                        attemptedSave &&
+                          (perUserPrices[member.id] ?? 0) <= 0 &&
+                          styles.memberPriceStepperInvalid,
+                      ]}
+                    >
                       <PointStepper
                         value={perUserPrices[member.id] ?? 50}
                         onChange={v => setUserPrice(member.id, v)}
@@ -705,6 +724,12 @@ const styles = StyleSheet.create({
   memberPriceStepper: {
     marginLeft: Spacing.xl,
     marginBottom: Spacing.xs,
+  },
+  memberPriceStepperInvalid: {
+    borderWidth: 1,
+    borderColor: Colors.error,
+    borderRadius: BorderRadius.sm,
+    padding: 2,
   },
   // Reset day pickers
   dayRow: {

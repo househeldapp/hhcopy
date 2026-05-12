@@ -63,8 +63,20 @@ export default function CreateProfile() {
       showAlert('Name required', 'Please enter a name for the new profile.');
       return;
     }
+    // DOB cannot be in the future. (Past bound intentionally omitted —
+    // a 99+ year old profile is silly but not a bug.)
+    if (dob.getTime() > Date.now()) {
+      showAlert('Invalid date of birth', 'Birthday cannot be in the future.');
+      return;
+    }
     if (role === 'admin' && pin.length !== 4) {
       showAlert('PIN required', 'Parent profiles need a 4-digit PIN.');
+      return;
+    }
+    // Kid PIN is optional, but a partially-typed PIN was previously
+    // silently dropped on submit (only length===4 was kept). Surface it.
+    if (role === 'member' && pin.length > 0 && pin.length !== 4) {
+      showAlert('PIN incomplete', 'PIN must be 4 digits, or leave it empty.');
       return;
     }
     setSubmitting(true);
