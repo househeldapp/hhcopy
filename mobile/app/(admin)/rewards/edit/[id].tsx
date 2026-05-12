@@ -134,8 +134,10 @@ export default function EditReward() {
       if (prev.includes(userId)) {
         return prev.filter(uid => uid !== userId);
       }
+      // Default a newly-selected user's price to the All-Users cost so
+      // admins don't have to re-enter the same number for each row.
       if (!perUserPrices[userId]) {
-        setPerUserPrices(pp => ({ ...pp, [userId]: 0 }));
+        setPerUserPrices(pp => ({ ...pp, [userId]: pointCost }));
       }
       return [...prev, userId];
     });
@@ -340,7 +342,7 @@ export default function EditReward() {
                       ]}
                     >
                       <PointStepper
-                        value={perUserPrices[member.id] ?? 50}
+                        value={perUserPrices[member.id] ?? pointCost}
                         onChange={v => setUserPrice(member.id, v)}
                         step={10}
                       />

@@ -28,7 +28,11 @@ export default function RewardDetail() {
   const [scheduledDate, setScheduledDate] = useState('');
   const [scheduledTime, setScheduledTime] = useState('');
 
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  // null = "not picked yet" → CalendarDatePicker renders the placeholder
+  // "Select Date" instead of pre-populating with today. Continue stays
+  // disabled until a real selection lands, which was Bryson's complaint
+  // (#15): pre-populated date forced a redundant reselect.
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedTime, setSelectedTime] = useState<Date>(new Date());
   const isRedeeming = useRef(false);
 
@@ -184,6 +188,7 @@ export default function RewardDetail() {
           setScheduledDate(date.toISOString().split('T')[0]);
         }}
         label="Date"
+        placeholder="Select Date"
         minimumDate={today}
       />
 

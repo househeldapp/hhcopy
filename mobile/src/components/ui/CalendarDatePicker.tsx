@@ -5,9 +5,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
 
 interface CalendarDatePickerProps {
-  value: Date;
+  // Null indicates "no date selected yet" — the trigger shows the
+  // placeholder text instead of a formatted date. Picking a date in
+  // the native picker resolves value to a real Date via onChange.
+  value: Date | null;
   onChange: (date: Date) => void;
   label: string;
+  // Shown in the trigger when value is null. Defaults to "Select date".
+  placeholder?: string;
   minimumDate?: Date;
   maximumDate?: Date;
   style?: object;
@@ -26,6 +31,7 @@ export function CalendarDatePicker({
   value,
   onChange,
   label,
+  placeholder = 'Select date',
   minimumDate,
   maximumDate,
   style,
@@ -41,10 +47,14 @@ export function CalendarDatePicker({
     }
   };
 
+  // The native picker / web input both need a launching Date even when
+  // no selection has been made; today is the sensible default.
+  const launchDate = value ?? new Date();
+
   // @react-native-community/datetimepicker has no usable web build — it
   // renders as empty space. Fall back to a native <input type="date"> on web.
   if (Platform.OS === 'web') {
-    const iso = !isNaN(value.getTime()) ? value.toISOString().slice(0, 10) : '';
+    const iso = value !== null && !isNaN(value.getTime()) ? value.toISOString().slice(0, 10) : '';
     const minIso = minimumDate ? minimumDate.toISOString().slice(0, 10) : undefined;
     const maxIso = maximumDate ? maximumDate.toISOString().slice(0, 10) : undefined;
     return (
@@ -57,11 +67,12 @@ export function CalendarDatePicker({
             value={iso}
             min={minIso}
             max={maxIso}
+            placeholder={placeholder}
             onChange={(e: { target: { value: string } }) => {
               const v = e.target.value;
               if (!v) return;
               const [y, m, d] = v.split('-').map(Number);
-              const next = new Date(value);
+              const next = new Date(launchDate);
               next.setFullYear(y, m - 1, d);
               onChange(next);
             }}
@@ -84,7 +95,9 @@ export function CalendarDatePicker({
         }}
       >
         <Ionicons name="calendar-outline" size={20} color={Colors.textSecondary} />
-        <Text style={styles.valueText}>{formatDate(value)}</Text>
+        <Text style={[styles.valueText, value === null && styles.placeholderText]}>
+          {value === null ? placeholder : formatDate(value)}
+        </Text>
         <Ionicons
           name={showPicker ? 'chevron-up' : 'chevron-down'}
           size={16}
@@ -95,7 +108,7 @@ export function CalendarDatePicker({
 
       <View style={showPicker ? styles.pickerVisible : styles.pickerHidden}>
         <DateTimePicker
-          value={value}
+          value={launchDate}
           mode="date"
           display={Platform.OS === 'ios' ? 'inline' : 'default'}
           onChange={handleChange}
@@ -143,6 +156,9 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textPrimary,
     flex: 1,
+  },
+  placeholderText: {
+    color: Colors.textTertiary,
   },
   chevron: {
     marginLeft: 'auto',

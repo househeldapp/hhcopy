@@ -86,9 +86,12 @@ export default function CreateReward() {
       if (prev.includes(userId)) {
         return prev.filter(id => id !== userId);
       }
-      // Initialize price when selecting
+      // Initialize price when selecting. Defaults to the All-Users
+      // pointCost so admins don't have to re-enter the same number
+      // they just chose at the top of the form; previously this was
+      // 0 and tripped γ-1's per-user-price validation on every save.
       if (!perUserPrices[userId]) {
-        setPerUserPrices(pp => ({ ...pp, [userId]: 0 }));
+        setPerUserPrices(pp => ({ ...pp, [userId]: pointCost }));
       }
       return [...prev, userId];
     });
@@ -311,7 +314,7 @@ export default function CreateReward() {
                       ]}
                     >
                       <PointStepper
-                        value={perUserPrices[member.id] ?? 50}
+                        value={perUserPrices[member.id] ?? pointCost}
                         onChange={v => setUserPrice(member.id, v)}
                         step={10}
                       />
