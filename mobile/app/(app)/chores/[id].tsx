@@ -14,6 +14,7 @@ import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { Card, Button, Modal, Text, ScreenHero, IconButton } from '../../../src/components/ui';
 import { EffortDots, ChecklistView, PhotoCapture } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore, getDisplayStatus } from '../../../src/stores';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import type { ChoreStatus } from '../../../src/types';
 
 /** Convert "HH:mm" (e.g. "18:00") to "h:mm a" (e.g. "6:00 PM"). */
@@ -170,6 +171,25 @@ export default function ChoreDetailScreen() {
   const [completionModalVisible, setCompletionModalVisible] = useState(false);
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
   const [rejectFeedback, setRejectFeedback] = useState('');
+  // Tracks chore-instance IDs whose action is in flight. Same shape as
+  // (admin)/approvals/index.tsx — rapid taps were previously letting the
+  // user fire two completes/approves before the first resolved.
+  const [inFlight, setInFlight] = useState<Set<string>>(new Set());
+
+  const markInFlight = useCallback((actionId: string) => {
+    setInFlight(prev => {
+      const next = new Set(prev);
+      next.add(actionId);
+      return next;
+    });
+  }, []);
+  const clearInFlight = useCallback((actionId: string) => {
+    setInFlight(prev => {
+      const next = new Set(prev);
+      next.delete(actionId);
+      return next;
+    });
+  }, []);
 
   const isAdmin = activeProfile?.role === 'admin';
 
@@ -209,48 +229,101 @@ export default function ChoreDetailScreen() {
   const shouldAutoApprove =
     !!instance && isAdmin && !!activeProfile && activeProfile.id !== instance.assignedTo;
 
-  const handleMarkComplete = useCallback(() => {
+  const handleMarkComplete = useCallback(async () => {
     if (!instance || !id) return;
     if (isComplex) {
       setCompletionModalVisible(true);
-    } else {
-      completeChore(id, instance.checklistCompleted, instance.photos, {
+      return;
+    }
+    if (inFlight.has(id)) return;
+    markInFlight(id);
+    try {
+      await completeChore(id, instance.checklistCompleted, instance.photos, {
         autoApprove: shouldAutoApprove,
       });
+    } catch (err) {
+      apiErrorAlert(err, 'Could not mark complete');
+    } finally {
+      clearInFlight(id);
     }
-  }, [id, instance, isComplex, completeChore, shouldAutoApprove]);
+  }, [
+    id,
+    instance,
+    isComplex,
+    completeChore,
+    shouldAutoApprove,
+    inFlight,
+    markInFlight,
+    clearInFlight,
+  ]);
 
-  const handleSubmitCompletion = useCallback(() => {
+  const handleSubmitCompletion = useCallback(async () => {
     if (!instance || !id) return;
-    completeChore(id, instance.checklistCompleted, instance.photos, {
-      autoApprove: shouldAutoApprove,
-    });
-    setCompletionModalVisible(false);
-  }, [id, instance, completeChore, shouldAutoApprove]);
-
-  const handleUnmark = useCallback(() => {
-    if (id) unmarkChore(id);
-  }, [id, unmarkChore]);
-
-  const handleRedo = useCallback(() => {
-    if (id) redoChore(id);
-  }, [id, redoChore]);
-
-  const handleApprove = useCallback(() => {
-    if (id) {
-      approveChore(id);
-      setOverflowOpen(false);
+    if (inFlight.has(id)) return;
+    markInFlight(id);
+    try {
+      await completeChore(id, instance.checklistCompleted, instance.photos, {
+        autoApprove: shouldAutoApprove,
+      });
+      setCompletionModalVisible(false);
+    } catch (err) {
+      apiErrorAlert(err, 'Could not mark complete');
+    } finally {
+      clearInFlight(id);
     }
-  }, [id, approveChore]);
+  }, [id, instance, completeChore, shouldAutoApprove, inFlight, markInFlight, clearInFlight]);
 
-  const handleRejectSubmit = useCallback(() => {
-    if (id) {
-      rejectChore(id, rejectFeedback);
+  const handleUnmark = useCallback(async () => {
+    if (!id || inFlight.has(id)) return;
+    markInFlight(id);
+    try {
+      await unmarkChore(id);
+    } catch (err) {
+      apiErrorAlert(err, 'Could not unmark');
+    } finally {
+      clearInFlight(id);
+    }
+  }, [id, unmarkChore, inFlight, markInFlight, clearInFlight]);
+
+  const handleRedo = useCallback(async () => {
+    if (!id || inFlight.has(id)) return;
+    markInFlight(id);
+    try {
+      await redoChore(id);
+    } catch (err) {
+      apiErrorAlert(err, 'Could not redo');
+    } finally {
+      clearInFlight(id);
+    }
+  }, [id, redoChore, inFlight, markInFlight, clearInFlight]);
+
+  const handleApprove = useCallback(async () => {
+    if (!id || inFlight.has(id)) return;
+    markInFlight(id);
+    try {
+      await approveChore(id);
+      setOverflowOpen(false);
+    } catch (err) {
+      apiErrorAlert(err, 'Could not approve');
+    } finally {
+      clearInFlight(id);
+    }
+  }, [id, approveChore, inFlight, markInFlight, clearInFlight]);
+
+  const handleRejectSubmit = useCallback(async () => {
+    if (!id || inFlight.has(id)) return;
+    markInFlight(id);
+    try {
+      await rejectChore(id, rejectFeedback);
       setRejectFeedback('');
       setRejectModalVisible(false);
       setOverflowOpen(false);
+    } catch (err) {
+      apiErrorAlert(err, 'Could not reject');
+    } finally {
+      clearInFlight(id);
     }
-  }, [id, rejectFeedback, rejectChore]);
+  }, [id, rejectFeedback, rejectChore, inFlight, markInFlight, clearInFlight]);
 
   const handleToggleChecklist = useCallback(
     (itemId: string) => {
@@ -307,7 +380,12 @@ export default function ChoreDetailScreen() {
 
       {isAdmin && overflowOpen && (
         <View style={styles.overflowMenu}>
-          <Pressable onPress={handleApprove} style={styles.overflowItem} accessibilityRole="button">
+          <Pressable
+            onPress={handleApprove}
+            style={[styles.overflowItem, !!id && inFlight.has(id) && styles.overflowItemDisabled]}
+            disabled={!!id && inFlight.has(id)}
+            accessibilityRole="button"
+          >
             <Ionicons name="checkmark-circle-outline" size={20} color={Colors.success} />
             <Text variant="body" weight="medium" color={Colors.success}>
               Approve
@@ -435,7 +513,7 @@ export default function ChoreDetailScreen() {
               }
               onPress={handleMarkComplete}
               fullWidth
-              disabled={!canComplete}
+              disabled={!canComplete || (!!id && inFlight.has(id))}
             />
             {!canComplete && (
               <Text variant="caption" color={Colors.textTertiary} style={styles.hintTextSpacing}>
@@ -452,9 +530,12 @@ export default function ChoreDetailScreen() {
             variant="secondary"
             onPress={handleUnmark}
             fullWidth
+            disabled={!!id && inFlight.has(id)}
           />
         )}
-        {instance.status === 'rejected' && <Button title="Redo" onPress={handleRedo} fullWidth />}
+        {instance.status === 'rejected' && (
+          <Button title="Redo" onPress={handleRedo} fullWidth disabled={!!id && inFlight.has(id)} />
+        )}
       </SafeAreaView>
 
       <Modal
@@ -520,7 +601,7 @@ export default function ChoreDetailScreen() {
               }
               onPress={handleSubmitCompletion}
               fullWidth
-              disabled={!canComplete}
+              disabled={!canComplete || (!!id && inFlight.has(id))}
             />
             <Button
               title="Cancel"
@@ -558,7 +639,7 @@ export default function ChoreDetailScreen() {
             title="Submit Rejection"
             onPress={handleRejectSubmit}
             fullWidth
-            disabled={rejectFeedback.trim().length === 0}
+            disabled={rejectFeedback.trim().length === 0 || (!!id && inFlight.has(id))}
           />
           <Button
             title="Cancel"
@@ -602,6 +683,9 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     gap: Spacing.xs,
     minHeight: 44,
+  },
+  overflowItemDisabled: {
+    opacity: 0.5,
   },
   scrollView: {
     flex: 1,
