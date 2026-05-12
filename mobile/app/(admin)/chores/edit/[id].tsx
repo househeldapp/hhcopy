@@ -412,9 +412,9 @@ export default function EditChoreScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* ---- Section 1: Basic Info ---- */}
+        {/* ---- Section 1: Name & Description ---- */}
         <View style={styles.formSection}>
-          <Text style={styles.sectionTitle}>Basic Info</Text>
+          <Text style={styles.sectionTitle}>Name & Description</Text>
 
           {/* Name */}
           <View style={styles.fieldGroup}>

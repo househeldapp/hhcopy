@@ -194,7 +194,7 @@ export default function RequestDetailScreen() {
         visible={pendingCancelId !== null}
         title="Cancel request"
         message="Delete this request without rewarding the user?"
-        confirmLabel="Cancel request"
+        confirmLabel="Continue"
         cancelLabel="Keep"
         destructive
         onConfirm={handleCancelConfirm}
