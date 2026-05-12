@@ -1,0 +1,248 @@
+# HouseHeld Deploy Runbook
+
+Production redeploy + ops reference. Companion to `backend/app.json` (the
+Heroku manifest declaring buildpack, add-ons, and required env vars).
+
+The default target is **the Benmore Heroku team** — Richard's original app
+(`househeld-api` on his personal account, hash-suffixed domain
+`househeld-api-1902d12fcaf8.herokuapp.com`) is being phased out in favour
+of `househeld-api-benmore` for proper client-project ownership.
+
+> **Who can run this:** Heroku-CLI authenticated user with team-member
+> access to `benmore` on Heroku, and Stripe dashboard access for the
+> Benmore Technologies test account.
+
+---
+
+## 1. Pre-deploy checklist
+
+Before touching Heroku, confirm:
+
+- [ ] `heroku auth:whoami` returns an account that's a member of the
+      `benmore` Heroku team (`heroku teams` lists `benmore`).
+- [ ] Stripe Test mode keys obtainable from the Benmore Technologies
+      Stripe dashboard.
+- [ ] Sentry DSNs in hand. Reuse the existing project DSNs from
+      `backend/.env` (backend project) and `mobile/.env` (mobile project)
+      — both on org `o4510534307282944`. No need to create new projects.
+- [ ] Stripe Product/Price IDs known. The Benmore-test-account values
+      are documented in `docs/SESSION_LOG_2026-04-16_to_17.md` —
+      `prod_ULtTPpZ8hrurwK`, monthly `price_1TNBgjJjgMCUe5QOmLhKMlv7`,
+      annual `price_1TNBgnJjgMCUe5QOBEZIK2FU`.
+- [ ] Vercel project unchanged (still `househeld-web` on the Benmore
+      team). Only its `EXPO_PUBLIC_API_URL` env var will change after
+      the new Heroku app comes up.
+
+---
+
+## 2. Provisioning sequence
+
+```bash
+APP=househeld-api-benmore   # fallback: househeld-backend-prod if taken
+
+# --- Create the app under the Benmore team, us region ---
+heroku apps:create "$APP" --team benmore --region us --buildpack heroku/python
+
+# --- Add Postgres (essential-0 = $5/mo, fine for v1) ---
+heroku addons:create heroku-postgresql:essential-0 --app "$APP"
+
+# --- Add Scheduler for daily generate_chore_instances cron ---
+heroku addons:create scheduler:standard --app "$APP"
+
+# --- Pin Django settings module and a freshly-generated SECRET_KEY ---
+heroku config:set DJANGO_SETTINGS_MODULE=config.settings.prod --app "$APP"
+SECRET_KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(64))")
+heroku config:set SECRET_KEY="$SECRET_KEY" --app "$APP"
+```
+
+---
+
+## 3. Required env vars
+
+Set in a single batch. The `backend/app.json` manifest is the canonical
+source — any divergence between this list and the manifest means one of
+them needs updating.
+
+```bash
+heroku config:set \
+  STRIPE_SECRET_KEY="sk_test_..." \
+  STRIPE_PUBLISHABLE_KEY="pk_test_..." \
+  STRIPE_PRICE_ID_MONTHLY="price_1TNBgjJjgMCUe5QOmLhKMlv7" \
+  STRIPE_PRICE_ID_ANNUAL="price_1TNBgnJjgMCUe5QOBEZIK2FU" \
+  SENTRY_DSN="https://7909ec47163c29c12ac1456f354908f8@o4510534307282944.ingest.us.sentry.io/4510936249466880" \
+  SENTRY_ENVIRONMENT="production" \
+  CORS_ALLOWED_ORIGINS="https://househeld-web.vercel.app" \
+  PAYMENT_WEBSITE_URL="https://househeld-web.vercel.app" \
+  --app "$APP"
+```
+
+| Var | Source | Notes |
+|---|---|---|
+| `DJANGO_SETTINGS_MODULE` | `config.settings.prod` | Always |
+| `SECRET_KEY` | **Generated fresh** | Never reuse across environments |
+| `STRIPE_SECRET_KEY` | Benmore Stripe dashboard → Developers → API keys | Test mode for staging/TestFlight, Live for prod |
+| `STRIPE_PUBLISHABLE_KEY` | Same | |
+| `STRIPE_WEBHOOK_SECRET` | **Generated fresh** | URL-bound; see step 6 |
+| `STRIPE_PRICE_ID_MONTHLY` / `..._ANNUAL` | Session log line 113-115 | Same Stripe account = same IDs |
+| `SENTRY_DSN` | Leke's `backend/.env` | Same project across all backends |
+| `SENTRY_ENVIRONMENT` | `production` | |
+| `CORS_ALLOWED_ORIGINS` | Vercel production URL | `https://househeld-web.vercel.app` |
+| `PAYMENT_WEBSITE_URL` | Same as CORS origin | Stripe success/cancel + VPC return URL |
+
+### Optional / deferred
+- `CLOUDINARY_*` — photo upload pipeline not wired (audit Area 7). Skip until built.
+- `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` — master-PIN reset emails are wired with `fail_silently=True`. Without SMTP creds, recovery emails just don't send. Configure when recovery flow gets real users.
+- `QA_WEBHOOK_TOKEN` — Benmore-internal feedback button. See `DEFERRED.md`.
+
+### Heroku-provided automatically
+- `DATABASE_URL` — by the Postgres add-on
+- `PORT` — by Heroku dyno runtime; gunicorn picks it up
+
+---
+
+## 4. First deploy
+
+```bash
+# Push the current main to Heroku's main
+git push https://heroku:${HEROKU_API_KEY}@git.heroku.com/$APP.git main:main
+
+# Or set up a remote and push normally
+heroku git:remote --app "$APP" --remote heroku-benmore
+git push heroku-benmore main
+```
+
+The release phase (from `backend/Procfile`) automatically runs:
+```
+python manage.py migrate --noinput && python manage.py sync_subscription_plans
+```
+
+`sync_subscription_plans` will warn-but-succeed if Stripe keys aren't
+set yet — first deploy can succeed without Stripe; a subsequent
+restart picks up the plans after Stripe config lands.
+
+Verify the deploy:
+```bash
+heroku releases --app "$APP"
+heroku logs --tail --app "$APP"  # Ctrl-C when you see "started bound to port"
+```
+
+---
+
+## 5. Seed demo data
+
+```bash
+heroku run --app "$APP" python manage.py seed_demo --reset
+```
+
+Creates: 1 household (Johnson Family), 5 profiles, 12 chores, ~90
+instances, 10 rewards, 8 redemptions, allowance config, badges. Demo
+creds:
+- `bryson@demo.household` / `demoPassword123` / master PIN `1234`
+
+`--reset` is destructive — only safe to run on a fresh deploy or when
+you explicitly want to wipe + recreate the demo household.
+
+---
+
+## 6. Stripe webhook registration
+
+The webhook secret is URL-bound, so this happens **after** the Heroku
+URL exists.
+
+1. Log into Stripe → Developers → Webhooks → **Add endpoint**
+2. Endpoint URL: `https://<app>.herokuapp.com/api/subscriptions/webhook/`
+   (e.g. `https://househeld-api-benmore.herokuapp.com/api/subscriptions/webhook/`)
+3. Subscribe to events:
+   - `customer.subscription.created`
+   - `customer.subscription.updated`
+   - `customer.subscription.deleted`
+   - `invoice.payment_succeeded`
+   - `invoice.payment_failed`
+   - `customer.subscription.trial_will_end`
+   - `charge.refunded`
+   - `payment_intent.succeeded`
+   - `payment_intent.payment_failed`
+4. Copy the **Signing secret** (starts with `whsec_`).
+5. Set on Heroku:
+   ```bash
+   heroku config:set STRIPE_WEBHOOK_SECRET="whsec_..." --app "$APP"
+   ```
+6. Heroku restarts the dyno automatically when env vars change; new
+   webhook deliveries will verify against the secret immediately.
+
+---
+
+## 7. Frontend cutover
+
+Vercel project doesn't move (still on Benmore team). Only the API URL
+it points at changes.
+
+1. Vercel dashboard → `househeld-web` → Settings → Environment Variables
+2. Update `EXPO_PUBLIC_API_URL` for **each** environment (production,
+   preview, development) to the new Heroku URL.
+3. Set `EXPO_PUBLIC_ENV` per environment (`production`, `preview`,
+   `development`) for the Sentry-environment tag wired in PR α-2.
+4. Redeploy Vercel (Settings → Deployments → Redeploy latest, or push to
+   `main` to trigger the CI deploy workflow).
+
+Local dev: each developer updates their own `mobile/.env.local` —
+gitignored, no commit needed. Sample value documented in
+`mobile/.env.example`.
+
+---
+
+## 8. Daily cron via Heroku Scheduler
+
+In the Heroku Scheduler dashboard for the app, add a job:
+- **Command**: `python manage.py generate_chore_instances`
+- **Frequency**: daily at `00:00 UTC`
+- **Dyno size**: Standard-1X
+
+Without this, daily chore-instance generation falls back to the
+self-heal endpoint (`POST /chores/generate-instances/`), which is only
+called when the frontend detects missing instances. Better to have the
+cron.
+
+---
+
+## 9. Post-deploy verification checklist
+
+Smoke test on the new app:
+
+- [ ] `GET https://<app>.herokuapp.com/` — returns the landing page HTML (200).
+- [ ] `GET https://<app>.herokuapp.com/api/auth/me/` — returns 401 (auth required, not 500).
+- [ ] **Login**: `POST /api/auth/login/` with `bryson@demo.household` / `demoPassword123` — returns access + refresh tokens.
+- [ ] **Master PIN**: `POST /api/household/verify-master-pin/` with `1234` — returns `{ valid: true, admin_token, admin_token_expires_at }`.
+- [ ] **Admin gate**: with the admin token in `X-Admin-Token`, `POST /api/chores/` succeeds. Without it, returns 403 with `code: admin_token_required`.
+- [ ] **Rate limit**: hit `POST /api/auth/login/` with bad credentials 11 times in a minute — 11th returns 429.
+- [ ] **Stripe webhook**: trigger a `customer.subscription.created` event in Stripe → confirm `SubscriptionEvent` row appears in DB (`heroku run --app "$APP" python manage.py shell -c "from apps.subscriptions.models import SubscriptionEvent; print(SubscriptionEvent.objects.count())"`).
+- [ ] **Sentry**: visit Sentry dashboard, confirm `environment: production` events flowing (force one if needed by triggering an unhandled exception via Django admin debug page).
+- [ ] **Mobile web**: load `https://househeld-web.vercel.app`, sign in, approve a chore. Admin PIN prompt appears, action succeeds, no console errors.
+- [ ] **Lock Now** (PR α-2): tap the lock icon on any admin screen → routes to profile-select. Re-entering admin and tapping an action triggers the AdminPinPrompt overlay.
+
+---
+
+## 10. Rollback procedure
+
+Heroku rollback is one command:
+```bash
+heroku releases --app "$APP"           # find the previous successful release
+heroku rollback v<N> --app "$APP"      # e.g. v42
+```
+
+Database migrations are NOT rolled back automatically. If a release
+included a destructive migration, restore from a Postgres backup:
+```bash
+heroku pg:backups:capture --app "$APP"       # capture pre-rollback
+heroku pg:backups:restore <backup-id> --app "$APP"
+```
+
+---
+
+## 11. Reference
+
+- `backend/app.json` — Heroku manifest (canonical env-var list).
+- `backend/Procfile` — release phase + web dyno command.
+- `docs/SESSION_LOG_2026-04-16_to_17.md` — initial deploy session log
+  with Stripe IDs and historical context.
+- `DEFERRED.md` — open follow-ups including QA_WEBHOOK_TOKEN.

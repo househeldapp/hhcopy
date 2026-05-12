@@ -21,8 +21,11 @@ jobs:
       - name: Push to Heroku
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        # App lives under the Benmore Heroku team (househeld-api-benmore)
+        # — was househeld-api on Richard's personal account pre-redeploy.
+        # If renaming again, also update HEROKU_API_KEY scope to match.
         run: |
-          git remote add heroku https://heroku:${HEROKU_API_KEY}@git.heroku.com/househeld-api.git
+          git remote add heroku https://heroku:${HEROKU_API_KEY}@git.heroku.com/househeld-api-benmore.git
           git push heroku ${{ github.sha }}:refs/heads/main --force
 
   vercel:
