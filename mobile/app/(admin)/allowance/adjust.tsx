@@ -4,8 +4,8 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useProfileStore, useAllowanceStore } from '../../../src/stores';
-import { apiErrorAlert, showAlert } from '../../../src/utils/apiErrorAlert';
+import { useProfileStore, useAllowanceStore, useToastStore } from '../../../src/stores';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import {
   Avatar,
   Button,
@@ -46,7 +46,12 @@ export default function ManualPointAdjustment() {
     setSubmitting(true);
     try {
       await adjustPoints(selectedProfileId, selectedProfile?.name ?? '', delta, reason);
-      showAlert('Done', `Points adjusted! ${selectedProfile?.name} has been notified.`);
+      // Toast survives the back-navigation thanks to GlobalToast
+      // being mounted at app root — was previously a showAlert that
+      // briefly rendered before the screen unmounted.
+      useToastStore
+        .getState()
+        .show(`Points adjusted — ${selectedProfile?.name} notified`, 'success');
       router.back();
     } catch (err) {
       apiErrorAlert(err, 'Could not adjust points');
