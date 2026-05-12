@@ -1,15 +1,20 @@
-"""Helpers for creating in-app notifications + (future) Expo push dispatch."""
+"""Helpers for creating in-app notifications + Expo push dispatch."""
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 from typing import Any
 
+import sentry_sdk
 from django.utils import timezone
 
 from apps.users.models import Profile
 
 from .models import Notification
+from .push import send_expo_push
+
+logger = logging.getLogger(__name__)
 
 
 def notify(
@@ -26,19 +31,28 @@ def notify(
     if not profile.notifications_enabled:
         return None
     if dedupe_key:
-        notification, _ = Notification.objects.get_or_create(
+        notification, created = Notification.objects.get_or_create(
             profile=profile,
             dedupe_key=dedupe_key,
             defaults={"type": type, "title": title, "body": body, "data": data or {}},
         )
-        return notification
-    return Notification.objects.create(
-        profile=profile,
-        type=type,
-        title=title,
-        body=body,
-        data=data or {},
-    )
+    else:
+        notification = Notification.objects.create(
+            profile=profile,
+            type=type,
+            title=title,
+            body=body,
+            data=data or {},
+        )
+        created = True
+    # Push fan-out only on first insert. Push failures must not propagate
+    # — the DB row is the source of truth for UX.
+    if created:
+        try:
+            send_expo_push(notification)
+        except Exception as exc:
+            sentry_sdk.capture_exception(exc)
+    return notification
 
 
 def notify_admins(
