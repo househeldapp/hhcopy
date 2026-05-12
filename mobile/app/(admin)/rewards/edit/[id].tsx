@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius, REWARD_ICON_CATEGORIES } from '../../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../../src/stores';
+import { useUnsavedChangesGuard } from '../../../../src/hooks';
 import { apiErrorAlert, showAlert } from '../../../../src/utils/apiErrorAlert';
 import {
   ActionSheet,
@@ -89,6 +90,25 @@ export default function EditReward() {
       }
     }
   }, [reward]);
+
+  // Shallow diff against the loaded reward. Field set covers the
+  // editable surface; users that flip allUsers or change the assignee
+  // list trigger length-based mismatch.
+  const isDirty =
+    !!reward &&
+    !submitting &&
+    (name !== reward.name ||
+      description !== reward.description ||
+      icon !== (reward.icon ?? null) ||
+      imageUri !== (reward.imageUrl ?? null) ||
+      limitType !== reward.limitType ||
+      limitPeriod !== reward.limitPeriod ||
+      limitCount !== reward.limitCount ||
+      requiresScheduling !== reward.requiresScheduling ||
+      requiresApproval !== reward.requiresApproval ||
+      allUsers !== (reward.assignedUsers.length === 0) ||
+      selectedUserIds.length !== reward.assignedUsers.length);
+  useUnsavedChangesGuard(isDirty);
 
   if (!reward) {
     return (

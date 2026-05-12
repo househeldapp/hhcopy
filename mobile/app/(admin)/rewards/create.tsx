@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius, REWARD_ICON_CATEGORIES } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
+import { useUnsavedChangesGuard } from '../../../src/hooks';
 import { apiErrorAlert, showAlert } from '../../../src/utils/apiErrorAlert';
 import {
   ActionSheet,
@@ -69,6 +70,16 @@ export default function CreateReward() {
   // Drives the red-border affordance on offending rows so the user sees
   // which selections need a price without re-reading the alert.
   const [attemptedSave, setAttemptedSave] = useState(false);
+
+  // High-signal dirty check — any meaningful field touched.
+  const isDirty =
+    !submitting &&
+    (name.trim() !== '' ||
+      description.trim() !== '' ||
+      icon !== null ||
+      imageUri !== null ||
+      selectedUserIds.length > 0);
+  useUnsavedChangesGuard(isDirty);
 
   const toggleUserSelected = (userId: string) => {
     setSelectedUserIds(prev => {

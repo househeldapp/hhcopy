@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
+import { useUnsavedChangesGuard } from '../../../src/hooks';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { Avatar, Button, SegmentedToggle, Text, ToggleSwitch } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
@@ -196,6 +197,22 @@ export default function AllowanceSettingsScreen() {
     setAutoPayout(config.autoPayout);
     setAmounts(config.perUserAmounts);
   }, [config]);
+
+  // Diff vs the loaded config. amounts is a Record so we compare key
+  // count + per-key values; the other length-1 changes (period,
+  // dayOfWeek, autoPayout) catch the high-frequency knobs.
+  const amountsChanged =
+    Object.keys(amounts).length !== Object.keys(config.perUserAmounts).length ||
+    Object.entries(amounts).some(([k, v]) => config.perUserAmounts[k] !== v);
+  const isDirty =
+    !submitting &&
+    (period !== config.period ||
+      dayOfWeek !== config.dayOfWeek ||
+      autoPayout !== config.autoPayout ||
+      monthlyDays.length !== (config.monthlyDays.length || (config.dayOfMonth ? 1 : 1)) ||
+      customRules.length !== config.customRules.length ||
+      amountsChanged);
+  useUnsavedChangesGuard(isDirty);
 
   const members = profiles.filter(p => p.role === 'member');
   const hasPending = pendingPayments.some(p => p.status === 'pending');
