@@ -219,6 +219,10 @@ export default function Notifications() {
           value={viewMode}
           onChange={setViewMode}
           size="sm"
+          // Without this, the size="sm" track shrinks to its intrinsic
+          // content width and the "By Time" label clips to "By Ti…"
+          // inside the narrower-than-content cells.
+          fullWidth
         />
       </View>
 
