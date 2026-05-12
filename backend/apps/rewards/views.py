@@ -143,6 +143,7 @@ class RedemptionViewSet(viewsets.ModelViewSet):
                 "redemption_id": str(redemption.id),
                 "reward_id": str(redemption.reward.id),
             },
+            dedupe_key=f"redemption:{redemption.id}:approved",
         )
         return Response(RedemptionSerializer(redemption).data)
 
@@ -180,6 +181,7 @@ class RedemptionViewSet(viewsets.ModelViewSet):
                 "redemption_id": str(redemption.id),
                 "reward_id": str(redemption.reward.id),
             },
+            dedupe_key=f"redemption:{redemption.id}:denied",
         )
         return Response(RedemptionSerializer(redemption).data)
 

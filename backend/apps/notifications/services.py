@@ -19,11 +19,19 @@ def notify(
     title: str,
     body: str,
     data: dict[str, Any] | None = None,
+    dedupe_key: str = "",
 ) -> Notification | None:
     # Drop at creation time when the recipient has notifications disabled.
     # Returning None (rather than raising) lets call sites stay simple.
     if not profile.notifications_enabled:
         return None
+    if dedupe_key:
+        notification, _ = Notification.objects.get_or_create(
+            profile=profile,
+            dedupe_key=dedupe_key,
+            defaults={"type": type, "title": title, "body": body, "data": data or {}},
+        )
+        return notification
     return Notification.objects.create(
         profile=profile,
         type=type,
@@ -40,10 +48,11 @@ def notify_admins(
     title: str,
     body: str,
     data: dict[str, Any] | None = None,
+    dedupe_key: str = "",
 ) -> list[Notification]:
     notifications: list[Notification] = []
     for admin in household.profiles.filter(role=Profile.Role.ADMIN, is_active=True):
-        result = notify(admin, type=type, title=title, body=body, data=data)
+        result = notify(admin, type=type, title=title, body=body, data=data, dedupe_key=dedupe_key)
         if result is not None:
             notifications.append(result)
     return notifications

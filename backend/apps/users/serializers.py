@@ -31,6 +31,8 @@ class ProfileSerializer(serializers.ModelSerializer):
             "allowance_amount",
             "notifications_enabled",
             "has_seen_notification_prompt",
+            "notification_prompt_count",
+            "notification_prompt_dismissed_at",
             "has_pin_set",
             "is_admin",
             "is_active",

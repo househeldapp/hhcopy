@@ -159,6 +159,11 @@ class Profile(models.Model):
     # Notification UX
     notifications_enabled = models.BooleanField(default=True)
     has_seen_notification_prompt = models.BooleanField(default=False)
+    # Counts dismissals of the OS-permission prompt on profile-select. Single
+    # re-prompt rule: 0 = never asked, 1 = dismissed once (re-prompt allowed
+    # after 14d), 2+ = stop asking.
+    notification_prompt_count = models.PositiveIntegerField(default=0)
+    notification_prompt_dismissed_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     is_active = models.BooleanField(default=True)
