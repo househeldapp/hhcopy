@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { addDays, format, isSameDay, subDays } from 'date-fns';
+import { addDays, format, isSameDay, isToday, subDays } from 'date-fns';
 import { Colors, BorderRadius, Spacing, Typography } from '../../constants';
 import { Text } from './Text';
 
@@ -28,6 +28,7 @@ export const WeekStrip: React.FC<WeekStripProps> = ({
     <View style={styles.row}>
       {days.map(day => {
         const selected = isSameDay(day, selectedDate);
+        const showTodayIndicator = !selected && isToday(day);
         const key = format(day, 'yyyy-MM-dd');
         const hasMarker = markers?.[key] === true;
         const letter = DAY_LETTERS[day.getDay()];
@@ -39,6 +40,7 @@ export const WeekStrip: React.FC<WeekStripProps> = ({
             style={({ pressed }) => [
               styles.col,
               selected && styles.colSelected,
+              showTodayIndicator && styles.colToday,
               pressed && !selected && styles.colPressed,
             ]}
             accessibilityRole="button"
@@ -89,6 +91,12 @@ const styles = StyleSheet.create({
   },
   colSelected: {
     backgroundColor: Colors.primary,
+  },
+  // Outline ring on today's cell when it isn't the user's selected day,
+  // so the user can tell at a glance which is today vs which is selected.
+  colToday: {
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
   },
   colPressed: {
     backgroundColor: Colors.surfaceSecondary,
