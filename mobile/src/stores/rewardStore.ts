@@ -1,8 +1,11 @@
 import { create } from 'zustand';
+import * as Sentry from '@sentry/react-native';
 import { Reward, Redemption, RedemptionStatus } from '../mocks/rewards';
 import { useProfileStore } from './profileStore';
 import { useAuthStore } from './authStore';
 import * as rewardsApi from '../services/rewards';
+
+const SYNC_TAGS = { area: 'background-sync', store: 'rewardStore' } as const;
 
 export function getRewardPrice(reward: Reward, profileId: string): number {
   return reward.userPricing[profileId] ?? reward.userPricing['__all__'] ?? 0;
@@ -79,8 +82,8 @@ async function refreshProfile(profileId: string): Promise<void> {
     await useAuthStore.getState().checkStoredAuth();
     const updated = useProfileStore.getState().profiles.find(p => p.id === profileId);
     if (updated) useProfileStore.getState().setActiveProfile(updated);
-  } catch {
-    /* best-effort */
+  } catch (err) {
+    Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
   }
 }
 
@@ -108,7 +111,8 @@ export const useRewardStore = create<RewardState>((set, get) => ({
         rewardsApi.listRedemptions(),
       ]);
       set({ rewards, redemptions, loading: false });
-    } catch {
+    } catch (err) {
+      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
       set({ loading: false });
     }
   },

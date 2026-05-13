@@ -25,6 +25,7 @@ import {
   Text,
   TextInput,
 } from '../../../src/components/ui';
+import { AdminLockButton } from '../../../src/components/AdminLockButton';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import type { ChoreInstance } from '../../../src/types';
 
@@ -137,15 +138,18 @@ export default function RequestsScreen() {
         title="Requests"
         onBack={() => router.back()}
         trailing={
-          <Pressable
-            onPress={() => router.push('/(admin)/chores/create?scheduleType=on_request' as Href)}
-            hitSlop={8}
-            accessibilityLabel="Add on-request chore"
-            accessibilityRole="button"
-            style={styles.trailingButton}
-          >
-            <Ionicons name="add-circle" size={26} color={Colors.primary} />
-          </Pressable>
+          <>
+            <Pressable
+              onPress={() => router.push('/(admin)/chores/create?scheduleType=on_request' as Href)}
+              hitSlop={8}
+              accessibilityLabel="Add on-request chore"
+              accessibilityRole="button"
+              style={styles.trailingButton}
+            >
+              <Ionicons name="add-circle" size={26} color={Colors.primary} />
+            </Pressable>
+            <AdminLockButton />
+          </>
         }
       />
 

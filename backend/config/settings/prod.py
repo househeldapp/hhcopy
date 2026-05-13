@@ -40,12 +40,15 @@ STORAGES = {
 
 # Sentry Configuration
 if SENTRY_DSN:
+    from config.sentry_scrub import scrub_event
+
     sentry_sdk.init(
         dsn=SENTRY_DSN,
         environment=SENTRY_ENVIRONMENT,
         integrations=[DjangoIntegration()],
         traces_sample_rate=0.1,
         send_default_pii=False,
+        before_send=scrub_event,
     )
 
 # Email Configuration

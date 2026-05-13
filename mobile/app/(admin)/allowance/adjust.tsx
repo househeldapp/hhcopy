@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,6 +9,7 @@ import { apiErrorAlert, showAlert } from '../../../src/utils/apiErrorAlert';
 import {
   Avatar,
   Button,
+  ConfirmDialog,
   PointStepper,
   ScreenHero,
   Text,
@@ -29,6 +30,7 @@ export default function ManualPointAdjustment() {
   const [amount, setAmount] = useState(10);
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [confirmVisible, setConfirmVisible] = useState(false);
 
   const selectedProfile = profiles.find(p => p.id === selectedProfileId);
   const currentBalance = selectedProfile?.pointsBalance ?? 0;
@@ -36,27 +38,20 @@ export default function ManualPointAdjustment() {
   const newBalance = Math.max(0, currentBalance + delta);
 
   const handleConfirm = () => {
-    Alert.alert(
-      `${adjustType === 'add' ? 'Add' : 'Remove'} ${amount} points?`,
-      `${selectedProfile?.name}'s balance: ${currentBalance} → ${newBalance} pts`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Confirm',
-          onPress: async () => {
-            setSubmitting(true);
-            try {
-              await adjustPoints(selectedProfileId, selectedProfile?.name ?? '', delta, reason);
-              showAlert('Done', `Points adjusted! ${selectedProfile?.name} has been notified.`);
-              router.back();
-            } catch (err) {
-              apiErrorAlert(err, 'Could not adjust points');
-              setSubmitting(false);
-            }
-          },
-        },
-      ]
-    );
+    setConfirmVisible(true);
+  };
+
+  const performAdjustment = async () => {
+    setConfirmVisible(false);
+    setSubmitting(true);
+    try {
+      await adjustPoints(selectedProfileId, selectedProfile?.name ?? '', delta, reason);
+      showAlert('Done', `Points adjusted! ${selectedProfile?.name} has been notified.`);
+      router.back();
+    } catch (err) {
+      apiErrorAlert(err, 'Could not adjust points');
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -159,6 +154,15 @@ export default function ManualPointAdjustment() {
           variant={adjustType === 'add' ? 'primary' : 'secondary'}
         />
       </ScrollView>
+      <ConfirmDialog
+        visible={confirmVisible}
+        title={`${adjustType === 'add' ? 'Add' : 'Remove'} ${amount} points?`}
+        message={`${selectedProfile?.name}'s balance: ${currentBalance} → ${newBalance} pts`}
+        confirmLabel="Confirm"
+        destructive={adjustType === 'remove'}
+        onConfirm={performAdjustment}
+        onCancel={() => setConfirmVisible(false)}
+      />
     </SafeAreaView>
   );
 }

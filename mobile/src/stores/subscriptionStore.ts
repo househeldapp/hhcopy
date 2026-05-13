@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import * as Sentry from '@sentry/react-native';
 import { Subscription, SubscriptionPlan, Transaction, BillingCycle } from '../types';
 import * as subscriptionsService from '../services/subscriptions';
 
@@ -112,7 +113,11 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
         subscription: mapSubscriptionToUi(apiSub),
         transactions: apiTx.map(mapTransactionToUi),
       });
-    } catch {
+    } catch (err) {
+      Sentry.captureException(err, {
+        level: 'warning',
+        tags: { area: 'background-sync', store: 'subscriptionStore' },
+      });
       // Leave state empty on error; screens render an empty state.
     } finally {
       set({ loading: false });

@@ -1,6 +1,9 @@
 import { create } from 'zustand';
+import * as Sentry from '@sentry/react-native';
 import { AppNotification } from '../types';
 import * as notificationsApi from '../services/notifications';
+
+const SYNC_TAGS = { area: 'background-sync', store: 'notificationStore' } as const;
 
 interface NotificationState {
   notifications: AppNotification[];
@@ -34,8 +37,8 @@ export const useNotificationStore = create<NotificationState>(set => ({
     });
     try {
       await notificationsApi.markRead(id);
-    } catch {
-      /* local-only fallback */
+    } catch (err) {
+      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
     }
   },
 
@@ -46,8 +49,8 @@ export const useNotificationStore = create<NotificationState>(set => ({
     }));
     try {
       await notificationsApi.markAllRead(profileId);
-    } catch {
-      /* ignore */
+    } catch (err) {
+      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
     }
   },
 
@@ -60,7 +63,8 @@ export const useNotificationStore = create<NotificationState>(set => ({
         unreadCount: notifications.filter(n => !n.isRead).length,
         loading: false,
       });
-    } catch {
+    } catch (err) {
+      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
       set({ loading: false });
     }
   },

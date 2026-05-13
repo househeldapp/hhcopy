@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import * as Sentry from '@sentry/react-native';
 import * as auth from '../services/auth';
 import { getAccessToken } from '../services/api';
 import type { ApiUser } from '../services/auth';
@@ -73,7 +74,11 @@ export const useAuthStore = create<AuthState>(set => ({
       const user = await auth.me();
       useProfileStore.getState().loadFromApiUser(user);
       set({ isAuthenticated: true, user, loading: false });
-    } catch {
+    } catch (err) {
+      Sentry.captureException(err, {
+        level: 'warning',
+        tags: { area: 'background-sync', store: 'authStore' },
+      });
       set({ isAuthenticated: false, loading: false, user: null });
     }
   },

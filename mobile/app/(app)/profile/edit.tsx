@@ -10,7 +10,6 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  Alert,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,7 +18,14 @@ import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { useProfileStore } from '../../../src/stores';
 import { apiErrorAlert, showAlert } from '../../../src/utils/apiErrorAlert';
-import { Button, ConfirmDialog, TextInput, PinInput, Toast } from '../../../src/components/ui';
+import {
+  ActionSheet,
+  Button,
+  ConfirmDialog,
+  TextInput,
+  PinInput,
+  Toast,
+} from '../../../src/components/ui';
 import { Role } from '../../../src/types';
 import { AVATAR_PALETTE } from '../../../src/constants/avatarPalette';
 import * as auth from '../../../src/services/auth';
@@ -45,6 +51,7 @@ export default function EditProfile() {
   const [pinToastMessage, setPinToastMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
+  const [photoSourceVisible, setPhotoSourceVisible] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -111,11 +118,7 @@ export default function EditProfile() {
   };
 
   const handleAvatarPress = () => {
-    Alert.alert('Profile Photo', 'Choose a source', [
-      { text: 'Take Photo', onPress: pickImage('camera') },
-      { text: 'Choose from Gallery', onPress: pickImage('library') },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    setPhotoSourceVisible(true);
   };
 
   const handleColorSelect = (color: string) => {
@@ -378,8 +381,8 @@ export default function EditProfile() {
                             setPinAction('idle');
                             setPinToastMessage('PIN removed');
                             setPinToastVisible(true);
-                          } catch {
-                            showAlert('Could not remove PIN', 'Try again in a moment.');
+                          } catch (err) {
+                            apiErrorAlert(err, 'Could not remove PIN');
                           }
                         } else {
                           setNewPinValue('');
@@ -400,8 +403,8 @@ export default function EditProfile() {
                           setNewPinValue('');
                           setPinToastMessage('PIN updated');
                           setPinToastVisible(true);
-                        } catch {
-                          showAlert('Could not save PIN', 'Try again in a moment.');
+                        } catch (err) {
+                          apiErrorAlert(err, 'Could not save PIN');
                         }
                       } else {
                         setPinError('PINs do not match');
@@ -457,6 +460,28 @@ export default function EditProfile() {
         destructive
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteConfirmVisible(false)}
+      />
+      <ActionSheet
+        visible={photoSourceVisible}
+        title="Profile Photo"
+        message="Choose a source"
+        actions={[
+          {
+            label: 'Take Photo',
+            onPress: async () => {
+              setPhotoSourceVisible(false);
+              await pickImage('camera')();
+            },
+          },
+          {
+            label: 'Choose from Gallery',
+            onPress: async () => {
+              setPhotoSourceVisible(false);
+              await pickImage('library')();
+            },
+          },
+        ]}
+        onCancel={() => setPhotoSourceVisible(false)}
       />
     </SafeAreaView>
   );

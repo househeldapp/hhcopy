@@ -8,6 +8,7 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
 import { Avatar, PortalSafeModal, Text, Toast, EmptyState } from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
+import { AdminLockButton } from '../../../src/components/AdminLockButton';
 
 type Tab = 'chores' | 'rewards';
 
@@ -164,7 +165,11 @@ export default function ApprovalsScreen() {
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </Pressable>
         <Text style={styles.headerTitle}>Approvals</Text>
-        <View style={styles.backButton} />
+        {/* Replaces the layout spacer with the Lock Now affordance —
+            approvals uses a custom header (not ScreenHero) so it gets
+            wired in-place rather than via the trailing-slot convention
+            documented on ScreenHero. */}
+        <AdminLockButton />
       </View>
 
       {/* Segmented control */}

@@ -8,6 +8,7 @@ import { format, parseISO, addDays, addWeeks, addMonths } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useAllowanceStore, useProfileStore } from '../../../src/stores';
 import { Avatar, Chip, ScreenHero, Text } from '../../../src/components/ui';
+import { AdminLockButton } from '../../../src/components/AdminLockButton';
 import { AllowancePeriod } from '../../../src/mocks/allowance';
 
 function computeNextPaymentDate(lastDate: Date, period: AllowancePeriod): Date {
@@ -48,7 +49,11 @@ export default function AllowanceLandingScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScreenHero title="Points & Allowance" onBack={() => router.back()} />
+      <ScreenHero
+        title="Points & Allowance"
+        onBack={() => router.back()}
+        trailing={<AdminLockButton />}
+      />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Pending Payments */}
