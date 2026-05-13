@@ -8,6 +8,7 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useRewardStore } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
 import { ConfirmDialog, EmojiIcon, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
+import { AdminLockButton } from '../../../src/components/AdminLockButton';
 import { Reward } from '../../../src/mocks/rewards';
 
 export default function ManageRewards() {
@@ -40,14 +41,17 @@ export default function ManageRewards() {
         title="Manage Rewards"
         onBack={() => router.back()}
         trailing={
-          <Pressable
-            onPress={() => router.push('/(admin)/rewards/create' as Href)}
-            style={styles.addButton}
-            accessibilityRole="button"
-            accessibilityLabel="Create reward"
-          >
-            <Ionicons name="add" size={24} color={Colors.primary} />
-          </Pressable>
+          <>
+            <Pressable
+              onPress={() => router.push('/(admin)/rewards/create' as Href)}
+              style={styles.addButton}
+              accessibilityRole="button"
+              accessibilityLabel="Create reward"
+            >
+              <Ionicons name="add" size={24} color={Colors.primary} />
+            </Pressable>
+            <AdminLockButton />
+          </>
         }
       />
 

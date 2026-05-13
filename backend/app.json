@@ -1,0 +1,104 @@
+{
+  "name": "HouseHeld API",
+  "description": "Django REST API for the HouseHeld family chore + reward + allowance app.",
+  "repository": "https://github.com/Benmore-Studio/house-held",
+  "keywords": ["django", "drf", "family", "chores"],
+  "stack": "heroku-24",
+  "buildpacks": [{ "url": "heroku/python" }],
+  "addons": [
+    { "plan": "heroku-postgresql:essential-0" },
+    { "plan": "scheduler:standard" }
+  ],
+  "scripts": {
+    "postdeploy": "python manage.py seed_demo"
+  },
+  "env": {
+    "DJANGO_SETTINGS_MODULE": {
+      "description": "Django settings module; production deploys must use config.settings.prod.",
+      "value": "config.settings.prod"
+    },
+    "SECRET_KEY": {
+      "description": "Django + JWT signing key. Generate freshly per environment — DO NOT reuse across deploys.",
+      "generator": "secret"
+    },
+    "ALLOWED_HOSTS": {
+      "description": "Comma-separated hostname allowlist. prod.py defaults cover *.herokuapp.com and *.vercel.app; override to add a custom domain.",
+      "required": false
+    },
+    "CORS_ALLOWED_ORIGINS": {
+      "description": "Comma-separated allowed origins for the mobile web build. Vercel project hasn't moved (still on Benmore team) so the production origin is unchanged from the previous deploy.",
+      "value": "https://househeld-web.vercel.app"
+    },
+    "PAYMENT_WEBSITE_URL": {
+      "description": "Base URL for Stripe Checkout success/cancel redirects and the VPC return URL. Set to the mobile web's production origin.",
+      "value": "https://househeld-web.vercel.app"
+    },
+    "STRIPE_SECRET_KEY": {
+      "description": "Stripe server-side API key. Test mode for staging/TestFlight, live for production.",
+      "required": true
+    },
+    "STRIPE_PUBLISHABLE_KEY": {
+      "description": "Stripe client-side publishable key. Mirrors STRIPE_SECRET_KEY's mode.",
+      "required": true
+    },
+    "STRIPE_WEBHOOK_SECRET": {
+      "description": "Stripe webhook signing secret. URL-bound — must be regenerated when the Heroku URL changes by registering a fresh endpoint in the Stripe dashboard.",
+      "required": true
+    },
+    "STRIPE_PRICE_ID_MONTHLY": {
+      "description": "Stripe Price ID for the monthly plan. Documented in docs/SESSION_LOG_2026-04-16_to_17.md.",
+      "value": "price_1TNBgjJjgMCUe5QOmLhKMlv7"
+    },
+    "STRIPE_PRICE_ID_ANNUAL": {
+      "description": "Stripe Price ID for the annual plan.",
+      "value": "price_1TNBgnJjgMCUe5QOBEZIK2FU"
+    },
+    "CLOUDINARY_CLOUD_NAME": {
+      "description": "Cloudinary tenant. Optional — photo upload pipeline not yet wired; leave unset to match current prod parity.",
+      "required": false
+    },
+    "CLOUDINARY_API_KEY": {
+      "description": "Cloudinary API key. Optional with CLOUDINARY_CLOUD_NAME.",
+      "required": false
+    },
+    "CLOUDINARY_API_SECRET": {
+      "description": "Cloudinary API secret. Optional with the other Cloudinary vars.",
+      "required": false
+    },
+    "SENTRY_DSN": {
+      "description": "Backend Sentry DSN. Optional — when unset, errors are silent. Reuse the existing project DSN from Leke's backend/.env (org o4510534307282944, project 4510936249466880).",
+      "required": false
+    },
+    "SENTRY_ENVIRONMENT": {
+      "description": "Sentry environment tag. Set to 'production' on prod.",
+      "value": "production"
+    },
+    "EMAIL_HOST_USER": {
+      "description": "SMTP user for master-PIN reset emails. Optional — fail_silently=True swallows send failures, so master-PIN recovery via email is broken until configured.",
+      "required": false
+    },
+    "EMAIL_HOST_PASSWORD": {
+      "description": "SMTP password (Gmail app password).",
+      "required": false
+    },
+    "QA_WEBHOOK_TOKEN": {
+      "description": "Bearer token for the Benmore client-portal feedback webhook. Optional — feedback button silently rejects without it. See DEFERRED.md.",
+      "required": false
+    },
+    "JWT_ACCESS_TOKEN_LIFETIME_MINUTES": {
+      "description": "Access JWT lifetime in minutes.",
+      "value": "15"
+    },
+    "JWT_REFRESH_TOKEN_LIFETIME_DAYS": {
+      "description": "Refresh JWT lifetime in days.",
+      "value": "7"
+    }
+  },
+  "environments": {
+    "test": {
+      "scripts": {
+        "test": "pytest"
+      }
+    }
+  }
+}

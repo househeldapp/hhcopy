@@ -3,11 +3,15 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Sentry from '@sentry/react-native';
+import Constants from 'expo-constants';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StripeProviderWrapper } from '../src/components/StripeProviderWrapper';
 import { FeedbackButton } from '../src/components/FeedbackButton';
 import { AdminPinPrompt } from '../src/components/AdminPinPrompt';
+import { ErrorBoundary } from '../src/components/ErrorBoundary';
+import { GlobalToast } from '../src/components/GlobalToast';
 import { useAuthStore } from '../src/stores';
+import { scrubSentryEvent } from '../src/utils/sentryScrub';
 import {
   useFonts,
   Nunito_400Regular,
@@ -23,8 +27,16 @@ const sentryDsn = process.env.EXPO_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN;
 if (sentryDsn && !sentryDsn.includes('...')) {
   Sentry.init({
     dsn: sentryDsn,
+    // EXPO_PUBLIC_ENV is set per Vercel deploy environment (development /
+    // preview / production). Absence falls back to 'development' so local
+    // dev doesn't fill the production Sentry project.
+    environment: process.env.EXPO_PUBLIC_ENV ?? 'development',
+    release: Constants.expoConfig?.version,
     tracesSampleRate: 1.0,
     sendDefaultPii: false,
+    // PII redaction — keep in sync with backend/config/sentry_scrub.py.
+    beforeSend: scrubSentryEvent,
+    integrations: [Sentry.reactNavigationIntegration({ enableTimeToInitialDisplay: true })],
   });
 }
 
@@ -74,18 +86,24 @@ function RootLayout() {
         publishableKey={stripePk}
         merchantIdentifier="merchant.com.househeld.app"
       >
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="(auth)" />
-          <Stack.Screen name="profile-select" />
-          <Stack.Screen name="(app)" />
-          <Stack.Screen name="(admin)" />
-        </Stack>
-        {/* Renders only when the axios interceptor needs a fresh admin
-            context token. Mounted at root so it stacks above any
-            screen-level modal (e.g. approve confirm dialog). */}
-        <AdminPinPrompt />
-        <FeedbackButton />
+        {/* ErrorBoundary wraps the full screen tree so render-time
+            throws inside any screen surface a recoverable fallback
+            instead of a blank/red-screen. AdminPinPrompt + GlobalToast
+            + FeedbackButton render inside the boundary so they're
+            replaced by the fallback if THEY throw too. Sentry.wrap on
+            the default export adds telemetry around this whole tree. */}
+        <ErrorBoundary>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="(auth)" />
+            <Stack.Screen name="profile-select" />
+            <Stack.Screen name="(app)" />
+            <Stack.Screen name="(admin)" />
+          </Stack>
+          <AdminPinPrompt />
+          <GlobalToast />
+          <FeedbackButton />
+        </ErrorBoundary>
       </StripeProviderWrapper>
     </GestureHandlerRootView>
   );

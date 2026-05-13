@@ -8,7 +8,6 @@ import {
   TextInput as RNTextInput,
   StyleSheet,
   StatusBar,
-  Alert,
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,10 +24,11 @@ import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import { apiErrorAlert } from '../../../../src/utils/apiErrorAlert';
 import { RecurrenceConfig, SchedulePreview } from '../../../../src/components/chores';
 import {
-  Toast,
-  PointStepper,
-  EmojiPicker,
   Avatar,
+  ConfirmDialog,
+  EmojiPicker,
+  PointStepper,
+  Toast,
   ToggleSwitch,
 } from '../../../../src/components/ui';
 import type {
@@ -134,6 +134,9 @@ export default function EditChoreScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [selectedAssignees, setSelectedAssignees] = useState<string[]>([]);
+  // Pending swap captured when hasActiveInstances triggers a reorder
+  // warning. The ConfirmDialog below fires it on confirm.
+  const [pendingReorder, setPendingReorder] = useState<(() => void) | null>(null);
   const [rotationMode, setRotationMode] = useState<'same' | 'rotate'>('same');
   const [submitting, setSubmitting] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -231,14 +234,7 @@ export default function EditChoreScreen() {
       };
 
       if (hasActiveInstances) {
-        Alert.alert(
-          'Reorder Assignees',
-          'Reordering assignees will reset the rotation order for this chore. Are you sure?',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Reorder', onPress: performSwap },
-          ]
-        );
+        setPendingReorder(() => performSwap);
       } else {
         performSwap();
       }
@@ -908,6 +904,17 @@ export default function EditChoreScreen() {
         categories={CHORE_ICON_CATEGORIES}
         title="Choose an Icon"
         selectedEmoji={icon ?? undefined}
+      />
+      <ConfirmDialog
+        visible={pendingReorder !== null}
+        title="Reorder Assignees"
+        message="Reordering assignees will reset the rotation order for this chore. Are you sure?"
+        confirmLabel="Reorder"
+        onConfirm={() => {
+          pendingReorder?.();
+          setPendingReorder(null);
+        }}
+        onCancel={() => setPendingReorder(null)}
       />
     </SafeAreaView>
   );

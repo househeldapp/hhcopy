@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
+import * as Sentry from '@sentry/react-native';
 import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import { AVATAR_PALETTE } from '../../src/constants/avatarPalette';
 import {
@@ -185,10 +186,15 @@ export default function AddMembers() {
       if (gate.shouldStampCompletion) {
         try {
           await auth.completeOnboarding();
-        } catch {
+        } catch (err) {
           // Stamp failure shouldn't block — adult-only users will just be
           // re-routed correctly anyway because the gate would still send
-          // them to /profile-select on next login.
+          // them to /profile-select on next login. Capture as warning so
+          // we still see the failure rate without surfacing to the user.
+          Sentry.captureException(err, {
+            level: 'warning',
+            tags: { area: 'background-sync', surface: 'completeOnboarding' },
+          });
         }
       }
       router.replace(gate.href);

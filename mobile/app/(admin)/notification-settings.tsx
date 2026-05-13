@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../src/constants';
 import { Avatar, ScreenHero, Text, ToggleSwitch } from '../../src/components/ui';
+import { AdminLockButton } from '../../src/components/AdminLockButton';
 import { useProfileStore } from '../../src/stores';
 import { sortProfilesParentsFirst } from '../../src/utils/sortProfiles';
 import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
@@ -28,6 +29,7 @@ export default function NotificationSettings() {
       <ScreenHero
         title="Notification Settings"
         subtitle="Enable or disable notifications per user"
+        trailing={<AdminLockButton />}
         onBack={() => router.back()}
       />
 

@@ -18,3 +18,11 @@ Known unresolved transitives: @xmldom/xmldom, lodash, picomatch, node-forge, yam
 - Proper fix: per-profile PIN-context tokens (new /auth/verify-profile-pin/ endpoint,
   IsActiveKidProfile permission, separate frontend token storage)
 - Risk if not fixed: low — chore requests pending parent approval before any state change
+
+## QA_WEBHOOK_TOKEN configuration on Benmore Heroku deploy
+
+- Status: Not configured on new app
+- Impact: Feedback button silently rejects submissions (matches current prod behavior on Richard's app)
+- Resolution: Retrieve from Benmore client portal admin (client.benmore.tech) when Leke has access, or ask Richard for the value from his Heroku config. Then run:
+    `heroku config:set QA_WEBHOOK_TOKEN="..." --app <new-app>`
+- Risk: Low — feedback button is a Benmore-internal QA tool, not a user-facing feature. Disabled state is acceptable for production.

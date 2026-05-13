@@ -2,6 +2,7 @@ import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'ax
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import * as Sentry from '@sentry/react-native';
 import { clearAdminToken, getAdminToken } from './adminToken';
 import { useAdminPinPromptStore } from '../stores/adminPinPromptStore';
 
@@ -95,6 +96,22 @@ export const api: AxiosInstance = axios.create({
   timeout: 60_000,
 });
 
+// Sentry breadcrumb interceptors. Drop a single 'http' breadcrumb per
+// request with method + path + status. Intentionally does NOT include
+// headers or request/response bodies — those carry tokens, PINs, etc.
+// (the project-level Sentry scrub would redact them anyway, but skipping
+// them at breadcrumb time keeps the payload small and the dashboard
+// readable). 4xx/5xx upgrade the breadcrumb level so they're visually
+// distinguishable in the timeline.
+function urlPath(url: string | undefined): string {
+  if (!url) return '';
+  try {
+    return new URL(url, BASE_URL).pathname;
+  } catch {
+    return url;
+  }
+}
+
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   const token = await getAccessToken();
   if (token && config.headers) {
@@ -110,6 +127,39 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   }
   return config;
 });
+
+// Breadcrumb interceptor — registered separately from the refresh/admin
+// re-prompt interceptors so it always fires, including on success.
+api.interceptors.response.use(
+  response => {
+    Sentry.addBreadcrumb({
+      category: 'http',
+      type: 'http',
+      level: response.status >= 400 ? 'warning' : 'info',
+      data: {
+        url: urlPath(response.config.url),
+        method: (response.config.method || 'GET').toUpperCase(),
+        status_code: response.status,
+      },
+    });
+    return response;
+  },
+  error => {
+    if (axios.isAxiosError(error)) {
+      Sentry.addBreadcrumb({
+        category: 'http',
+        type: 'http',
+        level: 'warning',
+        data: {
+          url: urlPath(error.config?.url),
+          method: (error.config?.method || 'GET').toUpperCase(),
+          status_code: error.response?.status ?? 0,
+        },
+      });
+    }
+    return Promise.reject(error);
+  }
+);
 
 // Response interceptors run in REGISTRATION order. We register access-JWT
 // refresh first so 401s are handled before any 403 admin-token logic — if
