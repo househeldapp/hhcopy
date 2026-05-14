@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from apps.allowance.models import PointTransaction
 from apps.notifications.models import Notification
 from apps.notifications.services import notify
+from apps.subscriptions.permissions import IsHouseholdEntitled
 from apps.users.models import Household, Profile
 from apps.users.permissions import IsAdminProfile
 
@@ -39,7 +40,7 @@ class RewardViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action in self._ADMIN_ACTIONS:
-            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile, IsHouseholdEntitled)]
         return super().get_permissions()
 
     def get_queryset(self):
@@ -61,7 +62,7 @@ class RedemptionViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action in self._ADMIN_ACTIONS:
-            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile, IsHouseholdEntitled)]
         return super().get_permissions()
 
     def get_queryset(self):

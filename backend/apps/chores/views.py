@@ -18,6 +18,7 @@ from apps.allowance.models import PointTransaction
 from apps.gamification.services import award_for_chore_completion
 from apps.notifications.models import Notification
 from apps.notifications.services import notify, notify_admins
+from apps.subscriptions.permissions import IsHouseholdEntitled
 from apps.users.models import Household, Profile
 from apps.users.permissions import IsAdminProfile
 
@@ -78,7 +79,7 @@ class ChoreViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action in self._ADMIN_ACTIONS:
-            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile, IsHouseholdEntitled)]
         return super().get_permissions()
 
     def get_queryset(self):
@@ -339,7 +340,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action in self._ADMIN_ACTIONS:
-            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile, IsHouseholdEntitled)]
         return super().get_permissions()
 
     def get_queryset(self):

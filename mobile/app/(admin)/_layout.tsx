@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import { useProfileStore } from '../../src/stores';
 import { Button, PinInput, Text, TextInput } from '../../src/components/ui';
+import { SubscriptionLapsedBanner } from '../../src/components/subscription/SubscriptionLapsedBanner';
 import * as auth from '../../src/services/auth';
 import { apiErrorAlert, showAlert } from '../../src/utils/apiErrorAlert';
 
@@ -205,37 +206,46 @@ export default function AdminLayout() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="index" />
-      <Stack.Screen name="placeholder" />
-      <Stack.Screen name="chores/index" />
-      <Stack.Screen name="chores/create" />
-      <Stack.Screen name="chores/edit/[id]" />
-      <Stack.Screen name="chores/assign" />
-      <Stack.Screen name="chores/detail/[id]" />
-      <Stack.Screen name="profiles/index" />
-      <Stack.Screen name="approvals/index" />
-      <Stack.Screen name="notifications/compose" />
-      <Stack.Screen name="notification-settings" />
-      <Stack.Screen name="subscription/index" />
-      <Stack.Screen name="subscription/subscribe" />
-      <Stack.Screen name="subscription/history" />
-      <Stack.Screen name="allowance/index" />
-      <Stack.Screen name="allowance/distribute" />
-      <Stack.Screen name="allowance/adjust" />
-      <Stack.Screen name="allowance/settings" />
-      <Stack.Screen name="allowance/history/[profileId]" />
-      <Stack.Screen name="rewards/index" />
-      <Stack.Screen name="rewards/create" />
-      <Stack.Screen name="rewards/edit/[id]" />
-      <Stack.Screen name="requests/index" />
-      <Stack.Screen name="requests/[choreId]" />
-      <Stack.Screen name="requests/[choreId]/new" />
-    </Stack>
+    <View style={styles.layoutRoot}>
+      {/* Lapsed-subscription banner — renders only when the entitlement
+          store says we're lapsed. Mounted above the Stack so it persists
+          across admin screens. Kids don't pass through this layout. */}
+      <SubscriptionLapsedBanner />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="placeholder" />
+        <Stack.Screen name="chores/index" />
+        <Stack.Screen name="chores/create" />
+        <Stack.Screen name="chores/edit/[id]" />
+        <Stack.Screen name="chores/assign" />
+        <Stack.Screen name="chores/detail/[id]" />
+        <Stack.Screen name="profiles/index" />
+        <Stack.Screen name="approvals/index" />
+        <Stack.Screen name="notifications/compose" />
+        <Stack.Screen name="notification-settings" />
+        <Stack.Screen name="subscription/index" />
+        <Stack.Screen name="subscription/subscribe" />
+        <Stack.Screen name="subscription/history" />
+        <Stack.Screen name="allowance/index" />
+        <Stack.Screen name="allowance/distribute" />
+        <Stack.Screen name="allowance/adjust" />
+        <Stack.Screen name="allowance/settings" />
+        <Stack.Screen name="allowance/history/[profileId]" />
+        <Stack.Screen name="rewards/index" />
+        <Stack.Screen name="rewards/create" />
+        <Stack.Screen name="rewards/edit/[id]" />
+        <Stack.Screen name="requests/index" />
+        <Stack.Screen name="requests/[choreId]" />
+        <Stack.Screen name="requests/[choreId]/new" />
+      </Stack>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  layoutRoot: {
+    flex: 1,
+  },
   overlay: {
     flex: 1,
     backgroundColor: Colors.modalBackdrop,
