@@ -7,7 +7,7 @@ who knows the parent's account password (or holds a session JWT) from
 hitting admin endpoints via direct API calls.
 
 Token shape: PyJWT HS256-signed payload {
-    "user_id": <int>,                # access JWT's user_id must match
+    "user_id": <uuid str>,           # str(household.owner_id) — must match request_user
     "household_id": <uuid str>,
     "scope": "admin",
     "atv": <int>,                    # household.admin_token_version
@@ -21,6 +21,7 @@ changed (changeMasterPin/recovery both bump the household counter).
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timedelta
 
 import jwt
@@ -47,7 +48,10 @@ def issue_admin_token(household) -> tuple[str, datetime]:
     now = timezone.now()
     exp = now + ADMIN_TOKEN_TTL
     payload = {
-        "user_id": household.owner_id,
+        # household.owner_id is a uuid.UUID (User.id is a UUIDField); jwt.encode
+        # calls json.dumps which can't serialize UUIDs. household.id was already
+        # str()-cast on the line below; this one was missed in PR α-1 review.
+        "user_id": str(household.owner_id),
         "household_id": str(household.id),
         "scope": ADMIN_TOKEN_SCOPE,
         "atv": household.admin_token_version,
@@ -67,7 +71,7 @@ class AdminTokenInvalidError(Exception):
     """
 
 
-def verify_admin_token(token: str | None, request_user_id: int, household) -> dict:
+def verify_admin_token(token: str | None, request_user_id: str | uuid.UUID, household) -> dict:
     """Decode + verify an admin token against the request. Raises
     AdminTokenInvalidError on any failure; returns the decoded payload on
     success. Accepts None so callers can pass the result of
@@ -84,7 +88,9 @@ def verify_admin_token(token: str | None, request_user_id: int, household) -> di
         raise AdminTokenInvalidError("Admin token invalid.") from exc
     if payload.get("scope") != ADMIN_TOKEN_SCOPE:
         raise AdminTokenInvalidError("Admin token scope mismatch.")
-    if payload.get("user_id") != request_user_id:
+    # request_user_id comes from request.user.id (uuid.UUID); payload's
+    # user_id is now always a str. Cast for comparison symmetry.
+    if payload.get("user_id") != str(request_user_id):
         raise AdminTokenInvalidError("Admin token user mismatch.")
     if payload.get("household_id") != str(household.id):
         raise AdminTokenInvalidError("Admin token household mismatch.")
