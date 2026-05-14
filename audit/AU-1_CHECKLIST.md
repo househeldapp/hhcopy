@@ -212,3 +212,97 @@ Bugs already on the AU-1 fix queue (won't re-add): (1) Onboarding gate fires for
 3. **`seed_demo` doesn't create `HouseholdSubscription(status='active')`** — fresh seed leaves the household lapsed, which makes the β-2 entitlement gate fire on every admin POST. Workaround: manual shell flip to ACTIVE.
 4. **DEPLOY.md missing manual subtree-push procedure + buildpack-set caveat** — deploy 1 + 2 both tripped on `heroku/python` not being attached at app creation and the monorepo subdir not auto-detecting.
 5. **CORS_ALLOW_HEADERS missing `x-admin-token` (+ `x-demo-reset-token`)** — preflight rejects the header the axios interceptor auto-attaches. Browser silently aborts the POST after a successful OPTIONS. Causes "login looks broken" symptom.
+
+---
+
+## Audit Rollup (2026-05-12)
+
+All 12 sections complete. Code-audit verifies shipped implementation against the 113-row checklist.
+
+### Final totals
+
+| Section | ✓ | ⚠ | ✗ | N/T | Total |
+|---|---|---|---|---|---|
+| Foundation (M1) | 6 | 3 | 0 | 0 | 9 |
+| Chores (M2 + DI + BF1 + δ-1) | 15 | 1 | 0 | 0 | 16 |
+| Rewards (M3 + P3 + CR4 + δ-1 + γ) | 11 | 0 | 0 | 0 | 11 |
+| Gamification (M3 + CR3 + CR5) | 7 | 0 | 1 | 0 | 8 |
+| Allowance (M3 + P3 + CR4) | 6 | 0 | 1 | 0 | 7 |
+| Approvals + Requests (M4 + CR5 + β-1 + γ) | 7 | 1 | 0 | 0 | 8 |
+| Notifications (M4 + P1/P4 + β-1 + δ-1) | 10 | 0 | 0 | 1 | 11 |
+| PINs + Auth (M1 + CR2 + α-1) | 7 | 2 | 1 | 0 | 10 |
+| Subscription (M4 + β-2) | 6 | 0 | 1 | 2 | 9 |
+| Forms + UX Polish (γ + δ-1 + P3/P4) | 12 | 0 | 0 | 0 | 12 |
+| α-2 Observability | 4 | 1 | 0 | 0 | 5 |
+| Misc (DI-QF + CR1 + P2) | 6 | 0 | 1 | 0 | 7 |
+| **TOTAL** | **97** | **8** | **5** | **3** | **113** |
+
+97/113 rows ship clean. 5 bugs + 8 partial/drift rows + 3 native-only rows hold out.
+
+### AU-1 Fix Sweep scope (cluster-organized)
+
+PRs are clustered by code surface + root cause to minimize churn.
+
+**Cluster 1 — Seed (pre-known bugs #1 + #3, 1 PR)**
+- `backend/apps/users/management/commands/seed_demo.py`: stamp `Household.onboarding_completed_at = timezone.now()` on the demo household (fixes the misrouted onboarding gate).
+- Same file: create `HouseholdSubscription(status='active', current_period_end=now+365d)` for the seeded household (fixes the entitlement-gate 402 chain).
+- One commit, two `.objects.create` calls.
+
+**Cluster 2 — Auth (pre-known bugs #2 + #5, 1 PR)**
+- `backend/config/settings/base.py:190-192`: add `CORS_ALLOW_HEADERS = list(default_headers) + ['x-admin-token', 'x-demo-reset-token']`.
+- `mobile/app/profile-select.tsx:289-307` `handlePinComplete`: drop the local-cleartext fallback in the `.catch()` branch. On backend error, propagate the failure instead of validating against a `null` PIN field. Same surface; one frontend edit.
+- Audit trace: PINs + Auth row 1 (CR2 Per-profile PIN, ✗) + row 5 (α-1 Admin context token, ⚠).
+
+**Cluster 3 — Approve ceremony (1 PR)**
+- `backend/apps/chores/views.py:444-478` `approve()`: add `+5 XP` credit to the request user's own profile (the approver) inside the same atomic block that credits the assignee.
+- `mobile/app/(admin)/approvals/index.tsx:111-112`: update toast copy if backend awards the bonus (or remove the misleading "+5 XP for review" text if the bonus is descoped). Adds confetti / approve-ceremony animation on the approve action (M4.3).
+- Audit trace: Gamification row 8 (CR3 Approver XP bonus, ✗) + Approvals row 3 (M4 Approve chore, ⚠).
+
+**Cluster 4 — Member allowance landing (1 PR, decision-pending)**
+- New route `mobile/app/(app)/allowance/index.tsx` with cadence display, next-payment date, and point-transaction history (combines CR4 + P3 requirements).
+- Surface in member tab nav OR via Profile screen entry.
+- Audit trace: Allowance row 6 (CR4, ✗) + Misc row 7 (P3 next-payment, ✗). Decision pending from Bryson; default = build per CR4 spec.
+
+**Cluster 5 — Subscription status enum (1 PR, standalone)**
+- `mobile/app/(admin)/subscription/index.tsx:44-156`: rename `'trial'` → `'trialing'`, `'cancelled'` → `'canceled'`, add `'past_due' / 'unpaid' / 'incomplete' / 'incomplete_expired'` branches (or a `default`). Switch presently silent-renders nothing for these statuses.
+- Audit trace: Subscription row 1 (M4 Subscription status, ✗).
+
+**Cluster 6 — Deploy docs (pre-known bug #4, 1 PR)**
+- `DEPLOY.md`: append the buildpack-set + subtree-push procedure documented in `DEFERRED.md` lines 111-134.
+
+**6 PRs total** for the AU-1 fix sweep. Clusters 1, 2, 6 are pre-known; cluster 3, 4, 5 are net-new from this audit.
+
+### Spec drift items (Richard's decisions, NOT bugs)
+
+These don't go in the fix sweep — they need a doc/spec decision before code action:
+
+1. **M1.6 Tab composition** — 5 tabs are Home / My Chores / Rewards / Profile / **Notifications**, not Home / My Chores / Rewards / Profile / **Admin**. Admin reached via settings icon. Trace: `mobile/app/(app)/_layout.tsx:19-76`.
+2. **M1.7 Admin re-PIN frequency** — code re-PINs on every entry to `/(admin)`; spec said no re-PIN for the household owner within a session. Trace: `mobile/app/(admin)/_layout.tsx:60-94`.
+3. **M1.8 Admin home grid card count** — 10 cards shipped vs 8 in spec. Additive (Send Notification + Notification Settings split out, Requests + Assign Chores added). Trace: `mobile/app/(admin)/index.tsx:28-39`.
+4. **DI-3 Action-sheet surface** — exists on Calendar's DayDetailPanel, not on Assign view. Functional equivalent at a different surface. Trace: `src/components/calendar/DayDetailPanel.tsx:107-147`.
+5. **CR2 Wrong-PIN behaviour copy** — spec described "tap delete clears all dots"; actual mechanism is error-driven clear that fires before the user reaches for delete. Outcome matches; spec text misreads the flow. Trace: `mobile/src/components/ui/PinInput.tsx:20-52`.
+6. **δ-1 #24 Cancel-request dialog title** — buttons updated to Continue/Keep but the dialog title still reads "Cancel request". Intentional context retention or oversight — needs decision. Trace: `mobile/app/(admin)/requests/[choreId].tsx:195-198`.
+7. **α-2 ErrorBoundary web reload** — spec said web fallback path uses `window.location.reload()`; actual code clears local error state instead. User-visible outcome (escape the error screen) matches but mechanism differs. Trace: `mobile/src/components/ErrorBoundary.tsx:44-53`.
+
+### Latent invariants (future-proofing, NOT AU-1 scope)
+
+These work as written but rely on invariants that aren't structurally enforced. Track for the next-pass audit when the surface area grows:
+
+1. **BF1 effort/points decoupling** — verified shipped because *all* templates ship with `suggestedPoints: 0`. If a future template hard-codes a points value, the BF1 decoupling silently regresses for that template only. Consider asserting `template.suggestedPoints === 0` in test or guarding in `handleSuggestionSelect`.
+2. **β-1 chore-request `notify_admins()` lacks `dedupe_key`** — `unique_chore_instance_per_day` DB constraint blocks duplicates at the upstream layer, so dedupe is implicit. Pattern matches DEFERRED.md item #1 (notify_admins coverage on PENDING-state creation).
+3. **DEFERRED.md item #1** — every backend mutation creating a PENDING row on a parent's behalf should `notify_admins()`. Rewards reward-redemption path missed this (Bryson #17). Audit-pattern hook documented in DEFERRED.md.
+4. **DEFERRED.md item #2** — tab-stack back-nav semantics: any screen reachable from two tabs needs explicit `?from=` query-param handling.
+5. **DEFERRED.md item #3** — `Chore.RecurrencePattern.BI_WEEKLY` is redundant with `WEEKLY + recurrence_interval=2`. Data-only migration cost. Tracked for δ-3.
+
+### Audit-derived ship sequence (suggestion)
+
+If shipping these in priority order:
+
+1. **Cluster 2 (auth)** — unblocks PIN login on web. Highest blast radius.
+2. **Cluster 1 (seed)** — unblocks first-time admin actions on prod demo.
+3. **Cluster 5 (sub-status enum)** — latent until cluster 1 lands (no household has a non-`none` status currently).
+4. **Cluster 3 (approve ceremony)** — backend + frontend, but small. Removes "+5 XP" lie.
+5. **Cluster 6 (deploy docs)** — paper change.
+6. **Cluster 4 (member allowance)** — pending Bryson decision; default = build per CR4 spec.
+
+End of audit.
