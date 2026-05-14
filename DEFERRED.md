@@ -80,3 +80,72 @@ architectural issues the next-pass audit should enforce.
   interval companion, check whether any enum value duplicates
   (other_value, interval=N) semantics.
 - Fix tracked in: PR δ-3 (Bryson cluster — scheduling overhaul)
+
+## Post-sweep cleanup (May 2026)
+
+Three follow-ups surfaced during the α-2 → β-1 → β-2 → γ → δ-1 ship
+sequence on the new Heroku app `househeld-api-benmore`. Bundled here
+so the next-pass author has the full context; each is a small
+standalone PR.
+
+### seed_demo should create HouseholdSubscription(status='active')
+
+- Surfaced by: release 2 smoke test on `househeld-api-benmore` —
+  every admin mutation by the demo user (bryson@demo.household) hits
+  the β-2 entitlement gate and returns 402 subscription_lapsed
+- Code: backend/apps/users/management/commands/seed_demo.py — after
+  `Household.objects.create(...)`, append:
+    `HouseholdSubscription.objects.create(
+        household=household,
+        status=HouseholdSubscription.Status.ACTIVE,
+        current_period_end=timezone.now() + timedelta(days=365),
+    )`
+- Workaround until this lands: `heroku run python manage.py shell -c
+  "from apps.subscriptions.models import HouseholdSubscription; from
+  apps.users.models import Household; ..."` to manually flip the
+  Johnson Family's subscription to ACTIVE
+- Risk: only affects fresh seed_demo runs on production. Once the
+  workaround flips the subscription, admin actions work normally
+  until the next `seed_demo --reset`
+
+### DEPLOY.md missing manual-push / buildpack notes
+
+- Surfaced by: release 1 deploy failed with
+  "No default language could be detected for this app" because
+  `heroku apps:create --buildpack heroku/python` didn't actually
+  attach the buildpack to the new app, and the monorepo's root has
+  no Python markers
+- DEPLOY.md should document, in the section after the apps:create
+  command:
+  1. `heroku buildpacks --app <app>` to confirm the buildpack is set;
+     if empty, run `heroku buildpacks:set heroku/python --app <app>`
+     (or the URL form `https://github.com/heroku/heroku-buildpack-python`
+     if the heroku CLI's buildpack-registry DNS times out, which it
+     did during the May 2026 incident window)
+  2. Manual deploys from this monorepo use:
+     `git subtree push --prefix=backend
+       https://heroku:$(heroku auth:token)@git.heroku.com/<app>.git
+       main`
+  3. `app.json`'s `postdeploy` script only fires via the Deploy-button,
+     Heroku Pipelines, or Review Apps — NOT on `git push`. To seed
+     demo data on a manually-deployed app, run
+     `heroku run python manage.py seed_demo` after the first deploy.
+- Risk: deploy-time confusion for the next person on call. Three
+  hour-long incidents already attributed to this gap.
+
+### Optional: migrate to heroku-buildpack-monorepo
+
+- Context: the subtree-push dance is necessary because the Python
+  buildpack expects `requirements.txt` / `pyproject.toml` at repo
+  root, and the monorepo has Django in `backend/`. Each manual
+  deploy splits the backend subtree, computes a synthetic commit,
+  and force-pushes it to Heroku — adds 30-60s and one extra command
+  per deploy
+- Alternative: add `heroku-buildpack-monorepo` ahead of
+  heroku/python in the buildpack list, set `APP_BASE=backend` as a
+  config var. Then `git push heroku main` deploys the normal way
+  and `app.json` is read natively
+- Risk if not done: more friction on every deploy, easy to forget
+  the `--prefix=backend` and produce an empty-buildpack failure
+  (we've now done this twice)
+- Tracked for: a standalone tooling PR after the α-1 hotfix lands
