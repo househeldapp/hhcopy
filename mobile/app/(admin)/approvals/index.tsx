@@ -9,6 +9,7 @@ import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/sto
 import { Avatar, PortalSafeModal, Text, Toast, EmptyState } from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
 import { AdminLockButton } from '../../../src/components/AdminLockButton';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 
 type Tab = 'chores' | 'rewards';
 
@@ -20,6 +21,12 @@ export default function ApprovalsScreen() {
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [photoModalUri, setPhotoModalUri] = useState<string | null>(null);
+  // Tracks chore-instance + redemption IDs whose mutation is in flight.
+  // Rapid-tapping the approve/reject buttons was previously queuing
+  // multiple racing requests; the row's buttons now disable until the
+  // mutation settles. Set<string> matches the standardized pattern used
+  // by (admin)/allowance/distribute.tsx + (app)/chores/[id].tsx.
+  const [inFlight, setInFlight] = useState<Set<string>>(new Set());
 
   // Chore detail popup state
   const [selectedChore, setSelectedChore] = useState<(typeof choreInstances)[0] | null>(null);
@@ -73,26 +80,69 @@ export default function ApprovalsScreen() {
     setToastVisible(true);
   };
 
+  const markInFlight = useCallback((id: string) => {
+    setInFlight(prev => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  }, []);
+
+  const clearInFlight = useCallback((id: string) => {
+    setInFlight(prev => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+
   const handleApproveChore = useCallback(
-    (instanceId: string) => {
+    async (instanceId: string) => {
       const instance = choreInstances.find(ci => ci.id === instanceId);
       if (!instance) return;
-      if (instance.status === 'pending_request') {
-        acceptKidRequest(instanceId, null);
-        showToast('Request accepted');
-        return;
+      if (inFlight.has(instanceId)) return;
+      markInFlight(instanceId);
+      try {
+        if (instance.status === 'pending_request') {
+          await acceptKidRequest(instanceId, null);
+          showToast('Request accepted');
+        } else {
+          await approveChore(instanceId);
+          updateXp(instance.assignedTo, instance.rewardPoints);
+          showToast('Chore approved! +5 XP for review');
+        }
+      } catch (err) {
+        apiErrorAlert(err, 'Could not approve');
+      } finally {
+        clearInFlight(instanceId);
       }
-      approveChore(instanceId);
-      updateXp(instance.assignedTo, instance.rewardPoints);
-      showToast('Chore approved! +5 XP for review');
     },
-    [choreInstances, approveChore, acceptKidRequest, updateXp]
+    [
+      choreInstances,
+      approveChore,
+      acceptKidRequest,
+      updateXp,
+      inFlight,
+      markInFlight,
+      clearInFlight,
+    ]
   );
 
-  const handleApproveRedemption = (redemptionId: string) => {
-    approveRedemption(redemptionId);
-    showToast('Reward approved!');
-  };
+  const handleApproveRedemption = useCallback(
+    async (redemptionId: string) => {
+      if (inFlight.has(redemptionId)) return;
+      markInFlight(redemptionId);
+      try {
+        await approveRedemption(redemptionId);
+        showToast('Reward approved!');
+      } catch (err) {
+        apiErrorAlert(err, 'Could not approve reward');
+      } finally {
+        clearInFlight(redemptionId);
+      }
+    },
+    [approveRedemption, inFlight, markInFlight, clearInFlight]
+  );
 
   const formatTime = (iso: string | null) => {
     if (!iso) return '';
@@ -128,26 +178,35 @@ export default function ApprovalsScreen() {
     </View>
   );
 
-  const handleChoreApproveFromPopup = () => {
+  const handleChoreApproveFromPopup = async () => {
     if (!selectedChore) return;
-    handleApproveChore(selectedChore.id);
+    await handleApproveChore(selectedChore.id);
     setSelectedChore(null);
     setChoreRejectMode(false);
     setChoreRejectFeedback('');
   };
 
-  const handleChoreRejectFromPopup = () => {
+  const handleChoreRejectFromPopup = async () => {
     if (!selectedChore) return;
-    if (selectedChore.status === 'pending_request') {
-      declineKidRequest(selectedChore.id, choreRejectFeedback);
-      showToast('Request declined');
-    } else {
-      rejectChore(selectedChore.id, choreRejectFeedback);
-      showToast('Chore rejected');
+    const id = selectedChore.id;
+    if (inFlight.has(id)) return;
+    markInFlight(id);
+    try {
+      if (selectedChore.status === 'pending_request') {
+        await declineKidRequest(id, choreRejectFeedback);
+        showToast('Request declined');
+      } else {
+        await rejectChore(id, choreRejectFeedback);
+        showToast('Chore rejected');
+      }
+      setSelectedChore(null);
+      setChoreRejectMode(false);
+      setChoreRejectFeedback('');
+    } catch (err) {
+      apiErrorAlert(err, 'Could not reject');
+    } finally {
+      clearInFlight(id);
     }
-    setSelectedChore(null);
-    setChoreRejectMode(false);
-    setChoreRejectFeedback('');
   };
 
   const closeChorePopup = () => {
@@ -400,7 +459,11 @@ export default function ApprovalsScreen() {
                           multiline
                         />
                         <Pressable
-                          style={styles.submitRejectionButton}
+                          style={[
+                            styles.submitRejectionButton,
+                            inFlight.has(selectedChore.id) && styles.actionButtonDisabled,
+                          ]}
+                          disabled={inFlight.has(selectedChore.id)}
                           onPress={handleChoreRejectFromPopup}
                         >
                           <Text style={styles.actionButtonText}>Submit Rejection</Text>
@@ -415,13 +478,21 @@ export default function ApprovalsScreen() {
                     ) : (
                       <View style={styles.popupActions}>
                         <Pressable
-                          style={styles.rejectButton}
+                          style={[
+                            styles.rejectButton,
+                            inFlight.has(selectedChore.id) && styles.actionButtonDisabled,
+                          ]}
+                          disabled={inFlight.has(selectedChore.id)}
                           onPress={() => setChoreRejectMode(true)}
                         >
                           <Text style={styles.actionButtonText}>Reject</Text>
                         </Pressable>
                         <Pressable
-                          style={styles.approveButton}
+                          style={[
+                            styles.approveButton,
+                            inFlight.has(selectedChore.id) && styles.actionButtonDisabled,
+                          ]}
+                          disabled={inFlight.has(selectedChore.id)}
                           onPress={handleChoreApproveFromPopup}
                         >
                           <Text style={styles.actionButtonText}>Approve</Text>
@@ -450,15 +521,23 @@ export default function ApprovalsScreen() {
             setDenyFeedback('');
           };
 
-          const handleRewardApprove = () => {
-            handleApproveRedemption(rd.id);
+          const handleRewardApprove = async () => {
+            await handleApproveRedemption(rd.id);
             closeRewardPopup();
           };
 
-          const handleRewardDenySubmit = () => {
-            denyRedemption(rd.id, denyFeedback);
-            closeRewardPopup();
-            showToast('Reward denied. Points refunded.');
+          const handleRewardDenySubmit = async () => {
+            if (inFlight.has(rd.id)) return;
+            markInFlight(rd.id);
+            try {
+              await denyRedemption(rd.id, denyFeedback);
+              closeRewardPopup();
+              showToast('Reward denied. Points refunded.');
+            } catch (err) {
+              apiErrorAlert(err, 'Could not deny reward');
+            } finally {
+              clearInFlight(rd.id);
+            }
           };
 
           return (
@@ -540,7 +619,11 @@ export default function ApprovalsScreen() {
                           multiline
                         />
                         <Pressable
-                          style={styles.submitRejectionButton}
+                          style={[
+                            styles.submitRejectionButton,
+                            inFlight.has(rd.id) && styles.actionButtonDisabled,
+                          ]}
+                          disabled={inFlight.has(rd.id)}
                           onPress={handleRewardDenySubmit}
                         >
                           <Text style={styles.actionButtonText}>Submit Denial</Text>
@@ -555,12 +638,23 @@ export default function ApprovalsScreen() {
                     ) : (
                       <View style={styles.popupActions}>
                         <Pressable
-                          style={styles.rejectButton}
+                          style={[
+                            styles.rejectButton,
+                            inFlight.has(rd.id) && styles.actionButtonDisabled,
+                          ]}
+                          disabled={inFlight.has(rd.id)}
                           onPress={() => setRewardDenyMode(true)}
                         >
                           <Text style={styles.actionButtonText}>Deny</Text>
                         </Pressable>
-                        <Pressable style={styles.approveButton} onPress={handleRewardApprove}>
+                        <Pressable
+                          style={[
+                            styles.approveButton,
+                            inFlight.has(rd.id) && styles.actionButtonDisabled,
+                          ]}
+                          disabled={inFlight.has(rd.id)}
+                          onPress={handleRewardApprove}
+                        >
                           <Text style={styles.actionButtonText}>Approve</Text>
                         </Pressable>
                       </View>
@@ -930,6 +1024,9 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.md,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  actionButtonDisabled: {
+    opacity: 0.5,
   },
   actionButtonText: {
     fontSize: 16,

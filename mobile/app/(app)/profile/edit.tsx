@@ -28,6 +28,7 @@ import {
 } from '../../../src/components/ui';
 import { Role } from '../../../src/types';
 import { AVATAR_PALETTE } from '../../../src/constants/avatarPalette';
+import { useUnsavedChangesGuard } from '../../../src/hooks';
 import * as auth from '../../../src/services/auth';
 
 const AVATAR_COLORS = AVATAR_PALETTE;
@@ -62,6 +63,17 @@ export default function EditProfile() {
       setDateOfBirth(profile.dateOfBirth);
     }
   }, [profile]);
+
+  // Editable fields shallow-compared to the original profile prop. The
+  // hook intercepts back-navigation while isDirty is true.
+  const isDirty =
+    !!profile &&
+    !saving &&
+    (name !== profile.name ||
+      role !== profile.role ||
+      avatarImageUri !== profile.avatarUrl ||
+      (selectedAvatarColor ?? null) !== (profile.avatarColor ?? null));
+  useUnsavedChangesGuard(isDirty);
 
   if (!profile) {
     return (

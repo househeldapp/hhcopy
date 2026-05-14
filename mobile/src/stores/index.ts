@@ -10,3 +10,4 @@ export { useAllowanceStore } from './allowanceStore';
 export { useTutorialStore } from './tutorialStore';
 export { useSubscriptionStore } from './subscriptionStore';
 export { useEntitlementStore } from './entitlementStore';
+export { useToastStore } from './toastStore';

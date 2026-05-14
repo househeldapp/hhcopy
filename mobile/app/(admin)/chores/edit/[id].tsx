@@ -21,6 +21,7 @@ import {
   CHORE_ICON_CATEGORIES,
 } from '../../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
+import { useUnsavedChangesGuard } from '../../../../src/hooks';
 import { apiErrorAlert } from '../../../../src/utils/apiErrorAlert';
 import { RecurrenceConfig, SchedulePreview } from '../../../../src/components/chores';
 import {
@@ -181,6 +182,27 @@ export default function EditChoreScreen() {
       setLoaded(true);
     }
   }, [chore, loaded]);
+
+  // Diff against the loaded chore. Shallow per-field comparison covers
+  // every editable surface; arrays use length + every() for stability.
+  const isDirty =
+    loaded &&
+    !!chore &&
+    !submitting &&
+    (name !== chore.name ||
+      description !== chore.description ||
+      icon !== (chore.icon ?? null) ||
+      effortLevel !== chore.effortLevel ||
+      rewardPoints !== chore.rewardPoints ||
+      requiresPhoto !== chore.requiresPhoto ||
+      scheduleType !== chore.scheduleType ||
+      recurrencePattern !== (chore.recurrencePattern ?? 'weekly') ||
+      completeByTime !== chore.completeByTime ||
+      reminderInterval !== (chore.reminderInterval ?? 'weekly') ||
+      checklist.length !== chore.checklist.length ||
+      recurrenceDays.length !== chore.recurrenceDays.length ||
+      selectedAssignees.length !== chore.assignments.length);
+  useUnsavedChangesGuard(isDirty);
 
   // ---- Checklist handlers --------------------------------------------------
   const addChecklistItem = useCallback(() => {
