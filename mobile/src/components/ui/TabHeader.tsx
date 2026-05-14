@@ -47,7 +47,11 @@ export function TabHeader() {
       </Pressable>
 
       <View style={styles.right}>
-        <Chip variant="warning" size="sm" label={`${familyStreak.currentStreak} 🔥`} />
+        {/* Match the 40px circular IconButton height so the flame is
+            vertically centered against the bell + settings icons. */}
+        <View style={styles.flameWrap}>
+          <Chip variant="warning" size="sm" label={`${familyStreak.currentStreak} 🔥`} />
+        </View>
         <View style={styles.bellWrap}>
           <IconButton
             icon="notifications-outline"
@@ -73,6 +77,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    // Opaque so the ScrollView's stickyHeaderIndices keeps scrolled
+    // content from bleeding through the header while pinned.
+    backgroundColor: Colors.background,
   },
   left: {
     flexDirection: 'row',
@@ -87,6 +94,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  flameWrap: {
+    height: 40,
+    justifyContent: 'center',
   },
   bellWrap: {
     position: 'relative',

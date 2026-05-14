@@ -49,7 +49,7 @@ export const RewardSuggestionPicker: React.FC<RewardSuggestionPickerProps> = ({ 
       >
         <Ionicons name="bulb-outline" size={20} color={Colors.primary} />
         <Text variant="body" color={Colors.primary} style={styles.triggerText}>
-          Suggested Rewards
+          Start from suggestion
         </Text>
         <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
       </Pressable>
