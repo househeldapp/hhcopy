@@ -32,6 +32,7 @@ const ICON_MAP: Record<NotificationType, IconConfig> = {
   chore_request_accepted: { name: 'checkmark-done-circle', color: Colors.success },
   chore_request_declined: { name: 'close-circle', color: Colors.warning },
   chore_request_assigned: { name: 'paper-plane', color: Colors.primary },
+  on_request_reminder: { name: 'alarm', color: Colors.warning },
 };
 
 export const NotificationItem: React.FC<NotificationItemProps> = ({ notification, onPress }) => {

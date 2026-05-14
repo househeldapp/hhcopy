@@ -1,15 +1,20 @@
-"""Helpers for creating in-app notifications + (future) Expo push dispatch."""
+"""Helpers for creating in-app notifications + Expo push dispatch."""
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 from typing import Any
 
+import sentry_sdk
 from django.utils import timezone
 
 from apps.users.models import Profile
 
 from .models import Notification
+from .push import send_expo_push
+
+logger = logging.getLogger(__name__)
 
 
 def notify(
@@ -19,18 +24,35 @@ def notify(
     title: str,
     body: str,
     data: dict[str, Any] | None = None,
+    dedupe_key: str = "",
 ) -> Notification | None:
     # Drop at creation time when the recipient has notifications disabled.
     # Returning None (rather than raising) lets call sites stay simple.
     if not profile.notifications_enabled:
         return None
-    return Notification.objects.create(
-        profile=profile,
-        type=type,
-        title=title,
-        body=body,
-        data=data or {},
-    )
+    if dedupe_key:
+        notification, created = Notification.objects.get_or_create(
+            profile=profile,
+            dedupe_key=dedupe_key,
+            defaults={"type": type, "title": title, "body": body, "data": data or {}},
+        )
+    else:
+        notification = Notification.objects.create(
+            profile=profile,
+            type=type,
+            title=title,
+            body=body,
+            data=data or {},
+        )
+        created = True
+    # Push fan-out only on first insert. Push failures must not propagate
+    # — the DB row is the source of truth for UX.
+    if created:
+        try:
+            send_expo_push(notification)
+        except Exception as exc:
+            sentry_sdk.capture_exception(exc)
+    return notification
 
 
 def notify_admins(
@@ -40,10 +62,11 @@ def notify_admins(
     title: str,
     body: str,
     data: dict[str, Any] | None = None,
+    dedupe_key: str = "",
 ) -> list[Notification]:
     notifications: list[Notification] = []
     for admin in household.profiles.filter(role=Profile.Role.ADMIN, is_active=True):
-        result = notify(admin, type=type, title=title, body=body, data=data)
+        result = notify(admin, type=type, title=title, body=body, data=data, dedupe_key=dedupe_key)
         if result is not None:
             notifications.append(result)
     return notifications

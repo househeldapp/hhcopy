@@ -26,6 +26,10 @@ import {
   Text,
 } from '../src/components/ui';
 import * as auth from '../src/services/auth';
+import {
+  registerForPushNotificationsAsync,
+  shouldShowNotificationPrompt,
+} from '../src/services/push';
 import type { Profile } from '../src/types';
 import { sortProfilesParentsFirst } from '../src/utils/sortProfiles';
 
@@ -236,7 +240,7 @@ export default function ProfileSelect() {
       setPinError(undefined);
       setShowForgotPin(false);
 
-      if (!profile.hasSeenNotificationPrompt) {
+      if (shouldShowNotificationPrompt(profile)) {
         setShowNotificationPrompt(true);
       } else {
         router.replace('/(app)' as Href);
@@ -370,7 +374,13 @@ export default function ProfileSelect() {
 
   const handleEnableNotifications = useCallback(() => {
     if (selectedProfile) {
-      profileStore.setNotificationPermission(selectedProfile.id, true);
+      const profileId = selectedProfile.id;
+      // Fire-and-forget — the local store flips notificationsEnabled
+      // immediately, then we kick off the native permission round-trip +
+      // token registration in the background so navigation stays snappy.
+      void registerForPushNotificationsAsync(profileId).then(({ granted }) => {
+        profileStore.setNotificationPermission(profileId, granted);
+      });
     }
     setShowNotificationPrompt(false);
     navigateToApp();

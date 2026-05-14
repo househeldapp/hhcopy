@@ -384,6 +384,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 title="Chore awaiting approval",
                 body=f"{instance.assigned_to.name} completed '{instance.chore.name}'",
                 data={"chore_instance_id": str(instance.id)},
+                dedupe_key=f"chore_instance:{instance.id}:pending",
             )
         else:
             points = _instance_reward_points(instance)
@@ -481,6 +482,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             title="Chore approved!",
             body=f"You earned {instance.xp_awarded} pts for {instance.chore.name}",
             data={"chore_instance_id": str(instance.id)},
+            dedupe_key=f"chore_instance:{instance.id}:approved",
         )
         if summary.get("tier_reached"):
             notify(
@@ -576,5 +578,6 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             title="Chore needs redo",
             body=instance.rejection_feedback or f"{instance.chore.name} was rejected",
             data={"chore_instance_id": str(instance.id)},
+            dedupe_key=f"chore_instance:{instance.id}:rejected",
         )
         return Response(ChoreInstanceSerializer(instance).data)

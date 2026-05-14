@@ -123,6 +123,7 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
                 "payment_id": str(payment.id),
                 "amount_points": payment.amount,
             },
+            dedupe_key=f"allowance_payment:{payment.id}:paid",
         )
         return Response(AllowancePaymentSerializer(payment).data)
 
@@ -149,6 +150,7 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
             title="Allowance declined",
             body="Your allowance payment was declined. Contact your parent.",
             data={"payment_id": str(payment.id)},
+            dedupe_key=f"allowance_payment:{payment.id}:declined",
         )
         return Response(AllowancePaymentSerializer(payment).data)
 
