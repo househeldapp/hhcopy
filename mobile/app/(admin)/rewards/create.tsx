@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius, REWARD_ICON_CATEGORIES } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
+import { useUnsavedChangesGuard } from '../../../src/hooks';
 import { apiErrorAlert, showAlert } from '../../../src/utils/apiErrorAlert';
 import {
   ActionSheet,
@@ -65,15 +66,32 @@ export default function CreateReward() {
   const [perUserPrices, setPerUserPrices] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
   const [imageSourceVisible, setImageSourceVisible] = useState(false);
+  // Flips true on the first save attempt with a per-user-price gap.
+  // Drives the red-border affordance on offending rows so the user sees
+  // which selections need a price without re-reading the alert.
+  const [attemptedSave, setAttemptedSave] = useState(false);
+
+  // High-signal dirty check — any meaningful field touched.
+  const isDirty =
+    !submitting &&
+    (name.trim() !== '' ||
+      description.trim() !== '' ||
+      icon !== null ||
+      imageUri !== null ||
+      selectedUserIds.length > 0);
+  useUnsavedChangesGuard(isDirty);
 
   const toggleUserSelected = (userId: string) => {
     setSelectedUserIds(prev => {
       if (prev.includes(userId)) {
         return prev.filter(id => id !== userId);
       }
-      // Initialize price when selecting
+      // Initialize price when selecting. Defaults to the All-Users
+      // pointCost so admins don't have to re-enter the same number
+      // they just chose at the top of the form; previously this was
+      // 0 and tripped γ-1's per-user-price validation on every save.
       if (!perUserPrices[userId]) {
-        setPerUserPrices(pp => ({ ...pp, [userId]: 0 }));
+        setPerUserPrices(pp => ({ ...pp, [userId]: pointCost }));
       }
       return [...prev, userId];
     });
@@ -124,6 +142,17 @@ export default function CreateReward() {
     if (!allUsers && selectedUserIds.length === 0) {
       showAlert('Required', 'Select at least one member or enable "All Users"');
       return;
+    }
+    // Every selected user must have a price > 0. toggleUserSelected
+    // initialises a new selection to 0, so an admin who selects a row
+    // without bumping the stepper would otherwise persist a free reward.
+    if (!allUsers) {
+      const zeroPriceIds = selectedUserIds.filter(id => (perUserPrices[id] ?? 0) <= 0);
+      if (zeroPriceIds.length > 0) {
+        setAttemptedSave(true);
+        showAlert('Required', 'Set a point cost for each selected member.');
+        return;
+      }
     }
 
     const assignedUsers = allUsers ? [] : selectedUserIds;
@@ -276,9 +305,16 @@ export default function CreateReward() {
                     <Text style={styles.memberName}>{member.name}</Text>
                   </Pressable>
                   {isSelected && (
-                    <View style={styles.memberPriceStepper}>
+                    <View
+                      style={[
+                        styles.memberPriceStepper,
+                        attemptedSave &&
+                          (perUserPrices[member.id] ?? 0) <= 0 &&
+                          styles.memberPriceStepperInvalid,
+                      ]}
+                    >
                       <PointStepper
-                        value={perUserPrices[member.id] ?? 50}
+                        value={perUserPrices[member.id] ?? pointCost}
                         onChange={v => setUserPrice(member.id, v)}
                         step={10}
                       />
@@ -711,6 +747,12 @@ const styles = StyleSheet.create({
   memberPriceStepper: {
     marginLeft: Spacing.xl,
     marginBottom: Spacing.xs,
+  },
+  memberPriceStepperInvalid: {
+    borderWidth: 1,
+    borderColor: Colors.error,
+    borderRadius: BorderRadius.sm,
+    padding: 2,
   },
   // Reset day pickers
   dayRow: {

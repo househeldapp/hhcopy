@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import * as Sentry from '@sentry/react-native';
 import { clearAdminToken, getAdminToken } from './adminToken';
 import { useAdminPinPromptStore } from '../stores/adminPinPromptStore';
+import { useEntitlementStore } from '../stores/entitlementStore';
 
 const BASE_URL =
   (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ??
@@ -214,6 +215,31 @@ api.interceptors.response.use(
     original._adminRetry = true;
     if (original.headers) original.headers['X-Admin-Token'] = newToken;
     return api.request(original);
+  }
+);
+
+// Subscription-entitlement interceptor. Backend marks lapsed-household
+// requests with 402 + code: subscription_lapsed (PR β-2 Area 14). This
+// is intentionally separate from the admin-token 403 above so the
+// composition order on admin-mutation endpoints behaves correctly: a
+// missing-PIN request hits the admin re-prompt first; once the user
+// enters the PIN, the request retries and only then surfaces the 402.
+//
+// We don't retry on 402 — there is nothing the client can re-attempt
+// until the user actually subscribes. Instead we flip the global
+// entitlement flag so the SubscriptionLapsedBanner appears across all
+// screens. The original error still rejects so the caller can show a
+// local toast / fall through to whatever copy they had for the
+// previously-generic 403.
+api.interceptors.response.use(
+  r => r,
+  async (error: AxiosError) => {
+    const data = error.response?.data as { code?: string; detail?: string } | undefined;
+    const isLapsed = error.response?.status === 402 && data?.code === 'subscription_lapsed';
+    if (isLapsed) {
+      useEntitlementStore.getState().setLapsed(data?.detail ?? undefined);
+    }
+    return Promise.reject(error);
   }
 );
 

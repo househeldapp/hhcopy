@@ -136,6 +136,9 @@ export default function Home() {
         style={styles.scroll}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        // Bryson #21: keep notifications + settings reachable while
+        // scrolling. TabHeader is the index-0 child of ScrollView.
+        stickyHeaderIndices={[0]}
       >
         <TabHeader />
 

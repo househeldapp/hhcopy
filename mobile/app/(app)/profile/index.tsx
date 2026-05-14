@@ -5,9 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useProfileStore, useGamificationStore } from '../../../src/stores';
+import { useProfileStore, useGamificationStore, useToastStore } from '../../../src/stores';
 import { Avatar, Button, Chip, EmojiIcon, Modal, PinInput, Text } from '../../../src/components/ui';
-import { showAlert } from '../../../src/utils/apiErrorAlert';
 import { LevelProgress } from '../../../src/components/gamification/LevelProgress';
 import { StatsCard } from '../../../src/components/gamification/StatsCard';
 import { PointsBalanceBar } from '../../../src/components/rewards/PointsBalanceBar';
@@ -92,7 +91,9 @@ export default function ProfileTab() {
         if (pin === newPinVal) {
           profileStore.setProfilePin(activeProfile.id, pin);
           setPinModalVisible(false);
-          showAlert('PIN Updated', 'Your PIN has been changed successfully.');
+          // Non-blocking confirmation via the global toast bridge.
+          // Was previously a modal alert that required dismissal.
+          useToastStore.getState().show('PIN updated', 'success');
         } else {
           setPinAttempt(prev => prev + 1);
           setPinError('PINs do not match');

@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius, REWARD_ICON_CATEGORIES } from '../../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../../src/stores';
+import { useUnsavedChangesGuard } from '../../../../src/hooks';
 import { apiErrorAlert, showAlert } from '../../../../src/utils/apiErrorAlert';
 import {
   ActionSheet,
@@ -64,6 +65,8 @@ export default function EditReward() {
   const [perUserPrices, setPerUserPrices] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
   const [imageSourceVisible, setImageSourceVisible] = useState(false);
+  // Flips true on the first save attempt with a per-user-price gap.
+  const [attemptedSave, setAttemptedSave] = useState(false);
 
   useEffect(() => {
     if (reward) {
@@ -87,6 +90,25 @@ export default function EditReward() {
       }
     }
   }, [reward]);
+
+  // Shallow diff against the loaded reward. Field set covers the
+  // editable surface; users that flip allUsers or change the assignee
+  // list trigger length-based mismatch.
+  const isDirty =
+    !!reward &&
+    !submitting &&
+    (name !== reward.name ||
+      description !== reward.description ||
+      icon !== (reward.icon ?? null) ||
+      imageUri !== (reward.imageUrl ?? null) ||
+      limitType !== reward.limitType ||
+      limitPeriod !== reward.limitPeriod ||
+      limitCount !== reward.limitCount ||
+      requiresScheduling !== reward.requiresScheduling ||
+      requiresApproval !== reward.requiresApproval ||
+      allUsers !== (reward.assignedUsers.length === 0) ||
+      selectedUserIds.length !== reward.assignedUsers.length);
+  useUnsavedChangesGuard(isDirty);
 
   if (!reward) {
     return (
@@ -112,8 +134,10 @@ export default function EditReward() {
       if (prev.includes(userId)) {
         return prev.filter(uid => uid !== userId);
       }
+      // Default a newly-selected user's price to the All-Users cost so
+      // admins don't have to re-enter the same number for each row.
       if (!perUserPrices[userId]) {
-        setPerUserPrices(pp => ({ ...pp, [userId]: 0 }));
+        setPerUserPrices(pp => ({ ...pp, [userId]: pointCost }));
       }
       return [...prev, userId];
     });
@@ -168,6 +192,16 @@ export default function EditReward() {
     if (!allUsers && selectedUserIds.length === 0) {
       showAlert('Required', 'Select at least one member or enable "All Users"');
       return;
+    }
+    // Every selected user must have a price > 0. Same guard as create —
+    // edit may bring forward a row whose price was never bumped.
+    if (!allUsers) {
+      const zeroPriceIds = selectedUserIds.filter(id => (perUserPrices[id] ?? 0) <= 0);
+      if (zeroPriceIds.length > 0) {
+        setAttemptedSave(true);
+        showAlert('Required', 'Set a point cost for each selected member.');
+        return;
+      }
     }
 
     const assignedUsers = allUsers ? [] : selectedUserIds;
@@ -299,9 +333,16 @@ export default function EditReward() {
                     <Text style={styles.memberName}>{member.name}</Text>
                   </Pressable>
                   {isSelected && (
-                    <View style={styles.memberPriceStepper}>
+                    <View
+                      style={[
+                        styles.memberPriceStepper,
+                        attemptedSave &&
+                          (perUserPrices[member.id] ?? 0) <= 0 &&
+                          styles.memberPriceStepperInvalid,
+                      ]}
+                    >
                       <PointStepper
-                        value={perUserPrices[member.id] ?? 50}
+                        value={perUserPrices[member.id] ?? pointCost}
                         onChange={v => setUserPrice(member.id, v)}
                         step={10}
                       />
@@ -705,6 +746,12 @@ const styles = StyleSheet.create({
   memberPriceStepper: {
     marginLeft: Spacing.xl,
     marginBottom: Spacing.xs,
+  },
+  memberPriceStepperInvalid: {
+    borderWidth: 1,
+    borderColor: Colors.error,
+    borderRadius: BorderRadius.sm,
+    padding: 2,
   },
   // Reset day pickers
   dayRow: {

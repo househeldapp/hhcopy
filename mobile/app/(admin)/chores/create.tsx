@@ -21,6 +21,7 @@ import {
   CHORE_ICON_CATEGORIES,
 } from '../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
+import { useUnsavedChangesGuard } from '../../../src/hooks';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { Avatar } from '../../../src/components/ui';
 import {
@@ -145,6 +146,22 @@ export default function CreateChoreScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+
+  // Guard back-navigation while the form has meaningful state. We don't
+  // compare every field — just the high-signal ones that indicate
+  // intent (the user typed a name, picked an icon, added members /
+  // checklist, set a reward). Template pre-fill from params trips this
+  // immediately, which is the right behaviour — back-out from a primed
+  // template still drops their starting point.
+  const isDirty =
+    !submitting &&
+    (name.trim() !== '' ||
+      description.trim() !== '' ||
+      icon !== null ||
+      rewardPoints > 0 ||
+      selectedAssignees.length > 0 ||
+      checklist.length > 0);
+  useUnsavedChangesGuard(isDirty);
 
   // Pre-fill from params (template selection from manage screen)
   useEffect(() => {
@@ -389,9 +406,9 @@ export default function CreateChoreScreen() {
           <SuggestionPicker onSelect={handleSuggestionSelect} />
         </View>
 
-        {/* ---- Section 1: Basic Info ---- */}
+        {/* ---- Section 1: Name & Description ---- */}
         <View style={styles.formSection}>
-          <Text style={styles.sectionTitle}>Basic Info</Text>
+          <Text style={styles.sectionTitle}>Name & Description</Text>
 
           {/* Name */}
           <View style={styles.fieldGroup}>

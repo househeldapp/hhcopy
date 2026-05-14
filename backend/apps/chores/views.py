@@ -18,6 +18,7 @@ from apps.allowance.models import PointTransaction
 from apps.gamification.services import award_for_chore_completion
 from apps.notifications.models import Notification
 from apps.notifications.services import notify, notify_admins
+from apps.subscriptions.permissions import IsHouseholdEntitled
 from apps.users.models import Household, Profile
 from apps.users.permissions import IsAdminProfile
 
@@ -78,7 +79,7 @@ class ChoreViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action in self._ADMIN_ACTIONS:
-            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile, IsHouseholdEntitled)]
         return super().get_permissions()
 
     def get_queryset(self):
@@ -339,7 +340,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action in self._ADMIN_ACTIONS:
-            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile, IsHouseholdEntitled)]
         return super().get_permissions()
 
     def get_queryset(self):
@@ -384,6 +385,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 title="Chore awaiting approval",
                 body=f"{instance.assigned_to.name} completed '{instance.chore.name}'",
                 data={"chore_instance_id": str(instance.id)},
+                dedupe_key=f"chore_instance:{instance.id}:pending",
             )
         else:
             points = _instance_reward_points(instance)
@@ -481,6 +483,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             title="Chore approved!",
             body=f"You earned {instance.xp_awarded} pts for {instance.chore.name}",
             data={"chore_instance_id": str(instance.id)},
+            dedupe_key=f"chore_instance:{instance.id}:approved",
         )
         if summary.get("tier_reached"):
             notify(
@@ -576,5 +579,6 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             title="Chore needs redo",
             body=instance.rejection_feedback or f"{instance.chore.name} was rejected",
             data={"chore_instance_id": str(instance.id)},
+            dedupe_key=f"chore_instance:{instance.id}:rejected",
         )
         return Response(ChoreInstanceSerializer(instance).data)

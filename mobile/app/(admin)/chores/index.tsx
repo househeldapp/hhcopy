@@ -28,7 +28,7 @@ import type { Chore, ScheduleType } from '../../../src/types';
 import type { Href } from 'expo-router';
 
 type FilterTab = 'all' | 'active' | 'paused';
-type TypeTab = 'all' | 'scheduled' | 'one_time';
+type TypeTab = 'all' | 'scheduled' | 'on_request';
 
 const SCHEDULE_BADGE: Record<ScheduleType, { label: string; color: string }> = {
   recurring: { label: 'Recurring', color: Colors.primary },
@@ -60,7 +60,7 @@ export default function ManageChoresScreen() {
     if (filterTab === 'active') list = list.filter(c => c.isActive);
     else if (filterTab === 'paused') list = list.filter(c => !c.isActive);
     if (typeTab === 'scheduled') list = list.filter(c => c.scheduleType === 'recurring');
-    else if (typeTab === 'one_time') list = list.filter(c => c.scheduleType === 'on_request');
+    else if (typeTab === 'on_request') list = list.filter(c => c.scheduleType === 'on_request');
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
       list = list.filter(c => c.name.toLowerCase().includes(q));
@@ -109,7 +109,7 @@ export default function ManageChoresScreen() {
     const typeTabs: { value: TypeTab; label: string }[] = [
       { value: 'all', label: 'All types' },
       { value: 'scheduled', label: 'Scheduled' },
-      { value: 'one_time', label: 'One-Time' },
+      { value: 'on_request', label: 'On-Request' },
     ];
     return (
       <View style={styles.filterStack}>

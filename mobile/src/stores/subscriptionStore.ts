@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import * as Sentry from '@sentry/react-native';
 import { Subscription, SubscriptionPlan, Transaction, BillingCycle } from '../types';
 import * as subscriptionsService from '../services/subscriptions';
+import { useEntitlementStore } from './entitlementStore';
 
 interface SubscriptionState {
   subscription: Subscription | null;
@@ -23,6 +24,11 @@ interface SubscriptionState {
   ) => Promise<{ url: string; sessionId: string }>;
   getDaysRemaining: () => number;
   getActivePlan: () => SubscriptionPlan | null;
+  // Poll MySubscription until is_entitled flips true (or timeout elapses).
+  // Used by the subscribe.tsx "Activating…" handoff after Stripe redirects
+  // back: the webhook lands asynchronously, so the local mirror may briefly
+  // still show status=none even when payment succeeded.
+  pollUntilEntitled: (opts?: { timeoutMs?: number; intervalMs?: number }) => Promise<boolean>;
 }
 
 // ---- UI-shape mappers ----
@@ -113,6 +119,14 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
         subscription: mapSubscriptionToUi(apiSub),
         transactions: apiTx.map(mapTransactionToUi),
       });
+      // Seed the entitlement flag from this authoritative load. Without
+      // this, the banner stays "unknown" until the first 402 fires —
+      // which would never happen for an entitled household, so the
+      // banner would render incorrectly when a stale `isEntitled:false`
+      // is still in memory from a prior session.
+      if (apiSub.isEntitled) {
+        useEntitlementStore.getState().markEntitled();
+      }
     } catch (err) {
       Sentry.captureException(err, {
         level: 'warning',
@@ -161,5 +175,28 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
     const { subscription, plans } = get();
     if (!subscription) return null;
     return plans.find(p => p.id === subscription.planId) ?? null;
+  },
+
+  pollUntilEntitled: async (opts = {}) => {
+    const timeoutMs = opts.timeoutMs ?? 15_000;
+    const intervalMs = opts.intervalMs ?? 1_500;
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        const apiSub = await subscriptionsService.getMySubscription();
+        if (apiSub.isEntitled) {
+          // Server caught up — flip both the entitlement banner and the
+          // local mirror so callers see the new state immediately.
+          useEntitlementStore.getState().markEntitled();
+          set({ subscription: mapSubscriptionToUi(apiSub) });
+          return true;
+        }
+      } catch {
+        // Transient network failure during polling — fall through to the
+        // next tick rather than aborting.
+      }
+      await new Promise(resolve => setTimeout(resolve, intervalMs));
+    }
+    return false;
   },
 }));

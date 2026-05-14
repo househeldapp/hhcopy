@@ -24,6 +24,8 @@ export interface Profile {
   consentThirdPartyDisclosure?: boolean;
   notificationsEnabled: boolean;
   hasSeenNotificationPrompt?: boolean;
+  notificationPromptCount?: number;
+  notificationPromptDismissedAt?: string | null;
   pin: string | null;
   hasPinSet: boolean;
 }
@@ -73,7 +75,8 @@ export type NotificationType =
   | 'chore_request_received'
   | 'chore_request_accepted'
   | 'chore_request_declined'
-  | 'chore_request_assigned';
+  | 'chore_request_assigned'
+  | 'on_request_reminder';
 
 export interface AppNotification {
   id: string;

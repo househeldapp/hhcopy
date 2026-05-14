@@ -12,6 +12,10 @@ interface SegmentedToggleProps<T extends string> {
   value: T;
   onChange: (value: T) => void;
   size?: 'sm' | 'md';
+  // When true and the parent is a flex-row, the track expands to take
+  // the row's available width. Default false preserves the historical
+  // intrinsic sizing so existing callers don't shift layouts.
+  fullWidth?: boolean;
 }
 
 // Visual treatment mirrors the Schedule Type segmented control in
@@ -22,11 +26,14 @@ export function SegmentedToggle<T extends string>({
   value,
   onChange,
   size = 'md',
+  fullWidth = false,
 }: SegmentedToggleProps<T>) {
   const sizing = size === 'sm' ? SIZING.sm : SIZING.md;
 
   return (
-    <View style={[styles.track, { padding: sizing.trackPadding }]}>
+    <View
+      style={[styles.track, { padding: sizing.trackPadding }, fullWidth && styles.trackFullWidth]}
+    >
       {options.map(opt => {
         const active = opt.value === value;
         return (
@@ -80,6 +87,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: Colors.surfaceSecondary,
     borderRadius: BorderRadius.md,
+  } as ViewStyle,
+  trackFullWidth: {
+    flex: 1,
   } as ViewStyle,
   cell: {
     flex: 1,

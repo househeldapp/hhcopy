@@ -35,6 +35,8 @@ export interface ApiProfile {
   allowance_amount: number;
   notifications_enabled: boolean;
   has_seen_notification_prompt: boolean;
+  notification_prompt_count?: number;
+  notification_prompt_dismissed_at?: string | null;
   has_pin_set: boolean;
   is_admin: boolean;
   is_active: boolean;
@@ -81,6 +83,8 @@ export function mapApiProfileToProfile(p: ApiProfile): Profile {
     consentThirdPartyDisclosure: p.consent_third_party_disclosure ?? false,
     notificationsEnabled: p.notifications_enabled,
     hasSeenNotificationPrompt: p.has_seen_notification_prompt,
+    notificationPromptCount: p.notification_prompt_count ?? 0,
+    notificationPromptDismissedAt: p.notification_prompt_dismissed_at ?? null,
     pin: null,
     hasPinSet: p.has_pin_set,
   };
@@ -209,6 +213,9 @@ export interface PatchProfilePayload {
   avatarColor?: string;
   dateOfBirth?: string;
   notificationsEnabled?: boolean;
+  hasSeenNotificationPrompt?: boolean;
+  notificationPromptCount?: number;
+  notificationPromptDismissedAt?: string | null;
   pin?: string | null;
 }
 
@@ -224,6 +231,15 @@ export async function patchProfile(
   if (updates.dateOfBirth !== undefined) body.date_of_birth = updates.dateOfBirth || null;
   if (updates.notificationsEnabled !== undefined) {
     body.notifications_enabled = updates.notificationsEnabled;
+  }
+  if (updates.hasSeenNotificationPrompt !== undefined) {
+    body.has_seen_notification_prompt = updates.hasSeenNotificationPrompt;
+  }
+  if (updates.notificationPromptCount !== undefined) {
+    body.notification_prompt_count = updates.notificationPromptCount;
+  }
+  if (updates.notificationPromptDismissedAt !== undefined) {
+    body.notification_prompt_dismissed_at = updates.notificationPromptDismissedAt;
   }
   if (updates.pin !== undefined) body.pin = updates.pin ?? '';
   const resp = await api.patch<ApiProfile>(`/profiles/${profileId}/`, body);

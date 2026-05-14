@@ -101,6 +101,9 @@ function RootLayout() {
             <Stack.Screen name="(admin)" />
           </Stack>
           <AdminPinPrompt />
+          {/* Global toast bridge — non-blocking success confirmations
+              from any screen, including post-navigation flows where a
+              local <Toast> would unmount before being seen. */}
           <GlobalToast />
           <FeedbackButton />
         </ErrorBoundary>

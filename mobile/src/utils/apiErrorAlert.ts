@@ -1,3 +1,4 @@
+import { Alert, Platform } from 'react-native';
 import * as Sentry from '@sentry/react-native';
 
 import { useToastStore } from '../stores/toastStore';
@@ -13,6 +14,46 @@ import { useToastStore } from '../stores/toastStore';
 // dialog is correct (e.g. "Delete profile?"), use ConfirmDialog instead.
 export function showAlert(title: string, message: string): void {
   useToastStore.getState().show(`${title}: ${message}`, 'error');
+}
+
+interface ConfirmOptions {
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+}
+
+// Two-button platform-aware confirm. Mirrors the showAlert rationale:
+// Alert.alert([buttons]) is unreliable on react-native-web, so the web
+// branch routes through window.confirm() which behaves consistently.
+// onCancel is optional — the most common discard-flow only cares about
+// the confirm branch.
+export function showConfirm(
+  title: string,
+  message: string,
+  onConfirm: () => void,
+  options?: ConfirmOptions & { onCancel?: () => void }
+): void {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      // eslint-disable-next-line no-alert
+      const ok = window.confirm(`${title}\n\n${message}`);
+      if (ok) onConfirm();
+      else options?.onCancel?.();
+    }
+    return;
+  }
+  Alert.alert(title, message, [
+    {
+      text: options?.cancelLabel ?? 'Cancel',
+      style: 'cancel',
+      onPress: options?.onCancel,
+    },
+    {
+      text: options?.confirmLabel ?? 'Confirm',
+      style: options?.destructive ? 'destructive' : 'default',
+      onPress: onConfirm,
+    },
+  ]);
 }
 
 // Pull a useful message out of an axios-style error. DRF returns errors as

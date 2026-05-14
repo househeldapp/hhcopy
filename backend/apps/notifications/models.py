@@ -57,8 +57,18 @@ class Notification(models.Model):
     is_read = models.BooleanField(default=False)
     read_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Caller-supplied idempotency key. When set, (profile, dedupe_key) must be
+    # unique, so retried webhooks / double-fired signals collapse to one row.
+    dedupe_key = models.CharField(max_length=64, blank=True, default="")
 
     class Meta:
         db_table = "notifications"
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["profile", "is_read"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["profile", "dedupe_key"],
+                condition=~models.Q(dedupe_key=""),
+                name="uniq_profile_dedupe_key_nonempty",
+            ),
+        ]
