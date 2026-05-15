@@ -289,12 +289,16 @@ export default function ProfileSelect() {
   const handlePinComplete = useCallback(
     async (pin: string) => {
       if (!pinProfile) return;
+      // No local fallback: profileStore.validateProfilePin compares
+      // profile.pin === pin, but the auth mapper sets profile.pin = null
+      // (cleartext is never sent from the backend), so the fallback would
+      // reject every correct PIN. On API error, surface as "Incorrect PIN"
+      // — the same screen state the user already understands.
       let valid = false;
       try {
         valid = await auth.verifyProfilePin(pinProfile.id, pin);
       } catch {
-        // Fall back to local validation (dev/offline)
-        valid = profileStore.validateProfilePin(pinProfile.id, pin);
+        valid = false;
       }
       if (valid) {
         enterProfile(pinProfile);
@@ -303,7 +307,7 @@ export default function ProfileSelect() {
         setPinError('Incorrect PIN');
       }
     },
-    [pinProfile, profileStore, enterProfile]
+    [pinProfile, enterProfile]
   );
 
   const handleForgotPin = useCallback(() => {

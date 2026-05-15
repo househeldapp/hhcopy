@@ -108,31 +108,6 @@ standalone PR.
   workaround flips the subscription, admin actions work normally
   until the next `seed_demo --reset`
 
-### DEPLOY.md missing manual-push / buildpack notes
-
-- Surfaced by: release 1 deploy failed with
-  "No default language could be detected for this app" because
-  `heroku apps:create --buildpack heroku/python` didn't actually
-  attach the buildpack to the new app, and the monorepo's root has
-  no Python markers
-- DEPLOY.md should document, in the section after the apps:create
-  command:
-  1. `heroku buildpacks --app <app>` to confirm the buildpack is set;
-     if empty, run `heroku buildpacks:set heroku/python --app <app>`
-     (or the URL form `https://github.com/heroku/heroku-buildpack-python`
-     if the heroku CLI's buildpack-registry DNS times out, which it
-     did during the May 2026 incident window)
-  2. Manual deploys from this monorepo use:
-     `git subtree push --prefix=backend
-       https://heroku:$(heroku auth:token)@git.heroku.com/<app>.git
-       main`
-  3. `app.json`'s `postdeploy` script only fires via the Deploy-button,
-     Heroku Pipelines, or Review Apps — NOT on `git push`. To seed
-     demo data on a manually-deployed app, run
-     `heroku run python manage.py seed_demo` after the first deploy.
-- Risk: deploy-time confusion for the next person on call. Three
-  hour-long incidents already attributed to this gap.
-
 ### Optional: migrate to heroku-buildpack-monorepo
 
 - Context: the subtree-push dance is necessary because the Python

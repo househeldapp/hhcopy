@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.allowance.models import PointTransaction
+from apps.gamification.models import XPTransaction
 from apps.gamification.services import award_for_chore_completion
 from apps.notifications.models import Notification
 from apps.notifications.services import notify, notify_admins
@@ -43,6 +44,14 @@ def _log_chore_reward(profile, chore, instance) -> None:
         amount=_instance_reward_points(instance),
         reference_id=instance.id,
     )
+
+
+# Flat XP bonus credited to the admin profile that approves a kid's chore
+# completion. Pairs with the "+5 XP for review" toast shown on the Approvals
+# screen. Skipped when the approver is the assignee (admin completing their
+# own chore — that path runs through complete() with no approver argument
+# anyway, so this guard is defence-in-depth).
+APPROVER_XP_BONUS = 5
 
 
 from .serializers import (
@@ -465,6 +474,16 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             points_balance=F("points_balance") + points,
             total_xp=F("total_xp") + points,
         )
+        if approver and approver.id != instance.assigned_to_id:
+            Profile.objects.filter(pk=approver.id).update(
+                total_xp=F("total_xp") + APPROVER_XP_BONUS,
+            )
+            XPTransaction.objects.create(
+                profile=approver,
+                amount=APPROVER_XP_BONUS,
+                source=XPTransaction.Source.BONUS,
+                description="Approved a chore",
+            )
         # Refetch for award_for_chore_completion's level computation.
         profile = Profile.objects.get(pk=instance.assigned_to_id)
         summary = award_for_chore_completion(
