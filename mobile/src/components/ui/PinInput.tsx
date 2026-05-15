@@ -64,12 +64,10 @@ export const PinInput: React.FC<PinInputProps> = ({ onComplete, error, errorNonc
       setPin(newPin);
       if (newPin.length === PIN_LENGTH) {
         onComplete(newPin);
-        // Defence-in-depth: clear immediately. The error-driven reset above
-        // depends on the parent setting a NEW error string (or bumping
-        // errorNonce). On legitimate success the modal dismisses before this
-        // matters; on wrong PIN the next typed digit always starts from
-        // empty regardless of error-prop timing.
-        setPin('');
+        // Clearing here fires same-tick with the 4th-digit fill — user
+        // never sees the dot register, the PIN looks unresponsive. The
+        // errorNonce-driven effect above handles reset on wrong PIN; on
+        // success the modal dismisses and pin state is unmounted anyway.
       }
     },
     [pin, onComplete]

@@ -8,12 +8,21 @@ import type { MonthlyRule } from '../../types';
 
 interface RecurrenceConfigProps {
   scheduleType: 'recurring' | 'on_request';
-  recurrencePattern: 'daily' | 'weekly' | 'bi_weekly' | 'monthly' | 'custom';
+  recurrencePattern: 'daily' | 'weekly' | 'monthly' | 'custom';
   recurrenceInterval: number;
   recurrenceDays: number[];
   completeByTime: string;
   monthlyDays: number[];
   monthlyRules: MonthlyRule[];
+  // δ-3 #11: start_date support.
+  startDate: string | null;
+  onChangeStartDate: (date: string) => void;
+  // δ-3 #11: when true, the schedule UI's pattern/interval pickers are
+  // hidden — chore won't auto-generate instances. For on-request chores
+  // the parent defaults this to true (preserves on-demand-only behaviour
+  // pre-δ-3); for recurring chores it defaults to false.
+  neverRecur: boolean;
+  onChangeNeverRecur: (next: boolean) => void;
   onChangePattern: (p: string) => void;
   onChangeInterval: (n: number) => void;
   onChangeDays: (days: number[]) => void;
@@ -25,7 +34,6 @@ interface RecurrenceConfigProps {
 const PATTERN_OPTIONS: { value: string; label: string }[] = [
   { value: 'daily', label: 'Daily' },
   { value: 'weekly', label: 'Weekly' },
-  { value: 'bi_weekly', label: 'Bi-Weekly' },
   { value: 'monthly', label: 'Monthly' },
   { value: 'custom', label: 'Custom' },
 ];
@@ -74,6 +82,10 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
   completeByTime,
   monthlyDays,
   monthlyRules,
+  startDate,
+  onChangeStartDate,
+  neverRecur,
+  onChangeNeverRecur,
   onChangePattern,
   onChangeInterval,
   onChangeDays,
@@ -84,7 +96,11 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
   const [ruleOrdinal, setRuleOrdinal] = useState(1);
   const [ruleDayOfWeek, setRuleDayOfWeek] = useState(1);
 
-  if (scheduleType !== 'recurring') return null;
+  // δ-3 #11: render even for on_request schedule. Bryson asked for the
+  // schedule section to be visible across both chore types so the start
+  // date + Never pill are reachable uniformly. Pattern/interval pickers
+  // still hide when neverRecur is checked.
+  if (scheduleType !== 'recurring' && scheduleType !== 'on_request') return null;
 
   const toggleWeekday = (dayIndex: number) => {
     if (recurrenceDays.includes(dayIndex)) {
@@ -107,21 +123,74 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
     onChangeMonthlyRules(monthlyRules.filter((_, i) => i !== index));
   };
 
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const startDateValue = startDate ? new Date(`${startDate}T00:00:00`) : today;
+
   return (
     <View style={styles.container}>
+      {/* δ-3 #11: start date — available for both recurring + on_request */}
       <View style={styles.section}>
-        <Text variant="bodySmall" color={Colors.textSecondary}>
-          Recurrence Pattern
-        </Text>
-        <SegmentedToggle
-          options={PATTERN_OPTIONS}
-          value={recurrencePattern}
-          onChange={v => onChangePattern(v)}
-          size="sm"
+        <DateWheelPicker
+          label="Start Date"
+          value={startDateValue}
+          onChange={(date: Date) => {
+            // Clamp to today if user picks a past date. Backend doesn't
+            // enforce this — UI does so create flow can't author an
+            // already-stale start date.
+            const picked = new Date(date);
+            picked.setHours(0, 0, 0, 0);
+            const clamped = picked < today ? today : picked;
+            const yyyy = clamped.getFullYear();
+            const mm = String(clamped.getMonth() + 1).padStart(2, '0');
+            const dd = String(clamped.getDate()).padStart(2, '0');
+            onChangeStartDate(`${yyyy}-${mm}-${dd}`);
+          }}
+          mode="date"
         />
       </View>
 
-      {recurrencePattern === 'daily' && (
+      {/* δ-3 #11: Never pill — when checked, hides pattern/interval inputs
+          and tells backend not to generate instances. On-request chores
+          default to checked from the parent. */}
+      <View style={styles.section}>
+        <Pressable
+          onPress={() => onChangeNeverRecur(!neverRecur)}
+          style={[styles.neverPill, neverRecur && styles.neverPillActive]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: neverRecur }}
+          accessibilityLabel="Never recur"
+        >
+          <Ionicons
+            name={neverRecur ? 'checkbox' : 'square-outline'}
+            size={18}
+            color={neverRecur ? Colors.white : Colors.textSecondary}
+          />
+          <Text
+            variant="bodySmall"
+            weight="semiBold"
+            color={neverRecur ? Colors.white : Colors.textSecondary}
+          >
+            Never
+          </Text>
+        </Pressable>
+      </View>
+
+      {!neverRecur && (
+        <View style={styles.section}>
+          <Text variant="bodySmall" color={Colors.textSecondary}>
+            Recurrence Pattern
+          </Text>
+          <SegmentedToggle
+            options={PATTERN_OPTIONS}
+            value={recurrencePattern}
+            onChange={v => onChangePattern(v)}
+            size="sm"
+          />
+        </View>
+      )}
+
+      {!neverRecur && recurrencePattern === 'daily' && (
         <View style={styles.section}>
           <Text variant="bodySmall" color={Colors.textSecondary}>
             Repeat every
@@ -160,51 +229,42 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
         </View>
       )}
 
-      {(recurrencePattern === 'weekly' || recurrencePattern === 'bi_weekly') && (
+      {!neverRecur && recurrencePattern === 'weekly' && (
         <View style={styles.section}>
-          {recurrencePattern === 'weekly' && (
-            <>
-              <Text variant="bodySmall" color={Colors.textSecondary}>
-                Repeat every
-              </Text>
-              <View style={styles.intervalRow}>
-                <Pressable
-                  onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
-                  style={styles.stepperButton}
-                  accessibilityRole="button"
-                  accessibilityLabel="Decrease interval"
-                >
-                  <Ionicons name="remove" size={20} color={Colors.primary} />
-                </Pressable>
-                <RNTextInput
-                  style={styles.intervalInput}
-                  value={String(recurrenceInterval)}
-                  onChangeText={(t: string) => {
-                    const n = parseInt(t, 10);
-                    if (!isNaN(n) && n > 0) onChangeInterval(n);
-                  }}
-                  keyboardType="number-pad"
-                  selectTextOnFocus
-                />
-                <Pressable
-                  onPress={() => onChangeInterval(recurrenceInterval + 1)}
-                  style={styles.stepperButton}
-                  accessibilityRole="button"
-                  accessibilityLabel="Increase interval"
-                >
-                  <Ionicons name="add" size={20} color={Colors.primary} />
-                </Pressable>
-                <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
-                  {recurrenceInterval === 1 ? 'week' : 'weeks'}
-                </Text>
-              </View>
-            </>
-          )}
-          {recurrencePattern === 'bi_weekly' && (
-            <Text variant="bodySmall" color={Colors.textSecondary} style={styles.infoText}>
-              Repeats every 2 weeks
+          <Text variant="bodySmall" color={Colors.textSecondary}>
+            Repeat every
+          </Text>
+          <View style={styles.intervalRow}>
+            <Pressable
+              onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
+              style={styles.stepperButton}
+              accessibilityRole="button"
+              accessibilityLabel="Decrease interval"
+            >
+              <Ionicons name="remove" size={20} color={Colors.primary} />
+            </Pressable>
+            <RNTextInput
+              style={styles.intervalInput}
+              value={String(recurrenceInterval)}
+              onChangeText={(t: string) => {
+                const n = parseInt(t, 10);
+                if (!isNaN(n) && n > 0) onChangeInterval(n);
+              }}
+              keyboardType="number-pad"
+              selectTextOnFocus
+            />
+            <Pressable
+              onPress={() => onChangeInterval(recurrenceInterval + 1)}
+              style={styles.stepperButton}
+              accessibilityRole="button"
+              accessibilityLabel="Increase interval"
+            >
+              <Ionicons name="add" size={20} color={Colors.primary} />
+            </Pressable>
+            <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
+              {recurrenceInterval === 1 ? 'week' : 'weeks'}
             </Text>
-          )}
+          </View>
 
           <Text variant="bodySmall" color={Colors.textSecondary} style={styles.labelMarginTop}>
             On days
@@ -233,9 +293,44 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
         </View>
       )}
 
-      {recurrencePattern === 'monthly' && (
+      {!neverRecur && recurrencePattern === 'monthly' && (
         <View style={styles.section}>
           <Text variant="bodySmall" color={Colors.textSecondary}>
+            Repeat every
+          </Text>
+          <View style={styles.intervalRow}>
+            <Pressable
+              onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
+              style={styles.stepperButton}
+              accessibilityRole="button"
+              accessibilityLabel="Decrease interval"
+            >
+              <Ionicons name="remove" size={20} color={Colors.primary} />
+            </Pressable>
+            <RNTextInput
+              style={styles.intervalInput}
+              value={String(recurrenceInterval)}
+              onChangeText={(t: string) => {
+                const n = parseInt(t, 10);
+                if (!isNaN(n) && n > 0) onChangeInterval(n);
+              }}
+              keyboardType="number-pad"
+              selectTextOnFocus
+            />
+            <Pressable
+              onPress={() => onChangeInterval(recurrenceInterval + 1)}
+              style={styles.stepperButton}
+              accessibilityRole="button"
+              accessibilityLabel="Increase interval"
+            >
+              <Ionicons name="add" size={20} color={Colors.primary} />
+            </Pressable>
+            <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
+              {recurrenceInterval === 1 ? 'month' : 'months'}
+            </Text>
+          </View>
+
+          <Text variant="bodySmall" color={Colors.textSecondary} style={styles.labelMarginTop}>
             Days of Month
           </Text>
           <View style={styles.monthGrid}>
@@ -277,7 +372,7 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
         </View>
       )}
 
-      {recurrencePattern === 'custom' && (
+      {!neverRecur && recurrencePattern === 'custom' && (
         <View style={styles.section}>
           <Text variant="bodySmall" color={Colors.textSecondary}>
             Schedule Rules
@@ -513,5 +608,19 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: Spacing.xs,
     minHeight: 44,
+  },
+  neverPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.full,
+    backgroundColor: Colors.surfaceSecondary,
+    minHeight: 36,
+  },
+  neverPillActive: {
+    backgroundColor: Colors.primary,
   },
 });

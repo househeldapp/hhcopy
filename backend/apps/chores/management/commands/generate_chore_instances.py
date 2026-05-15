@@ -24,25 +24,50 @@ from apps.scheduling.recurrence import matches_custom_rules, matches_monthly_day
 
 
 def should_generate_for_date(chore: Chore, target: date) -> bool:
-    """Determine if a recurring chore should have an instance on target date."""
+    """Determine if a recurring chore should have an instance on target date.
+
+    Honours `recurrence_interval` on WEEKLY and MONTHLY patterns:
+      - WEEKLY + interval=2: every other week (replaces former BI_WEEKLY)
+      - WEEKLY + interval=N: every N weeks
+      - MONTHLY + interval=N: every N months on the configured monthly_days
+    Anchored on the chore's created_at.date() — a chore created mid-cycle
+    still fires its first occurrence on the matching weekday/day, then
+    skips intervals from there.
+
+    Also short-circuits on `never_recur` (δ-3 #11) and on `start_date`
+    being in the future relative to the target.
+    """
     if chore.schedule_type != Chore.ScheduleType.RECURRING:
+        return False
+    if chore.never_recur:
+        return False
+    if chore.start_date and target < chore.start_date:
         return False
     pattern = chore.recurrence_pattern
     if pattern == Chore.RecurrencePattern.DAILY:
         return True
     if pattern == Chore.RecurrencePattern.WEEKLY:
         days = chore.recurrence_days or []
-        return target.weekday() in days
-    if pattern == Chore.RecurrencePattern.BI_WEEKLY:
-        days = chore.recurrence_days or []
         if target.weekday() not in days:
             return False
-        # Anchor on Chore.created_at date; every-other-week.
+        interval = max(1, chore.recurrence_interval or 1)
+        if interval == 1:
+            return True
+        # Every N weeks from chore creation — same logic as old BI_WEEKLY
+        # generalised to arbitrary interval.
         anchor = chore.created_at.date()
-        days_since = (target - anchor).days
-        return (days_since // 7) % 2 == 0
+        weeks_since = (target - anchor).days // 7
+        return weeks_since % interval == 0
     if pattern == Chore.RecurrencePattern.MONTHLY:
-        return matches_monthly_days(target, chore.monthly_days)
+        if not matches_monthly_days(target, chore.monthly_days):
+            return False
+        interval = max(1, chore.recurrence_interval or 1)
+        if interval == 1:
+            return True
+        # Every N months from chore creation.
+        anchor = chore.created_at.date()
+        months_since = (target.year - anchor.year) * 12 + (target.month - anchor.month)
+        return months_since % interval == 0
     if pattern == Chore.RecurrencePattern.CUSTOM:
         return matches_custom_rules(target, chore.monthly_rules)
     return False

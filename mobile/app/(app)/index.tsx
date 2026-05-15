@@ -150,7 +150,12 @@ export default function Home() {
           <Chip
             variant="warning"
             size="md"
-            label={`+ ${todayStats.pointsEarnedToday} pts  ·  $${todayStats.dollarsEarnedToday.toFixed(2)}`}
+            // Show balance (canonical persistent source) + earned-today.
+            // Mirrors the per-profile dual-axis from PR #145 — the
+            // earned-today number alone (previous label) read "0 pts"
+            // for kids with all today's chores still pending, which
+            // Bryson reported as a wallet display.
+            label={`${activeProfile?.pointsBalance ?? 0} pts  ·  +${todayStats.pointsEarnedToday} today`}
           />
         </View>
 

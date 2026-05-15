@@ -46,9 +46,10 @@ function getScheduleDescription(chore: {
           ? 'Every day'
           : `Every ${chore.recurrenceInterval} days`;
       }
-      if (chore.recurrencePattern === 'weekly' || chore.recurrencePattern === 'bi_weekly') {
+      if (chore.recurrencePattern === 'weekly') {
         const days = chore.recurrenceDays.map(d => WEEKDAYS[d]).join(' & ');
-        const prefix = chore.recurrencePattern === 'bi_weekly' ? 'Bi-weekly' : 'Every week';
+        const prefix =
+          chore.recurrenceInterval > 1 ? `Every ${chore.recurrenceInterval} weeks` : 'Every week';
         return `${prefix} on ${days || 'no days set'}`;
       }
       if (chore.recurrencePattern === 'monthly') {
