@@ -8,7 +8,7 @@ import {
   TextInput as RNTextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { Card, Button, Modal, Text, ScreenHero, IconButton } from '../../../src/components/ui';
@@ -147,7 +147,17 @@ const infoStyles = StyleSheet.create({
 
 export default function ChoreDetailScreen() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  // expo-router's router.back() pops the *destination tab's* stack, not the
+  // source tab — so a chore detail reached from Calendar / Approvals /
+  // Notifications would back out to Home (the destination tab root) instead
+  // of where the user came from. Source-aware back: prefer router.replace
+  // to the caller-passed `from` route when present, fall back to router.back
+  // otherwise (the legacy single-tab case still works).
+  const onBack = () => {
+    if (from) router.replace(from as Href);
+    else router.back();
+  };
 
   const instance = useChoreStore(
     s => s.choreInstances.find(ci => ci.id === id) ?? s.choreInstances.find(ci => ci.choreId === id)
@@ -349,7 +359,7 @@ export default function ChoreDetailScreen() {
   if (!instance) {
     return (
       <SafeAreaView style={styles.screen} edges={['top']}>
-        <ScreenHero title="Chore Not Found" onBack={() => router.back()} />
+        <ScreenHero title="Chore Not Found" onBack={onBack} />
         <View style={styles.centeredEmpty}>
           <Text variant="body" color={Colors.textSecondary}>
             This chore could not be found.
@@ -366,7 +376,7 @@ export default function ChoreDetailScreen() {
       <StatusBar barStyle="dark-content" />
       <ScreenHero
         title={instance.choreName}
-        onBack={() => router.back()}
+        onBack={onBack}
         trailing={
           isAdmin ? (
             <IconButton
