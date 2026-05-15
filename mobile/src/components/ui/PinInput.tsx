@@ -173,8 +173,14 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   dotError: {
+    // Border-only error indicator. Earlier shipped with backgroundColor:
+    // Colors.error too — that painted empty dots solid red whenever the
+    // error prop was truthy, making cleared dots visually identical to
+    // filled dots after a wrong-PIN attempt. State was clearing correctly
+    // (useEffect fires setPin('')), but the visual masked it. Filled
+    // dots still render primary-blue via dotFilled; empty dots now show
+    // a transparent center with red border, distinct from both states.
     borderColor: Colors.error,
-    backgroundColor: Colors.error,
   },
   errorText: {
     ...Typography.bodySmall,
