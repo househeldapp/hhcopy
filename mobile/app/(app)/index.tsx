@@ -50,6 +50,9 @@ export default function Home() {
 
   const loadGamificationData = useGamificationStore(s => s.load);
   const loadAllowanceData = useAllowanceStore(s => s.load);
+  // Pre-meeting design polish (S1): streak moved out of TabHeader into the
+  // hero summary line below. Only renders when streak >= 1.
+  const familyStreak = useGamificationStore(s => s.familyStreak);
 
   // Reload on every focus so navigating back from chore-create / approvals
   // shows fresh data without a manual refresh. Self-heal still admin-gated.
@@ -146,6 +149,8 @@ export default function Home() {
         <View style={styles.summaryRow}>
           <Text variant="bodyLarge" color={Colors.textPrimary}>
             {todayStats.completed}/{todayStats.total} chores today
+            {familyStreak.currentStreak >= 1 ? ` · 🔥${familyStreak.currentStreak}` : ''}
+            {todayStats.pointsEarnedToday > 0 ? ` · ${todayStats.pointsEarnedToday} pts` : ''}
           </Text>
           <Chip
             variant="warning"
@@ -244,8 +249,23 @@ export default function Home() {
             <ActivityIndicator size="large" color={Colors.primary} />
           </View>
         ) : null}
-        {!isInitialLoad &&
-          profiles.map((profile: Profile) => {
+        {(() => {
+          if (isInitialLoad) return null;
+          // Hide profile groups with no chores for the selected day. Showing
+          // empty 0/0 rows for every household member added noise — Bryson's
+          // QA flagged Mom-as-admin's empty row as confusing. Single empty-
+          // state line when no profile has any chores on the selected day.
+          const visibleProfiles = profiles.filter(
+            (p: Profile) => (choresByProfile[p.id]?.length ?? 0) > 0
+          );
+          if (visibleProfiles.length === 0) {
+            return (
+              <Text variant="bodySmall" color={Colors.textSecondary} style={styles.emptyDayText}>
+                No chores assigned today
+              </Text>
+            );
+          }
+          return visibleProfiles.map((profile: Profile) => {
             const userChores = choresByProfile[profile.id] ?? [];
             const userCompleted = userChores.filter(c => c.status === 'approved').length;
             const userPoints = userChores
@@ -355,7 +375,8 @@ export default function Home() {
                 )}
               </View>
             );
-          })}
+          });
+        })()}
 
         {/* Yesterday's Recap — preserved per "functionality survives the restyle" */}
         {yesterdayRecap && (
@@ -496,6 +517,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xl,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  emptyDayText: {
+    textAlign: 'center',
+    paddingVertical: Spacing.lg,
   },
 
   // Recap
