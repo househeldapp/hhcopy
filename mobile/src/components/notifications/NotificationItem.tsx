@@ -22,6 +22,7 @@ const ICON_MAP: Record<NotificationType, IconConfig> = {
   chore_pending: { name: 'time', color: Colors.warning },
   badge_earned: { name: 'ribbon', color: Colors.secondary },
   level_up: { name: 'arrow-up-circle', color: Colors.success },
+  reward_pending_approval: { name: 'gift', color: Colors.warning },
   reward_approved: { name: 'gift', color: Colors.success },
   reward_denied: { name: 'gift', color: Colors.error },
   allowance_paid: { name: 'wallet', color: Colors.secondary },

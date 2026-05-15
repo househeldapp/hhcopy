@@ -181,7 +181,7 @@ export default function MyChoresScreen() {
   const totalToday = todayInstances.length;
 
   const handleCardPress = (instance: ChoreInstance) => {
-    router.push(`/(app)/chores/${instance.id}` as Href);
+    router.push(`/(app)/chores/${instance.id}?from=/(app)/chores` as Href);
   };
 
   const dateLabel = format(new Date(), 'EEEE, MMMM d');

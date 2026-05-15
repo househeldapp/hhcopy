@@ -8,11 +8,17 @@ const PIN_LENGTH = 4;
 interface PinInputProps {
   onComplete: (pin: string) => void;
   error?: string;
+  // Increments every time the parent sets an error, even when the error
+  // string is identical to the previous one. The useEffect below uses this
+  // as a dep so repeated wrong PINs re-trigger the shake + clear; relying
+  // on `error` alone bails on value-equality and leaves dots full +
+  // keypresses ignored (handleKeyPress short-circuits on pin.length === 4).
+  errorNonce?: number;
 }
 
 const KEY_SIZE = 64;
 
-export const PinInput: React.FC<PinInputProps> = ({ onComplete, error }) => {
+export const PinInput: React.FC<PinInputProps> = ({ onComplete, error, errorNonce }) => {
   const [pin, setPin] = useState('');
   const shakeAnim = useRef(new Animated.Value(0)).current;
 
@@ -49,7 +55,7 @@ export const PinInput: React.FC<PinInputProps> = ({ onComplete, error }) => {
       // Reset pin on error so user can re-enter
       setPin('');
     }
-  }, [error, shakeAnim]);
+  }, [error, errorNonce, shakeAnim]);
 
   const handleKeyPress = useCallback(
     (digit: string) => {
@@ -58,6 +64,12 @@ export const PinInput: React.FC<PinInputProps> = ({ onComplete, error }) => {
       setPin(newPin);
       if (newPin.length === PIN_LENGTH) {
         onComplete(newPin);
+        // Defence-in-depth: clear immediately. The error-driven reset above
+        // depends on the parent setting a NEW error string (or bumping
+        // errorNonce). On legitimate success the modal dismisses before this
+        // matters; on wrong PIN the next typed digit always starts from
+        // empty regardless of error-prop timing.
+        setPin('');
       }
     },
     [pin, onComplete]

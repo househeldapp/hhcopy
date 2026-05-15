@@ -36,6 +36,7 @@ class Notification(models.Model):
         CHORE_PENDING = "chore_pending", "Chore Pending Approval"
         BADGE_EARNED = "badge_earned", "Badge Earned"
         LEVEL_UP = "level_up", "Level Up"
+        REWARD_PENDING_APPROVAL = "reward_pending_approval", "Reward Pending Approval"
         REWARD_APPROVED = "reward_approved", "Reward Approved"
         REWARD_DENIED = "reward_denied", "Reward Denied"
         ALLOWANCE_PAID = "allowance_paid", "Allowance Paid"

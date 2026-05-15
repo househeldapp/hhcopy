@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { format } from 'date-fns';
+import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing } from '../../constants';
 import { Avatar } from './Avatar';
@@ -32,12 +33,21 @@ export function TabHeader() {
         accessibilityRole="button"
         accessibilityLabel="Switch profile"
       >
-        <Avatar
-          name={greetingName}
-          imageUrl={activeProfile?.avatarUrl}
-          size="sm"
-          backgroundColor={activeProfile?.avatarColor ?? undefined}
-        />
+        <View style={styles.avatarWrap}>
+          <Avatar
+            name={greetingName}
+            imageUrl={activeProfile?.avatarUrl}
+            size="sm"
+            backgroundColor={activeProfile?.avatarColor ?? undefined}
+          />
+          {/* Switch-profile affordance — the avatar's been tappable since
+              ship, but without an icon overlay users didn't know they could
+              switch from here. Sits bottom-right of the avatar in a small
+              circular badge. */}
+          <View style={styles.switchBadge}>
+            <Ionicons name="swap-horizontal" size={10} color={Colors.white} />
+          </View>
+        </View>
         <View style={styles.text}>
           <Text variant="h3">Hi, {greetingName}</Text>
           <Text variant="bodySmall" color={Colors.textSecondary}>
@@ -86,6 +96,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.sm,
     flexShrink: 1,
+  },
+  avatarWrap: {
+    position: 'relative',
+  },
+  switchBadge: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: Colors.background,
   },
   text: {
     flexShrink: 1,

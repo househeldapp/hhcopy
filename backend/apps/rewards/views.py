@@ -14,7 +14,7 @@ from rest_framework.response import Response
 
 from apps.allowance.models import PointTransaction
 from apps.notifications.models import Notification
-from apps.notifications.services import notify
+from apps.notifications.services import notify, notify_admins
 from apps.subscriptions.permissions import IsHouseholdEntitled
 from apps.users.models import Household, Profile
 from apps.users.permissions import IsAdminProfile
@@ -117,6 +117,23 @@ class RedemptionViewSet(viewsets.ModelViewSet):
             amount=-price,
             reference_id=redemption.id,
         )
+        # Bryson #17: a PENDING redemption created on a parent's behalf
+        # should notify the admins. Mirrors the chore-pending pattern at
+        # apps/chores/views.py:complete(). Only fires when the redemption
+        # actually needs approval (auto-approved redemptions skip this
+        # path because the kid already has the reward).
+        if reward.requires_approval:
+            notify_admins(
+                household,
+                type=Notification.Type.REWARD_PENDING_APPROVAL,
+                title="Reward request",
+                body=f"{profile.name} requested {reward.name}",
+                data={
+                    "redemption_id": str(redemption.id),
+                    "reward_id": str(reward.id),
+                },
+                dedupe_key=f"redemption:{redemption.id}:pending",
+            )
         return Response(RedemptionSerializer(redemption).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"])
