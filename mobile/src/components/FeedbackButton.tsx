@@ -18,6 +18,11 @@ export function FeedbackButton() {
   const pathname = usePathname();
 
   if (!isAuthenticated) return null;
+  // Hide the FAB on screens whose own bottom CTAs would overlap. The
+  // /requests and /subscription routes have prominent action buttons
+  // near the bottom of the scroll; the chat-bubble FAB collides with
+  // them visually. Pre-meeting design polish.
+  if (pathname.includes('/requests') || pathname.includes('/subscription')) return null;
 
   const handleSubmit = async () => {
     const trimmed = body.trim();

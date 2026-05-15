@@ -47,11 +47,7 @@ export const WeekStrip: React.FC<WeekStripProps> = ({
             accessibilityLabel={format(day, 'EEEE, MMMM d')}
             accessibilityState={{ selected }}
           >
-            <Text
-              style={[styles.letter, { color: selected ? Colors.white : Colors.textSecondary }]}
-            >
-              {letter}
-            </Text>
+            <Text style={[styles.letter, { color: Colors.textSecondary }]}>{letter}</Text>
             <Text style={[styles.number, { color: selected ? Colors.white : Colors.textPrimary }]}>
               {format(day, 'd')}
             </Text>

@@ -6,24 +6,22 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing } from '../../constants';
 import { Avatar } from './Avatar';
-import { Chip } from './Chip';
 import { IconButton } from './IconButton';
 import { Text } from './Text';
-import { useProfileStore, useGamificationStore, useNotificationStore } from '../../stores';
+import { useProfileStore, useNotificationStore } from '../../stores';
 
+// Pre-meeting design polish (S1): right-side cluster reduced to bell-only.
+// Streak chip and gear icon both removed — streak now lives inline in
+// the hero summary row (mobile/app/(app)/index.tsx), and the gear-
+// equivalent path lives inside the Profile tab. Avatar tap continues to
+// route to /profile-select with the swap-horizontal badge as discovery.
 export function TabHeader() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const familyStreak = useGamificationStore(s => s.familyStreak);
   const unreadCount = useNotificationStore(s => s.unreadCount);
 
-  const isAdmin = activeProfile?.role === 'admin';
   const greetingName = activeProfile?.name ?? 'there';
   const todayLabel = format(new Date(), 'EEEE, MMMM d');
-
-  const handleSettings = () => {
-    router.push((isAdmin ? '/(admin)' : '/(app)/profile') as Href);
-  };
 
   return (
     <View style={styles.row}>
@@ -57,11 +55,6 @@ export function TabHeader() {
       </Pressable>
 
       <View style={styles.right}>
-        {/* Match the 40px circular IconButton height so the flame is
-            vertically centered against the bell + settings icons. */}
-        <View style={styles.flameWrap}>
-          <Chip variant="warning" size="sm" label={`${familyStreak.currentStreak} 🔥`} />
-        </View>
         <View style={styles.bellWrap}>
           <IconButton
             icon="notifications-outline"
@@ -71,12 +64,6 @@ export function TabHeader() {
           />
           {unreadCount > 0 && <View style={styles.bellDot} />}
         </View>
-        <IconButton
-          icon="settings-outline"
-          size={40}
-          color={Colors.textPrimary}
-          onPress={handleSettings}
-        />
       </View>
     </View>
   );
@@ -120,10 +107,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-  },
-  flameWrap: {
-    height: 40,
-    justifyContent: 'center',
   },
   bellWrap: {
     position: 'relative',
