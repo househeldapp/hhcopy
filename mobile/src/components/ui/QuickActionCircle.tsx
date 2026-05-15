@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Pressable, StyleSheet, ViewStyle } from 'react-native';
-import { Colors, BorderRadius, Spacing, Typography } from '../../constants';
+import { Colors, BorderRadius, Spacing, Typography, Shadows } from '../../constants';
 import { Text } from './Text';
 
 type QuickActionVariant = 'primary' | 'default';
@@ -35,6 +35,9 @@ export const QuickActionCircle: React.FC<QuickActionCircleProps> = ({
     backgroundColor: bg,
     alignItems: 'center',
     justifyContent: 'center',
+    // Primary tile gets a soft elevation to distinguish it from the
+    // tinted-bg sibling tiles. Default tiles stay flat.
+    ...(variant === 'primary' ? (Shadows.md as object) : {}),
   };
 
   const showBadge = typeof badgeCount === 'number' && badgeCount > 0;
