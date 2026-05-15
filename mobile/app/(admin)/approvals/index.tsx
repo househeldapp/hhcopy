@@ -9,7 +9,18 @@ import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/sto
 import { Avatar, PortalSafeModal, Text, Toast, EmptyState } from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
 import { AdminLockButton } from '../../../src/components/AdminLockButton';
+import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
+
+// Time the approve-ceremony checkmark stays mounted before the popup
+// dismisses. CheckmarkAnimation runs ~450ms of spring + fade; 700ms gives
+// the user a beat to register the success before the modal slides away.
+const APPROVE_CHECKMARK_MS = 700;
+// Flat XP bonus mirrored optimistically to the approver. Must match
+// APPROVER_XP_BONUS on the backend (apps/chores/views.py) — when they
+// drift, the toast lies. The backend is source of truth on next reload;
+// this constant is just for the immediate UI mirror.
+const APPROVER_XP_BONUS = 5;
 
 type Tab = 'chores' | 'rewards';
 
@@ -52,6 +63,8 @@ export default function ApprovalsScreen() {
   const checkLimit = useRewardStore(s => s.checkLimit);
   const profiles = useProfileStore(s => s.profiles);
   const updateXp = useProfileStore(s => s.updateXp);
+  const activeProfile = useProfileStore(s => s.activeProfile);
+  const [showApproveCheckmark, setShowApproveCheckmark] = useState(false);
 
   useEffect(() => {
     if (choreInstances.length === 0) loadChoresFromApi();
@@ -109,6 +122,14 @@ export default function ApprovalsScreen() {
         } else {
           await approveChore(instanceId);
           updateXp(instance.assignedTo, instance.rewardPoints);
+          // Mirror the backend's APPROVER_XP_BONUS optimistically so the
+          // approver's XP bar updates without waiting for a profile refetch.
+          // Guard mirrors the backend skip: don't credit when the approver
+          // is also the assignee (self-approve path runs via complete()
+          // anyway, but keep the invariant explicit).
+          if (activeProfile && activeProfile.id !== instance.assignedTo) {
+            updateXp(activeProfile.id, APPROVER_XP_BONUS);
+          }
           showToast('Chore approved! +5 XP for review');
         }
       } catch (err) {
@@ -122,6 +143,7 @@ export default function ApprovalsScreen() {
       approveChore,
       acceptKidRequest,
       updateXp,
+      activeProfile,
       inFlight,
       markInFlight,
       clearInFlight,
@@ -181,9 +203,16 @@ export default function ApprovalsScreen() {
   const handleChoreApproveFromPopup = async () => {
     if (!selectedChore) return;
     await handleApproveChore(selectedChore.id);
-    setSelectedChore(null);
-    setChoreRejectMode(false);
-    setChoreRejectFeedback('');
+    // Approve-ceremony: play the checkmark over the popup for
+    // APPROVE_CHECKMARK_MS, then dismiss. Keeps the popup mounted while
+    // the animation plays so it has a surface to render on.
+    setShowApproveCheckmark(true);
+    setTimeout(() => {
+      setShowApproveCheckmark(false);
+      setSelectedChore(null);
+      setChoreRejectMode(false);
+      setChoreRejectFeedback('');
+    }, APPROVE_CHECKMARK_MS);
   };
 
   const handleChoreRejectFromPopup = async () => {
@@ -500,6 +529,11 @@ export default function ApprovalsScreen() {
                       </View>
                     )}
                   </ScrollView>
+                  {showApproveCheckmark && (
+                    <View style={styles.approveCheckmarkOverlay} pointerEvents="none">
+                      <CheckmarkAnimation />
+                    </View>
+                  )}
                 </View>
               </View>
             </PortalSafeModal>
@@ -921,6 +955,14 @@ const styles = StyleSheet.create({
     borderTopRightRadius: BorderRadius.lg,
     maxHeight: '85%',
     padding: Spacing.md,
+  },
+  approveCheckmarkOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderTopLeftRadius: BorderRadius.lg,
+    borderTopRightRadius: BorderRadius.lg,
   },
   popupHeader: {
     flexDirection: 'row',
