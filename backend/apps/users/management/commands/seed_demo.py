@@ -38,6 +38,7 @@ from apps.chores.models import ChecklistItem, Chore, ChoreAssignment, ChoreInsta
 from apps.gamification.models import BadgeAward, ChoreProgress, XPTransaction
 from apps.notifications.models import Notification
 from apps.rewards.models import Redemption, Reward
+from apps.subscriptions.models import HouseholdSubscription
 from apps.users.models import Household, Profile, User
 
 DEMO_EMAIL = "bryson@demo.household"
@@ -445,7 +446,22 @@ class Command(BaseCommand):
         household.set_master_pin(MASTER_PIN)
         household.coppa_consent_at = now
         household.coppa_consent_method = "stripe_charge"
+        # Stamp onboarding as complete so login routes to /profile-select
+        # rather than re-running the post-signup setup flow. Without this,
+        # the onboardingGate at mobile/src/utils/onboardingGate.ts treats
+        # the seeded household-with-kids as "needs onboarding".
+        household.onboarding_completed_at = now
         household.save()
+
+        # Entitled subscription so admin mutations don't 402 against the
+        # β-2 IsHouseholdEntitled gate. The seed represents a real
+        # paying household — current_period_end is a year out so the
+        # demo doesn't lapse during long-running test sessions.
+        HouseholdSubscription.objects.create(
+            household=household,
+            status=HouseholdSubscription.Status.ACTIVE,
+            current_period_end=now + timedelta(days=365),
+        )
 
         profiles_by_name: dict[str, Profile] = {}
         for spec in PROFILES:
