@@ -144,7 +144,7 @@ Bugs already on the AU-1 fix queue (won't re-add): (1) Onboarding gate fires for
 
 | Sprint | Item | Description | Test Steps | Expected | Status |
 |---|---|---|---|---|---|
-| M4 | Subscription status | Current plan + next billing date | Admin → Subscription | Shows plan (None / Trial / Active / Cancelled) + renewal date | ✗ **Status enum mismatch.** Backend `Status` enum + serializer emit `none / trialing / active / past_due / canceled / unpaid / incomplete / incomplete_expired` (see `mobile/src/services/subscriptions.ts:21-27`). Screen at `mobile/app/(admin)/subscription/index.tsx:44-156` switches on `'none' / 'trial' / 'active' / 'cancelled' / 'expired'`. Only `'none'` and `'active'` overlap; `'trialing'` ≠ `'trial'`, `'canceled'` ≠ `'cancelled'`. Switch has no `default`, so a trialing OR canceled household renders **nothing** in the status card — the page renders only the Payment History / Change Plan nav rows. Low-severity in practice because demo seed currently lacks a subscription row at all (`status: 'none'` renders correctly), but the moment β-2's seed-fix lands and Bryson's household goes `active`, the rest of the enum becomes user-reachable |
+| M4 | Subscription status | Current plan + next billing date | Admin → Subscription | Shows plan (None / Trial / Active / Cancelled) + renewal date | ✓ impl. **Correction (2026-05-15 provenance check):** the prior ✗ verdict was a fabrication — I missed the store-side mapper. API enum is converted to the frontend enum before reaching the switch. `mobile/src/stores/subscriptionStore.ts:59-80` `mapSubscriptionToUi` defines `statusMap`: `trialing → 'trial'`, `active → 'active'`, `past_due → 'active'`, `canceled → 'cancelled'`, `incomplete → 'expired'`, `incomplete_expired → 'expired'`, `unpaid → 'expired'`, with `?? 'none'` fallback at line 73. Every API value is covered. The switch in `(admin)/subscription/index.tsx:44-156` only ever sees the mapped frontend `SubscriptionStatus` (`mobile/src/types/index.ts:158`), which it handles in full. No mismatch |
 | M4 | Plan selector | Monthly + Annual | Subscription → Subscribe | Both plans visible with prices. Yearly is "Recommended" | ✓ impl: `mobile/app/(admin)/subscription/subscribe.tsx:96-120` maps `plans` → `<PlanCard />`; `mobile/src/components/subscription/PlanCard.tsx:20,27` derives `isAnnual` from `yearlyPrice > 0 && monthlyPrice === 0` and renders a Recommended badge when `plan.isRecommended === true`. Badge presence depends on backend `SubscriptionPlan.is_recommended` flag — controlled by data, not hard-coded UI |
 | M4 | Checkout open | Stripe redirect | Plan picker → Continue | Opens Stripe checkout in in-app browser (native) or new tab (web). Test cards: `4242 4242 4242 4242` | N/T (Stripe key unset in prod, see DEFERRED.md). Impl present: `subscribe.tsx:50-94` `handleContinue` calls `createCheckout` → on web `window.location.href = url`, on native `WebBrowser.openAuthSessionAsync`. Backend `subscriptions/services.py` builds the Stripe Checkout Session |
 | β-2 | 402 on lapsed mutation | Backend gate fires for non-entitled household | Force lapse via shell: set `HouseholdSubscription.status = 'canceled'` for Johnson Family → attempt admin POST `/api/chores/` | Returns 402 with `code: subscription_lapsed` | ✓ impl: `backend/apps/subscriptions/permissions.py:48-68` `IsHouseholdEntitled` raises `SubscriptionLapsed` (subclass of `PermissionDenied` with `status_code = 402`, `default_code = 'subscription_lapsed'`). Mounted on admin mutating actions via `chores/views.py:80-83` + `:341-344` and `rewards/views.py:41-44` + `:63-66` `get_permissions()`. Project exception handler rewrites the 403 → 402 and merges the structured `code` into the body |
@@ -231,13 +231,15 @@ All 12 sections complete. Code-audit verifies shipped implementation against the
 | Approvals + Requests (M4 + CR5 + β-1 + γ) | 7 | 1 | 0 | 0 | 8 |
 | Notifications (M4 + P1/P4 + β-1 + δ-1) | 10 | 0 | 0 | 1 | 11 |
 | PINs + Auth (M1 + CR2 + α-1) | 7 | 2 | 1 | 0 | 10 |
-| Subscription (M4 + β-2) | 6 | 0 | 1 | 2 | 9 |
+| Subscription (M4 + β-2) | 7 | 0 | 0 | 2 | 9 |
 | Forms + UX Polish (γ + δ-1 + P3/P4) | 12 | 0 | 0 | 0 | 12 |
 | α-2 Observability | 4 | 1 | 0 | 0 | 5 |
 | Misc (DI-QF + CR1 + P2) | 6 | 0 | 1 | 0 | 7 |
-| **TOTAL** | **97** | **8** | **5** | **3** | **113** |
+| **TOTAL** | **98** | **8** | **4** | **3** | **113** |
 
-97/113 rows ship clean. 5 bugs + 8 partial/drift rows + 3 native-only rows hold out.
+**Revised after 2026-05-15 provenance check.** Previously totalled `97 ✓ / 8 ⚠ / 5 ✗ / 3 N/T` — the Subscription-status row was a fabrication (statusMap layer missed) and has been corrected back to ✓.
+
+98/113 rows ship clean. 4 bugs + 8 partial/drift rows + 3 native-only rows hold out.
 
 ### AU-1 Fix Sweep scope (cluster-organized)
 
@@ -248,29 +250,23 @@ PRs are clustered by code surface + root cause to minimize churn.
 - Same file: create `HouseholdSubscription(status='active', current_period_end=now+365d)` for the seeded household (fixes the entitlement-gate 402 chain).
 - One commit, two `.objects.create` calls.
 
-**Cluster 2 — Auth (pre-known bugs #2 + #5, 1 PR)**
+**Cluster 2 — Auth login path (pre-known bugs #2 + #5, 1 PR) — `ε-auth-loginpath`**
 - `backend/config/settings/base.py:190-192`: add `CORS_ALLOW_HEADERS = list(default_headers) + ['x-admin-token', 'x-demo-reset-token']`.
-- `mobile/app/profile-select.tsx:289-307` `handlePinComplete`: drop the local-cleartext fallback in the `.catch()` branch. On backend error, propagate the failure instead of validating against a `null` PIN field. Same surface; one frontend edit.
+- `mobile/app/profile-select.tsx:289-307` `handlePinComplete`: drop the `.catch()` fallback to `profileStore.validateProfilePin`. On backend error, propagate the failure instead of validating against a `null` PIN field. **Scope correction (2026-05-15 provenance):** the bug-#2 description in the queue ("Needs a `POST /api/profiles/{id}/verify-pin/` round-trip") is out of date — the endpoint already exists at `backend/apps/users/views.py:378-387` and is wired in `mobile/src/services/auth.ts:293-296`. The real fix is removing the broken local fallback, ~5 lines deleted. No backend work needed.
 - Audit trace: PINs + Auth row 1 (CR2 Per-profile PIN, ✗) + row 5 (α-1 Admin context token, ⚠).
 
-**Cluster 3 — Approve ceremony (1 PR)**
+**Cluster 3 — Approve ceremony (1 PR) — `ε-approve`**
 - `backend/apps/chores/views.py:444-478` `approve()`: add `+5 XP` credit to the request user's own profile (the approver) inside the same atomic block that credits the assignee.
 - `mobile/app/(admin)/approvals/index.tsx:111-112`: update toast copy if backend awards the bonus (or remove the misleading "+5 XP for review" text if the bonus is descoped). Adds confetti / approve-ceremony animation on the approve action (M4.3).
 - Audit trace: Gamification row 8 (CR3 Approver XP bonus, ✗) + Approvals row 3 (M4 Approve chore, ⚠).
+- Diagnostic phase first, then Leke confirmation before code edits.
 
-**Cluster 4 — Member allowance landing (1 PR, decision-pending)**
-- New route `mobile/app/(app)/allowance/index.tsx` with cadence display, next-payment date, and point-transaction history (combines CR4 + P3 requirements).
-- Surface in member tab nav OR via Profile screen entry.
-- Audit trace: Allowance row 6 (CR4, ✗) + Misc row 7 (P3 next-payment, ✗). Decision pending from Bryson; default = build per CR4 spec.
-
-**Cluster 5 — Subscription status enum (1 PR, standalone)**
-- `mobile/app/(admin)/subscription/index.tsx:44-156`: rename `'trial'` → `'trialing'`, `'cancelled'` → `'canceled'`, add `'past_due' / 'unpaid' / 'incomplete' / 'incomplete_expired'` branches (or a `default`). Switch presently silent-renders nothing for these statuses.
-- Audit trace: Subscription row 1 (M4 Subscription status, ✗).
-
-**Cluster 6 — Deploy docs (pre-known bug #4, 1 PR)**
+**Cluster 4 — Deploy docs (pre-known bug #4, 1 PR) — `ε-deploydocs`**
 - `DEPLOY.md`: append the buildpack-set + subtree-push procedure documented in `DEFERRED.md` lines 111-134.
 
-**6 PRs total** for the AU-1 fix sweep. Clusters 1, 2, 6 are pre-known; cluster 3, 4, 5 are net-new from this audit.
+**4 PRs total** for the AU-1 fix sweep. Two clusters dropped during 2026-05-15 provenance check:
+- **Dropped: member allowance landing (former cluster 4)** — phantom. The spec source for "Points & Allowance" (`docs/archive/superpowers/specs/2026-04-02-sprint-cr4-design.md` §L5) targets `app/(admin)/allowance/index.tsx`, an ADMIN landing page. Neither CR4 nor P3 specify a member-facing landing. The "as Emma" framing came from the AU-1 checklist row I authored in commit `b7ad782`, not from any source spec.
+- **Dropped: subscription-status enum (former cluster 5)** — fabrication. The store-level `mapSubscriptionToUi` already converts API enum → frontend enum before the switch sees it. No mismatch.
 
 ### Spec drift items (Richard's decisions, NOT bugs)
 
@@ -294,15 +290,13 @@ These work as written but rely on invariants that aren't structurally enforced. 
 4. **DEFERRED.md item #2** — tab-stack back-nav semantics: any screen reachable from two tabs needs explicit `?from=` query-param handling.
 5. **DEFERRED.md item #3** — `Chore.RecurrencePattern.BI_WEEKLY` is redundant with `WEEKLY + recurrence_interval=2`. Data-only migration cost. Tracked for δ-3.
 
-### Audit-derived ship sequence (suggestion)
+### Audit-derived ship sequence (revised 2026-05-15)
 
-If shipping these in priority order:
+Ship in this order:
 
-1. **Cluster 2 (auth)** — unblocks PIN login on web. Highest blast radius.
-2. **Cluster 1 (seed)** — unblocks first-time admin actions on prod demo.
-3. **Cluster 5 (sub-status enum)** — latent until cluster 1 lands (no household has a non-`none` status currently).
-4. **Cluster 3 (approve ceremony)** — backend + frontend, but small. Removes "+5 XP" lie.
-5. **Cluster 6 (deploy docs)** — paper change.
-6. **Cluster 4 (member allowance)** — pending Bryson decision; default = build per CR4 spec.
+1. **ε-seed (cluster 1)** — unblocks first-time admin actions on prod demo (onboarding gate + entitlement gate).
+2. **ε-auth-loginpath (cluster 2)** — unblocks PIN login on web (CORS + drop local fallback).
+3. **ε-approve (cluster 3)** — backend approver XP + frontend ceremony. Diagnostic-then-confirm.
+4. **ε-deploydocs (cluster 4)** — paper change, last.
 
 End of audit.
