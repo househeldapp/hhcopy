@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Platform, StyleSheet, View } from 'react-native';
 import * as Sentry from '@sentry/react-native';
 import * as Updates from 'expo-updates';
 
@@ -42,12 +42,25 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   handleReload = async (): Promise<void> => {
+    // Web: reload the page. Pure state-clear (the prior fallback) leaves
+    // the user on the broken screen — if the crash is deterministic
+    // they'd see the error reappear instantly. window.location.reload()
+    // resets the JS bundle entirely.
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined') {
+        window.location.reload();
+        return;
+      }
+      // SSR or non-window context — fall through to state clear.
+      this.setState({ hasError: false, error: null });
+      return;
+    }
     try {
       await Updates.reloadAsync();
     } catch {
-      // Updates.reloadAsync isn't available on web or in dev clients
-      // without the updates runtime. Best-effort fallback: just clear
-      // the error state so the user can try interacting again.
+      // Updates.reloadAsync isn't available in dev clients without the
+      // updates runtime. Best-effort fallback: clear the error state so
+      // the user can try interacting again.
       this.setState({ hasError: false, error: null });
     }
   };
