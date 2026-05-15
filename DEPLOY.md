@@ -43,6 +43,19 @@ APP=househeld-api-benmore   # fallback: househeld-backend-prod if taken
 # --- Create the app under the Benmore team, us region ---
 heroku apps:create "$APP" --team benmore --region us --buildpack heroku/python
 
+# --- Verify the buildpack actually attached ---
+# The --buildpack flag on `apps:create` has been observed silently
+# dropping during heroku-CLI buildpack-registry DNS hiccups (May 2026
+# incident window). If `heroku buildpacks` returns empty, set it
+# explicitly. Without this, the first deploy fails with "No default
+# language could be detected for this app" because the monorepo root
+# has no Python markers.
+heroku buildpacks --app "$APP"
+# If empty:
+#   heroku buildpacks:set heroku/python --app "$APP"
+# Or, if the buildpack-registry DNS is timing out, use the URL form:
+#   heroku buildpacks:set https://github.com/heroku/heroku-buildpack-python --app "$APP"
+
 # --- Add Postgres (essential-0 = $5/mo, fine for v1) ---
 heroku addons:create heroku-postgresql:essential-0 --app "$APP"
 
@@ -102,14 +115,28 @@ heroku config:set \
 
 ## 4. First deploy
 
-```bash
-# Push the current main to Heroku's main
-git push https://heroku:${HEROKU_API_KEY}@git.heroku.com/$APP.git main:main
+This is a monorepo with Django in `backend/`. The `heroku/python`
+buildpack expects `requirements.txt` / `pyproject.toml` at repo root,
+so a plain `git push heroku main` fails with "No default language
+could be detected for this app". Use `git subtree push` to ship only
+the `backend/` subtree as Heroku's `main`:
 
-# Or set up a remote and push normally
-heroku git:remote --app "$APP" --remote heroku-benmore
-git push heroku-benmore main
+```bash
+# Push backend/ as Heroku's main via git subtree
+git subtree push --prefix=backend \
+  "https://heroku:$(heroku auth:token)@git.heroku.com/$APP.git" \
+  main
 ```
+
+The subtree command splits `backend/` into a synthetic commit chain
+and force-pushes that to Heroku. Adds ~30-60s per deploy compared to
+a normal `git push`, but the alternative (heroku-buildpack-monorepo)
+is tracked separately in `DEFERRED.md`.
+
+> **Gotcha:** if you forget `--prefix=backend` and just `git push`,
+> the deploy will fail with an empty-buildpack error. We've shipped
+> the wrong command twice — the subtree form above is the canonical
+> one.
 
 The release phase (from `backend/Procfile`) automatically runs:
 ```
@@ -129,6 +156,12 @@ heroku logs --tail --app "$APP"  # Ctrl-C when you see "started bound to port"
 ---
 
 ## 5. Seed demo data
+
+`backend/app.json` declares a `postdeploy` script that runs
+`seed_demo` automatically, but Heroku only fires that script on
+Deploy-button installs, Heroku Pipelines, and Review Apps — **NOT on
+`git push`**. Our deploy flow is the subtree push above, so the demo
+data must be seeded manually after the first deploy:
 
 ```bash
 heroku run --app "$APP" python manage.py seed_demo --reset
