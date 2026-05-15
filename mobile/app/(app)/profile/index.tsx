@@ -39,6 +39,12 @@ const NAV_ITEMS: NavItem[] = [
     tint: Colors.navBarActiveBg,
   },
   {
+    emoji: '🔔',
+    label: 'Notification Settings',
+    route: '/(app)/notification-settings',
+    tint: Colors.infoLight,
+  },
+  {
     emoji: '📖',
     label: 'Tutorial Settings',
     route: '/(app)/profile/tutorials',

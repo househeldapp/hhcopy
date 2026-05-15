@@ -188,6 +188,12 @@ export default function Home() {
           ) : (
             <>
               <QuickActionCircle
+                icon={<Ionicons name="hand-left-outline" size={26} color={Colors.primary} />}
+                label="Request"
+                tintColor={Colors.quickActionRequestsBg}
+                onPress={() => router.push('/(app)/chores/request' as Href)}
+              />
+              <QuickActionCircle
                 icon={<Ionicons name="calendar-outline" size={26} color={Colors.primary} />}
                 label="Calendar"
                 tintColor={Colors.quickActionCalendarBg}
@@ -266,8 +272,11 @@ export default function Home() {
                       <Text variant="bodySmall" color={Colors.textSecondary}>
                         {userCompleted} of {userChores.length} done
                       </Text>
+                      <Text variant="bodySmall" color={Colors.textSecondary}>
+                        {`${profile.pointsBalance} pts`}
+                      </Text>
                       <Text variant="bodySmall" color={Colors.primary} weight="semiBold">
-                        {`+${userPoints} pts`}
+                        {`+${userPoints} today`}
                       </Text>
                     </View>
                   </View>
@@ -292,7 +301,7 @@ export default function Home() {
                               ? () =>
                                   router.push({
                                     pathname: '/(app)/chores/[id]',
-                                    params: { id: chore.id },
+                                    params: { id: chore.id, from: '/(app)' },
                                   } as Href)
                               : undefined
                           }

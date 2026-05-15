@@ -26,10 +26,7 @@ import {
   Text,
 } from '../src/components/ui';
 import * as auth from '../src/services/auth';
-import {
-  registerForPushNotificationsAsync,
-  shouldShowNotificationPrompt,
-} from '../src/services/push';
+import { shouldShowNotificationPrompt } from '../src/services/push';
 import type { Profile } from '../src/types';
 import { sortProfilesParentsFirst } from '../src/utils/sortProfiles';
 
@@ -377,18 +374,15 @@ export default function ProfileSelect() {
   }, []);
 
   const handleEnableNotifications = useCallback(() => {
-    if (selectedProfile) {
-      const profileId = selectedProfile.id;
-      // Fire-and-forget — the local store flips notificationsEnabled
-      // immediately, then we kick off the native permission round-trip +
-      // token registration in the background so navigation stays snappy.
-      void registerForPushNotificationsAsync(profileId).then(({ granted }) => {
-        profileStore.setNotificationPermission(profileId, granted);
-      });
-    }
+    // Per Bryson #20: the popup no longer fires the native permission
+    // request inline. Instead it routes the user to their notification
+    // settings page where the toggle handles permission + persistence
+    // together. Replace to /(app) first so the back stack from settings
+    // pops to home, not back to profile-select.
     setShowNotificationPrompt(false);
-    navigateToApp();
-  }, [selectedProfile, profileStore, navigateToApp]);
+    router.replace('/(app)' as Href);
+    router.push('/(app)/notification-settings' as Href);
+  }, [router]);
 
   const handleDismissNotifications = useCallback(() => {
     if (selectedProfile) {
@@ -558,12 +552,14 @@ export default function ProfileSelect() {
                 key={`newpin-${pinErrorCounter.current}-${showConfirmNewPin ? 'confirm' : 'set'}`}
                 onComplete={showConfirmNewPin ? handleConfirmNewPinComplete : handleNewPinComplete}
                 error={confirmPinError}
+                errorNonce={pinErrorCounter.current}
               />
             ) : (
               <PinInput
                 key={`pin-${pinErrorCounter.current}-${showForgotPin ? 'master' : 'profile'}`}
                 onComplete={showForgotPin ? handleMasterPinComplete : handlePinComplete}
                 error={pinError}
+                errorNonce={pinErrorCounter.current}
               />
             )}
             <View style={styles.pinLinks}>

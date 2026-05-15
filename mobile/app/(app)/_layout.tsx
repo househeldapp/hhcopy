@@ -115,6 +115,10 @@ export default function AppLayout() {
         name="profile/tutorials"
         options={{ href: null, tabBarStyle: { display: 'none' } }}
       />
+      <Tabs.Screen
+        name="notification-settings"
+        options={{ href: null, tabBarStyle: { display: 'none' } }}
+      />
     </Tabs>
   );
 }

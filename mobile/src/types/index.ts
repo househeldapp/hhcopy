@@ -66,6 +66,7 @@ export type NotificationType =
   | 'chore_pending'
   | 'badge_earned'
   | 'level_up'
+  | 'reward_pending_approval'
   | 'reward_approved'
   | 'reward_denied'
   | 'allowance_paid'
