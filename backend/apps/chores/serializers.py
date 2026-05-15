@@ -34,6 +34,7 @@ class ChoreAssignmentSerializer(serializers.ModelSerializer):
 class ChoreSerializer(serializers.ModelSerializer):
     checklist = ChecklistItemSerializer(source="checklist_items", many=True, required=False)
     assignments = ChoreAssignmentSerializer(many=True, required=False)
+    status_summary = serializers.ReadOnlyField()
 
     class Meta:
         model = Chore
@@ -54,6 +55,8 @@ class ChoreSerializer(serializers.ModelSerializer):
             "monthly_days",
             "monthly_rules",
             "recurrence_interval",
+            "start_date",
+            "never_recur",
             "complete_by_time",
             "one_time_date",
             "reminder_interval",
@@ -64,6 +67,7 @@ class ChoreSerializer(serializers.ModelSerializer):
             "created_at",
             "checklist",
             "assignments",
+            "status_summary",
         ]
         read_only_fields = ["id", "household", "created_at", "last_on_request_reminder"]
 

@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore } from '../../../src/stores';
-import { EffortDots } from '../../../src/components/chores';
+import { EffortDots, ChoreStatusText } from '../../../src/components/chores';
 import {
   ConfirmDialog,
   EmptyState,
@@ -69,9 +69,14 @@ export default function ManageChoresScreen() {
   }, [chores, filterTab, typeTab, searchQuery]);
 
   const handleCreateChore = () => router.push('/(admin)/chores/create' as Href);
+  // Route to edit/[id] (the canonical edit surface that mirrors create's
+  // section structure). detail/[id] is the legacy AccordionSection-style
+  // screen, still registered in (admin)/_layout.tsx for any deep-links
+  // that may target it but no longer reached from the admin chore list.
+  // Tracked for removal in a follow-up cleanup PR.
   const handleChorePress = (chore: Chore) =>
     router.push({
-      pathname: '/(admin)/chores/detail/[id]',
+      pathname: '/(admin)/chores/edit/[id]',
       params: { id: chore.id },
     } as unknown as Href);
   const handleEdit = (chore: Chore) => handleChorePress(chore);
@@ -231,9 +236,17 @@ export default function ManageChoresScreen() {
                 {chore.room}
               </Text>
             </View>
-            <Text variant="caption" color={Colors.textTertiary}>
-              {assigneeCount} {assigneeCount === 1 ? 'assignee' : 'assignees'}
-            </Text>
+            {/* Bryson #1 3-state status. statusSummary is null for
+                on_request chores — fall back to the legacy assignee count
+                row in that case since on-request chores get assigned
+                per-instance, not at the chore level. */}
+            {chore.statusSummary ? (
+              <ChoreStatusText statusSummary={chore.statusSummary} />
+            ) : (
+              <Text variant="caption" color={Colors.textTertiary}>
+                {assigneeCount} {assigneeCount === 1 ? 'assignee' : 'assignees'}
+              </Text>
+            )}
           </View>
         </Pressable>
       </Swipeable>

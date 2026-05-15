@@ -136,6 +136,17 @@ export default function CreateChoreScreen() {
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [monthlyDays, setMonthlyDays] = useState<number[]>([1]);
   const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([{ ordinal: 1, dayOfWeek: 1 }]);
+  // δ-3 #11: start_date defaults to today on create. neverRecur defaults
+  // false for recurring, flipped true when the user picks on_request below
+  // (so on-request chores ship with the Never pill checked per Bryson).
+  const [startDate, setStartDate] = useState<string>(() => {
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  });
+  const [neverRecur, setNeverRecur] = useState(false);
   const [completeByTime, setCompleteByTime] = useState('23:59');
   const [reminderInterval, setReminderInterval] = useState<ReminderInterval>('weekly');
   const [selectedAssignees, setSelectedAssignees] = useState<string[]>([]);
@@ -269,11 +280,14 @@ export default function CreateChoreScreen() {
       return;
     }
 
-    // Weekly / bi-weekly chores must have at least one day picked, otherwise
-    // the backend's instance generator silently produces zero rows.
+    // Weekly chores must have at least one day picked, otherwise the
+    // backend's instance generator silently produces zero rows.
+    // δ-3 #10: bi_weekly enum dropped — every-other-week is now
+    // expressed as weekly + recurrenceInterval=2, same validation rule.
     if (
       scheduleType === 'recurring' &&
-      (recurrencePattern === 'weekly' || recurrencePattern === 'bi_weekly') &&
+      !neverRecur &&
+      recurrencePattern === 'weekly' &&
       recurrenceDays.length === 0
     ) {
       setToastMessage('Please select at least one day for this schedule.');
@@ -315,12 +329,9 @@ export default function CreateChoreScreen() {
       recurrenceDays: scheduleType === 'recurring' ? recurrenceDays : [],
       monthlyDays: recurrencePattern === 'monthly' ? monthlyDays : [1],
       monthlyRules: recurrencePattern === 'custom' ? monthlyRules : [],
-      recurrenceInterval:
-        scheduleType === 'recurring'
-          ? recurrencePattern === 'bi_weekly'
-            ? 2
-            : recurrenceInterval
-          : 0,
+      recurrenceInterval: scheduleType === 'recurring' ? recurrenceInterval : 0,
+      startDate,
+      neverRecur,
       completeByTime,
       oneTimeDate: null,
       reminderInterval,
@@ -330,6 +341,7 @@ export default function CreateChoreScreen() {
       checklist: checklist.filter(c => c.description.trim() !== ''),
       assignments,
       createdAt: new Date().toISOString(),
+      statusSummary: null,
     };
 
     setSubmitting(true);
@@ -366,6 +378,8 @@ export default function CreateChoreScreen() {
     recurrenceDays,
     monthlyDays,
     monthlyRules,
+    startDate,
+    neverRecur,
     completeByTime,
     reminderInterval,
     room,
@@ -536,9 +550,9 @@ export default function CreateChoreScreen() {
           </View>
         </View>
 
-        {/* ---- Section 2: Effort & Points ---- */}
+        {/* ---- Section 2: Points & Effort ---- */}
         <View style={styles.formSection}>
-          <Text style={styles.sectionTitle}>Effort & Points</Text>
+          <Text style={styles.sectionTitle}>Points & Effort</Text>
 
           {/* Effort Level */}
           <View style={styles.fieldGroup}>
@@ -654,28 +668,41 @@ export default function CreateChoreScreen() {
             value={scheduleType}
             onChange={value => {
               setScheduleType(value);
-              if (value === 'on_request') setRotationMode('same');
+              if (value === 'on_request') {
+                setRotationMode('same');
+                // δ-3 #11: on_request chores default to neverRecur=true so
+                // they don't auto-generate instances. User can uncheck the
+                // Never pill if they want the on-request chore to ALSO
+                // auto-recur as a reminder.
+                setNeverRecur(true);
+              } else {
+                setNeverRecur(false);
+              }
             }}
           />
 
-          {/* Recurring config */}
-          {scheduleType === 'recurring' && (
-            <RecurrenceConfig
-              scheduleType={scheduleType}
-              recurrencePattern={recurrencePattern}
-              recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
-              recurrenceDays={recurrenceDays}
-              completeByTime={completeByTime}
-              monthlyDays={monthlyDays}
-              monthlyRules={monthlyRules}
-              onChangePattern={p => setRecurrencePattern(p as RecurrencePattern)}
-              onChangeInterval={setRecurrenceInterval}
-              onChangeDays={setRecurrenceDays}
-              onChangeTime={setCompleteByTime}
-              onChangeMonthlyDays={setMonthlyDays}
-              onChangeMonthlyRules={setMonthlyRules}
-            />
-          )}
+          {/* δ-3 #11: RecurrenceConfig renders for BOTH schedule types now.
+              The start_date picker + Never pill are at the top; the
+              pattern picker hides when neverRecur=true. */}
+          <RecurrenceConfig
+            scheduleType={scheduleType}
+            recurrencePattern={recurrencePattern}
+            recurrenceInterval={recurrenceInterval}
+            recurrenceDays={recurrenceDays}
+            completeByTime={completeByTime}
+            monthlyDays={monthlyDays}
+            monthlyRules={monthlyRules}
+            startDate={startDate}
+            onChangeStartDate={setStartDate}
+            neverRecur={neverRecur}
+            onChangeNeverRecur={setNeverRecur}
+            onChangePattern={p => setRecurrencePattern(p as RecurrencePattern)}
+            onChangeInterval={setRecurrenceInterval}
+            onChangeDays={setRecurrenceDays}
+            onChangeTime={setCompleteByTime}
+            onChangeMonthlyDays={setMonthlyDays}
+            onChangeMonthlyRules={setMonthlyRules}
+          />
 
           {/* On-Request config — reminder cadence (date/time aren't relevant; this
               is a chore template, not a scheduled instance). */}
@@ -697,23 +724,24 @@ export default function CreateChoreScreen() {
             </View>
           )}
 
-          {/* Schedule Preview */}
-          {scheduleType === 'recurring' && (
+          {/* Schedule Preview — hidden when Never pill is checked since
+              there's nothing recurring to preview. */}
+          {scheduleType === 'recurring' && !neverRecur && (
             <SchedulePreview
               scheduleType={scheduleType}
               recurrencePattern={recurrencePattern}
               recurrenceDays={recurrenceDays}
-              recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
+              recurrenceInterval={recurrenceInterval}
               monthlyDays={monthlyDays}
               monthlyRules={monthlyRules}
             />
           )}
         </View>
 
-        {/* ---- Section 5: Assign To ---- */}
+        {/* ---- Section 5: Assignees ---- */}
         {scheduleType === 'on_request' ? (
           <View style={styles.formSection}>
-            <Text style={styles.sectionTitle}>Assign To</Text>
+            <Text style={styles.sectionTitle}>Assignees</Text>
             <View style={styles.infoRow}>
               <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
               <Text style={styles.infoText}>
@@ -724,7 +752,7 @@ export default function CreateChoreScreen() {
           </View>
         ) : (
           <View style={styles.formSection}>
-            <Text style={styles.sectionTitle}>Assign To</Text>
+            <Text style={styles.sectionTitle}>Assignees</Text>
 
             {/* Same Schedule / Rotate toggle — at the top of the section.
                 Shown when 2+ members selected (recurring only, since on-request

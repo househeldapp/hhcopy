@@ -217,7 +217,9 @@ CHORES = [
         "reward_points": 20,
         "requires_approval": True,
         "schedule_type": Chore.ScheduleType.RECURRING,
-        "recurrence_pattern": Chore.RecurrencePattern.BI_WEEKLY,
+        # δ-3 #10: BI_WEEKLY enum dropped — every-other-week now expressed
+        # as WEEKLY + recurrence_interval=2.
+        "recurrence_pattern": Chore.RecurrencePattern.WEEKLY,
         "recurrence_interval": 2,
         "recurrence_days": [5],
         "complete_by_time": "17:00",
@@ -391,19 +393,35 @@ REWARDS = [
 
 
 def _chore_applies_on(chore: Chore, d: date) -> bool:
+    """Seed-time per-day predicate. Mirrors apps/chores/management/commands/
+    generate_chore_instances.py::should_generate_for_date but lives here so
+    seed_demo can call it without importing the production generator (which
+    fetches `chore.assignments` via prefetch — seed builds those rows in
+    the same atomic block this is called from).
+    """
     if chore.schedule_type != Chore.ScheduleType.RECURRING:
         return False
     pat = chore.recurrence_pattern
     if pat == Chore.RecurrencePattern.DAILY:
         return True
     if pat == Chore.RecurrencePattern.WEEKLY:
-        return d.weekday() in (chore.recurrence_days or [])
-    if pat == Chore.RecurrencePattern.BI_WEEKLY:
         if d.weekday() not in (chore.recurrence_days or []):
             return False
-        return (d.toordinal() // 7) % 2 == 0
+        interval = max(1, chore.recurrence_interval or 1)
+        if interval == 1:
+            return True
+        anchor = chore.created_at.date()
+        weeks_since = (d - anchor).days // 7
+        return weeks_since % interval == 0
     if pat == Chore.RecurrencePattern.MONTHLY:
-        return d.day in (chore.monthly_days or [])
+        if d.day not in (chore.monthly_days or []):
+            return False
+        interval = max(1, chore.recurrence_interval or 1)
+        if interval == 1:
+            return True
+        anchor = chore.created_at.date()
+        months_since = (d.year - anchor.year) * 12 + (d.month - anchor.month)
+        return months_since % interval == 0
     if pat == Chore.RecurrencePattern.CUSTOM:
         for rule in chore.monthly_rules or []:
             if d.weekday() != rule["dayOfWeek"]:

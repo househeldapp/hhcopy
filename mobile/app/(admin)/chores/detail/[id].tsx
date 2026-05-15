@@ -197,6 +197,11 @@ export default function ChoreDetailEditScreen() {
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [monthlyDays, setMonthlyDays] = useState<number[]>([1]);
   const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([{ ordinal: 1, dayOfWeek: 1 }]);
+  // δ-3 #11 — legacy detail screen (admin chore list now routes to
+  // edit/[id]). State plumbed to satisfy RecurrenceConfig's prop contract;
+  // not surfaced beyond what the legacy UI already shows.
+  const [startDate, setStartDate] = useState<string>('');
+  const [neverRecur, setNeverRecur] = useState(false);
   const [completeByTime, setCompleteByTime] = useState('11:59 PM');
   const [reminderInterval, setReminderInterval] = useState<ReminderInterval>('weekly');
 
@@ -300,11 +305,11 @@ export default function ChoreDetailEditScreen() {
   const handleSave = useCallback(() => {
     if (!chore || !name.trim()) return;
 
-    // Weekly / bi-weekly chores must have at least one day picked, otherwise
-    // the backend's instance generator silently produces zero rows.
+    // Weekly chores must have at least one day picked, otherwise the
+    // backend's instance generator silently produces zero rows.
     if (
       scheduleType === 'recurring' &&
-      (recurrencePattern === 'weekly' || recurrencePattern === 'bi_weekly') &&
+      recurrencePattern === 'weekly' &&
       recurrenceDays.length === 0
     ) {
       setToastMessage('Please select at least one day for this schedule.');
@@ -743,6 +748,10 @@ export default function ChoreDetailEditScreen() {
                 completeByTime={completeByTime}
                 monthlyDays={monthlyDays}
                 monthlyRules={monthlyRules}
+                startDate={startDate}
+                onChangeStartDate={setStartDate}
+                neverRecur={neverRecur}
+                onChangeNeverRecur={setNeverRecur}
                 onChangePattern={p => setRecurrencePattern(p as RecurrencePattern)}
                 onChangeInterval={setRecurrenceInterval}
                 onChangeDays={setRecurrenceDays}

@@ -23,7 +23,11 @@ import {
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import { useUnsavedChangesGuard } from '../../../../src/hooks';
 import { apiErrorAlert } from '../../../../src/utils/apiErrorAlert';
-import { RecurrenceConfig, SchedulePreview } from '../../../../src/components/chores';
+import {
+  RecurrenceConfig,
+  SchedulePreview,
+  ChoreStatusText,
+} from '../../../../src/components/chores';
 import {
   Avatar,
   ConfirmDialog,
@@ -127,6 +131,14 @@ export default function EditChoreScreen() {
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [monthlyDays, setMonthlyDays] = useState<number[]>([1]);
   const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([{ ordinal: 1, dayOfWeek: 1 }]);
+  const [startDate, setStartDate] = useState<string>(() => {
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  });
+  const [neverRecur, setNeverRecur] = useState(false);
   const [completeByTime, setCompleteByTime] = useState('23:59');
   const [reminderInterval, setReminderInterval] = useState<ReminderInterval>('weekly');
   const [icon, setIcon] = useState<string | null>(null);
@@ -174,6 +186,10 @@ export default function EditChoreScreen() {
       );
       setCompleteByTime(chore.completeByTime);
       setReminderInterval(chore.reminderInterval ?? 'weekly');
+      // δ-3 #11 pre-fill — backend defaults are sane (start_date backfilled
+      // from created_at on the migration; never_recur=false).
+      if (chore.startDate) setStartDate(chore.startDate);
+      setNeverRecur(chore.neverRecur);
       // Pre-populate assignees
       const sorted = [...chore.assignments].sort((a, b) => a.rotationOrder - b.rotationOrder);
       setSelectedAssignees(sorted.map(a => a.profileId));
@@ -272,11 +288,14 @@ export default function EditChoreScreen() {
     }
     setNameError('');
 
-    // Weekly / bi-weekly chores must have at least one day picked, otherwise
-    // the backend's instance generator silently produces zero rows.
+    // Weekly chores must have at least one day picked, otherwise the
+    // backend's instance generator silently produces zero rows.
+    // δ-3 #10: bi_weekly enum dropped — every-other-week is now expressed
+    // as weekly + recurrenceInterval=2 with the same validation.
     if (
       scheduleType === 'recurring' &&
-      (recurrencePattern === 'weekly' || recurrencePattern === 'bi_weekly') &&
+      !neverRecur &&
+      recurrencePattern === 'weekly' &&
       recurrenceDays.length === 0
     ) {
       setToastMessage('Please select at least one day for this schedule.');
@@ -319,12 +338,9 @@ export default function EditChoreScreen() {
         recurrenceDays: scheduleType === 'recurring' ? recurrenceDays : [],
         monthlyDays: recurrencePattern === 'monthly' ? monthlyDays : [1],
         monthlyRules: recurrencePattern === 'custom' ? monthlyRules : [],
-        recurrenceInterval:
-          scheduleType === 'recurring'
-            ? recurrencePattern === 'bi_weekly'
-              ? 2
-              : recurrenceInterval
-            : 0,
+        recurrenceInterval: scheduleType === 'recurring' ? recurrenceInterval : 0,
+        startDate,
+        neverRecur,
         completeByTime,
         oneTimeDate: null,
         reminderInterval,
@@ -345,6 +361,7 @@ export default function EditChoreScreen() {
     }
   }, [
     name,
+    icon,
     description,
     effortLevel,
     rewardPoints,
@@ -355,6 +372,8 @@ export default function EditChoreScreen() {
     recurrenceDays,
     monthlyDays,
     monthlyRules,
+    startDate,
+    neverRecur,
     completeByTime,
     reminderInterval,
     room,
@@ -412,6 +431,14 @@ export default function EditChoreScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        {/* Bryson #1 chore-level status — under the header so it reads as
+            a status summary for the chore being edited. */}
+        {chore?.statusSummary ? (
+          <View style={styles.statusSummaryRow}>
+            <ChoreStatusText statusSummary={chore.statusSummary} variant="bodySmall" />
+          </View>
+        ) : null}
+
         {/* ---- Section 1: Name & Description ---- */}
         <View style={styles.formSection}>
           <Text style={styles.sectionTitle}>Name & Description</Text>
@@ -542,9 +569,9 @@ export default function EditChoreScreen() {
           </View>
         </View>
 
-        {/* ---- Section 2: Effort & Points ---- */}
+        {/* ---- Section 2: Points & Effort ---- */}
         <View style={styles.formSection}>
-          <Text style={styles.sectionTitle}>Effort & Points</Text>
+          <Text style={styles.sectionTitle}>Points & Effort</Text>
 
           {/* Effort Level */}
           <View style={styles.fieldGroup}>
@@ -678,24 +705,28 @@ export default function EditChoreScreen() {
             ))}
           </View>
 
-          {/* Recurring config */}
-          {scheduleType === 'recurring' && (
-            <RecurrenceConfig
-              scheduleType={scheduleType}
-              recurrencePattern={recurrencePattern}
-              recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
-              recurrenceDays={recurrenceDays}
-              completeByTime={completeByTime}
-              monthlyDays={monthlyDays}
-              monthlyRules={monthlyRules}
-              onChangePattern={p => setRecurrencePattern(p as RecurrencePattern)}
-              onChangeInterval={setRecurrenceInterval}
-              onChangeDays={setRecurrenceDays}
-              onChangeTime={setCompleteByTime}
-              onChangeMonthlyDays={setMonthlyDays}
-              onChangeMonthlyRules={setMonthlyRules}
-            />
-          )}
+          {/* δ-3 #11: RecurrenceConfig renders for BOTH schedule types
+              now — start_date picker + Never pill at the top, pattern
+              picker hides when neverRecur is checked. */}
+          <RecurrenceConfig
+            scheduleType={scheduleType}
+            recurrencePattern={recurrencePattern}
+            recurrenceInterval={recurrenceInterval}
+            recurrenceDays={recurrenceDays}
+            completeByTime={completeByTime}
+            monthlyDays={monthlyDays}
+            monthlyRules={monthlyRules}
+            startDate={startDate}
+            onChangeStartDate={setStartDate}
+            neverRecur={neverRecur}
+            onChangeNeverRecur={setNeverRecur}
+            onChangePattern={p => setRecurrencePattern(p as RecurrencePattern)}
+            onChangeInterval={setRecurrenceInterval}
+            onChangeDays={setRecurrenceDays}
+            onChangeTime={setCompleteByTime}
+            onChangeMonthlyDays={setMonthlyDays}
+            onChangeMonthlyRules={setMonthlyRules}
+          />
 
           {/* On-Request config */}
           {scheduleType === 'on_request' && (
@@ -729,22 +760,22 @@ export default function EditChoreScreen() {
           )}
 
           {/* Schedule Preview */}
-          {scheduleType === 'recurring' && (
+          {scheduleType === 'recurring' && !neverRecur && (
             <SchedulePreview
               scheduleType={scheduleType}
               recurrencePattern={recurrencePattern}
               recurrenceDays={recurrenceDays}
-              recurrenceInterval={recurrencePattern === 'bi_weekly' ? 2 : recurrenceInterval}
+              recurrenceInterval={recurrenceInterval}
               monthlyDays={monthlyDays}
               monthlyRules={monthlyRules}
             />
           )}
         </View>
 
-        {/* ---- Section 5: Assign To ---- */}
+        {/* ---- Section 5: Assignees ---- */}
         {scheduleType === 'on_request' ? (
           <View style={styles.formSection}>
-            <Text style={styles.sectionTitle}>Assign To</Text>
+            <Text style={styles.sectionTitle}>Assignees</Text>
             <View style={styles.infoRow}>
               <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
               <Text style={styles.infoText}>
@@ -754,7 +785,7 @@ export default function EditChoreScreen() {
           </View>
         ) : (
           <View style={styles.formSection}>
-            <Text style={styles.sectionTitle}>Assign To</Text>
+            <Text style={styles.sectionTitle}>Assignees</Text>
 
             {/* Same Schedule / Rotate toggle — at the top of the section. Hidden
                 for the on-request branch above. */}
@@ -1005,6 +1036,11 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
     gap: Spacing.sm,
     ...Shadows.sm,
+  } as ViewStyle,
+  statusSummaryRow: {
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    marginBottom: Spacing.sm,
   } as ViewStyle,
   sectionTitle: {
     fontSize: 18,
