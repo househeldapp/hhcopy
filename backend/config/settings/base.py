@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from corsheaders.defaults import default_headers
 
 # Build paths
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -190,6 +191,12 @@ SIMPLE_JWT = {
 # CORS Settings
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
 CORS_ALLOW_CREDENTIALS = True
+# django-cors-headers' default_headers list omits our two custom headers,
+# so preflight rejects them and the browser silently aborts the actual
+# request. The frontend axios interceptor at mobile/src/services/api.ts:127
+# always attaches X-Admin-Token when a token is stored, and the
+# ResetDemoView (backend/apps/users/views.py:416) reads X-Demo-Reset-Token.
+CORS_ALLOW_HEADERS = (*default_headers, "x-admin-token", "x-demo-reset-token")
 
 # Cloudinary Settings
 CLOUDINARY_STORAGE = {
