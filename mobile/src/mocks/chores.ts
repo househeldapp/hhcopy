@@ -41,6 +41,9 @@ export const mockChores: Chore[] = [
       { profileId: 'p-004', rotationOrder: 1, timesAssigned: 11, lastAssigned: null },
       { profileId: 'p-001', rotationOrder: 2, timesAssigned: 3, lastAssigned: null },
     ],
+    startDate: '2026-01-01',
+    neverRecur: false,
+    statusSummary: null,
     createdAt: '2026-01-15T10:00:00Z',
   },
   {
@@ -70,6 +73,9 @@ export const mockChores: Chore[] = [
       { profileId: 'p-003', rotationOrder: 0, timesAssigned: 30, lastAssigned: today },
       { profileId: 'p-004', rotationOrder: 0, timesAssigned: 28, lastAssigned: today },
     ],
+    startDate: '2026-01-01',
+    neverRecur: false,
+    statusSummary: null,
     createdAt: '2026-01-15T10:00:00Z',
   },
   {
@@ -100,6 +106,9 @@ export const mockChores: Chore[] = [
       { profileId: 'p-004', rotationOrder: 1, timesAssigned: 7, lastAssigned: null },
       { profileId: 'p-002', rotationOrder: 2, timesAssigned: 4, lastAssigned: today },
     ],
+    startDate: '2026-01-01',
+    neverRecur: false,
+    statusSummary: null,
     createdAt: '2026-01-20T10:00:00Z',
   },
   {
@@ -130,6 +139,9 @@ export const mockChores: Chore[] = [
       { id: 'cl-012', description: 'Vacuum under couch cushions', order: 2 },
     ],
     assignments: [{ profileId: 'p-003', rotationOrder: 0, timesAssigned: 3, lastAssigned: null }],
+    startDate: '2026-01-01',
+    neverRecur: false,
+    statusSummary: null,
     createdAt: '2026-01-25T10:00:00Z',
   },
   {
@@ -143,7 +155,7 @@ export const mockChores: Chore[] = [
     requiresPhoto: false,
     requiresApproval: true,
     scheduleType: 'recurring',
-    recurrencePattern: 'bi_weekly',
+    recurrencePattern: 'weekly',
     recurrenceDays: [6],
     monthlyDays: [1],
     monthlyRules: [],
@@ -156,6 +168,9 @@ export const mockChores: Chore[] = [
     isActive: true,
     checklist: [],
     assignments: [{ profileId: 'p-004', rotationOrder: 0, timesAssigned: 4, lastAssigned: null }],
+    startDate: '2026-01-01',
+    neverRecur: false,
+    statusSummary: null,
     createdAt: '2026-02-01T10:00:00Z',
   },
   {
@@ -191,6 +206,9 @@ export const mockChores: Chore[] = [
       { profileId: 'p-003', rotationOrder: 0, timesAssigned: 1, lastAssigned: null },
       { profileId: 'p-004', rotationOrder: 1, timesAssigned: 1, lastAssigned: null },
     ],
+    startDate: '2026-01-01',
+    neverRecur: false,
+    statusSummary: null,
     createdAt: '2026-02-01T10:00:00Z',
   },
   {
@@ -217,6 +235,9 @@ export const mockChores: Chore[] = [
     isActive: true,
     checklist: [],
     assignments: [],
+    startDate: '2026-01-01',
+    neverRecur: false,
+    statusSummary: null,
     createdAt: '2026-02-05T10:00:00Z',
   },
   {
@@ -243,6 +264,9 @@ export const mockChores: Chore[] = [
     isActive: true,
     checklist: [],
     assignments: [],
+    startDate: '2026-01-01',
+    neverRecur: false,
+    statusSummary: null,
     createdAt: '2026-02-05T10:00:00Z',
   },
   {
@@ -273,6 +297,9 @@ export const mockChores: Chore[] = [
       { id: 'cl-032', description: 'Organize shelves', order: 2 },
     ],
     assignments: [{ profileId: 'p-004', rotationOrder: 0, timesAssigned: 0, lastAssigned: null }],
+    startDate: '2026-01-01',
+    neverRecur: false,
+    statusSummary: null,
     createdAt: '2026-02-20T10:00:00Z',
   },
   {
@@ -298,6 +325,9 @@ export const mockChores: Chore[] = [
     isActive: true,
     checklist: [],
     assignments: [{ profileId: 'p-003', rotationOrder: 0, timesAssigned: 2, lastAssigned: null }],
+    startDate: '2026-01-01',
+    neverRecur: false,
+    statusSummary: null,
     createdAt: '2026-03-01T10:00:00Z',
   },
 ];

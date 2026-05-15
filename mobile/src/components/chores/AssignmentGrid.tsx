@@ -43,9 +43,10 @@ function getScheduleSummary(chore: Chore): string {
           ? 'Every day'
           : `Every ${chore.recurrenceInterval} days`;
       }
-      if (chore.recurrencePattern === 'weekly' || chore.recurrencePattern === 'bi_weekly') {
+      if (chore.recurrencePattern === 'weekly') {
         const days = chore.recurrenceDays.map(d => WEEKDAYS[d]).join(', ');
-        const prefix = chore.recurrencePattern === 'bi_weekly' ? 'Bi-weekly' : 'Weekly';
+        const prefix =
+          chore.recurrenceInterval > 1 ? `Every ${chore.recurrenceInterval} weeks` : 'Weekly';
         return `${prefix}: ${days || 'No days set'}`;
       }
       if (chore.recurrencePattern === 'monthly') {

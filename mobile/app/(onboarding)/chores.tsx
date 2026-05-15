@@ -118,6 +118,8 @@ export default function OnboardingChoresScreen() {
             monthlyDays: [1],
             monthlyRules: [],
             recurrenceInterval: 1,
+            startDate: new Date().toISOString().slice(0, 10),
+            neverRecur: false,
             completeByTime: '23:59',
             oneTimeDate: null,
             reminderInterval: 'weekly',
@@ -127,6 +129,7 @@ export default function OnboardingChoresScreen() {
             checklist: [],
             assignments,
             createdAt: new Date().toISOString(),
+            statusSummary: null,
           };
           return createChore(chore);
         })

@@ -29,11 +29,13 @@ interface ApiChore {
   requires_photo: boolean;
   requires_approval: boolean;
   schedule_type: 'recurring' | 'on_request';
-  recurrence_pattern: '' | 'daily' | 'weekly' | 'bi_weekly' | 'monthly' | 'custom';
+  recurrence_pattern: '' | 'daily' | 'weekly' | 'monthly' | 'custom';
   recurrence_days: number[];
   monthly_days: number[];
   monthly_rules: { ordinal: number; dayOfWeek: number }[];
   recurrence_interval: number;
+  start_date: string | null;
+  never_recur: boolean;
   complete_by_time: string;
   one_time_date: string | null;
   reminder_interval: 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'never';
@@ -44,6 +46,11 @@ interface ApiChore {
   created_at: string;
   checklist: ApiChecklistItem[];
   assignments: ApiChoreAssignment[];
+  status_summary:
+    | { state: 'upcoming'; days_to_due: number }
+    | { state: 'assigned'; assignee_names: string[] }
+    | { state: 'needs_assignment'; days_overdue: number }
+    | null;
 }
 
 interface ApiChoreInstance {
@@ -109,6 +116,8 @@ export function mapApiChoreToChore(c: ApiChore): Chore {
     monthlyDays: c.monthly_days,
     monthlyRules: c.monthly_rules,
     recurrenceInterval: c.recurrence_interval,
+    startDate: c.start_date,
+    neverRecur: c.never_recur,
     completeByTime: c.complete_by_time.slice(0, 5),
     oneTimeDate: c.one_time_date,
     reminderInterval: c.reminder_interval ?? 'weekly',
@@ -118,6 +127,13 @@ export function mapApiChoreToChore(c: ApiChore): Chore {
     checklist: c.checklist.map(mapChecklistItem),
     assignments: c.assignments.map(mapAssignment),
     createdAt: c.created_at,
+    statusSummary: c.status_summary
+      ? c.status_summary.state === 'upcoming'
+        ? { state: 'upcoming', daysToDue: c.status_summary.days_to_due }
+        : c.status_summary.state === 'assigned'
+          ? { state: 'assigned', assigneeNames: c.status_summary.assignee_names }
+          : { state: 'needs_assignment', daysOverdue: c.status_summary.days_overdue }
+      : null,
   };
 }
 

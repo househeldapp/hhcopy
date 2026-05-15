@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 
 from django.db import models
+from django.utils import timezone
 
 
 class Chore(models.Model):
@@ -13,7 +14,6 @@ class Chore(models.Model):
     class RecurrencePattern(models.TextChoices):
         DAILY = "daily", "Daily"
         WEEKLY = "weekly", "Weekly"
-        BI_WEEKLY = "bi_weekly", "Bi-Weekly"
         MONTHLY = "monthly", "Monthly"
         CUSTOM = "custom", "Custom"
 
@@ -48,6 +48,18 @@ class Chore(models.Model):
     monthly_days = models.JSONField(default=list, blank=True)
     monthly_rules = models.JSONField(default=list, blank=True)
     recurrence_interval = models.PositiveIntegerField(default=1)
+
+    # δ-3 #11: start_date is the earliest date the chore can generate an
+    # instance. Defaults to today on create; backfilled to created_at::date
+    # for pre-existing chores via the migration. The generator skips dates
+    # before start_date even if the pattern would otherwise match.
+    start_date = models.DateField(null=True, blank=True)
+    # δ-3 #11: when True, the generator skips this chore entirely. Pairs
+    # with the "Never" pill in the schedule UI — on_request chores get
+    # this set to True by default in the create flow so they don't fire
+    # auto-recurring instances, while still allowing on-demand kid_request
+    # generation through the same model.
+    never_recur = models.BooleanField(default=False)
 
     complete_by_time = models.TimeField(default="23:59")
     one_time_date = models.DateField(null=True, blank=True)
@@ -87,6 +99,62 @@ class Chore(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name} ({self.household.name})"
+
+    @property
+    def status_summary(self) -> dict | None:
+        """Bryson #1 status text — chore-level 3-state surface.
+
+        Returns one of:
+          {state: 'upcoming',         days_to_due: int}                    # State C
+          {state: 'assigned',         assignee_names: list[str]}           # State A
+          {state: 'needs_assignment', days_overdue: int}                   # State B
+
+        On-request chores return None — they use the per-instance countdown
+        rendering in the existing chore card meta row, not this 3-state
+        logic (per Bryson scope clarification).
+
+        Priority order is C → A → B: an upcoming instance always wins
+        ("Due Today" beats "Assigned"). When no future instance exists,
+        having assignees wins ("Assigned" beats "Needs Assignment"). When
+        neither future instance nor assignees exist, the chore is overdue
+        and needs assignment.
+
+        "Days overdue" counts from the latest active instance's due_date,
+        falling back to created_at.date() for chores that have never
+        generated an instance.
+        """
+        if self.schedule_type == self.ScheduleType.ON_REQUEST:
+            return None
+
+        today = timezone.now().date()
+        # Cheapest first: find the next upcoming instance.
+        next_upcoming = (
+            self.instances.filter(due_date__gte=today)
+            .exclude(status=ChoreInstance.Status.APPROVED)
+            .order_by("due_date")
+            .first()
+        )
+        if next_upcoming:
+            return {
+                "state": "upcoming",
+                "days_to_due": (next_upcoming.due_date - today).days,
+            }
+
+        # No future instance. If assignees exist, the chore is healthy
+        # (Bryson State A) — they'll get the next cron-generated instance.
+        assignee_names = [a.profile.name for a in self.assignments.all().order_by("rotation_order")]
+        if assignee_names:
+            return {"state": "assigned", "assignee_names": assignee_names}
+
+        # No future instance + no assignees → overdue with no plan.
+        # Count from the latest past active instance's due_date, falling
+        # back to the chore's own created_at for never-fired chores.
+        latest_active = self.instances.exclude(status=ChoreInstance.Status.APPROVED).order_by("-due_date").first()
+        anchor = latest_active.due_date if latest_active else self.created_at.date()
+        return {
+            "state": "needs_assignment",
+            "days_overdue": max(0, (today - anchor).days),
+        }
 
 
 class ChecklistItem(models.Model):

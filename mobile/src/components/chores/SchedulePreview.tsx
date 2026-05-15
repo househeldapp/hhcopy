@@ -47,8 +47,11 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
             isScheduled = recurrenceInterval > 0 && i % recurrenceInterval === 0;
             break;
           case 'weekly':
-          case 'bi_weekly':
-            isScheduled = recurrenceDays.includes(dayOfWeek);
+            // δ-3 #10: weekly + recurrenceInterval=2 replaces former
+            // bi_weekly. Anchor on today + i, modulo interval-weeks.
+            isScheduled =
+              recurrenceDays.includes(dayOfWeek) &&
+              (recurrenceInterval <= 1 || Math.floor(i / 7) % recurrenceInterval === 0);
             break;
           case 'monthly':
             isScheduled = monthlyDays.includes(getDate(d));
@@ -84,8 +87,9 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
 
   const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-  const biWeeklyDescription =
-    recurrencePattern === 'bi_weekly' && recurrenceDays.length > 0
+  // δ-3 #10: "Every other X" surfaces as weekly + recurrenceInterval=2.
+  const everyOtherDescription =
+    recurrencePattern === 'weekly' && recurrenceInterval === 2 && recurrenceDays.length > 0
       ? `Every other ${recurrenceDays.map(d => DAY_NAMES[d]).join(', ')}`
       : null;
 
@@ -95,9 +99,9 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
         <Text variant="bodySmall" weight="semiBold">
           Schedule Preview
         </Text>
-        {biWeeklyDescription && (
+        {everyOtherDescription && (
           <Text variant="caption" color={Colors.textTertiary}>
-            {biWeeklyDescription}
+            {everyOtherDescription}
           </Text>
         )}
         <Text variant="caption" color={Colors.textTertiary}>

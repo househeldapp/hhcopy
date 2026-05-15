@@ -98,7 +98,7 @@ export interface RecentActivity {
 }
 
 export type ScheduleType = 'recurring' | 'on_request';
-export type RecurrencePattern = 'daily' | 'weekly' | 'bi_weekly' | 'monthly' | 'custom';
+export type RecurrencePattern = 'daily' | 'weekly' | 'monthly' | 'custom';
 export type ReminderInterval = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'never';
 
 export interface ChecklistItem {
@@ -119,6 +119,11 @@ export interface ChoreAssignment {
   lastAssigned: string | null;
 }
 
+export type ChoreStatusSummary =
+  | { state: 'upcoming'; daysToDue: number }
+  | { state: 'assigned'; assigneeNames: string[] }
+  | { state: 'needs_assignment'; daysOverdue: number };
+
 export interface Chore {
   id: string;
   name: string;
@@ -135,6 +140,12 @@ export interface Chore {
   monthlyDays: number[]; // 1-28 for simplified monthly (multi-select)
   monthlyRules: MonthlyRule[]; // for custom pattern
   recurrenceInterval: number;
+  // δ-3 #11: earliest date the chore can generate an instance. yyyy-MM-dd.
+  // Backfilled to created_at::date for pre-existing chores.
+  startDate: string | null;
+  // δ-3 #11: when true, generator skips this chore. On-request chores
+  // ship with this set to true by default in the create flow.
+  neverRecur: boolean;
   completeByTime: string;
   oneTimeDate?: string | null; // yyyy-MM-dd, only used when scheduleType === 'on_request'
   reminderInterval: ReminderInterval; // on-request cadence; default 'weekly'
@@ -144,6 +155,9 @@ export interface Chore {
   checklist: ChecklistItem[];
   assignments: ChoreAssignment[];
   createdAt: string;
+  // Chore-level 3-state status (Bryson #1). Null for on_request chores
+  // which use the per-instance countdown rendering instead.
+  statusSummary: ChoreStatusSummary | null;
 }
 
 // Tutorial & Subscription types (M4)
