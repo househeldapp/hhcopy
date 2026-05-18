@@ -19,6 +19,7 @@
       }
     },
     "production": {
+      "channel": "production",
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_API_URL": "https://househeld-api-benmore-5d053c039ffc.herokuapp.com"
