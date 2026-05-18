@@ -11,15 +11,15 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.househeld.app",
-      "buildNumber": "1.0.0"
+      "bundleIdentifier": "com.benmore.househeld",
+      "buildNumber": "1"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "com.househeld.app",
+      "package": "com.benmore.househeld",
       "versionCode": 1
     },
     "web": {
