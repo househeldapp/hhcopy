@@ -23,6 +23,12 @@
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "appleId": "House-Held@outlook.com",
+        "ascAppId": "6769126579",
+        "appleTeamId": "A47HC88C6D"
+      }
+    }
   }
 }
