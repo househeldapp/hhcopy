@@ -19,10 +19,20 @@
       }
     },
     "production": {
-      "autoIncrement": true
+      "channel": "production",
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://househeld-api-benmore-5d053c039ffc.herokuapp.com"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "appleId": "House-Held@outlook.com",
+        "ascAppId": "6769126579",
+        "appleTeamId": "A47HC88C6D"
+      }
+    }
   }
 }
