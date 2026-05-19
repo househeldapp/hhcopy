@@ -10,18 +10,25 @@ import { IconButton } from './IconButton';
 import { Text } from './Text';
 import { useProfileStore, useNotificationStore } from '../../stores';
 
-// Pre-meeting design polish (S1): right-side cluster reduced to bell-only.
-// Streak chip and gear icon both removed — streak now lives inline in
-// the hero summary row (mobile/app/(app)/index.tsx), and the gear-
-// equivalent path lives inside the Profile tab. Avatar tap continues to
-// route to /profile-select with the swap-horizontal badge as discovery.
+// Right-side cluster: bell + gear. Streak chip removed in PR #153 (S1
+// pre-meeting polish) — streak now lives inline in the hero summary row
+// (mobile/app/(app)/index.tsx). Gear was also removed in #153 on the
+// assumption that avatar tap routes to Settings, but avatar tap opens
+// /profile-select (the profile switcher, per δ-2 QA #2), so that
+// removal left no path to Household Settings from home. Gear restored
+// here adjacent to the bell.
 export function TabHeader() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
   const unreadCount = useNotificationStore(s => s.unreadCount);
 
+  const isAdmin = activeProfile?.role === 'admin';
   const greetingName = activeProfile?.name ?? 'there';
   const todayLabel = format(new Date(), 'EEEE, MMMM d');
+
+  const handleSettings = () => {
+    router.push((isAdmin ? '/(admin)' : '/(app)/profile') as Href);
+  };
 
   return (
     <View style={styles.row}>
@@ -64,6 +71,12 @@ export function TabHeader() {
           />
           {unreadCount > 0 && <View style={styles.bellDot} />}
         </View>
+        <IconButton
+          icon="settings-outline"
+          size={40}
+          color={Colors.textPrimary}
+          onPress={handleSettings}
+        />
       </View>
     </View>
   );
