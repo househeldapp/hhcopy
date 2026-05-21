@@ -809,6 +809,11 @@ const styles = StyleSheet.create({
   },
   listRowEmoji: {
     fontSize: 22,
+    // iOS emoji glyphs need lineHeight ≈ 1.2× fontSize to avoid the top/
+    // bottom of the glyph being clipped by the line box (same fix the
+    // shared EmojiIcon component applies — see src/components/ui/EmojiIcon.tsx).
+    lineHeight: 27,
+    textAlign: 'center',
   },
   listRowInfo: {
     flex: 1,
@@ -994,6 +999,8 @@ const styles = StyleSheet.create({
   },
   popupEmoji: {
     fontSize: 48,
+    lineHeight: 58,
+    textAlign: 'center',
   },
   detailRow: {
     flexDirection: 'row',

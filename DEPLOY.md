@@ -272,7 +272,82 @@ heroku pg:backups:restore <backup-id> --app "$APP"
 
 ---
 
-## 11. Reference
+## 11. Release cycle — canonical flow
+
+Every change ships through the same five steps regardless of size. Even
+a one-line CSS fix follows this; the saved 30 seconds from "OTA from
+`develop` just this once" are not worth the operational drift between
+what `git log main` shows and what's running on phones.
+
+```
+1. Feature/hotfix PR → develop          (Claude opens, Leke merges)
+2. Release PR develop → main            (Claude opens, Leke merges)
+3. heroku subtree push                  (only if backend changed)
+4. eas update --branch production       (Node 22+; from main's code)
+5. Verify + tell tester to force-quit
+```
+
+**Why `main` is the only deploy source:** Heroku reads from the
+`backend/` subtree of `main` via `git subtree push`, and the
+TestFlight build (#155 onward) compiles from `main`. Publishing an
+EAS update from `develop` while the TestFlight build came from `main`
+leaves the running JS bundle on phones with no matching commit on any
+shipped branch — bisecting a production bug, blaming a regression, or
+reverting to a known-good state all break.
+
+**Step-by-step:**
+
+1. **Feature/hotfix PR → develop.** Branch off `develop` (`feature/<name>`,
+   `fix/<name>`, `hotfix/<name>`). PR uses `docs/PR_TEMPLATE.md`. CI must
+   pass (lint, type-check, format). Leke merges via squash.
+
+2. **Release PR develop → main.** Open immediately after step 1 — don't
+   batch unless there are multiple PRs ready. Body lists every bundled
+   PR with a one-line summary. Note any backend migrations that will
+   auto-apply via `Procfile`. Leke merges via squash.
+
+3. **Heroku deploy (backend only).** From the post-merge `main`:
+
+   ```bash
+   git checkout main && git pull --ff-only origin main
+   APP=househeld-api-benmore
+   git subtree push --prefix=backend \
+     "https://heroku:$(heroku auth:token)@git.heroku.com/$APP.git" \
+     main
+   ```
+
+   The `Procfile` release phase runs `python manage.py migrate --noinput`
+   automatically — no separate `heroku run migrate` call needed unless
+   the release phase fails. Verify with `heroku releases --app $APP`.
+
+4. **EAS Update (frontend OTA).** Node 22+ required (default shell may
+   resolve to Node 19, which fails the export with
+   `configs.toReversed is not a function`):
+
+   ```bash
+   source ~/.nvm/nvm.sh && nvm use 22.22.2
+   cd mobile
+   eas update --branch production \
+     --message "<short description of what shipped>" \
+     --non-interactive
+   ```
+
+   `production` is the EAS Update channel for TestFlight builds (per
+   `eas.json::build.production.channel`). Not `preview` — that's for
+   internal-distribution dev builds.
+
+5. **Verify + notify.** Confirm the EAS update group ID, Heroku
+   release version, then ping the tester to **force-quit and reopen**
+   the TestFlight app. First reopen usually downloads the update;
+   sometimes a second reopen is needed to apply it.
+
+**Rollback model:** `git revert <sha>` on `main` → re-deploy via steps
+3 + 4. Both Heroku and OTA roll back together. Section 10 covers the
+Heroku-only rollback variant when the bug is purely backend.
+
+---
+
+## 12. Reference
 
 - `backend/app.json` — Heroku manifest (canonical env-var list).
 - `backend/Procfile` — release phase + web dyno command.
