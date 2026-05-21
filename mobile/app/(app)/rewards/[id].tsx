@@ -326,6 +326,7 @@ const styles = StyleSheet.create({
   },
   iconLarge: {
     fontSize: 64,
+    lineHeight: 77,
   },
   detailCard: {
     backgroundColor: Colors.surface,

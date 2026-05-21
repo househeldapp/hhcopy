@@ -92,6 +92,15 @@ export default function KidRequestScreen() {
         useToastStore.getState().show('You can only cancel your own requests', 'error');
       } else if (status === 400) {
         useToastStore.getState().show('This request can no longer be cancelled', 'error');
+      } else if (status === 404) {
+        // Stale local state — instance was already deleted server-side
+        // (e.g. parent accepted/declined, or another device cancelled).
+        // Quietly evict from the local store so the row stops showing as
+        // "Cancel" and switches back to "Request".
+        useChoreStore.setState(state => ({
+          choreInstances: state.choreInstances.filter(ci => ci.id !== instanceId),
+        }));
+        useToastStore.getState().show('Request already removed', 'info');
       } else {
         apiErrorAlert(err, 'Could not cancel chore');
       }
@@ -156,6 +165,7 @@ export default function KidRequestScreen() {
                     onPress={() => handleCancel(mine.id)}
                     disabled={busy}
                     accessibilityRole="button"
+                    hitSlop={12}
                   >
                     <Text variant="caption" weight="semiBold" color={Colors.white}>
                       {busy ? '…' : 'Cancel'}
@@ -167,6 +177,7 @@ export default function KidRequestScreen() {
                     onPress={() => handleRequest(c.id)}
                     disabled={busy}
                     accessibilityRole="button"
+                    hitSlop={12}
                   >
                     <Text variant="caption" weight="semiBold" color={Colors.white}>
                       {busy ? '…' : 'Request'}
@@ -199,11 +210,17 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: BorderRadius.md,
   },
-  icon: { fontSize: 28 },
+  // iOS emoji glyphs need lineHeight ≈ 1.2× fontSize to avoid the line
+  // box clipping the top/bottom — matches the shared EmojiIcon component
+  // pattern and the PR #160 fix on the Approvals screen.
+  icon: { fontSize: 28, lineHeight: 34, textAlign: 'center' },
   rowText: { flex: 1 },
   cta: {
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
+    // Spacing.sm (12) instead of xs (8) lifts the tap height above the
+    // iOS 44pt guideline. Pair with hitSlop on the Pressable so the
+    // tappable area extends past the visual bounds for finger forgiveness.
+    paddingVertical: Spacing.sm,
     backgroundColor: Colors.primary,
     borderRadius: BorderRadius.md,
     minWidth: 76,
