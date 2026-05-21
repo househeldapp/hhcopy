@@ -8,6 +8,7 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
 import { useUnsavedChangesGuard } from '../../../src/hooks';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
+import { pointsToDollars } from '../../../src/utils/conversions';
 import { Avatar, Button, SegmentedToggle, Text, ToggleSwitch } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import {
@@ -480,7 +481,7 @@ export default function AllowanceSettingsScreen() {
             <Text style={styles.sectionTitle}>Per-User Amounts</Text>
             {members.map(member => {
               const amount = amounts[member.id] ?? 0;
-              const dollarValue = (amount / 10).toFixed(2);
+              const dollarValue = pointsToDollars(amount);
               return (
                 <View key={member.id} style={styles.userRow}>
                   <Avatar

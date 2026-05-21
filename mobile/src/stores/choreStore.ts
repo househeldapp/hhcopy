@@ -28,7 +28,7 @@ interface ChoreState {
   chores: Chore[];
   choreInstances: ChoreInstance[];
   activeTab: 'today' | 'upcoming' | 'completed';
-  sortBy: 'status' | 'room' | 'category' | 'all';
+  sortBy: 'status' | 'room' | 'category';
   searchQuery: string;
   loading: boolean;
   lastInstanceGeneration: number;
@@ -37,7 +37,7 @@ interface ChoreState {
   load: () => Promise<void>;
   loadFromApi: () => Promise<void>;
   setActiveTab: (tab: 'today' | 'upcoming' | 'completed') => void;
-  setSortBy: (sort: 'status' | 'room' | 'category' | 'all') => void;
+  setSortBy: (sort: 'status' | 'room' | 'category') => void;
   setSearchQuery: (query: string) => void;
   completeChore: (
     instanceId: string,

@@ -157,6 +157,7 @@ export default function CreateChoreScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [toastType, setToastType] = useState<'success' | 'error'>('success');
 
   // Guard back-navigation while the form has meaningful state. We don't
   // compare every field — just the high-signal ones that indicate
@@ -276,6 +277,18 @@ export default function CreateChoreScreen() {
     // array built later in this function.
     if (selectedAssignees.length === 0) {
       setToastMessage('Please assign this chore to at least one person.');
+      setToastType('error');
+      setToastVisible(true);
+      return;
+    }
+
+    // QA Wave 3 #18: recurring + Never is logically incoherent — backend
+    // accepts it but generates zero instances, leaving the chore unusable.
+    // Block at save time with the same toast pattern as the day-of-week
+    // validation below.
+    if (scheduleType === 'recurring' && neverRecur) {
+      setToastMessage('Recurring chores must have a recurrence pattern selected.');
+      setToastType('error');
       setToastVisible(true);
       return;
     }
@@ -291,6 +304,7 @@ export default function CreateChoreScreen() {
       recurrenceDays.length === 0
     ) {
       setToastMessage('Please select at least one day for this schedule.');
+      setToastType('error');
       setToastVisible(true);
       return;
     }
@@ -300,6 +314,7 @@ export default function CreateChoreScreen() {
     // committed (mirrors the add-members.tsx draft guard pattern).
     if (checklist.some(c => c.description.trim() === '')) {
       setToastMessage('You have an empty checklist step. Fill it in or remove it before saving.');
+      setToastType('error');
       setToastVisible(true);
       return;
     }
@@ -348,6 +363,7 @@ export default function CreateChoreScreen() {
     try {
       await createChore(newChore);
       setToastMessage('Chore created successfully!');
+      setToastType('success');
       setToastVisible(true);
       // Intentionally do NOT setSubmitting(false) on success — the screen
       // unmounts via the setTimeout below, and re-enabling the button
@@ -928,7 +944,7 @@ export default function CreateChoreScreen() {
 
       <Toast
         message={toastMessage}
-        type="success"
+        type={toastType}
         visible={toastVisible}
         onHide={() => setToastVisible(false)}
       />

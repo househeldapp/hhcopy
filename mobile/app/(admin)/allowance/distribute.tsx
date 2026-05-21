@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useAllowanceStore } from '../../../src/stores';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
+import { pointsToDollars } from '../../../src/utils/conversions';
 import { Avatar, Chip, ScreenHero, Text } from '../../../src/components/ui';
 
 export default function AllowanceDistribution() {
@@ -92,7 +93,7 @@ export default function AllowanceDistribution() {
           Current Period
         </Text>
         {pendingPayments.map(payment => {
-          const dollarValue = (payment.amount / 10).toFixed(2);
+          const dollarValue = pointsToDollars(payment.amount);
           return (
             <View key={payment.id} style={styles.paymentCard}>
               <View style={styles.paymentHeader}>

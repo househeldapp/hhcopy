@@ -8,7 +8,7 @@ Creates:
   - 12 chores (mix of recurring + on-request, varied patterns)
   - ~90 chore instances across 14 past days + today + 7 upcoming days
     (approved, awaiting_approval, rejected, pending_request, upcoming)
-  - 10 rewards spanning the full pricing curve (100 pts = $1)
+  - 13 rewards spanning the full pricing curve (10 pts = $1)
   - 8 redemptions (pending, approved, denied)
   - Allowance config + history
   - Notifications + XP transactions + badges for the recent history
@@ -353,7 +353,7 @@ REWARDS = [
         "name": "Friend Sleepover",
         "icon": "🛏️",
         "description": "Have a friend stay overnight.",
-        "price": 80,
+        "price": 120,
         "requires_approval": True,
         "requires_scheduling": True,
         "limit_period": "monthly",
@@ -383,11 +383,41 @@ REWARDS = [
         "name": "New Toy",
         "icon": "🧸",
         "description": "Tangible. Monthly cap.",
-        "price": 120,
+        "price": 80,
         "requires_approval": True,
         "requires_scheduling": False,
         "limit_period": "monthly",
         "limit_count": 1,
+    },
+    {
+        "name": "Clothing Item",
+        "icon": "👕",
+        "description": "Tangible. Monthly cap.",
+        "price": 150,
+        "requires_approval": True,
+        "requires_scheduling": False,
+        "limit_period": "monthly",
+        "limit_count": 1,
+    },
+    {
+        "name": "Savings Deposit",
+        "icon": "🏦",
+        "description": "Saved to your bank. 10 pts = $1.",
+        "price": 350,
+        "requires_approval": True,
+        "requires_scheduling": False,
+        "limit_period": "monthly",
+        "limit_count": 2,
+    },
+    {
+        "name": "Skip One Chore",
+        "icon": "⏭️",
+        "description": "Skip one chore this week.",
+        "price": 100,
+        "requires_approval": True,
+        "requires_scheduling": False,
+        "limit_period": "monthly",
+        "limit_count": 2,
     },
 ]
 

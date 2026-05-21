@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Pressable, TextInput, StyleSheet, ActivityIndicator, Platform } from 'react-native';
 import { usePathname } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Shadows } from '../constants';
 import { Button, Modal, Text } from './ui';
@@ -9,6 +10,16 @@ import { useAuthStore } from '../stores';
 
 type State = 'idle' | 'submitting' | 'success' | 'error';
 
+// Routes that show the floating pill tab bar — FAB needs the larger
+// bottom offset to clear it. Exact-match against usePathname() output;
+// route groups (e.g. (app), (admin)) are stripped from URLs by
+// expo-router, so /, /chores, /rewards, /profile here matches the
+// member-side (app) tab routes. Note: admin (admin)/chores and
+// (admin)/rewards return the same pathname so they'll get the larger
+// offset too — minor cosmetic residual; safe-area-aligned bottom is the
+// fix for the dominant case (all sub-routes + admin routes with no tabs).
+const TAB_BAR_ROUTES: readonly string[] = ['/', '/chores', '/rewards', '/profile'];
+
 export function FeedbackButton() {
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
   const [open, setOpen] = useState(false);
@@ -16,6 +27,17 @@ export function FeedbackButton() {
   const [state, setState] = useState<State>('idle');
   const [error, setError] = useState<string | null>(null);
   const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+
+  // Tab-bar routes need ~90px to clear the floating pill nav. Everything
+  // else sits just above the safe-area home indicator. Previously the
+  // larger offset was used on every screen, leaving the FAB visibly
+  // floating in empty space on every screen without a tab bar (admin
+  // routes, all (app) sub-routes with tabBarStyle: display:none).
+  // Exact-match (=== via .some) rather than .includes() substring,
+  // so /chores doesn't match /chores/abc (chore detail has no tab bar).
+  const hasTabBar = TAB_BAR_ROUTES.some(route => route === pathname);
+  const bottomOffset = hasTabBar ? Spacing.xl * 2 + Spacing.xs : insets.bottom + Spacing.lg;
 
   if (!isAuthenticated) return null;
   // Hide the FAB on screens whose own bottom CTAs would overlap. The
@@ -64,7 +86,7 @@ export function FeedbackButton() {
   return (
     <>
       <Pressable
-        style={styles.fab}
+        style={[styles.fab, { bottom: bottomOffset }]}
         onPress={() => setOpen(true)}
         accessibilityLabel="Send feedback"
         accessibilityRole="button"
@@ -126,10 +148,10 @@ export function FeedbackButton() {
 
 const styles = StyleSheet.create({
   fab: {
+    // `bottom` is set dynamically from the component — see bottomOffset
+    // computation. Static value here would always be overridden.
     position: 'absolute',
     right: Spacing.md,
-    // Clears the floating pill nav bar (~90px tall with safe-area inset).
-    bottom: Spacing.xl * 2 + Spacing.xs,
     width: 44,
     height: 44,
     borderRadius: BorderRadius.circle,
