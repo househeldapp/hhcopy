@@ -372,6 +372,17 @@ export async function cancelInstance(id: string): Promise<void> {
   await api.post(`/chores/instances/${id}/cancel/`);
 }
 
+// QA Wave 3 Phase 1b #13: kid-initiated cancel of their own pending request.
+// Hits a different backend endpoint than cancelInstance() — this one is NOT
+// admin-gated, so the PIN re-prompt interceptor stays out of the way. Backend
+// verifies profile_id belongs to the household AND matches instance.assigned_to
+// AND that status == PENDING_REQUEST before deleting.
+export async function selfCancelInstance(id: string, profileId: string): Promise<void> {
+  await api.post(`/chores/instances/${id}/self-cancel/`, {
+    profile_id: profileId,
+  });
+}
+
 export async function kidRequestChore(choreId: string, profileId: string): Promise<ChoreInstance> {
   const resp = await api.post<ApiChoreInstance>(`/chores/${choreId}/kid-request/`, {
     profile_id: profileId,

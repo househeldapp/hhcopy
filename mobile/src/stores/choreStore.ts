@@ -51,6 +51,7 @@ interface ChoreState {
   approveChore: (instanceId: string) => Promise<void>;
   rejectChore: (instanceId: string, feedback: string) => Promise<void>;
   cancelInstance: (instanceId: string) => Promise<void>;
+  selfCancelInstance: (instanceId: string, profileId: string) => Promise<void>;
   listRequestAssignments: (choreId: string) => Promise<ChoreInstance[]>;
   createRequestAssignment: (params: {
     choreId: string;
@@ -192,6 +193,18 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       }));
     } catch (err) {
       console.warn('cancelInstance failed', err);
+      throw err;
+    }
+  },
+
+  selfCancelInstance: async (instanceId, profileId) => {
+    try {
+      await choresApi.selfCancelInstance(instanceId, profileId);
+      set(state => ({
+        choreInstances: state.choreInstances.filter(ci => ci.id !== instanceId),
+      }));
+    } catch (err) {
+      console.warn('selfCancelInstance failed', err);
       throw err;
     }
   },

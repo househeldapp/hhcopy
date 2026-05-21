@@ -62,6 +62,7 @@ from .serializers import (
     KidChoreRequestSerializer,
     RejectInstanceSerializer,
     RequestAssignmentSerializer,
+    SelfCancelInstanceSerializer,
 )
 
 
@@ -531,6 +532,42 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         if instance.status == ChoreInstance.Status.APPROVED:
             raise ValidationError("Approved instances cannot be cancelled.")
+        chore_id = str(instance.chore_id)
+        instance_id = str(instance.id)
+        instance.delete()
+        return Response(
+            {"cancelled": True, "chore_id": chore_id, "chore_instance_id": instance_id},
+            status=status.HTTP_200_OK,
+        )
+
+    @action(detail=True, methods=["post"], url_path="self-cancel")
+    def self_cancel(self, request: Request, pk=None) -> Response:
+        """Kid-initiated cancel of their own PENDING_REQUEST instance.
+
+        Deliberately NOT in ``_ADMIN_ACTIONS`` — admin verification is replaced
+        by the three explicit checks below, modelled on the existing
+        ``kid_request`` pattern (see ``ChoreViewSet.kid_request``):
+
+        1. ``profile_id`` (from body) belongs to the instance's household.
+        2. ``instance.assigned_to`` matches that profile — caller is
+           cancelling their OWN request, not someone else's.
+        3. ``instance.status == PENDING_REQUEST`` — once parent has accepted
+           (or kid has started doing) the chore, only an admin cancel applies.
+
+        Known limitation (matches ``kid_request``): within a household, any
+        kid could pass another kid's ``profile_id`` to cancel that kid's
+        pending request. Cross-household + role-escalation attempts are
+        blocked. Per-profile PIN-context tokens are a separate follow-up.
+        """
+        instance = self.get_object()
+        serializer = SelfCancelInstanceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        profile_id = serializer.validated_data["profile_id"]
+        profile = get_object_or_404(Profile, pk=profile_id, household=instance.chore.household)
+        if str(instance.assigned_to_id) != str(profile.id):
+            raise PermissionDenied("You can only cancel your own requests.")
+        if instance.status != ChoreInstance.Status.PENDING_REQUEST:
+            raise ValidationError("This request can no longer be cancelled.")
         chore_id = str(instance.chore_id)
         instance_id = str(instance.id)
         instance.delete()
