@@ -339,7 +339,11 @@ export default function ApprovalsScreen() {
                 }}
               >
                 <View style={styles.listRowIcon}>
-                  <Ionicons name="gift" size={22} color={Colors.primary} />
+                  {rd.rewardIcon ? (
+                    <Text style={styles.listRowEmoji}>{rd.rewardIcon}</Text>
+                  ) : (
+                    <Ionicons name="gift" size={22} color={Colors.primary} />
+                  )}
                 </View>
                 <View style={styles.listRowInfo}>
                   <Text style={styles.listRowTitle} numberOfLines={1}>

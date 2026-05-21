@@ -19,7 +19,7 @@ import { getDisplayStatus, type DisplayStatus } from '../../../src/stores/choreS
 import type { ChoreInstance } from '../../../src/types';
 
 type SubTab = 'today' | 'upcoming' | 'completed';
-type SortMode = 'status' | 'room' | 'category' | 'all';
+type SortMode = 'status' | 'room' | 'category';
 
 const SUB_TABS: { value: SubTab; label: string }[] = [
   { value: 'today', label: 'Today' },
@@ -31,7 +31,6 @@ const SORT_OPTIONS: { value: SortMode; label: string }[] = [
   { value: 'status', label: 'By Status' },
   { value: 'room', label: 'By Room' },
   { value: 'category', label: 'By Category' },
-  { value: 'all', label: 'All' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -241,32 +240,14 @@ export default function MyChoresScreen() {
       </View>
     );
 
-    if (sortBy === 'status' || sortBy === 'room' || sortBy === 'category') {
-      const sections =
-        sortBy === 'status'
-          ? groupByStatus(todayInstances)
-          : groupBy(todayInstances, sortBy === 'room' ? 'room' : 'category');
-      return (
-        <View>
-          {progress}
-          {renderSections(sections)}
-        </View>
-      );
-    }
-
+    const sections =
+      sortBy === 'status'
+        ? groupByStatus(todayInstances)
+        : groupBy(todayInstances, sortBy === 'room' ? 'room' : 'category');
     return (
       <View>
         {progress}
-        <View style={styles.cardList}>
-          {todayInstances.map(instance => (
-            <ChoreCard
-              key={instance.id}
-              instance={instance}
-              onPress={() => handleCardPress(instance)}
-              showAssignee={isAdmin}
-            />
-          ))}
-        </View>
+        {renderSections(sections)}
       </View>
     );
   };
@@ -334,6 +315,7 @@ export default function MyChoresScreen() {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        stickyHeaderIndices={[0, 2]}
       >
         <TabHeader />
 
@@ -355,13 +337,13 @@ export default function MyChoresScreen() {
           )}
         </View>
 
-        {/* Sub-tab filter */}
-        <SegmentedToggle options={SUB_TABS} value={activeTab} onChange={setActiveTab} size="sm" />
-
-        {/* Sort — Today tab only */}
-        {activeTab === 'today' && (
-          <SegmentedToggle options={SORT_OPTIONS} value={sortBy} onChange={setSortBy} size="sm" />
-        )}
+        {/* Sticky filter region — sub-tabs + conditional sort */}
+        <View style={styles.stickyFilters}>
+          <SegmentedToggle options={SUB_TABS} value={activeTab} onChange={setActiveTab} size="sm" />
+          {activeTab === 'today' && (
+            <SegmentedToggle options={SORT_OPTIONS} value={sortBy} onChange={setSortBy} size="sm" />
+          )}
+        </View>
 
         {/* Content */}
         <View style={styles.contentArea}>{renderTabContent()}</View>
@@ -393,6 +375,13 @@ const styles = StyleSheet.create({
   },
   heroText: {
     flexShrink: 1,
+  },
+
+  // Sticky filter region — opaque so scrolled content doesn't bleed through.
+  stickyFilters: {
+    backgroundColor: Colors.background,
+    gap: Spacing.smPlus,
+    paddingBottom: Spacing.xs,
   },
 
   // Content

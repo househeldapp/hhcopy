@@ -4,7 +4,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { Avatar } from '../ui/Avatar';
-import { Chip } from '../ui/Chip';
 import { EmojiIcon } from '../ui/EmojiIcon';
 import { Text } from '../ui/Text';
 import { useProfileStore } from '../../stores';
@@ -114,7 +113,7 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
           {instance.choreName}
         </Text>
         <Text variant="bodySmall" color={Colors.textSecondary} numberOfLines={1}>
-          {formatDueTime(instance.dueTime)} · {instance.room}
+          Due by {formatDueTime(instance.dueTime)} · {instance.room}
         </Text>
       </View>
 
@@ -126,8 +125,6 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
           backgroundColor={assignee.avatarColor ?? undefined}
         />
       )}
-
-      <Chip variant="success" size="sm" label={`+${instance.rewardPoints}`} />
     </Pressable>
   );
 };

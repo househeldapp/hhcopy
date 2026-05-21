@@ -15,6 +15,7 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import { AssignmentGrid } from '../../../src/components/chores';
 import { ConfirmDialog, EmojiIcon, Toast } from '../../../src/components/ui';
+import { extractApiErrorMessage } from '../../../src/utils/apiErrorAlert';
 import type { Chore, ChoreAssignment } from '../../../src/types';
 import type { Href } from 'expo-router';
 
@@ -279,8 +280,18 @@ export default function AssignChoresScreen() {
       payloads.map(({ choreId, assignments }) => updateChore(choreId, { assignments }))
     ).then(results => {
       const failedIds: string[] = [];
+      const failureReasons: string[] = [];
       for (let i = 0; i < results.length; i++) {
-        if (results[i].status === 'rejected') failedIds.push(idsAtTap[i]);
+        const r = results[i];
+        if (r.status === 'rejected') {
+          failedIds.push(idsAtTap[i]);
+          // QA Wave 3 #16/#17: surface the backend's specific error detail
+          // (e.g. "Assigned profile must belong to same household") instead
+          // of just showing "failed". Generic fallback when backend gave
+          // no useful body.
+          const detail = extractApiErrorMessage(r.reason, '');
+          if (detail) failureReasons.push(detail);
+        }
       }
       if (failedIds.length === 0) return;
       // Roll back both maps for failed chores. snapshotSaved is the
@@ -297,7 +308,9 @@ export default function AssignChoresScreen() {
         return next;
       });
       const failedNames = failedIds.map(id => chores.find(c => c.id === id)?.name ?? id).join(', ');
-      setToastMessage(`Failed to save: ${failedNames}. Reverted.`);
+      const uniqueReasons = Array.from(new Set(failureReasons));
+      const reasonSuffix = uniqueReasons.length === 1 ? ` — ${uniqueReasons[0]}` : '';
+      setToastMessage(`Failed to save: ${failedNames}${reasonSuffix}. Reverted.`);
       setToastType('error');
       setToastVisible(true);
     });

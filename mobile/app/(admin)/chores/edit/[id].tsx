@@ -146,6 +146,7 @@ export default function EditChoreScreen() {
   const [nameError, setNameError] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [toastType, setToastType] = useState<'success' | 'error'>('success');
   const [selectedAssignees, setSelectedAssignees] = useState<string[]>([]);
   // Pending swap captured when hasActiveInstances triggers a reorder
   // warning. The ConfirmDialog below fires it on confirm.
@@ -288,6 +289,15 @@ export default function EditChoreScreen() {
     }
     setNameError('');
 
+    // QA Wave 3 #18: recurring + Never is logically incoherent — backend
+    // accepts it but generates zero instances, leaving the chore unusable.
+    if (scheduleType === 'recurring' && neverRecur) {
+      setToastMessage('Recurring chores must have a recurrence pattern selected.');
+      setToastType('error');
+      setToastVisible(true);
+      return;
+    }
+
     // Weekly chores must have at least one day picked, otherwise the
     // backend's instance generator silently produces zero rows.
     // δ-3 #10: bi_weekly enum dropped — every-other-week is now expressed
@@ -299,6 +309,7 @@ export default function EditChoreScreen() {
       recurrenceDays.length === 0
     ) {
       setToastMessage('Please select at least one day for this schedule.');
+      setToastType('error');
       setToastVisible(true);
       return;
     }
@@ -307,6 +318,7 @@ export default function EditChoreScreen() {
     // create.tsx for the matching guard.
     if (checklist.some(c => c.description.trim() === '')) {
       setToastMessage('You have an empty checklist step. Fill it in or remove it before saving.');
+      setToastType('error');
       setToastVisible(true);
       return;
     }
@@ -350,6 +362,7 @@ export default function EditChoreScreen() {
         assignments,
       });
       setToastMessage('Chore updated successfully!');
+      setToastType('success');
       setToastVisible(true);
       // No setSubmitting(false) on success — the screen unmounts via the
       // setTimeout below. Re-enabling earlier opens a 500ms double-tap
@@ -946,7 +959,7 @@ export default function EditChoreScreen() {
 
       <Toast
         message={toastMessage}
-        type="success"
+        type={toastType}
         visible={toastVisible}
         onHide={() => setToastVisible(false)}
       />

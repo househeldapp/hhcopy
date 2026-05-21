@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter } from 'expo-router';
@@ -10,6 +10,7 @@ import { useProfileStore, useToastStore } from '../../src/stores';
 import { Button, PinInput, Text, TextInput } from '../../src/components/ui';
 import { SubscriptionLapsedBanner } from '../../src/components/subscription/SubscriptionLapsedBanner';
 import * as auth from '../../src/services/auth';
+import { getAdminToken } from '../../src/services/adminToken';
 import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
 
 // True network failure (no `response` on the axios error) — the request
@@ -28,11 +29,35 @@ export default function AdminLayout() {
   const { activeProfile, validateMasterPin, validateProfilePin, changeMasterPin } =
     useProfileStore();
 
-  // Admin profiles skip the PIN gate entirely
+  // QA Wave 3 #12: admin profiles previously skipped the gate unconditionally,
+  // which left them without a backend admin context token — the first admin
+  // mutation would then 403 and pop the global PIN prompt mid-flow. Cache
+  // the admin session client-side instead: if a fresh (unexpired) admin token
+  // is present in secure storage, unlock without prompting; otherwise show
+  // the gate up-front so PIN entry happens predictably at admin entry and
+  // mints the token covering the next 30 minutes of mutations.
   const isAdminProfile = activeProfile?.role === 'admin';
-  const [isUnlocked, setIsUnlocked] = useState(isAdminProfile ?? false);
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const errorCounter = useRef(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    const check = async () => {
+      if (isAdminProfile) {
+        const token = await getAdminToken();
+        if (!cancelled && token) {
+          setIsUnlocked(true);
+        }
+      }
+      if (!cancelled) setAuthChecked(true);
+    };
+    check();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdminProfile]);
 
   // Recovery flow
   const [recoveryStep, setRecoveryStep] = useState<'idle' | 'email' | 'token' | 'new'>('idle');
@@ -124,6 +149,12 @@ export default function AdminLayout() {
     errorCounter.current += 1;
     setError('Incorrect PIN');
   };
+
+  // While the admin-token cache check is in flight, render a blank surface
+  // to avoid a flash of the PIN gate that we may immediately dismiss.
+  if (!authChecked) {
+    return <SafeAreaView style={styles.overlay} edges={['top', 'bottom']} />;
+  }
 
   if (!isUnlocked) {
     const inRecovery = recoveryStep !== 'idle';

@@ -268,9 +268,6 @@ export default function Home() {
           return visibleProfiles.map((profile: Profile) => {
             const userChores = choresByProfile[profile.id] ?? [];
             const userCompleted = userChores.filter(c => c.status === 'approved').length;
-            const userPoints = userChores
-              .filter(c => c.status === 'approved')
-              .reduce((sum, c) => sum + (c.rewardPoints ?? 0), 0);
             const hasAny = userChores.length > 0;
             const defaultCollapsed = !hasAny;
             const isCollapsed = collapsedSections[profile.id] ?? defaultCollapsed;
@@ -296,12 +293,6 @@ export default function Home() {
                     <View style={styles.groupMeta}>
                       <Text variant="bodySmall" color={Colors.textSecondary}>
                         {userCompleted} of {userChores.length} done
-                      </Text>
-                      <Text variant="bodySmall" color={Colors.textSecondary}>
-                        {`${profile.pointsBalance} pts`}
-                      </Text>
-                      <Text variant="bodySmall" color={Colors.primary} weight="semiBold">
-                        {`+${userPoints} today`}
                       </Text>
                     </View>
                   </View>
@@ -356,10 +347,9 @@ export default function Home() {
                               {chore.choreName}
                             </Text>
                             <Text variant="bodySmall" color={Colors.textSecondary}>
-                              {formatChoreTime(chore.dueTime)} · {chore.room}
+                              Due by {formatChoreTime(chore.dueTime)} · {chore.room}
                             </Text>
                           </View>
-                          <Chip variant="success" size="sm" label={`+${chore.rewardPoints}`} />
                         </Pressable>
                       );
                     })}

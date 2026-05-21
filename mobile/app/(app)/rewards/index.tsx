@@ -67,6 +67,7 @@ export default function RewardShop() {
         style={styles.scroll}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        stickyHeaderIndices={[0, 3]}
       >
         <TabHeader />
 
@@ -114,16 +115,16 @@ export default function RewardShop() {
           )}
         </View>
 
-        {/* Sort toggle */}
-        <SegmentedToggle options={SORT_OPTIONS} value={sortBy} onChange={setSortBy} size="sm" />
-
-        {/* Filter toggle */}
-        <SegmentedToggle
-          options={FILTER_OPTIONS}
-          value={filterBy}
-          onChange={setFilterBy}
-          size="sm"
-        />
+        {/* Sticky filter region — sort + filter toggles */}
+        <View style={styles.stickyFilters}>
+          <SegmentedToggle options={SORT_OPTIONS} value={sortBy} onChange={setSortBy} size="sm" />
+          <SegmentedToggle
+            options={FILTER_OPTIONS}
+            value={filterBy}
+            onChange={setFilterBy}
+            size="sm"
+          />
+        </View>
 
         {/* Reward rows */}
         {rewards.length === 0 ? (
@@ -274,6 +275,13 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     fontSize: 14,
     lineHeight: 20,
+  },
+
+  // Sticky filter region — opaque so scrolled content doesn't bleed through.
+  stickyFilters: {
+    backgroundColor: Colors.background,
+    gap: Spacing.smPlus,
+    paddingBottom: Spacing.xs,
   },
 
   // Reward rows
