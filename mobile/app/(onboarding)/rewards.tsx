@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 3,
   } as ViewStyle,
-  emojiText: { fontSize: 40 },
+  emojiText: { fontSize: 40, lineHeight: 48 },
   heroTitle: {
     textAlign: 'center',
     color: Colors.textPrimary,

@@ -233,7 +233,7 @@ function statusLabel(s: ChoreInstance['status']): string {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  icon: { fontSize: 22 },
+  icon: { fontSize: 22, lineHeight: 27 },
   content: { padding: Spacing.md, paddingBottom: Spacing.xl, gap: Spacing.sm },
   sectionHeader: {
     textTransform: 'uppercase',
