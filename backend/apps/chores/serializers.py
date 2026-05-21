@@ -218,3 +218,16 @@ class KidChoreRequestSerializer(serializers.Serializer):
     """Kid-initiated: 'can I do this chore?'"""
 
     profile_id = serializers.UUIDField()
+
+
+class SelfCancelInstanceSerializer(serializers.Serializer):
+    """Kid-initiated cancel of their own PENDING_REQUEST instance.
+
+    The household JWT alone isn't enough to identify which Profile in the
+    household is acting (all profiles share one user/JWT). Caller passes
+    their active profile_id; the view verifies the profile belongs to
+    the instance's household AND that it matches instance.assigned_to
+    AND that the instance is still PENDING_REQUEST before deleting.
+    """
+
+    profile_id = serializers.UUIDField()

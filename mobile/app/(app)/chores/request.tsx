@@ -5,8 +5,9 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
+import axios from 'axios';
 import { TextInput, Text, ScreenHero } from '../../../src/components/ui';
-import { useChoreStore, useProfileStore } from '../../../src/stores';
+import { useChoreStore, useProfileStore, useToastStore } from '../../../src/stores';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import type { ChoreInstance } from '../../../src/types';
 
@@ -32,7 +33,7 @@ export default function KidRequestScreen() {
   const choreInstances = useChoreStore(s => s.choreInstances);
   const load = useChoreStore(s => s.load);
   const kidRequestChore = useChoreStore(s => s.kidRequestChore);
-  const cancelInstance = useChoreStore(s => s.cancelInstance);
+  const selfCancelInstance = useChoreStore(s => s.selfCancelInstance);
   const activeProfile = useProfileStore(s => s.activeProfile);
 
   const [query, setQuery] = useState('');
@@ -77,11 +78,23 @@ export default function KidRequestScreen() {
   };
 
   const handleCancel = async (instanceId: string) => {
+    if (!activeProfile) return;
     setBusyId(instanceId);
     try {
-      await cancelInstance(instanceId);
+      await selfCancelInstance(instanceId, activeProfile.id);
     } catch (err) {
-      apiErrorAlert(err, 'Could not cancel chore');
+      // QA Wave 3 Phase 1b #13: surface specific friendly messages for the
+      // two expected rejection paths (assigned_to mismatch → 403, wrong
+      // status → 400). Unknown failures fall through to apiErrorAlert which
+      // extracts the backend detail with its generic title.
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+      if (status === 403) {
+        useToastStore.getState().show('You can only cancel your own requests', 'error');
+      } else if (status === 400) {
+        useToastStore.getState().show('This request can no longer be cancelled', 'error');
+      } else {
+        apiErrorAlert(err, 'Could not cancel chore');
+      }
     } finally {
       setBusyId(null);
     }
