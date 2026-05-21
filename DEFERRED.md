@@ -3,6 +3,18 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## Heroku GitHub auto-deploy hook broken (May 2026)
+
+- Symptom: PRs #159, #162, #164, #166 merged to `main`; none triggered an automatic Heroku deploy. The Heroku release counter only moves when a human runs `git subtree push --prefix=backend` from a local checkout.
+- Workaround in place: step 3 of `DEPLOY.md § 11` (the canonical 5-step release flow) explicitly calls for the manual subtree push for every backend-touching release. The runbook treats auto-deploy as not available.
+- Likely cause: Heroku GitHub Connect was disconnected or its OAuth token expired during the migration from Richard's personal Heroku app (`househeld-api`) to the Benmore team app (`househeld-api-benmore`) in early May. The repository connection was never re-established on the new app.
+- Resolution path:
+  1. Heroku dashboard → `househeld-api-benmore` → **Deploy** tab → confirm GitHub repo connection status. Reconnect if disconnected.
+  2. Enable automatic deploys on `main` and (optionally) require CI to pass on the GitHub side first.
+  3. Verify with a trivial backend no-op PR: confirm the Heroku release counter increments without a manual subtree push.
+- Risk if not fixed: low operational — every release shipped correctly so far via the manual fallback. Cost is the ~30-60s subtree-push step on every backend release. The bigger risk is **forgetting** to run the manual push on a future release that contains a critical migration. The fail-safe is the canonical-flow runbook itself; a future-Leke-or-Claude session that follows `DEPLOY.md § 11` will not miss the deploy step.
+- Out of scope while crunch-mode work is active. Revisit when the QA Wave 3 cycle closes.
+
 ## Dependabot vulnerability sweep — deferred (May 2026)
 
 22 open Dependabot alerts, all in `mobile/package-lock.json`. Attempted via npm `overrides` block in May 2026 but the dev environment hit an unrelated `npm install` crash mid-attempt. None of the alerts represent active runtime risk to the deployed app.
