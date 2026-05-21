@@ -1244,6 +1244,7 @@ const styles = StyleSheet.create({
   },
   iconDisplay: {
     fontSize: 28,
+    lineHeight: 34,
   },
   iconLabelArea: {
     flex: 1,

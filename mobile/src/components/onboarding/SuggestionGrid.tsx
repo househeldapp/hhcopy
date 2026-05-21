@@ -154,6 +154,7 @@ const styles = StyleSheet.create({
   },
   cardIcon: {
     fontSize: 24,
+    lineHeight: 29,
   },
   checkBadge: {
     width: 20,

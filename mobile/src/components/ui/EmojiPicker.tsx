@@ -150,5 +150,6 @@ const styles = StyleSheet.create({
   },
   emoji: {
     fontSize: 22,
+    lineHeight: 27,
   },
 });
