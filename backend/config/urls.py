@@ -31,6 +31,7 @@ urlpatterns = [
     path("api/notifications/", include("apps.notifications.urls")),
     path("api/compliance/", include("apps.compliance.urls")),
     path("api/subscriptions/", include("apps.subscriptions.urls")),
+    path("api/", include("apps.onboarding.urls")),
     path("api/feedback/", FeedbackView.as_view(), name="feedback"),
     # Landing pages (home, privacy, terms, support, parent-rights) — mount last
     path("", include("apps.landing.urls")),
