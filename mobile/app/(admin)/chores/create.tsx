@@ -41,7 +41,6 @@ import type {
   Chore,
   ScheduleType,
   RecurrencePattern,
-  ReminderInterval,
   ChecklistItem,
   ChoreAssignment,
   MonthlyRule,
@@ -85,14 +84,6 @@ const SCHEDULE_TYPES: { value: ScheduleType; label: string }[] = [
   { value: 'on_request', label: 'On-Request' },
 ];
 
-const REMINDER_INTERVAL_OPTIONS: { value: ReminderInterval; label: string }[] = [
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'biweekly', label: 'Bi-weekly' },
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'never', label: 'Never' },
-];
-
 // ===========================================================================
 // Screen
 // ===========================================================================
@@ -133,7 +124,11 @@ export default function CreateChoreScreen() {
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [monthlyDays, setMonthlyDays] = useState<number[]>([1]);
-  const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([{ ordinal: 1, dayOfWeek: 1 }]);
+  // Phase 3 hotfix 6 (Items 2+3): custom recurrence rules start empty so
+  // the parent has to deliberately configure the cadence. Validated below
+  // — saving with custom + zero rules surfaces a toast instead of
+  // silently committing an unusable chore.
+  const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([]);
   // δ-3 #11: start_date defaults to today on create. neverRecur defaults
   // false for recurring, flipped true when the user picks on_request below
   // (so on-request chores ship with the Never pill checked per Bryson).
@@ -146,7 +141,6 @@ export default function CreateChoreScreen() {
   });
   const [neverRecur, setNeverRecur] = useState(false);
   const [completeByTime, setCompleteByTime] = useState('23:59');
-  const [reminderInterval, setReminderInterval] = useState<ReminderInterval>('weekly');
   const [selectedAssignees, setSelectedAssignees] = useState<string[]>([]);
   const [rotationMode, setRotationMode] = useState<'same' | 'rotate'>('same');
   const [icon, setIcon] = useState<string | null>(null);
@@ -205,6 +199,7 @@ export default function CreateChoreScreen() {
       points: number;
       room: string;
       category: string;
+      defaultScheduleType?: 'recurring' | 'on_request';
     }) => {
       setName(template.name);
       setIcon(template.icon);
@@ -212,6 +207,17 @@ export default function CreateChoreScreen() {
       setRewardPoints(template.points);
       setRoom(template.room);
       setCategory(template.category);
+      // Phase 3 hotfix 6 (Item 9): preset overhaul. When a template
+      // declares it's on-request by default (e.g. Wash Dishes, Take
+      // Out Trash, Fold Laundry), seed scheduleType + reset the
+      // recurrence picker so the parent doesn't have to flip the
+      // segment manually + clear the day grid.
+      if (template.defaultScheduleType === 'on_request') {
+        setScheduleType('on_request');
+        setNeverRecur(true);
+        setRecurrencePattern('weekly');
+        setRecurrenceDays([]);
+      }
     },
     []
   );
@@ -307,6 +313,18 @@ export default function CreateChoreScreen() {
       return;
     }
 
+    // Phase 3 hotfix 6 (Items 2+3): custom recurrence rules must have at
+    // least one rule configured. Applies regardless of scheduleType because
+    // RecurrenceConfig renders the same picker for recurring + on-request
+    // (δ-3 #11), and we want to fail loud on save rather than silently
+    // commit an empty custom pattern.
+    if (recurrencePattern === 'custom' && !neverRecur && monthlyRules.length === 0) {
+      setToastMessage('Please configure the custom recurrence rule.');
+      setToastType('error');
+      setToastVisible(true);
+      return;
+    }
+
     // Empty checklist steps were previously silently dropped on save. Make
     // it explicit so the user knows their typed-but-unsaved row didn't get
     // committed (mirrors the add-members.tsx draft guard pattern).
@@ -347,7 +365,12 @@ export default function CreateChoreScreen() {
       neverRecur,
       completeByTime,
       oneTimeDate: null,
-      reminderInterval,
+      // Phase 3 hotfix 6 (Item 4): per-chore Reminder Interval picker
+      // removed from the form. Backend Chore.reminder_interval still has
+      // a 'weekly' DB default so existing reminder logic continues to
+      // fire as before; future household-wide notification settings will
+      // replace this.
+      reminderInterval: 'weekly',
       room: room === 'Custom' ? customRoom || 'General' : room || 'General',
       category: category === 'Custom' ? customCategory || 'General' : category || 'General',
       isActive: true,
@@ -393,7 +416,6 @@ export default function CreateChoreScreen() {
     startDate,
     neverRecur,
     completeByTime,
-    reminderInterval,
     room,
     customRoom,
     category,
@@ -715,25 +737,13 @@ export default function CreateChoreScreen() {
             onChangeMonthlyRules={setMonthlyRules}
           />
 
-          {/* On-Request config — reminder cadence (date/time aren't relevant; this
-              is a chore template, not a scheduled instance). */}
-          {scheduleType === 'on_request' && (
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Reminder Interval</Text>
-              <SegmentedToggle
-                options={REMINDER_INTERVAL_OPTIONS}
-                value={reminderInterval}
-                onChange={setReminderInterval}
-                size="sm"
-              />
-              <View style={styles.infoRow}>
-                <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
-                <Text style={styles.infoText}>
-                  How often parents are reminded this chore is available to be requested.
-                </Text>
-              </View>
-            </View>
-          )}
+          {/* Phase 3 hotfix 6 (Item 4): the per-chore Reminder Interval
+              picker is removed — Bryson confirmed the reminder cadence
+              should follow the household-wide notification setting,
+              not per-chore overrides. Backend Chore.reminder_interval
+              still defaults to WEEKLY on insert so existing chores +
+              future creates remain functionally identical to the prior
+              "default weekly" state. */}
 
           {/* Schedule Preview — hidden when Never pill is checked since
               there's nothing recurring to preview. */}

@@ -39,7 +39,6 @@ import {
 import type {
   ScheduleType,
   RecurrencePattern,
-  ReminderInterval,
   ChecklistItem,
   ChoreAssignment,
   MonthlyRule,
@@ -88,14 +87,6 @@ const SCHEDULE_TYPES: { value: ScheduleType; label: string }[] = [
   { value: 'on_request', label: 'On-Request' },
 ];
 
-const REMINDER_INTERVAL_OPTIONS: { value: ReminderInterval; label: string }[] = [
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'biweekly', label: 'Bi-weekly' },
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'never', label: 'Never' },
-];
-
 // ===========================================================================
 // Screen
 // ===========================================================================
@@ -130,7 +121,10 @@ export default function EditChoreScreen() {
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [monthlyDays, setMonthlyDays] = useState<number[]>([1]);
-  const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([{ ordinal: 1, dayOfWeek: 1 }]);
+  // Phase 3 hotfix 6 (Items 2+3): custom recurrence rules start empty.
+  // Edit screen still hydrates from chore.monthlyRules below if the chore
+  // already had rules saved — only new edits land in the empty state.
+  const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([]);
   const [startDate, setStartDate] = useState<string>(() => {
     const d = new Date();
     const yyyy = d.getFullYear();
@@ -140,7 +134,6 @@ export default function EditChoreScreen() {
   });
   const [neverRecur, setNeverRecur] = useState(false);
   const [completeByTime, setCompleteByTime] = useState('23:59');
-  const [reminderInterval, setReminderInterval] = useState<ReminderInterval>('weekly');
   const [icon, setIcon] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [nameError, setNameError] = useState('');
@@ -182,11 +175,10 @@ export default function EditChoreScreen() {
       setRecurrenceInterval(chore.recurrenceInterval);
       setRecurrenceDays([...chore.recurrenceDays]);
       setMonthlyDays(chore.monthlyDays?.length ? [...chore.monthlyDays] : [1]);
-      setMonthlyRules(
-        chore.monthlyRules.length > 0 ? chore.monthlyRules : [{ ordinal: 1, dayOfWeek: 1 }]
-      );
+      setMonthlyRules(chore.monthlyRules);
       setCompleteByTime(chore.completeByTime);
-      setReminderInterval(chore.reminderInterval ?? 'weekly');
+      // Phase 3 hotfix 6 (Item 4): Reminder Interval per-chore override
+      // removed — backend keeps the stored value untouched on update.
       // δ-3 #11 pre-fill — backend defaults are sane (start_date backfilled
       // from created_at on the migration; never_recur=false).
       if (chore.startDate) setStartDate(chore.startDate);
@@ -215,7 +207,6 @@ export default function EditChoreScreen() {
       scheduleType !== chore.scheduleType ||
       recurrencePattern !== (chore.recurrencePattern ?? 'weekly') ||
       completeByTime !== chore.completeByTime ||
-      reminderInterval !== (chore.reminderInterval ?? 'weekly') ||
       checklist.length !== chore.checklist.length ||
       recurrenceDays.length !== chore.recurrenceDays.length ||
       selectedAssignees.length !== chore.assignments.length);
@@ -314,6 +305,15 @@ export default function EditChoreScreen() {
       return;
     }
 
+    // Phase 3 hotfix 6 (Items 2+3): custom recurrence rules must have at
+    // least one rule configured — mirror of create.tsx validation.
+    if (recurrencePattern === 'custom' && !neverRecur && monthlyRules.length === 0) {
+      setToastMessage('Please configure the custom recurrence rule.');
+      setToastType('error');
+      setToastVisible(true);
+      return;
+    }
+
     // Empty checklist steps were previously silently dropped on save. See
     // create.tsx for the matching guard.
     if (checklist.some(c => c.description.trim() === '')) {
@@ -355,7 +355,11 @@ export default function EditChoreScreen() {
         neverRecur,
         completeByTime,
         oneTimeDate: null,
-        reminderInterval,
+        // Phase 3 hotfix 6 (Item 4): preserve the existing stored value
+        // since the per-chore picker is removed. Backend defaults the
+        // field on insert so unset is safe; on update, sending the loaded
+        // value keeps existing chores unchanged.
+        reminderInterval: chore?.reminderInterval ?? 'weekly',
         room: room === 'Custom' ? customRoom || 'General' : room || 'General',
         category: category === 'Custom' ? customCategory || 'General' : category || 'General',
         checklist: checklist.filter(c => c.description.trim() !== ''),
@@ -388,7 +392,6 @@ export default function EditChoreScreen() {
     startDate,
     neverRecur,
     completeByTime,
-    reminderInterval,
     room,
     customRoom,
     category,
@@ -741,36 +744,8 @@ export default function EditChoreScreen() {
             onChangeMonthlyRules={setMonthlyRules}
           />
 
-          {/* On-Request config */}
-          {scheduleType === 'on_request' && (
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Reminder Interval</Text>
-              <View style={styles.pillRow}>
-                {REMINDER_INTERVAL_OPTIONS.map(opt => (
-                  <Pressable
-                    key={opt.value}
-                    onPress={() => setReminderInterval(opt.value)}
-                    style={[styles.pill, reminderInterval === opt.value && styles.pillActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.pillText,
-                        reminderInterval === opt.value && styles.pillTextActive,
-                      ]}
-                    >
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <View style={styles.infoRow}>
-                <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
-                <Text style={styles.infoText}>
-                  How often parents are reminded this chore is available to be requested.
-                </Text>
-              </View>
-            </View>
-          )}
+          {/* Phase 3 hotfix 6 (Item 4): per-chore Reminder Interval
+              picker removed — see create.tsx for the matching note. */}
 
           {/* Schedule Preview */}
           {scheduleType === 'recurring' && !neverRecur && (

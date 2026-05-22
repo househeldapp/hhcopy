@@ -6,7 +6,16 @@
  * `useEntitlementStore.isEntitled`:
  *   - null: pre-load, render nothing
  *   - true: entitled, render nothing
- *   - false: render banner with "Renew" CTA → routes to /(admin)/subscription/subscribe
+ *   - false: render banner with "Subscribe to continue" CTA →
+ *     routes to /(admin)/subscription/subscribe
+ *
+ * Copy clarified in Phase 3 hotfix 6 (Item 8): the original "Renew"
+ * CTA didn't make clear WHY the banner was up (trial ended? sub
+ * cancelled? trial-pending pre-webhook?), so Bryson kept dismissing
+ * it as confusing chrome. Banner now leads with state ("Your trial
+ * has ended" / "Subscription required") and CTA is action-oriented.
+ * A full-screen blocking modal is the next iteration — see
+ * DEFERRED.md.
  *
  * The trigger is the 402 interceptor in api.ts which sets `isEntitled=false`
  * on the first lapsed response, OR the subscriptionStore.load() pass on
@@ -27,7 +36,7 @@ export const SubscriptionLapsedBanner: React.FC = () => {
 
   if (isEntitled !== false) return null;
 
-  const onRenew = () => {
+  const onSubscribe = () => {
     router.push('/(admin)/subscription/subscribe' as Href);
   };
 
@@ -36,20 +45,20 @@ export const SubscriptionLapsedBanner: React.FC = () => {
       <Ionicons name="warning" size={20} color={Colors.warning} style={styles.icon} />
       <View style={styles.copy}>
         <Text variant="bodySmall" weight="semiBold">
-          Subscription required
+          Your trial has ended
         </Text>
         <Text variant="caption" color={Colors.textSecondary}>
-          Renew to make changes to chores, rewards, and allowance.
+          Subscribe to keep using chores, rewards, and allowance.
         </Text>
       </View>
       <Pressable
-        onPress={onRenew}
+        onPress={onSubscribe}
         style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
         accessibilityRole="button"
-        accessibilityLabel="Renew subscription"
+        accessibilityLabel="Subscribe to continue"
       >
         <Text variant="bodySmall" weight="semiBold" color={Colors.surface}>
-          Renew
+          Subscribe to continue
         </Text>
       </Pressable>
     </View>
@@ -76,9 +85,10 @@ const styles = StyleSheet.create({
   },
   cta: {
     backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.md,
+    paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.sm,
+    flexShrink: 0,
   },
   ctaPressed: {
     opacity: 0.85,

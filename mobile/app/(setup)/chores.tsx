@@ -72,19 +72,28 @@ export default function SetupChores() {
 
   const handleContinue = useCallback(() => {
     const next: SetupChore[] = ALL_CHORE_SUGGESTIONS.filter(s => selectedIds.includes(s.id)).map(
-      item => ({
-        name: item.template.name,
-        icon: item.template.icon,
-        effort_level: item.template.suggestedEffort,
-        reward_points: DEFAULT_REWARD_POINTS,
-        requires_photo: false,
-        requires_approval: true,
-        schedule_type: 'recurring',
-        recurrence_pattern: 'weekly',
-        recurrence_days: [0, 1, 2, 3, 4, 5, 6],
-        room: item.template.room,
-        category: item.template.category,
-      })
+      item => {
+        // Phase 3 hotfix 6 (Item 9): on-request presets seed with
+        // schedule_type='on_request' and no recurrence pattern. Recurring
+        // presets keep the previous "every day weekly" default so they're
+        // usable immediately from setup — the per-chore recurrence picker
+        // (with custom-empty validation, Items 2+3) is admin-only and
+        // doesn't run during setup.
+        const isOnRequest = item.template.defaultScheduleType === 'on_request';
+        return {
+          name: item.template.name,
+          icon: item.template.icon,
+          effort_level: item.template.suggestedEffort,
+          reward_points: DEFAULT_REWARD_POINTS,
+          requires_photo: false,
+          requires_approval: true,
+          schedule_type: isOnRequest ? 'on_request' : 'recurring',
+          recurrence_pattern: isOnRequest ? '' : 'weekly',
+          recurrence_days: isOnRequest ? [] : [0, 1, 2, 3, 4, 5, 6],
+          room: item.template.room,
+          category: item.template.category,
+        };
+      }
     );
     patch({ chores: next });
     router.push('/(setup)/rewards' as Href);
