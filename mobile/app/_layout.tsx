@@ -95,6 +95,7 @@ function RootLayout() {
         <ErrorBoundary>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
+            <Stack.Screen name="(setup)" />
             <Stack.Screen name="(auth)" />
             <Stack.Screen name="profile-select" />
             <Stack.Screen name="(app)" />

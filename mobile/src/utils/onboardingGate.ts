@@ -31,15 +31,14 @@ export interface OnboardingGateResult {
   shouldStampCompletion: boolean;
 }
 
-// Decides where to route a user after the auth/COPPA chain settles. The
-// rules:
-//   - household.onboardingCompletedAt set            → /profile-select
-//   - not set, household has children under 18       → /(onboarding)/chores
-//   - not set, household is adult-only               → /profile-select +
-//                                                      stamp completion to
-//                                                      avoid funneling them
-//                                                      through onboarding
-//                                                      every subsequent login
+// Decides where to route a user after the auth/COPPA chain settles.
+// Post-Phase-3, every household has onboardingCompletedAt stamped:
+//   - new households: signup-and-claim stamps it at claim time (B3)
+//   - legacy households: backfill migration 0009 stamps it once
+// So the gate always lands on /profile-select. We keep the
+// shouldStampCompletion path for any rows that somehow slip through
+// (e.g. a household manually created via admin shell) so they get
+// stamped on first login rather than getting stuck.
 export function nextRouteAfterAuth(
   household: Household | null | undefined,
   profiles: Profile[]
@@ -50,9 +49,10 @@ export function nextRouteAfterAuth(
   if (household.onboardingCompletedAt) {
     return { href: '/profile-select' as Href, shouldStampCompletion: false };
   }
-  if (householdHasChildren(profiles)) {
-    return { href: '/(onboarding)/chores' as Href, shouldStampCompletion: false };
-  }
-  // Adult-only — silently stamp so we never re-prompt these households.
+  // Defensive: any household reaching here is missing the stamp from
+  // backfill or signup-and-claim. Stamp + route to profile-select.
+  // The /(onboarding)/* screens are deleted as of Phase 3 C5, so we
+  // don't route to them even when the household has children.
+  void householdHasChildren(profiles);
   return { href: '/profile-select' as Href, shouldStampCompletion: true };
 }
