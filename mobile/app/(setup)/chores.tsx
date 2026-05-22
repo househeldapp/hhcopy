@@ -321,7 +321,7 @@ export default function SetupChores() {
   );
 }
 
-const CARD_SIZE = 96;
+const CARD_MIN_WIDTH = 96;
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
@@ -355,9 +355,15 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: Spacing.sm,
   },
+  // Phase 3 hotfix 8 Item 6: flexBasis + flexGrow so cards fill the
+  // row width instead of leaving a ~31px dead strip on the right.
+  // 3 per row on iPhone (343pt usable); min width keeps tablets from
+  // stretching cards too wide.
   presetCard: {
-    width: CARD_SIZE,
-    minHeight: CARD_SIZE,
+    flexBasis: '30%',
+    flexGrow: 1,
+    minWidth: CARD_MIN_WIDTH,
+    minHeight: CARD_MIN_WIDTH,
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     padding: Spacing.xs,
@@ -366,8 +372,10 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   addedCard: {
-    width: CARD_SIZE,
-    minHeight: CARD_SIZE,
+    flexBasis: '30%',
+    flexGrow: 1,
+    minWidth: CARD_MIN_WIDTH,
+    minHeight: CARD_MIN_WIDTH,
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     padding: Spacing.xs,

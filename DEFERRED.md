@@ -166,3 +166,28 @@ Resolution path:
 4. Confirm that kids' read-only access is preserved (kids never trigger the modal — entitlement is household-scoped).
 
 Out of scope until QA Wave 3 closes. Track as a standalone follow-up PR.
+
+## Stale-closed QA items (no reproduction received after 4+ hotfix sprints)
+
+Two items from Bryson's QA list were flagged as needing a screenshot before action; none arrived across Hotfix 5/6/7/8. Closing as stale so they stop reappearing in Phase A diagnostics:
+
+- **Item #20 — "Skip button on chores/rewards setup"**: spec said to remove a Skip button from `(setup)/chores.tsx` + `(setup)/rewards.tsx`. Repeated grep across all four hotfix sprints found no `Skip` strings on those screens; only `Continue` was rendered, and current Hotfix 7 SetupChoreEditor / SetupRewardEditor flow doesn't expose one either. Likely Bryson was reading an earlier build state that no longer exists. If a future smoke screenshots an actual Skip button, reopen as a fresh QA ticket.
+- **Item #23 — "Allowance top icon clipping"**: spec said to fix a clipped top icon on `(setup)/allowance.tsx`. Repeated reads found no top icon on that screen — only chevron-back + step caption. Likely referring to a different screen or a stale build. Reopen with a screenshot.
+
+## Chore-completion photos stored as device-local file:// URIs
+
+Carried over from Phase 3 hotfix 6 Item 6 diagnosis (no Heroku log access far enough back to repro Bryson's exact failure). The photo flow on chore completion:
+
+- `PhotoCapture` returns `file:///var/mobile/.../ImagePicker/photo-XXX.jpg`
+- Frontend POSTs the URI string verbatim to `/api/chores/instances/{id}/complete/`
+- Backend stores `instance.photos = [file://...]` as text
+
+There is no upload step. Photos are invisible to admins reviewing from a different device — the URI is device-local. Approval flows that depend on seeing the photo break silently.
+
+Resolution path:
+1. Pick CDN: Cloudinary (already has plan for media in some adjacent project) or AWS S3 presigned-PUT.
+2. Frontend: in PhotoCapture, upload the local file to the CDN before adding the resulting URL to `photos[]`.
+3. Backend: add a serializer validator that rejects `file://` URIs (defensive — prevents regression).
+4. Migration: existing rows with `file://` URIs are effectively dead photos; either NULL them out or backfill from device storage if any are still accessible.
+
+Estimated 1-2 day sprint. Tracked from Hotfix 7 Phase A Round 2. Out of scope until QA Wave 3 closes — admins haven't reported photo-review as a blocker yet, only as a "would be nice" carryover.
