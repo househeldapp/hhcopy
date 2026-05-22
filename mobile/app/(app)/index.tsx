@@ -3,7 +3,7 @@ import { ActivityIndicator, View, ScrollView, Pressable, StyleSheet } from 'reac
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { format, isSameDay, parseISO, subDays } from 'date-fns';
+import { format, parseISO, subDays } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../src/constants';
 import {
@@ -13,14 +13,15 @@ import {
   QuickActionCircle,
   TabHeader,
   Text,
-  WeekStrip,
 } from '../../src/components/ui';
+import { ChoreStatusBadge } from '../../src/components/chores';
 import {
   useProfileStore,
   useChoreStore,
   useGamificationStore,
   useAllowanceStore,
 } from '../../src/stores';
+import { getDisplayStatus } from '../../src/stores/choreStore';
 import { useTodayStats, useTotalPendingApprovals, useTotalPendingRequests } from '../../src/hooks';
 import type { ChoreInstance, Profile } from '../../src/types';
 
@@ -77,7 +78,6 @@ export default function Home() {
     }, [activeProfile?.role, loadGamificationData, loadAllowanceData])
   );
 
-  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [recapExpanded, setRecapExpanded] = useState(false);
 
@@ -88,27 +88,20 @@ export default function Home() {
   const pendingApprovals = useTotalPendingApprovals();
   const pendingRequests = useTotalPendingRequests();
 
-  const selectedDateStr = format(selectedDate, 'yyyy-MM-dd');
-  const selectedIsToday = isSameDay(selectedDate, new Date());
+  // Phase 2 quick-win #1: home is today-only. The week strip + day picker
+  // moved fully to /(app)/calendar. Picking a different day in the header
+  // was a Bryson testflight confusion source.
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
 
-  // Chores for the selected day, grouped by assignee.
+  // Today's chores grouped by assignee.
   const choresByProfile = useMemo(() => {
     const map: Record<string, ChoreInstance[]> = {};
-    for (const ci of getInstancesForDate(selectedDateStr)) {
+    for (const ci of getInstancesForDate(todayStr)) {
       if (!map[ci.assignedTo]) map[ci.assignedTo] = [];
       map[ci.assignedTo].push(ci);
     }
     return map;
-  }, [getInstancesForDate, selectedDateStr, choreInstances]);
-
-  // Markers for the week strip: which upcoming days have any chore?
-  const weekMarkers = useMemo(() => {
-    const markers: Record<string, boolean> = {};
-    for (const ci of choreInstances) {
-      markers[ci.dueDate] = true;
-    }
-    return markers;
-  }, [choreInstances]);
+  }, [getInstancesForDate, todayStr, choreInstances]);
 
   // Yesterday's recap (unchanged scope).
   const yesterdayRecap = useMemo(() => {
@@ -219,20 +212,9 @@ export default function Home() {
           )}
         </View>
 
-        {/* Week strip */}
-        <View style={styles.weekStripWrap}>
-          <WeekStrip
-            selectedDate={selectedDate}
-            onSelectDate={setSelectedDate}
-            markers={weekMarkers}
-          />
-        </View>
-
         {/* Section header */}
         <View style={styles.sectionHeader}>
-          <Text variant="h4">
-            {selectedIsToday ? "Today's chores" : `${format(selectedDate, 'EEEE')}'s chores`}
-          </Text>
+          <Text variant="h4">Today&apos;s chores</Text>
           <Pressable
             onPress={() => router.push('/(app)/chores' as Href)}
             accessibilityRole="button"
@@ -261,7 +243,7 @@ export default function Home() {
           if (visibleProfiles.length === 0) {
             return (
               <Text variant="bodySmall" color={Colors.textSecondary} style={styles.emptyDayText}>
-                No chores assigned today
+                No chores today!
               </Text>
             );
           }
@@ -309,6 +291,13 @@ export default function Home() {
                       const done = chore.status === 'approved';
                       const isOwn = chore.assignedTo === activeProfileId;
                       const canTap = isAdmin || isOwn;
+                      const displayStatus = getDisplayStatus(chore);
+                      // Phase 2 quick-win #2: show the same Pending /
+                      // Rejected pill My Chores uses, so the home view
+                      // distinguishes "awaiting admin sign-off" and
+                      // "kicked back for redo" from regular pending.
+                      const showStatusBadge =
+                        displayStatus === 'awaiting_approval' || displayStatus === 'rejected';
                       return (
                         <Pressable
                           key={chore.id}
@@ -350,6 +339,7 @@ export default function Home() {
                               Due by {formatChoreTime(chore.dueTime)} · {chore.room}
                             </Text>
                           </View>
+                          {showStatusBadge ? <ChoreStatusBadge status={displayStatus} /> : null}
                         </Pressable>
                       );
                     })}
@@ -359,7 +349,7 @@ export default function Home() {
                 {!isCollapsed && !hasAny && (
                   <View style={styles.choreList}>
                     <Text variant="bodySmall" color={Colors.textTertiary}>
-                      No chores due {selectedIsToday ? 'today' : 'that day'}.
+                      No chores due today.
                     </Text>
                   </View>
                 )}
@@ -435,11 +425,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-around',
-  },
-
-  // Week strip
-  weekStripWrap: {
-    paddingVertical: Spacing.xs,
   },
 
   // Section header

@@ -12,8 +12,10 @@ import {
   getDate,
 } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
-import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
+import { useCalendarStore, useChoreStore } from '../../stores';
+import { getDisplayStatus } from '../../stores/choreStore';
 import { Text } from '../ui';
+import { getChoreStatusColor } from '../chores';
 import type { ChoreInstance } from '../../types';
 
 const DAY_ABBREVS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -23,8 +25,6 @@ export const CalendarWeek: React.FC = () => {
   const selectedDate = useCalendarStore(s => s.selectedDate);
   const navigateWeek = useCalendarStore(s => s.navigateWeek);
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
-  const profiles = useProfileStore(s => s.profiles);
-
   const today = new Date();
   const anchorDate = selectedDate ? parseISO(selectedDate) : today;
 
@@ -109,12 +109,16 @@ export const CalendarWeek: React.FC = () => {
 
                 <View style={styles.cardsContainer}>
                   {instances.map(instance => {
-                    const assignee = profiles.find(p => p.id === instance.assignedTo);
-                    const profileColor = assignee?.avatarColor || Colors.textTertiary;
+                    // Phase 2 quick-win #4: card border colour-codes the
+                    // chore's state, not the assignee's avatar — at a glance
+                    // a parent can see "X chores still pending vs Y rejected
+                    // vs Z approved" without opening anything. Avatar
+                    // colours remain on profiles + day-detail rows.
+                    const stateColor = getChoreStatusColor(getDisplayStatus(instance));
                     return (
                       <Pressable
                         key={instance.id}
-                        style={[styles.choreCard, { borderLeftColor: profileColor }]}
+                        style={[styles.choreCard, { borderLeftColor: stateColor }]}
                         onPress={() => handleChorePress(instance)}
                         accessibilityRole="button"
                         accessibilityLabel={`${instance.choreName}, ${formatTime(instance.dueTime)}`}
