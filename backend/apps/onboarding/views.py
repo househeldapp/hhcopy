@@ -1,0 +1,261 @@
+"""CRUD endpoints for AnonymousSession + signup-and-claim.
+
+The CRUD endpoints (AnonymousSessionViewSet) back the pre-signup setup
+screens — anonymous by design, AllowAny.
+
+The signup-and-claim endpoint (SignupAndClaimView) is the bridge: it
+takes a populated anonymous session + email/password + dual COPPA
+consent, atomically creates a User + Household + Profiles + Chores +
+Rewards + AllowanceConfig from session.data, marks the session
+claimed, and returns JWT tokens. It deliberately does NOT create a
+HouseholdSubscription — that lands via the Stripe webhook after the
+$1 trial payment clears. Until the subscription exists, the new
+household will 402 on any admin-gated endpoint via the existing
+IsHouseholdEntitled gate; that's the trial-pending state.
+"""
+
+from __future__ import annotations
+
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import status, viewsets
+from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from apps.allowance.models import AllowanceConfig
+from apps.chores.models import Chore
+from apps.rewards.models import Reward
+from apps.users.models import Household, Profile, User
+from apps.users.serializers import UserSerializer
+
+from .models import AnonymousSession
+from .serializers import AnonymousSessionSerializer, SignupAndClaimSerializer
+
+
+class AnonymousSessionViewSet(viewsets.ModelViewSet):
+    """POST create, GET retrieve, PATCH update (shallow merge), DELETE."""
+
+    queryset = AnonymousSession.objects.all()
+    serializer_class = AnonymousSessionSerializer
+    permission_classes = [AllowAny]
+    http_method_names = ["post", "get", "patch", "delete", "head", "options"]
+
+    def get_object(self) -> AnonymousSession:
+        session = super().get_object()
+        # Expired or already-claimed sessions are functionally gone —
+        # the client should clear its UUID and bounce back to /welcome.
+        if session.is_expired or session.is_claimed:
+            raise NotFound("Session no longer available.")
+        return session
+
+    def create(self, request, *args, **kwargs):
+        # Ignore any client-supplied data on POST — fresh sessions
+        # always start empty so the setup screens see a known baseline.
+        # Subsequent PATCHes add the real state.
+        session = AnonymousSession.objects.create()
+        serializer = self.get_serializer(session)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    def partial_update(self, request, *args, **kwargs):
+        session = self.get_object()
+        new_data = request.data.get("data")
+        if not isinstance(new_data, dict):
+            return Response(
+                {"data": "Must be a JSON object."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        # Shallow merge: top-level keys from the request overwrite
+        # existing keys; untouched keys persist. List-valued keys are
+        # replaced wholesale by the request (which is what setup
+        # screens want — e.g. removing a member means the screen
+        # PATCHes the full new members list).
+        merged = {**(session.data or {}), **new_data}
+        session.data = merged
+        session.save(update_fields=["data", "updated_at"])
+        serializer = self.get_serializer(session)
+        return Response(serializer.data)
+
+
+# Minimum setup state required to claim a session. Shape is enforced
+# here (at the boundary between anonymous setup and authenticated
+# household) rather than at PATCH time so the setup screens can write
+# partial state freely.
+REQUIRED_SESSION_KEYS = ("household_name", "master_pin", "members")
+
+
+class SignupAndClaimView(APIView):
+    """POST /api/auth/signup-and-claim/ — turn a populated AnonymousSession
+    into a User + Household + Profiles + Chores + Rewards + Allowance.
+
+    Atomicity: every model creation runs inside one transaction. If any
+    step fails (e.g. an invalid date_of_birth on a kid profile), the
+    entire payload rolls back and the session stays unclaimed so the
+    visitor can fix the offending field and retry.
+
+    The endpoint does NOT create a HouseholdSubscription — that's the
+    Stripe webhook's job after the $1 trial payment clears. Until then,
+    the new household is "trial-pending" and IsHouseholdEntitled will
+    return 402 on every admin mutation.
+    """
+
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        serializer = SignupAndClaimSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payload = serializer.validated_data
+
+        session = get_object_or_404(AnonymousSession, pk=payload["anonymous_session_id"])
+        if session.is_expired:
+            raise ValidationError({"anonymous_session_id": "Session has expired. Start over."})
+        if session.is_claimed:
+            raise ValidationError({"anonymous_session_id": "Session was already claimed."})
+
+        data = session.data or {}
+        missing = [k for k in REQUIRED_SESSION_KEYS if k not in data]
+        if missing:
+            raise ValidationError({"anonymous_session_id": f"Setup incomplete — missing: {', '.join(missing)}."})
+
+        members = data.get("members") or []
+        if not any(m.get("role") == Profile.Role.ADMIN for m in members):
+            raise ValidationError({"anonymous_session_id": "At least one admin profile is required."})
+
+        # Defer to Django's password validators (length, common-password,
+        # numeric-only, similarity to email). DRF's min_length=8 already
+        # ran in the serializer; this catches the rest.
+        try:
+            validate_password(payload["password"])
+        except DjangoValidationError as exc:
+            raise ValidationError({"password": list(exc.messages)}) from exc
+
+        user, household, _profiles_by_name = self._claim(session, payload, data, members)
+        tokens = self._tokens_for(user)
+
+        return Response(
+            {
+                "user": UserSerializer(user).data,
+                "tokens": tokens,
+                # Intentionally no admin_token + no subscription state —
+                # the client will get those when the Stripe webhook fires
+                # and the customer.subscription.created event lands.
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    @staticmethod
+    def _tokens_for(user) -> dict[str, str]:
+        refresh = RefreshToken.for_user(user)
+        return {"refresh": str(refresh), "access": str(refresh.access_token)}
+
+    @transaction.atomic
+    def _claim(self, session, payload, data, members):
+        user = User.objects.create_user(email=payload["email"], password=payload["password"])
+
+        household = Household(owner=user, name=data["household_name"])
+        household.set_master_pin(data["master_pin"])
+        # COPPA: parent's $1 charge (about to happen via Stripe Checkout
+        # after this endpoint returns) doubles as verifiable parental
+        # consent. We optimistically stamp consent_at + method here; if
+        # the charge fails the household is anyway locked out via
+        # IsHouseholdEntitled until the subscription clears, so the
+        # premature stamp can't be exploited.
+        now = timezone.now()
+        household.coppa_consent_at = now
+        household.coppa_consent_method = Profile.VerificationMethod.STRIPE_CHARGE
+        # Setup-first onboarding completes at claim time. No (onboarding)
+        # screens to walk through after login — that flow is deleted in
+        # the mobile commits.
+        household.onboarding_completed_at = now
+        household.save()
+
+        profiles_by_name: dict[str, Profile] = {}
+        for spec in members:
+            spec = dict(spec)
+            name = (spec.get("name") or "").strip()
+            if not name:
+                raise ValidationError({"members": "Every member needs a name."})
+            role = spec.get("role") or Profile.Role.MEMBER
+            profile = Profile(household=household, name=name, role=role)
+            if spec.get("avatar_color"):
+                profile.avatar_color = spec["avatar_color"][:9]
+            if spec.get("date_of_birth"):
+                profile.date_of_birth = spec["date_of_birth"]
+            # Per QA Wave 3 Phase 3 Q5: kids inherit consent from the
+            # parent's $1 charge — no per-kid ceremony.
+            if role == Profile.Role.MEMBER:
+                profile.coppa_consent_given = True
+                profile.coppa_consent_date = now
+                profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
+            pin = spec.get("pin")
+            if pin:
+                profile.set_pin(pin)
+            profile.save()
+            profiles_by_name[name] = profile
+
+        for spec in data.get("chores") or []:
+            spec = dict(spec)
+            Chore.objects.create(
+                household=household,
+                name=spec["name"],
+                icon=spec.get("icon", "")[:8],
+                description=spec.get("description", ""),
+                effort_level=int(spec.get("effort_level", 1) or 1),
+                reward_points=int(spec.get("reward_points", 0) or 0),
+                requires_photo=bool(spec.get("requires_photo", False)),
+                requires_approval=bool(spec.get("requires_approval", True)),
+                schedule_type=spec.get("schedule_type") or Chore.ScheduleType.RECURRING,
+                recurrence_pattern=spec.get("recurrence_pattern", ""),
+                recurrence_days=spec.get("recurrence_days") or [],
+                monthly_days=spec.get("monthly_days") or [],
+                room=spec.get("room", "General"),
+                category=spec.get("category", "General"),
+            )
+
+        rewards_by_name: dict[str, Reward] = {}
+        for spec in data.get("rewards") or []:
+            spec = dict(spec)
+            price = int(spec.get("price", 0) or 0)
+            reward = Reward.objects.create(
+                household=household,
+                name=spec["name"],
+                icon=spec.get("icon", "")[:16],
+                description=spec.get("description", ""),
+                user_pricing={"__all__": price},
+                requires_approval=bool(spec.get("requires_approval", True)),
+                requires_scheduling=bool(spec.get("requires_scheduling", False)),
+                limit_period=spec.get("limit_period") or Reward.LimitPeriod.UNLIMITED,
+                limit_count=int(spec.get("limit_count", 0) or 0),
+            )
+            rewards_by_name[reward.name] = reward
+
+        allowance = data.get("allowance") or {}
+        if allowance:
+            per_user_amounts_in = allowance.get("per_user_amounts") or {}
+            # The setup screen keys per_user_amounts by member name (the
+            # only stable identifier pre-creation). Resolve to Profile
+            # IDs now that profiles exist.
+            per_user_amounts: dict[str, int] = {}
+            for member_name, amount in per_user_amounts_in.items():
+                profile = profiles_by_name.get(member_name)
+                if profile is not None:
+                    per_user_amounts[str(profile.id)] = int(amount or 0)
+            AllowanceConfig.objects.update_or_create(
+                household=household,
+                defaults={
+                    "period": allowance.get("period") or AllowanceConfig.Period.DISABLED,
+                    "auto_payout": bool(allowance.get("auto_payout", False)),
+                    "per_user_amounts": per_user_amounts,
+                    "day_of_week": int(allowance.get("day_of_week", 0) or 0),
+                    "monthly_days": allowance.get("monthly_days") or [],
+                },
+            )
+
+        session.mark_claimed(user)
+        return user, household, profiles_by_name

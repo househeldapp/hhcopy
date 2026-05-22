@@ -48,6 +48,7 @@ class Notification(models.Model):
         CHORE_REQUEST_DECLINED = "chore_request_declined", "Chore Request Declined"
         CHORE_REQUEST_ASSIGNED = "chore_request_assigned", "On-Request Chore Assigned"
         ON_REQUEST_REMINDER = "on_request_reminder", "On-Request Chore Reminder"
+        TRIAL_ENDING = "trial_ending", "Trial Ending Soon"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     profile = models.ForeignKey("users.Profile", on_delete=models.CASCADE, related_name="notifications")
