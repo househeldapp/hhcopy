@@ -140,20 +140,27 @@ export default function SetupAllowanceScreen() {
                         size="sm"
                         backgroundColor={kid.avatar_color ?? undefined}
                       />
-                      <Text variant="body" style={styles.amountName}>
+                      <Text
+                        variant="body"
+                        style={styles.amountName}
+                        numberOfLines={1}
+                        ellipsizeMode="tail"
+                      >
                         {kid.name}
                       </Text>
-                      <TextInput
-                        value={amounts[kid.name] ?? ''}
-                        onChangeText={value =>
-                          setAmounts(prev => ({
-                            ...prev,
-                            [kid.name]: value.replace(/\D/g, '').slice(0, 6),
-                          }))
-                        }
-                        placeholder="0"
-                        keyboardType="numeric"
-                      />
+                      <View style={styles.amountInputWrap}>
+                        <TextInput
+                          value={amounts[kid.name] ?? ''}
+                          onChangeText={value =>
+                            setAmounts(prev => ({
+                              ...prev,
+                              [kid.name]: value.replace(/\D/g, '').slice(0, 6),
+                            }))
+                          }
+                          placeholder="0"
+                          keyboardType="numeric"
+                        />
+                      </View>
                     </View>
                   ))
                 )}
@@ -223,6 +230,11 @@ const styles = StyleSheet.create({
   },
   amountName: {
     flex: 1,
+    minWidth: 0,
+  },
+  amountInputWrap: {
+    width: 96,
+    flexShrink: 0,
   },
   cta: {
     paddingHorizontal: Spacing.md,
