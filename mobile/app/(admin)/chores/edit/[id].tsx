@@ -175,9 +175,7 @@ export default function EditChoreScreen() {
       setRecurrenceInterval(chore.recurrenceInterval);
       setRecurrenceDays([...chore.recurrenceDays]);
       setMonthlyDays(chore.monthlyDays?.length ? [...chore.monthlyDays] : [1]);
-      setMonthlyRules(
-        chore.monthlyRules
-      );
+      setMonthlyRules(chore.monthlyRules);
       setCompleteByTime(chore.completeByTime);
       // Phase 3 hotfix 6 (Item 4): Reminder Interval per-chore override
       // removed — backend keeps the stored value untouched on update.
