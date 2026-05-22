@@ -22,6 +22,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { BorderRadius, CHORE_ICON_CATEGORIES, Colors, Spacing } from '../../constants';
@@ -176,7 +177,12 @@ export function SetupChoreEditor({
   return (
     <>
       <PortalSafeModal visible={visible} onRequestClose={onClose}>
-        <View style={styles.container}>
+        {/* Phase 3 hotfix 8 Item 5: SafeAreaView edges=['top'] keeps the
+            header below the iPhone status bar / Dynamic Island.
+            PortalSafeModal is transparent and doesn't apply insets on
+            its own. SafeAreaView from react-native-safe-area-context is
+            a no-op on web, so the existing Vercel layout is preserved. */}
+        <SafeAreaView style={styles.container} edges={['top']}>
           <View style={styles.header}>
             <Text variant="h3" style={styles.headerTitle}>
               {headerText}
@@ -306,7 +312,7 @@ export function SetupChoreEditor({
             ) : null}
             <Button title="Save" onPress={handleSave} fullWidth={!canDelete} />
           </View>
-        </View>
+        </SafeAreaView>
       </PortalSafeModal>
 
       <EmojiPicker

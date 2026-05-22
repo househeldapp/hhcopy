@@ -11,6 +11,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { BorderRadius, Colors, Spacing } from '../../constants';
@@ -125,7 +126,11 @@ export function SetupRewardEditor({
   return (
     <>
       <PortalSafeModal visible={visible} onRequestClose={onClose}>
-        <View style={styles.container}>
+        {/* Phase 3 hotfix 8 Item 5: SafeAreaView edges=['top'] keeps the
+            "Customize" header (and the "Unlimited / Monthly Cap" toggle
+            below it, which Bryson called out specifically) below the
+            iPhone status bar. Same fix as SetupChoreEditor. */}
+        <SafeAreaView style={styles.container} edges={['top']}>
           <View style={styles.header}>
             <Text variant="h3" style={styles.headerTitle}>
               {headerText}
@@ -226,7 +231,7 @@ export function SetupRewardEditor({
             ) : null}
             <Button title="Save" onPress={handleSave} fullWidth={!canDelete} />
           </View>
-        </View>
+        </SafeAreaView>
       </PortalSafeModal>
 
       <EmojiPicker
