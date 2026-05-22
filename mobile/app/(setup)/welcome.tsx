@@ -28,7 +28,7 @@ export default function SetupWelcome() {
       <View style={styles.content}>
         <View style={styles.hero}>
           <Image
-            source={require('../../assets/images/icon.png')}
+            source={require('../../assets/images/househeld-logo.png')}
             style={styles.logo}
             resizeMode="contain"
           />
@@ -80,8 +80,8 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   logo: {
-    width: 96,
-    height: 96,
+    width: 200,
+    height: 80,
     marginBottom: Spacing.sm,
   },
   headline: {
