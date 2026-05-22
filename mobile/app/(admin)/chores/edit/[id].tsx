@@ -27,6 +27,7 @@ import {
   RecurrenceConfig,
   SchedulePreview,
   ChoreStatusText,
+  RotationOrderList,
 } from '../../../../src/components/chores';
 import {
   Avatar,
@@ -251,22 +252,18 @@ export default function EditChoreScreen() {
     );
   }, []);
 
-  // ---- Reorder with rotation warning (edit screen has active instances) ----
-  const swapAssignees = useCallback(
-    (index: number, direction: 'up' | 'down') => {
-      const performSwap = () => {
-        setSelectedAssignees(prev => {
-          const arr = [...prev];
-          const target = direction === 'up' ? index - 1 : index + 1;
-          [arr[index], arr[target]] = [arr[target], arr[index]];
-          return arr;
-        });
-      };
-
+  // Phase 3 hotfix 8 Item 1: drag-reorder commits through this guard.
+  // Preserves the existing pendingReorder/ConfirmDialog pattern from
+  // the prior arrow-button stepper — if the chore has active instances,
+  // the reorder is staged for confirmation. The visual reorder inside
+  // DraggableFlatList animates but the `value` prop won't update until
+  // confirm fires, so the row snaps back if the user cancels.
+  const handleRotationOrderChange = useCallback(
+    (next: string[]) => {
       if (hasActiveInstances) {
-        setPendingReorder(() => performSwap);
+        setPendingReorder(() => () => setSelectedAssignees(next));
       } else {
-        performSwap();
+        setSelectedAssignees(next);
       }
     },
     [hasActiveInstances]
@@ -865,50 +862,21 @@ export default function EditChoreScreen() {
               </View>
             )}
 
-            {/* Rotation Order — only when Rotate mode is active. */}
+            {/* Rotation Order — drag-to-reorder when Rotate mode is active.
+                Phase 3 hotfix 8 Item 1: replaces the per-row arrow-button
+                stepper with a DraggableFlatList (long-press to grab + drag).
+                Web falls back to arrow buttons inside RotationOrderList.
+                Existing chore order pre-fills via setSelectedAssignees on
+                load (see useEffect above) — drag-reorder mutates the same
+                array and `chore.assignments` is rebuilt on save. */}
             {selectedAssignees.length >= 2 && rotationMode === 'rotate' && (
               <View style={styles.assigneeOrderSection}>
                 <Text style={styles.fieldLabel}>Rotation Order</Text>
-                {selectedAssignees.map((aid, index) => {
-                  const p = profiles.find(pr => pr.id === aid);
-                  if (!p) return null;
-                  return (
-                    <View key={aid} style={styles.assigneeOrderRow}>
-                      <Avatar
-                        name={p.name}
-                        size="sm"
-                        backgroundColor={p.avatarColor}
-                        imageUrl={p.avatarUrl}
-                      />
-                      <Text style={styles.assigneeOrderName}>{p.name}</Text>
-                      {index > 0 && (
-                        <Pressable
-                          onPress={() => swapAssignees(index, 'up')}
-                          style={styles.reorderArrowBtn}
-                          hitSlop={8}
-                        >
-                          <Ionicons name="chevron-up" size={22} color={Colors.primary} />
-                        </Pressable>
-                      )}
-                      {index < selectedAssignees.length - 1 && (
-                        <Pressable
-                          onPress={() => swapAssignees(index, 'down')}
-                          style={styles.reorderArrowBtn}
-                          hitSlop={8}
-                        >
-                          <Ionicons name="chevron-down" size={22} color={Colors.primary} />
-                        </Pressable>
-                      )}
-                      <Pressable
-                        onPress={() => toggleAssignee(aid)}
-                        style={styles.reorderArrowBtn}
-                        hitSlop={8}
-                      >
-                        <Ionicons name="close-circle" size={20} color={Colors.error} />
-                      </Pressable>
-                    </View>
-                  );
-                })}
+                <RotationOrderList
+                  value={selectedAssignees}
+                  profiles={profiles}
+                  onChange={handleRotationOrderChange}
+                />
               </View>
             )}
           </View>
