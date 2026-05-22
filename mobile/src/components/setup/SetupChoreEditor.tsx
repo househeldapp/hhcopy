@@ -21,7 +21,14 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -183,135 +190,145 @@ export function SetupChoreEditor({
             its own. SafeAreaView from react-native-safe-area-context is
             a no-op on web, so the existing Vercel layout is preserved. */}
         <SafeAreaView style={styles.container} edges={['top']}>
-          <View style={styles.header}>
-            <Text variant="h3" style={styles.headerTitle}>
-              {headerText}
-            </Text>
-            <Pressable
-              onPress={onClose}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Close editor"
-            >
-              <Ionicons name="close" size={22} color={Colors.textSecondary} />
-            </Pressable>
-          </View>
-
-          <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-            <View style={styles.iconRow}>
+          {/* KeyboardAvoidingView keeps the footer Save button visible
+              when the name TextInput keyboard slides up (otherwise the
+              iOS keyboard covers it). Same pattern as
+              (setup)/allowance.tsx from Hotfix 5. Android keyboards use
+              adjustResize natively, so behavior is iOS-only. */}
+          <KeyboardAvoidingView
+            style={styles.kav}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          >
+            <View style={styles.header}>
+              <Text variant="h3" style={styles.headerTitle}>
+                {headerText}
+              </Text>
               <Pressable
-                style={styles.iconButton}
-                onPress={() => setEmojiPickerVisible(true)}
+                onPress={onClose}
+                hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel="Change icon"
+                accessibilityLabel="Close editor"
               >
-                <Text variant="h2" style={styles.iconText}>
-                  {icon}
-                </Text>
+                <Ionicons name="close" size={22} color={Colors.textSecondary} />
               </Pressable>
-              <Text variant="caption" color={Colors.textSecondary}>
-                Tap to change
-              </Text>
             </View>
 
-            <View style={styles.fieldGroup}>
-              <Text variant="caption" color={Colors.textSecondary}>
-                Name
-              </Text>
-              <TextInput
-                value={name}
-                onChangeText={setName}
-                placeholder="e.g. Wash dishes"
-                autoCapitalize="sentences"
-              />
-            </View>
+            <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+              <View style={styles.iconRow}>
+                <Pressable
+                  style={styles.iconButton}
+                  onPress={() => setEmojiPickerVisible(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Change icon"
+                >
+                  <Text variant="h2" style={styles.iconText}>
+                    {icon}
+                  </Text>
+                </Pressable>
+                <Text variant="caption" color={Colors.textSecondary}>
+                  Tap to change
+                </Text>
+              </View>
 
-            <View style={styles.fieldGroup}>
-              <Text variant="caption" color={Colors.textSecondary}>
-                Effort
-              </Text>
-              <SegmentedToggle
-                options={EFFORT_OPTIONS}
-                value={effort}
-                onChange={setEffort}
-                fullWidth
-              />
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text variant="caption" color={Colors.textSecondary}>
-                Schedule
-              </Text>
-              <SegmentedToggle
-                options={SCHEDULE_TYPE_OPTIONS}
-                value={scheduleType}
-                onChange={setScheduleType}
-                fullWidth
-              />
-            </View>
-
-            {scheduleType === 'recurring' ? (
               <View style={styles.fieldGroup}>
                 <Text variant="caption" color={Colors.textSecondary}>
-                  Repeats
+                  Name
+                </Text>
+                <TextInput
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="e.g. Wash dishes"
+                  autoCapitalize="sentences"
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text variant="caption" color={Colors.textSecondary}>
+                  Effort
                 </Text>
                 <SegmentedToggle
-                  options={RECURRENCE_PATTERN_OPTIONS}
-                  value={recurrencePattern}
-                  onChange={setRecurrencePattern}
+                  options={EFFORT_OPTIONS}
+                  value={effort}
+                  onChange={setEffort}
                   fullWidth
                 />
               </View>
-            ) : null}
 
-            {dayPickerVisible ? (
               <View style={styles.fieldGroup}>
                 <Text variant="caption" color={Colors.textSecondary}>
-                  Which days?
+                  Schedule
                 </Text>
-                <View style={styles.daysRow}>
-                  {DAYS_OF_WEEK.map((label, idx) => {
-                    const selected = recurrenceDays.includes(idx);
-                    return (
-                      <Pressable
-                        key={label}
-                        style={[styles.dayPill, selected && styles.dayPillActive]}
-                        onPress={() => toggleDay(idx)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Toggle ${label}`}
-                        accessibilityState={{ selected }}
-                      >
-                        <Text
-                          variant="caption"
-                          weight={selected ? 'semiBold' : 'medium'}
-                          color={selected ? Colors.surface : Colors.textPrimary}
-                        >
-                          {label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <SegmentedToggle
+                  options={SCHEDULE_TYPE_OPTIONS}
+                  value={scheduleType}
+                  onChange={setScheduleType}
+                  fullWidth
+                />
               </View>
-            ) : null}
 
-            {error ? (
-              <Text variant="caption" color={Colors.error}>
-                {error}
-              </Text>
-            ) : null}
-          </ScrollView>
+              {scheduleType === 'recurring' ? (
+                <View style={styles.fieldGroup}>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Repeats
+                  </Text>
+                  <SegmentedToggle
+                    options={RECURRENCE_PATTERN_OPTIONS}
+                    value={recurrencePattern}
+                    onChange={setRecurrencePattern}
+                    fullWidth
+                  />
+                </View>
+              ) : null}
 
-          <View style={styles.footer}>
-            {canDelete ? (
-              <Button
-                title="Delete"
-                variant="ghost"
-                onPress={() => setConfirmDeleteVisible(true)}
-              />
-            ) : null}
-            <Button title="Save" onPress={handleSave} fullWidth={!canDelete} />
-          </View>
+              {dayPickerVisible ? (
+                <View style={styles.fieldGroup}>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Which days?
+                  </Text>
+                  <View style={styles.daysRow}>
+                    {DAYS_OF_WEEK.map((label, idx) => {
+                      const selected = recurrenceDays.includes(idx);
+                      return (
+                        <Pressable
+                          key={label}
+                          style={[styles.dayPill, selected && styles.dayPillActive]}
+                          onPress={() => toggleDay(idx)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Toggle ${label}`}
+                          accessibilityState={{ selected }}
+                        >
+                          <Text
+                            variant="caption"
+                            weight={selected ? 'semiBold' : 'medium'}
+                            color={selected ? Colors.surface : Colors.textPrimary}
+                          >
+                            {label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+
+              {error ? (
+                <Text variant="caption" color={Colors.error}>
+                  {error}
+                </Text>
+              ) : null}
+            </ScrollView>
+
+            <View style={styles.footer}>
+              {canDelete ? (
+                <Button
+                  title="Delete"
+                  variant="ghost"
+                  onPress={() => setConfirmDeleteVisible(true)}
+                />
+              ) : null}
+              <Button title="Save" onPress={handleSave} fullWidth={!canDelete} />
+            </View>
+          </KeyboardAvoidingView>
         </SafeAreaView>
       </PortalSafeModal>
 
@@ -347,6 +364,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: BorderRadius.lg,
     borderTopRightRadius: BorderRadius.lg,
   },
+  kav: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
