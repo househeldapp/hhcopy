@@ -45,22 +45,16 @@ const ALL_REWARD_SUGGESTIONS: RewardSuggestionItem[] = Object.entries(rewardTemp
     }))
 );
 
-const PRESELECTED_NAMES = [
-  { category: 'Entertainment', name: 'Movie Night' },
-  { category: 'Treats & Food', name: 'Ice Cream Trip' },
-  { category: 'Privileges', name: 'Stay Up Late (30m)' },
-  { category: 'Money', name: '$5 Cash' },
-];
-
-const PRESELECTED_IDS = PRESELECTED_NAMES.map(({ category, name }) => presetId(category, name));
-
 export default function SetupRewards() {
   const router = useRouter();
   const existingRewards = useSetupStore(s => s.rewards);
   const patch = useSetupStore(s => s.patch);
 
+  // Phase 2 quick-wins: setup starts with zero rewards selected. Same
+  // rationale as (setup)/chores.tsx — opt-in over opt-out. Returning
+  // from review.tsx still re-hydrates a prior selection.
   const initialIds = useMemo(() => {
-    if (existingRewards.length === 0) return PRESELECTED_IDS;
+    if (existingRewards.length === 0) return [];
     return ALL_REWARD_SUGGESTIONS.filter(s =>
       existingRewards.some(r => r.name === s.template.name)
     ).map(s => s.id);

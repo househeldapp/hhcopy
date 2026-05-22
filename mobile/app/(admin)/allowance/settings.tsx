@@ -9,7 +9,17 @@ import { useProfileStore, useAllowanceStore } from '../../../src/stores';
 import { useUnsavedChangesGuard } from '../../../src/hooks';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { pointsToDollars } from '../../../src/utils/conversions';
-import { Avatar, Button, SegmentedToggle, Text, ToggleSwitch } from '../../../src/components/ui';
+import {
+  Avatar,
+  Button,
+  KeyboardDoneAccessory,
+  SegmentedToggle,
+  Text,
+  TextInput,
+  ToggleSwitch,
+} from '../../../src/components/ui';
+
+const PER_USER_ACCESSORY_ID = 'allowance-per-user-amount-done';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import {
   AllowancePeriod,
@@ -252,11 +262,14 @@ export default function AllowanceSettingsScreen() {
     }
   };
 
-  const updateAmount = (profileId: string, delta: number) => {
-    setAmounts(prev => ({
-      ...prev,
-      [profileId]: Math.max(0, (prev[profileId] ?? 0) + delta),
-    }));
+  const setAmount = (profileId: string, raw: string) => {
+    // Tap-to-type input — keep digits only, cap at 6 (matches setup-flow
+    // amount field). Empty input falls through to 0 so the dollar caption
+    // doesn't render NaN; explicit 0 lets a parent zero-out a kid's
+    // allowance temporarily without removing them from the config.
+    const digits = raw.replace(/\D/g, '').slice(0, 6);
+    const next = digits === '' ? 0 : parseInt(digits, 10);
+    setAmounts(prev => ({ ...prev, [profileId]: next }));
   };
 
   return (
@@ -477,7 +490,8 @@ export default function AllowanceSettingsScreen() {
               <ToggleSwitch value={autoPayout} onValueChange={setAutoPayout} />
             </View>
 
-            {/* Per-user amounts */}
+            {/* Per-user amounts — tap-to-type input mirrors the per-user
+                price entry on /(admin)/rewards/create.tsx */}
             <Text style={styles.sectionTitle}>Per-User Amounts</Text>
             {members.map(member => {
               const amount = amounts[member.id] ?? 0;
@@ -491,23 +505,15 @@ export default function AllowanceSettingsScreen() {
                     backgroundColor={member.avatarColor ?? undefined}
                   />
                   <Text style={styles.userName}>{member.name}</Text>
-                  <View style={styles.amountControl}>
-                    <Pressable
-                      style={styles.miniStepper}
-                      onPress={() => updateAmount(member.id, -10)}
-                    >
-                      <Ionicons name="remove" size={16} color={Colors.textPrimary} />
-                    </Pressable>
-                    <View style={styles.amountDisplay}>
-                      <Text style={styles.amountText}>{amount} pts</Text>
-                      <Text style={styles.amountDollar}>(= ${dollarValue})</Text>
-                    </View>
-                    <Pressable
-                      style={styles.miniStepper}
-                      onPress={() => updateAmount(member.id, 10)}
-                    >
-                      <Ionicons name="add" size={16} color={Colors.textPrimary} />
-                    </Pressable>
+                  <View style={styles.amountInputWrap}>
+                    <TextInput
+                      value={amount > 0 ? String(amount) : ''}
+                      onChangeText={raw => setAmount(member.id, raw)}
+                      placeholder="0"
+                      keyboardType="numeric"
+                      inputAccessoryViewID={PER_USER_ACCESSORY_ID}
+                    />
+                    <Text style={styles.amountDollar}>= ${dollarValue}</Text>
                   </View>
                 </View>
               );
@@ -552,6 +558,7 @@ export default function AllowanceSettingsScreen() {
         />
       </ScrollView>
       <TutorialPopup tutorialId="allowance_view" />
+      <KeyboardDoneAccessory nativeID={PER_USER_ACCESSORY_ID} />
     </SafeAreaView>
   );
 }
@@ -692,16 +699,12 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: Spacing.xs,
   },
-  amountControl: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  miniStepper: {
-    width: 32,
-    height: 32,
-    borderRadius: BorderRadius.circle,
-    backgroundColor: Colors.surfaceSecondary,
-    justifyContent: 'center',
+  amountInputWrap: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.xs,
+    width: 140,
   },
-  amountDisplay: { alignItems: 'center', minWidth: 60 },
   amountText: {
     fontSize: 12,
     lineHeight: 16,

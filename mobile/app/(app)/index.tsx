@@ -220,7 +220,7 @@ export default function Home() {
             accessibilityRole="button"
           >
             <Text variant="button" color={Colors.primary}>
-              View all
+              My chores
             </Text>
           </Pressable>
         </View>
