@@ -79,12 +79,21 @@ def create_checkout_session(
     success_url: str,
     cancel_url: str,
     trial_days: int | None = None,
+    trial_fee_price_id: str | None = None,
 ) -> dict[str, str]:
     """Create a Stripe Checkout session and return the URL + id.
 
-    `success_url` / `cancel_url` are deep links back into the mobile app (or
-    landing-site pages) — callers must provide these so the hosted page knows
-    where to redirect.
+    ``success_url`` / ``cancel_url`` are deep links back into the mobile app
+    (or landing-site pages) — callers must provide these so the hosted page
+    knows where to redirect.
+
+    QA Wave 3 Phase 3: ``trial_fee_price_id`` adds a one-time line item
+    alongside the recurring price. The canonical Phase 3 wiring passes
+    ``trial_days=7`` + ``trial_fee_price_id=settings.STRIPE_PRICE_ID_TRIAL_FEE``
+    so the customer pays $1 upfront, then $7.99/month starts on day 8.
+    Stripe's one-time line item bills on the initial invoice; the
+    trial_period_days on subscription_data covers only the recurring
+    price.
     """
     if _stripe_key_is_placeholder():
         raise SubscriptionError("Stripe is not configured on the server. Set STRIPE_SECRET_KEY to a real test key.")
@@ -100,10 +109,18 @@ def create_checkout_session(
     if trial_days and trial_days > 0:
         subscription_data["trial_period_days"] = trial_days
 
+    line_items: list[dict[str, Any]] = [{"price": plan.stripe_price_id, "quantity": 1}]
+    if trial_fee_price_id:
+        # The one-time fee bills on the first invoice. Stripe maps a
+        # mix of recurring + one-time line items to: charge the
+        # one-time amount immediately + apply the trial_period_days
+        # only to the recurring item.
+        line_items.append({"price": trial_fee_price_id, "quantity": 1})
+
     session = stripe.checkout.Session.create(
         mode="subscription",
         customer=customer_id,
-        line_items=[{"price": plan.stripe_price_id, "quantity": 1}],
+        line_items=line_items,
         success_url=success_url,
         cancel_url=cancel_url,
         subscription_data=subscription_data,
@@ -255,6 +272,10 @@ def handle_webhook_event(event: dict[str, Any]) -> None:
             amount_cents=0,
             occurred_at=_event_time(event),
         )
+        # QA Wave 3 Phase 3: surface the 3-day warning to admins so
+        # they can decide whether to keep the subscription or cancel
+        # before the first recurring charge.
+        _notify_trial_will_end(household, stripe_sub=obj)
         return
 
     if event_type == "invoice.paid":
@@ -294,6 +315,33 @@ def handle_webhook_event(event: dict[str, Any]) -> None:
             occurred_at=_event_time(event),
         )
         return
+
+
+def _notify_trial_will_end(household: Household, *, stripe_sub: dict[str, Any]) -> None:
+    """Push a notification to every admin profile in the household that
+    the trial is about to end.
+
+    Idempotent: ``notify`` dedupes on ``dedupe_key`` so re-delivering the
+    same Stripe event won't spam the inbox. Stripe sends this event 3
+    days before ``trial_end``; if we get more than one (Stripe retries,
+    or admin manually extends the trial) we still only show one row.
+    """
+    from apps.notifications.models import Notification
+    from apps.notifications.services import notify_admins
+
+    trial_end_ts = stripe_sub.get("trial_end")
+    dedupe_key = f"trial_ending:{stripe_sub.get('id', '')}:{trial_end_ts or ''}"
+    notify_admins(
+        household,
+        type=Notification.Type.TRIAL_ENDING,
+        title="Trial ends in 3 days",
+        body="Your trial wraps up soon — manage your subscription in Settings.",
+        data={
+            "stripe_subscription_id": stripe_sub.get("id", ""),
+            "trial_end": trial_end_ts,
+        },
+        dedupe_key=dedupe_key,
+    )
 
 
 def _route_vpc_succeeded(*, intent: dict[str, Any]) -> None:

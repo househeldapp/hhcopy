@@ -215,6 +215,11 @@ STRIPE_PUBLISHABLE_KEY = env("STRIPE_PUBLISHABLE_KEY", default="")
 STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", default="")
 STRIPE_PRICE_ID_MONTHLY = env("STRIPE_PRICE_ID_MONTHLY", default="")
 STRIPE_PRICE_ID_ANNUAL = env("STRIPE_PRICE_ID_ANNUAL", default="")
+# QA Wave 3 Phase 3: a separate one-time price ID for the $1 first-week
+# fee charged alongside the $7.99/month recurring during the trial
+# checkout. Empty falls through to the legacy "trial without setup fee"
+# pattern so non-setup-flow callers keep working.
+STRIPE_PRICE_ID_TRIAL_FEE = env("STRIPE_PRICE_ID_TRIAL_FEE", default="")
 
 # Expo Push Notifications
 # Notifications sent via Expo Push API (https://expo.dev/push)
