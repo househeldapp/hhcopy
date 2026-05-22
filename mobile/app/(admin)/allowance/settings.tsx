@@ -17,7 +17,10 @@ import {
   Text,
   TextInput,
   ToggleSwitch,
+  UnitToggle,
+  type UnitMode,
 } from '../../../src/components/ui';
+import { dollarsToPoints } from '../../../src/utils/conversions';
 
 const PER_USER_ACCESSORY_ID = 'allowance-per-user-amount-done';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
@@ -189,6 +192,10 @@ export default function AllowanceSettingsScreen() {
   const [ruleDayOfWeek, setRuleDayOfWeek] = useState(1);
   const [autoPayout, setAutoPayout] = useState(config.autoPayout);
   const [amounts, setAmounts] = useState<Record<string, number>>(config.perUserAmounts);
+  // Phase 3 hotfix 7 (Item 6): unit toggle for the per-user amount
+  // inputs. Storage stays points-canonical; the toggle only changes
+  // input display + onChangeText conversion.
+  const [unitMode, setUnitMode] = useState<UnitMode>('pts');
 
   // Re-seed local form state whenever the store config changes (e.g. async
   // hydration from `loadFromApi` after a hard refresh). useState initializers
@@ -267,9 +274,16 @@ export default function AllowanceSettingsScreen() {
     // amount field). Empty input falls through to 0 so the dollar caption
     // doesn't render NaN; explicit 0 lets a parent zero-out a kid's
     // allowance temporarily without removing them from the config.
-    const digits = raw.replace(/\D/g, '').slice(0, 6);
-    const next = digits === '' ? 0 : parseInt(digits, 10);
-    setAmounts(prev => ({ ...prev, [profileId]: next }));
+    if (unitMode === 'pts') {
+      const digits = raw.replace(/\D/g, '').slice(0, 6);
+      const next = digits === '' ? 0 : parseInt(digits, 10);
+      setAmounts(prev => ({ ...prev, [profileId]: next }));
+    } else {
+      // Dollars mode: accept decimals, convert to points internally.
+      const cleaned = raw.replace(/[^0-9.]/g, '').slice(0, 8);
+      const next = cleaned === '' ? 0 : dollarsToPoints(cleaned);
+      setAmounts(prev => ({ ...prev, [profileId]: next }));
+    }
   };
 
   return (
@@ -491,11 +505,22 @@ export default function AllowanceSettingsScreen() {
             </View>
 
             {/* Per-user amounts — tap-to-type input mirrors the per-user
-                price entry on /(admin)/rewards/create.tsx */}
-            <Text style={styles.sectionTitle}>Per-User Amounts</Text>
+                price entry on /(admin)/rewards/create.tsx. Phase 3
+                hotfix 7 (Item 6): unit toggle lets the parent enter in
+                pts OR dollars; storage stays points-canonical. */}
+            <View style={styles.perUserHeaderRow}>
+              <Text style={styles.sectionTitle}>Per-User Amounts</Text>
+              <UnitToggle value={unitMode} onChange={setUnitMode} />
+            </View>
             {members.map(member => {
               const amount = amounts[member.id] ?? 0;
               const dollarValue = pointsToDollars(amount);
+              const displayed =
+                amount === 0
+                  ? ''
+                  : unitMode === 'dollars'
+                    ? pointsToDollars(amount)
+                    : String(amount);
               return (
                 <View key={member.id} style={styles.userRow}>
                   <Avatar
@@ -507,10 +532,10 @@ export default function AllowanceSettingsScreen() {
                   <Text style={styles.userName}>{member.name}</Text>
                   <View style={styles.amountInputWrap}>
                     <TextInput
-                      value={amount > 0 ? String(amount) : ''}
+                      value={displayed}
                       onChangeText={raw => setAmount(member.id, raw)}
-                      placeholder="0"
-                      keyboardType="numeric"
+                      placeholder={unitMode === 'dollars' ? '0.00' : '0'}
+                      keyboardType={unitMode === 'dollars' ? 'decimal-pad' : 'numeric'}
                       inputAccessoryViewID={PER_USER_ACCESSORY_ID}
                     />
                     <Text style={styles.amountDollar}>= ${dollarValue}</Text>
@@ -597,6 +622,11 @@ const styles = StyleSheet.create({
     color: Colors.warning,
 
     flex: 1,
+  },
+  perUserHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   sectionTitle: {
     fontSize: 18,

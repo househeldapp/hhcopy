@@ -1,0 +1,407 @@
+/**
+ * SetupChoreEditor — modal overlay used by (setup)/chores.tsx for the
+ * tap-to-edit flow (Phase 3 hotfix 7, Item 2).
+ *
+ * Open via a tap on either:
+ *   - A preset card (not yet added) → preset values pre-fill, save
+ *     adds a new SetupChore entry
+ *   - An already-added setup chore card → existing SetupChore values
+ *     pre-fill, save patches the entry in place
+ *
+ * Save validation:
+ *   - Name non-empty
+ *   - Schedule type must be set explicitly (recurring + days picked,
+ *     or on_request) — blank schedule is rejected (matches Hotfix 6
+ *     custom-rules validation philosophy)
+ *
+ * Deliberately narrower than (admin)/chores/create.tsx — no assignees,
+ * no checklist, no rotation, no points stepper. setup auth context
+ * doesn't have profiles populated yet and chore-detail customization
+ * is reachable in the admin form post-signup.
+ */
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+
+import { BorderRadius, CHORE_ICON_CATEGORIES, Colors, Spacing } from '../../constants';
+import {
+  Button,
+  ConfirmDialog,
+  EmojiPicker,
+  PortalSafeModal,
+  SegmentedToggle,
+  Text,
+  TextInput,
+} from '../ui';
+import type { SetupChore } from '../../services/setup';
+
+export type SetupChoreDraft = SetupChore;
+
+interface SetupChoreEditorProps {
+  visible: boolean;
+  // Pre-fill source. Either an existing setup chore (re-tap) or a
+  // template-derived draft from the preset (first add). Treated
+  // uniformly — the editor just owns the form state.
+  initial: SetupChoreDraft | null;
+  // Existing-chore mode shows the Delete button; preset-add mode hides
+  // it (nothing to delete yet).
+  canDelete: boolean;
+  onSave: (chore: SetupChoreDraft) => void;
+  onDelete?: () => void;
+  onClose: () => void;
+}
+
+type ScheduleType = 'recurring' | 'on_request';
+type RecurrencePattern = 'daily' | 'weekly' | 'monthly';
+
+const SCHEDULE_TYPE_OPTIONS: { value: ScheduleType; label: string }[] = [
+  { value: 'recurring', label: 'Recurring' },
+  { value: 'on_request', label: 'On-Request' },
+];
+
+const RECURRENCE_PATTERN_OPTIONS: { value: RecurrencePattern; label: string }[] = [
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+];
+
+// SegmentedToggle is generic <T extends string>; keep effort as string
+// keys and convert at save time.
+type EffortKey = '1' | '2' | '3';
+const EFFORT_OPTIONS: { value: EffortKey; label: string }[] = [
+  { value: '1', label: 'Easy' },
+  { value: '2', label: 'Medium' },
+  { value: '3', label: 'Hard' },
+];
+
+const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+export function SetupChoreEditor({
+  visible,
+  initial,
+  canDelete,
+  onSave,
+  onDelete,
+  onClose,
+}: SetupChoreEditorProps) {
+  const [name, setName] = useState('');
+  const [icon, setIcon] = useState<string>('📋');
+  const [effort, setEffort] = useState<EffortKey>('2');
+  const [scheduleType, setScheduleType] = useState<ScheduleType>('recurring');
+  const [recurrencePattern, setRecurrencePattern] = useState<RecurrencePattern>('weekly');
+  const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
+  const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
+
+  // Re-seed form state every time the editor opens with a new initial
+  // chore. useState initialisers only fire once, so this is the only way
+  // to make re-opening the editor with a different preset reset the form.
+  useEffect(() => {
+    if (!visible) return;
+    if (initial) {
+      setName(initial.name ?? '');
+      setIcon(initial.icon || '📋');
+      const eff = String(initial.effort_level ?? 2) as EffortKey;
+      setEffort(eff === '1' || eff === '3' ? eff : '2');
+      setScheduleType(initial.schedule_type === 'on_request' ? 'on_request' : 'recurring');
+      const pattern = (initial.recurrence_pattern ?? '') as string;
+      if (pattern === 'daily' || pattern === 'weekly' || pattern === 'monthly') {
+        setRecurrencePattern(pattern);
+      } else {
+        setRecurrencePattern('weekly');
+      }
+      setRecurrenceDays(initial.recurrence_days ?? []);
+    } else {
+      setName('');
+      setIcon('📋');
+      setEffort('2');
+      setScheduleType('recurring');
+      setRecurrencePattern('weekly');
+      setRecurrenceDays([]);
+    }
+    setError(null);
+  }, [visible, initial]);
+
+  const dayPickerVisible = scheduleType === 'recurring' && recurrencePattern === 'weekly';
+
+  const toggleDay = (idx: number) => {
+    setRecurrenceDays(prev =>
+      prev.includes(idx) ? prev.filter(d => d !== idx) : [...prev, idx].sort()
+    );
+  };
+
+  const handleSave = () => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setError('Please enter a chore name.');
+      return;
+    }
+    if (
+      scheduleType === 'recurring' &&
+      recurrencePattern === 'weekly' &&
+      recurrenceDays.length === 0
+    ) {
+      setError('Please select at least one day for this chore.');
+      return;
+    }
+    const draft: SetupChoreDraft = {
+      name: trimmed,
+      icon,
+      effort_level: parseInt(effort, 10),
+      reward_points: initial?.reward_points ?? 5,
+      requires_photo: false,
+      requires_approval: true,
+      schedule_type: scheduleType,
+      recurrence_pattern: scheduleType === 'recurring' ? recurrencePattern : '',
+      recurrence_days:
+        scheduleType === 'recurring' && recurrencePattern === 'weekly' ? recurrenceDays : [],
+      room: initial?.room ?? 'General',
+      category: initial?.category ?? 'General',
+    };
+    onSave(draft);
+  };
+
+  const handleDeleteConfirmed = () => {
+    setConfirmDeleteVisible(false);
+    onDelete?.();
+  };
+
+  const headerText = useMemo(() => {
+    if (!initial) return 'Add chore';
+    return canDelete ? 'Edit chore' : 'Customize';
+  }, [initial, canDelete]);
+
+  return (
+    <>
+      <PortalSafeModal visible={visible} onRequestClose={onClose}>
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <Text variant="h3" style={styles.headerTitle}>
+              {headerText}
+            </Text>
+            <Pressable
+              onPress={onClose}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close editor"
+            >
+              <Ionicons name="close" size={22} color={Colors.textSecondary} />
+            </Pressable>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+            <View style={styles.iconRow}>
+              <Pressable
+                style={styles.iconButton}
+                onPress={() => setEmojiPickerVisible(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Change icon"
+              >
+                <Text variant="h2" style={styles.iconText}>
+                  {icon}
+                </Text>
+              </Pressable>
+              <Text variant="caption" color={Colors.textSecondary}>
+                Tap to change
+              </Text>
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text variant="caption" color={Colors.textSecondary}>
+                Name
+              </Text>
+              <TextInput
+                value={name}
+                onChangeText={setName}
+                placeholder="e.g. Wash dishes"
+                autoCapitalize="sentences"
+              />
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text variant="caption" color={Colors.textSecondary}>
+                Effort
+              </Text>
+              <SegmentedToggle
+                options={EFFORT_OPTIONS}
+                value={effort}
+                onChange={setEffort}
+                fullWidth
+              />
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text variant="caption" color={Colors.textSecondary}>
+                Schedule
+              </Text>
+              <SegmentedToggle
+                options={SCHEDULE_TYPE_OPTIONS}
+                value={scheduleType}
+                onChange={setScheduleType}
+                fullWidth
+              />
+            </View>
+
+            {scheduleType === 'recurring' ? (
+              <View style={styles.fieldGroup}>
+                <Text variant="caption" color={Colors.textSecondary}>
+                  Repeats
+                </Text>
+                <SegmentedToggle
+                  options={RECURRENCE_PATTERN_OPTIONS}
+                  value={recurrencePattern}
+                  onChange={setRecurrencePattern}
+                  fullWidth
+                />
+              </View>
+            ) : null}
+
+            {dayPickerVisible ? (
+              <View style={styles.fieldGroup}>
+                <Text variant="caption" color={Colors.textSecondary}>
+                  Which days?
+                </Text>
+                <View style={styles.daysRow}>
+                  {DAYS_OF_WEEK.map((label, idx) => {
+                    const selected = recurrenceDays.includes(idx);
+                    return (
+                      <Pressable
+                        key={label}
+                        style={[styles.dayPill, selected && styles.dayPillActive]}
+                        onPress={() => toggleDay(idx)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Toggle ${label}`}
+                        accessibilityState={{ selected }}
+                      >
+                        <Text
+                          variant="caption"
+                          weight={selected ? 'semiBold' : 'medium'}
+                          color={selected ? Colors.surface : Colors.textPrimary}
+                        >
+                          {label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
+            {error ? (
+              <Text variant="caption" color={Colors.error}>
+                {error}
+              </Text>
+            ) : null}
+          </ScrollView>
+
+          <View style={styles.footer}>
+            {canDelete ? (
+              <Button
+                title="Delete"
+                variant="ghost"
+                onPress={() => setConfirmDeleteVisible(true)}
+              />
+            ) : null}
+            <Button title="Save" onPress={handleSave} fullWidth={!canDelete} />
+          </View>
+        </View>
+      </PortalSafeModal>
+
+      <EmojiPicker
+        visible={emojiPickerVisible}
+        onClose={() => setEmojiPickerVisible(false)}
+        onSelect={emoji => {
+          setIcon(emoji);
+          setEmojiPickerVisible(false);
+        }}
+        categories={CHORE_ICON_CATEGORIES}
+        title="Choose a chore icon"
+        selectedEmoji={icon}
+      />
+
+      <ConfirmDialog
+        visible={confirmDeleteVisible}
+        title="Remove this chore?"
+        message="It will be removed from your setup. You can add it back from the suggestions."
+        confirmLabel="Remove"
+        destructive
+        onConfirm={handleDeleteConfirmed}
+        onCancel={() => setConfirmDeleteVisible(false)}
+      />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    borderTopLeftRadius: BorderRadius.lg,
+    borderTopRightRadius: BorderRadius.lg,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  headerTitle: {
+    flex: 1,
+  },
+  body: {
+    padding: Spacing.md,
+    gap: Spacing.md,
+  },
+  iconRow: {
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  iconButton: {
+    width: 72,
+    height: 72,
+    borderRadius: BorderRadius.lg,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  iconText: {
+    fontSize: 36,
+    lineHeight: 40,
+  },
+  fieldGroup: {
+    gap: Spacing.xs,
+  },
+  daysRow: {
+    flexDirection: 'row',
+    gap: Spacing.xs,
+    flexWrap: 'wrap',
+  },
+  dayPill: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.circle,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    minWidth: 44,
+    alignItems: 'center',
+  },
+  dayPillActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  footer: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+});

@@ -1,0 +1,311 @@
+/**
+ * SetupRewardEditor — modal overlay used by (setup)/rewards.tsx for
+ * the reward tap-to-edit flow (Phase 3 hotfix 7, Item 3).
+ *
+ * Same shape as SetupChoreEditor (sibling) but narrower — rewards
+ * don't have a schedule. Fields: name, icon, price (points),
+ * unlimited-or-monthly limit toggle.
+ *
+ * Save validation: name non-empty, price > 0.
+ */
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+
+import { BorderRadius, Colors, Spacing } from '../../constants';
+import { REWARD_ICON_CATEGORIES } from '../../constants/rewardIcons';
+import {
+  Button,
+  ConfirmDialog,
+  EmojiPicker,
+  KeyboardDoneAccessory,
+  PortalSafeModal,
+  SegmentedToggle,
+  Text,
+  TextInput,
+} from '../ui';
+import type { SetupReward } from '../../services/setup';
+
+export type SetupRewardDraft = SetupReward;
+
+interface SetupRewardEditorProps {
+  visible: boolean;
+  initial: SetupRewardDraft | null;
+  canDelete: boolean;
+  onSave: (reward: SetupRewardDraft) => void;
+  onDelete?: () => void;
+  onClose: () => void;
+}
+
+type LimitMode = 'unlimited' | 'monthly';
+
+const LIMIT_OPTIONS: { value: LimitMode; label: string }[] = [
+  { value: 'unlimited', label: 'Unlimited' },
+  { value: 'monthly', label: 'Monthly cap' },
+];
+
+const ACCESSORY_ID = 'setup-reward-editor-price';
+
+export function SetupRewardEditor({
+  visible,
+  initial,
+  canDelete,
+  onSave,
+  onDelete,
+  onClose,
+}: SetupRewardEditorProps) {
+  const [name, setName] = useState('');
+  const [icon, setIcon] = useState('🎁');
+  const [priceStr, setPriceStr] = useState('');
+  const [limitMode, setLimitMode] = useState<LimitMode>('unlimited');
+  const [limitCountStr, setLimitCountStr] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
+  const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    if (initial) {
+      setName(initial.name ?? '');
+      setIcon(initial.icon || '🎁');
+      setPriceStr(initial.price > 0 ? String(initial.price) : '');
+      const lp = initial.limit_period;
+      if (lp && lp !== 'unlimited') {
+        setLimitMode('monthly');
+        setLimitCountStr(initial.limit_count ? String(initial.limit_count) : '');
+      } else {
+        setLimitMode('unlimited');
+        setLimitCountStr('');
+      }
+    } else {
+      setName('');
+      setIcon('🎁');
+      setPriceStr('');
+      setLimitMode('unlimited');
+      setLimitCountStr('');
+    }
+    setError(null);
+  }, [visible, initial]);
+
+  const handleSave = () => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setError('Please enter a reward name.');
+      return;
+    }
+    const price = parseInt(priceStr || '0', 10);
+    if (!Number.isFinite(price) || price <= 0) {
+      setError('Please enter a positive point price.');
+      return;
+    }
+    const draft: SetupRewardDraft = {
+      name: trimmed,
+      icon,
+      price,
+      requires_approval: true,
+      requires_scheduling: false,
+      limit_period: limitMode,
+      limit_count:
+        limitMode === 'monthly' ? Math.max(0, parseInt(limitCountStr || '0', 10) || 0) : 0,
+    };
+    onSave(draft);
+  };
+
+  const handleDeleteConfirmed = () => {
+    setConfirmDeleteVisible(false);
+    onDelete?.();
+  };
+
+  const headerText = useMemo(() => {
+    if (!initial) return 'Add reward';
+    return canDelete ? 'Edit reward' : 'Customize';
+  }, [initial, canDelete]);
+
+  return (
+    <>
+      <PortalSafeModal visible={visible} onRequestClose={onClose}>
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <Text variant="h3" style={styles.headerTitle}>
+              {headerText}
+            </Text>
+            <Pressable
+              onPress={onClose}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close editor"
+            >
+              <Ionicons name="close" size={22} color={Colors.textSecondary} />
+            </Pressable>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+            <View style={styles.iconRow}>
+              <Pressable
+                style={styles.iconButton}
+                onPress={() => setEmojiPickerVisible(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Change icon"
+              >
+                <Text variant="h2" style={styles.iconText}>
+                  {icon}
+                </Text>
+              </Pressable>
+              <Text variant="caption" color={Colors.textSecondary}>
+                Tap to change
+              </Text>
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text variant="caption" color={Colors.textSecondary}>
+                Name
+              </Text>
+              <TextInput
+                value={name}
+                onChangeText={setName}
+                placeholder="e.g. Movie night"
+                autoCapitalize="sentences"
+              />
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text variant="caption" color={Colors.textSecondary}>
+                Cost (points)
+              </Text>
+              <TextInput
+                value={priceStr}
+                onChangeText={raw => setPriceStr(raw.replace(/\D/g, '').slice(0, 5))}
+                placeholder="50"
+                keyboardType="numeric"
+                inputAccessoryViewID={ACCESSORY_ID}
+              />
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text variant="caption" color={Colors.textSecondary}>
+                Redemption limit
+              </Text>
+              <SegmentedToggle
+                options={LIMIT_OPTIONS}
+                value={limitMode}
+                onChange={setLimitMode}
+                fullWidth
+              />
+            </View>
+
+            {limitMode === 'monthly' ? (
+              <View style={styles.fieldGroup}>
+                <Text variant="caption" color={Colors.textSecondary}>
+                  Times per month
+                </Text>
+                <TextInput
+                  value={limitCountStr}
+                  onChangeText={raw => setLimitCountStr(raw.replace(/\D/g, '').slice(0, 3))}
+                  placeholder="4"
+                  keyboardType="numeric"
+                  inputAccessoryViewID={ACCESSORY_ID}
+                />
+              </View>
+            ) : null}
+
+            {error ? (
+              <Text variant="caption" color={Colors.error}>
+                {error}
+              </Text>
+            ) : null}
+          </ScrollView>
+
+          <View style={styles.footer}>
+            {canDelete ? (
+              <Button
+                title="Delete"
+                variant="ghost"
+                onPress={() => setConfirmDeleteVisible(true)}
+              />
+            ) : null}
+            <Button title="Save" onPress={handleSave} fullWidth={!canDelete} />
+          </View>
+        </View>
+      </PortalSafeModal>
+
+      <EmojiPicker
+        visible={emojiPickerVisible}
+        onClose={() => setEmojiPickerVisible(false)}
+        onSelect={emoji => {
+          setIcon(emoji);
+          setEmojiPickerVisible(false);
+        }}
+        categories={REWARD_ICON_CATEGORIES}
+        title="Choose a reward icon"
+        selectedEmoji={icon}
+      />
+
+      <KeyboardDoneAccessory nativeID={ACCESSORY_ID} />
+
+      <ConfirmDialog
+        visible={confirmDeleteVisible}
+        title="Remove this reward?"
+        message="It will be removed from your setup. You can add it back from the suggestions."
+        confirmLabel="Remove"
+        destructive
+        onConfirm={handleDeleteConfirmed}
+        onCancel={() => setConfirmDeleteVisible(false)}
+      />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    borderTopLeftRadius: BorderRadius.lg,
+    borderTopRightRadius: BorderRadius.lg,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  headerTitle: {
+    flex: 1,
+  },
+  body: {
+    padding: Spacing.md,
+    gap: Spacing.md,
+  },
+  iconRow: {
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  iconButton: {
+    width: 72,
+    height: 72,
+    borderRadius: BorderRadius.lg,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  iconText: {
+    fontSize: 36,
+    lineHeight: 40,
+  },
+  fieldGroup: {
+    gap: Spacing.xs,
+  },
+  footer: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+});
