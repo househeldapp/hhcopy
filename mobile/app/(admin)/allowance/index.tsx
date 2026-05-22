@@ -48,10 +48,7 @@ export default function AllowanceLandingScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScreenHero
-        title="Points & Allowance"
-        onBack={() => router.back()}
-      />
+      <ScreenHero title="Points & Allowance" onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Pending Payments */}
