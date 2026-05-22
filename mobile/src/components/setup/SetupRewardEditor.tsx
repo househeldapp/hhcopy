@@ -246,6 +246,14 @@ export function SetupRewardEditor({
               ) : null}
               <Button title="Save" onPress={handleSave} fullWidth={!canDelete} />
             </View>
+            {/* Phase 3 hotfix 9 Item 4: KeyboardDoneAccessory must live
+                inside the modal's view hierarchy so iOS InputAccessoryView
+                can resolve the nativeID from the focused TextInput.
+                Previously this was outside PortalSafeModal — the lookup
+                crossed the RNModal native-window boundary and silently
+                no-op'd. price + limitCount keyboards now show the Done
+                bar correctly. */}
+            <KeyboardDoneAccessory nativeID={ACCESSORY_ID} />
           </KeyboardAvoidingView>
         </SafeAreaView>
       </PortalSafeModal>
@@ -261,8 +269,6 @@ export function SetupRewardEditor({
         title="Choose a reward icon"
         selectedEmoji={icon}
       />
-
-      <KeyboardDoneAccessory nativeID={ACCESSORY_ID} />
 
       <ConfirmDialog
         visible={confirmDeleteVisible}
