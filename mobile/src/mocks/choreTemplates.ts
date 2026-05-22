@@ -223,22 +223,6 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
       category: 'Laundry',
     },
     {
-      name: 'Dust Surfaces',
-      icon: '🧹',
-      suggestedEffort: 1,
-      suggestedPoints: 0,
-      room: 'Bedroom',
-      category: 'Cleaning',
-    },
-    {
-      name: 'Organize Bookshelf',
-      icon: '📚',
-      suggestedEffort: 2,
-      suggestedPoints: 0,
-      room: 'Bedroom',
-      category: 'Organization',
-    },
-    {
       name: 'Do Homework',
       icon: '📚',
       suggestedEffort: 2,

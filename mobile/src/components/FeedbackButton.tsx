@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Shadows } from '../constants';
 import { Button, Modal, Text } from './ui';
 import { feedback } from '../services';
-import { useAuthStore } from '../stores';
+import { useAuthStore, useSetupStore } from '../stores';
 
 type State = 'idle' | 'submitting' | 'success' | 'error';
 
@@ -22,6 +22,10 @@ const TAB_BAR_ROUTES: readonly string[] = ['/', '/chores', '/rewards', '/profile
 
 export function FeedbackButton() {
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
+  // Phase 3 hotfix 4: the setup flow needs to file feedback before
+  // signup-and-claim runs, so we also surface the FAB to unauthenticated
+  // visitors and tag the submission with their AnonymousSession UUID.
+  const anonSessionId = useSetupStore(s => s.uuid);
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState('');
   const [state, setState] = useState<State>('idle');
@@ -39,7 +43,10 @@ export function FeedbackButton() {
   const hasTabBar = TAB_BAR_ROUTES.some(route => route === pathname);
   const bottomOffset = hasTabBar ? Spacing.xl * 2 + Spacing.xs : insets.bottom + Spacing.lg;
 
-  if (!isAuthenticated) return null;
+  // Phase 3 hotfix 4: anonymous setup-flow visitors can submit now too.
+  // Skip the auth check — the request will tag the submission with
+  // anonSessionId if !isAuthenticated, which the backend handles.
+  void isAuthenticated;
   // Hide the FAB on screens whose own bottom CTAs would overlap. The
   // /requests and /subscription routes have prominent action buttons
   // near the bottom of the scroll; the chat-bubble FAB collides with
@@ -58,7 +65,11 @@ export function FeedbackButton() {
         : `househeld://${pathname}`;
 
     try {
-      await feedback.submitFeedback({ body: trimmed, pageUrl });
+      await feedback.submitFeedback({
+        body: trimmed,
+        pageUrl,
+        anonSessionId: !isAuthenticated ? anonSessionId : undefined,
+      });
       setState('success');
       setBody('');
       setTimeout(() => {

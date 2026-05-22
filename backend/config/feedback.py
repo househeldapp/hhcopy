@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 import httpx
 from django.conf import settings
 from rest_framework import serializers, status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -26,10 +26,19 @@ class FeedbackSerializer(serializers.Serializer):
     page_url = serializers.CharField(max_length=2048, required=False, allow_blank=True)
     app_url = serializers.CharField(max_length=2048, required=False, allow_blank=True)
     element_selector = serializers.CharField(max_length=2048, required=False, allow_blank=True)
+    # Phase 3 hotfix 4: setup-flow users haven't claimed a User yet but
+    # still need to file feedback. The mobile FAB sends the
+    # AnonymousSession UUID here so QA can correlate the report to a
+    # session. Optional — authenticated callers can omit it.
+    anon_session_id = serializers.UUIDField(required=False, allow_null=True)
 
 
 class FeedbackView(APIView):
-    permission_classes = [IsAuthenticated]
+    # Phase 3 hotfix 4: AllowAny so the setup flow can submit feedback
+    # before signup-and-claim creates a User. We enrich the QA payload
+    # with whichever identifier we have (authenticated user email +
+    # household name, or just anon_session_id from the request body).
+    permission_classes = [AllowAny]
 
     def post(self, request: Request) -> Response:
         serializer = FeedbackSerializer(data=request.data)
@@ -47,14 +56,23 @@ class FeedbackView(APIView):
             )
 
         user = request.user
-        household = getattr(user, "household", None)
-        reporter_name = household.name if household else (user.email or "")
+        is_authenticated = bool(getattr(user, "is_authenticated", False))
+        if is_authenticated:
+            household = getattr(user, "household", None)
+            visitor_email = user.email or ""
+            visitor_name = household.name if household else (user.email or "")
+        else:
+            # Anonymous setup-flow submitter — surface the session UUID
+            # so QA can trace which AnonymousSession this came from.
+            anon_id = serializer.validated_data.get("anon_session_id")
+            visitor_email = ""
+            visitor_name = f"anon-session:{anon_id}" if anon_id else "anonymous"
 
         payload = {
             "external_id": project_code,
             "body": serializer.validated_data["body"],
-            "visitor_email": user.email or "",
-            "visitor_name": reporter_name,
+            "visitor_email": visitor_email,
+            "visitor_name": visitor_name,
             "page_url": serializer.validated_data.get("page_url", ""),
             "app_url": serializer.validated_data.get("app_url", ""),
             "element_selector": serializer.validated_data.get("element_selector", ""),

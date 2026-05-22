@@ -8,7 +8,6 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useRewardStore } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
 import { ConfirmDialog, EmojiIcon, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
-import { AdminLockButton } from '../../../src/components/AdminLockButton';
 import { Reward } from '../../../src/mocks/rewards';
 
 export default function ManageRewards() {
@@ -50,7 +49,6 @@ export default function ManageRewards() {
             >
               <Ionicons name="add" size={24} color={Colors.primary} />
             </Pressable>
-            <AdminLockButton />
           </>
         }
       />
