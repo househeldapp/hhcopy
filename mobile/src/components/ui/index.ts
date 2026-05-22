@@ -28,3 +28,4 @@ export { MasterPinGate } from './MasterPinGate';
 export { ConfirmDialog } from './ConfirmDialog';
 export { ActionSheet, type ActionSheetAction } from './ActionSheet';
 export { Checkbox } from './Checkbox';
+export { KeyboardDoneAccessory } from './KeyboardDoneAccessory';

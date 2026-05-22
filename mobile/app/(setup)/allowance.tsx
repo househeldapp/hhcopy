@@ -21,11 +21,14 @@ import { BorderRadius, Colors, Spacing } from '../../src/constants';
 import {
   Avatar,
   Button,
+  KeyboardDoneAccessory,
   SegmentedToggle,
   Text,
   TextInput,
   ToggleSwitch,
 } from '../../src/components/ui';
+
+const AMOUNT_ACCESSORY_ID = 'setup-allowance-amount-done';
 import type { SetupAllowance } from '../../src/services/setup';
 import { useSetupStore } from '../../src/stores';
 
@@ -159,6 +162,7 @@ export default function SetupAllowanceScreen() {
                           }
                           placeholder="0"
                           keyboardType="numeric"
+                          inputAccessoryViewID={AMOUNT_ACCESSORY_ID}
                         />
                       </View>
                     </View>
@@ -185,6 +189,7 @@ export default function SetupAllowanceScreen() {
       <View style={styles.cta}>
         <Button title="Continue" fullWidth onPress={handleContinue} />
       </View>
+      <KeyboardDoneAccessory nativeID={AMOUNT_ACCESSORY_ID} />
     </SafeAreaView>
   );
 }

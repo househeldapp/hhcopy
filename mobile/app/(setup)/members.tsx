@@ -18,7 +18,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
 import { Colors, Spacing } from '../../src/constants';
-import { Button, Text, TextInput } from '../../src/components/ui';
+import { Button, KeyboardDoneAccessory, Text, TextInput } from '../../src/components/ui';
+
+const PIN_ACCESSORY_ID = 'setup-members-pin-done';
 import { MemberPicker } from '../../src/components/setup/MemberPicker';
 import { useSetupStore } from '../../src/stores';
 
@@ -82,6 +84,7 @@ export default function SetupMembers() {
             keyboardType="numeric"
             secureTextEntry
             maxLength={6}
+            inputAccessoryViewID={PIN_ACCESSORY_ID}
           />
           <Text variant="caption" color={Colors.textTertiary}>
             Parents enter this to approve chores, redeem rewards, and edit household settings.
@@ -104,6 +107,7 @@ export default function SetupMembers() {
       <View style={styles.cta}>
         <Button title="Continue" fullWidth disabled={!canContinue} onPress={handleContinue} />
       </View>
+      <KeyboardDoneAccessory nativeID={PIN_ACCESSORY_ID} />
     </SafeAreaView>
   );
 }

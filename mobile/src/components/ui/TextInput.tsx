@@ -21,6 +21,9 @@ interface TextInputProps {
   multiline?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   maxLength?: number;
+  // iOS-only — pairs the input with a sibling <KeyboardDoneAccessory>
+  // sharing the same nativeID so numeric keyboards get a Done button.
+  inputAccessoryViewID?: string;
 }
 
 export const TextInput: React.FC<TextInputProps> = ({
@@ -34,6 +37,7 @@ export const TextInput: React.FC<TextInputProps> = ({
   multiline = false,
   autoCapitalize,
   maxLength,
+  inputAccessoryViewID,
 }) => {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
@@ -64,6 +68,7 @@ export const TextInput: React.FC<TextInputProps> = ({
           multiline={multiline}
           numberOfLines={multiline ? 3 : 1}
           textAlignVertical={multiline ? 'top' : 'center'}
+          inputAccessoryViewID={inputAccessoryViewID}
         />
         {secureTextEntry ? (
           <Pressable onPress={togglePasswordVisibility} style={styles.eyeButton} hitSlop={8}>
