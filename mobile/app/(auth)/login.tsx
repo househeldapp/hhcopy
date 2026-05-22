@@ -224,7 +224,7 @@ export default function Login() {
               Don&apos;t have an account?{' '}
             </Text>
             <Pressable
-              onPress={() => router.push('/(auth)/register' as Href)}
+              onPress={() => router.replace('/(setup)/welcome' as Href)}
               accessibilityRole="button"
             >
               <Text variant="body" weight="bold" color={Colors.primary}>

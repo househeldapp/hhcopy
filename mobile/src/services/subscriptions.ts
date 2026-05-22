@@ -149,6 +149,11 @@ export async function createCheckout(opts: {
   successUrl?: string;
   cancelUrl?: string;
   trialDays?: number;
+  // Phase 3 B6: when true, the backend resolves
+  // settings.STRIPE_PRICE_ID_TRIAL_FEE and adds the $1 one-time line
+  // item alongside the recurring price. The Phase 3 setup-flow
+  // payment screen sets this to true; legacy callers leave it false.
+  withTrialFee?: boolean;
 }): Promise<CheckoutSession> {
   const body: Record<string, unknown> = {};
   if (opts.planId) body.plan_id = opts.planId;
@@ -156,6 +161,7 @@ export async function createCheckout(opts: {
   if (opts.successUrl) body.success_url = opts.successUrl;
   if (opts.cancelUrl) body.cancel_url = opts.cancelUrl;
   if (opts.trialDays != null) body.trial_days = opts.trialDays;
+  if (opts.withTrialFee) body.with_trial_fee = true;
 
   const resp = await api.post<{ session_id: string; url: string }>(
     '/subscriptions/checkout/',

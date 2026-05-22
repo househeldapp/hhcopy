@@ -51,7 +51,12 @@ export default function Index() {
     return <Redirect href={gate.href as Href} />;
   }
 
-  return <Redirect href="/(auth)/login" />;
+  // Phase 3 default: new visitors land on the setup-first welcome
+  // screen. /(setup)/_layout's hydrate() handles resuming a previously
+  // stored session UUID transparently, so this single redirect covers
+  // both "fresh visitor" and "returning mid-setup" cases. Existing
+  // users reach /(auth)/login via the login link on welcome.
+  return <Redirect href="/(setup)/welcome" />;
 }
 
 const styles = StyleSheet.create({

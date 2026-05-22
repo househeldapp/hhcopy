@@ -416,7 +416,7 @@ export default function ProfileSelect() {
   const handleSignOutConfirm = useCallback(async () => {
     await authStore.logout();
     setSignOutVisible(false);
-    router.replace('/(auth)/login' as Href);
+    router.replace('/(setup)/welcome' as Href);
   }, [authStore, router]);
 
   const householdName = profileStore.household?.name ?? 'this household';

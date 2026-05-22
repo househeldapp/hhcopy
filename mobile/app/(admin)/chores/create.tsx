@@ -11,7 +11,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   Colors,
@@ -105,9 +105,7 @@ export default function CreateChoreScreen() {
     room?: string;
     category?: string;
     scheduleType?: string;
-    fromOnboarding?: string;
   }>();
-  const fromOnboarding = params.fromOnboarding === 'true';
   const createChore = useChoreStore(s => s.createChore);
   const profiles = useProfileStore(s => s.profiles);
   const loadProfileData = useProfileStore(s => s.load);
@@ -370,13 +368,11 @@ export default function CreateChoreScreen() {
       // before that fires opens a 500ms double-tap window where a second
       // identical chore could be created. The screen leaving is the
       // safe end-state.
-      setTimeout(() => {
-        if (fromOnboarding) {
-          router.replace('/(onboarding)/chores' as Href);
-        } else {
-          router.back();
-        }
-      }, 500);
+      // Phase 3 C5: /(onboarding)/* deleted — setup-first flow uses
+      // presets only and creates chores via signup-and-claim. The
+      // fromOnboarding param is dead but kept on the destructure to
+      // preserve any cached URLs. Always router.back() now.
+      setTimeout(() => router.back(), 500);
     } catch (err) {
       apiErrorAlert(err, 'Failed to create chore');
       setSubmitting(false);
@@ -407,7 +403,6 @@ export default function CreateChoreScreen() {
     rotationMode,
     createChore,
     router,
-    fromOnboarding,
   ]);
 
   // =========================================================================

@@ -1,0 +1,191 @@
+/**
+ * /(setup)/account — email + password + dual COPPA consent.
+ *
+ * Submitting calls setupStore.claim() which:
+ *   1. flush()es any pending debounced PATCH so the latest setup state
+ *      lands on the AnonymousSession before signup-and-claim reads it.
+ *   2. POSTs /api/auth/signup-and-claim/ which atomically creates the
+ *      User + Household + Profiles + Chores + Rewards + AllowanceConfig
+ *      from session.data, returns JWT tokens, marks session claimed.
+ *   3. Stashes the JWT pair in secure storage + populates authStore +
+ *      profileStore so the rest of the app sees an authenticated user.
+ *
+ * Both consent checkboxes are required True per FTC § 312.5 + the 2025
+ * third-party-disclosure amendment. The backend serializer rejects the
+ * call with a 400 if either is false; we gate the Submit button on
+ * the same condition so the user can't reach that 400.
+ */
+
+import { useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { Href, useRouter } from 'expo-router';
+
+import { Colors, Spacing } from '../../src/constants';
+import { Button, Checkbox, Text, TextInput } from '../../src/components/ui';
+import { useSetupStore } from '../../src/stores';
+import { apiErrorAlert, extractApiErrorMessage } from '../../src/utils/apiErrorAlert';
+
+export default function SetupAccount() {
+  const router = useRouter();
+  const claim = useSetupStore(s => s.claim);
+  const loading = useSetupStore(s => s.loading);
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [coppaConsent, setCoppaConsent] = useState(false);
+  const [parentalDisclosure, setParentalDisclosure] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const canSubmit =
+    email.trim().length > 0 &&
+    password.length >= 8 &&
+    coppaConsent &&
+    parentalDisclosure &&
+    !loading;
+
+  const handleSubmit = async () => {
+    if (!canSubmit) return;
+    setError(null);
+    try {
+      await claim({
+        email: email.trim().toLowerCase(),
+        password,
+        coppa_consent: coppaConsent,
+        parental_disclosure_consent: parentalDisclosure,
+      });
+      router.replace('/(setup)/payment' as Href);
+    } catch (err) {
+      // Surface backend validation detail inline rather than via toast,
+      // since this is a single form view where the user expects the
+      // error next to the affected field.
+      const message = extractApiErrorMessage(err, 'Could not complete signup. Try again.');
+      setError(message);
+      // Also fire the apiErrorAlert toast so users with scroll position
+      // at the bottom (consent checkboxes) see something happens.
+      apiErrorAlert(err, 'Signup failed');
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <View style={styles.header}>
+        <Pressable
+          onPress={() => router.back()}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
+        </Pressable>
+      </View>
+
+      <KeyboardAvoidingView
+        style={styles.kav}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 24 : 0}
+      >
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text variant="h2">Create your account</Text>
+          <Text variant="body" color={Colors.textSecondary}>
+            One more step. Make an account so we can save your setup and start your trial.
+          </Text>
+
+          <View style={styles.fieldGroup}>
+            <Text variant="caption" color={Colors.textSecondary}>
+              Email
+            </Text>
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              placeholder="you@example.com"
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text variant="caption" color={Colors.textSecondary}>
+              Password (at least 8 characters)
+            </Text>
+            <TextInput
+              value={password}
+              onChangeText={setPassword}
+              placeholder="••••••••••••"
+              secureTextEntry
+            />
+          </View>
+
+          <View style={styles.consentGroup}>
+            <Text variant="caption" color={Colors.textSecondary} style={styles.consentHeading}>
+              Parental consent
+            </Text>
+            <Checkbox
+              value={coppaConsent}
+              onChange={setCoppaConsent}
+              label="I am the parent or legal guardian of every child under 13 in this household."
+              description="Required by COPPA (15 U.S.C. § 6501–6506) before kids' profiles can be created."
+            />
+            <Checkbox
+              value={parentalDisclosure}
+              onChange={setParentalDisclosure}
+              label="I have read and agree to the third-party disclosure notice."
+              description="Covers the limited data-sharing practices in the 2025 COPPA amendment."
+            />
+          </View>
+
+          {error ? (
+            <Text variant="caption" color={Colors.error}>
+              {error}
+            </Text>
+          ) : null}
+        </ScrollView>
+
+        <View style={styles.cta}>
+          <Button
+            title={loading ? 'Creating account…' : 'Continue'}
+            fullWidth
+            disabled={!canSubmit}
+            onPress={handleSubmit}
+          />
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: Colors.background },
+  header: {
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.xs,
+    paddingBottom: Spacing.xs,
+  },
+  kav: { flex: 1 },
+  content: {
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.lg,
+    gap: Spacing.md,
+  },
+  fieldGroup: { gap: Spacing.xs },
+  consentGroup: {
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+  },
+  consentHeading: {
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  cta: {
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.md,
+  },
+});
