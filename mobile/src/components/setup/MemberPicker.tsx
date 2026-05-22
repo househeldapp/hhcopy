@@ -84,8 +84,9 @@ export function MemberPicker({ members, onChange }: MemberPickerProps) {
   const handleAdd = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
+    if (role === 'member' && !dobTouched) return;
     const next: SetupMember = { name: trimmed, role, avatar_color: color };
-    if (role === 'member' && dobTouched) {
+    if (role === 'member') {
       next.date_of_birth = toIsoDate(dobDate);
     }
     const updated = [...members, next];
@@ -149,7 +150,7 @@ export function MemberPicker({ members, onChange }: MemberPickerProps) {
               setDobTouched(true);
             }}
             mode="date"
-            label={dobTouched ? 'Date of birth' : 'Date of birth (optional — tap to set)'}
+            label="Date of birth"
             minimumDate={dobBounds.min}
             maximumDate={dobBounds.max}
           />
@@ -164,7 +165,7 @@ export function MemberPicker({ members, onChange }: MemberPickerProps) {
           title={role === 'admin' ? 'Add parent' : 'Add kid'}
           onPress={handleAdd}
           variant="secondary"
-          disabled={!name.trim()}
+          disabled={!name.trim() || (role === 'member' && !dobTouched)}
         />
       </View>
     </View>

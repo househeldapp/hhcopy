@@ -28,7 +28,7 @@ export default function SetupWelcome() {
       <View style={styles.content}>
         <View style={styles.hero}>
           <Image
-            source={require('../../assets/images/househeld-logo.png')}
+            source={require('../../assets/images/househeld-logo-white.png')}
             style={styles.logo}
             resizeMode="contain"
           />
@@ -83,6 +83,7 @@ const styles = StyleSheet.create({
     width: 200,
     height: 80,
     marginBottom: Spacing.sm,
+    tintColor: Colors.textPrimary,
   },
   headline: {
     textAlign: 'center',
