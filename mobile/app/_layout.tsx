@@ -96,28 +96,28 @@ function RootLayout() {
           publishableKey={stripePk}
           merchantIdentifier="merchant.com.househeld.app"
         >
-        {/* ErrorBoundary wraps the full screen tree so render-time
+          {/* ErrorBoundary wraps the full screen tree so render-time
             throws inside any screen surface a recoverable fallback
             instead of a blank/red-screen. AdminPinPrompt + GlobalToast
             + FeedbackButton render inside the boundary so they're
             replaced by the fallback if THEY throw too. Sentry.wrap on
             the default export adds telemetry around this whole tree. */}
-        <ErrorBoundary>
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="(setup)" />
-            <Stack.Screen name="(auth)" />
-            <Stack.Screen name="profile-select" />
-            <Stack.Screen name="(app)" />
-            <Stack.Screen name="(admin)" />
-          </Stack>
-          <AdminPinPrompt />
-          {/* Global toast bridge — non-blocking success confirmations
+          <ErrorBoundary>
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="index" />
+              <Stack.Screen name="(setup)" />
+              <Stack.Screen name="(auth)" />
+              <Stack.Screen name="profile-select" />
+              <Stack.Screen name="(app)" />
+              <Stack.Screen name="(admin)" />
+            </Stack>
+            <AdminPinPrompt />
+            {/* Global toast bridge — non-blocking success confirmations
               from any screen, including post-navigation flows where a
               local <Toast> would unmount before being seen. */}
-          <GlobalToast />
-          <FeedbackButton />
-        </ErrorBoundary>
+            <GlobalToast />
+            <FeedbackButton />
+          </ErrorBoundary>
         </StripeProviderWrapper>
       </SafeAreaProvider>
     </GestureHandlerRootView>
