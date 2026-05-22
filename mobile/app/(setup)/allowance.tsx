@@ -129,6 +129,16 @@ export default function SetupAllowanceScreen() {
     router.push('/(setup)/review' as Href);
   }, [enabled, period, amounts, autoPayout, patch, router]);
 
+  // Phase 3 hotfix 9 Item 5: explicit "Set up later" skip button per
+  // Bryson's spec. Routes forward the same as Continue-with-toggle-off
+  // but makes the optional nature of this step visible rather than
+  // requiring the user to discover the implicit "leave it off + tap
+  // Continue" path.
+  const handleSkip = useCallback(() => {
+    patch({ allowance: { period: 'disabled', auto_payout: false, per_user_amounts: {} } });
+    router.push('/(setup)/review' as Href);
+  }, [patch, router]);
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.header}>
@@ -243,6 +253,7 @@ export default function SetupAllowanceScreen() {
 
         <View style={styles.cta}>
           <Button title="Continue" fullWidth onPress={handleContinue} />
+          <Button title="Set up later" variant="ghost" fullWidth onPress={handleSkip} />
         </View>
       </KeyboardAvoidingView>
       <KeyboardDoneAccessory nativeID={AMOUNT_ACCESSORY_ID} />
@@ -306,5 +317,6 @@ const styles = StyleSheet.create({
   cta: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.md,
+    gap: Spacing.xs,
   },
 });
