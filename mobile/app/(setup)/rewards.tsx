@@ -249,7 +249,7 @@ export default function SetupRewards() {
   );
 }
 
-const CARD_SIZE = 96;
+const CARD_MIN_WIDTH = 96;
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
@@ -283,9 +283,14 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: Spacing.sm,
   },
+  // Phase 3 hotfix 8 Item 6: flex-fill cards instead of fixed-width
+  // — see (setup)/chores.tsx for the rationale. Same minWidth so cards
+  // don't collapse under tall reward names.
   presetCard: {
-    width: CARD_SIZE,
-    minHeight: CARD_SIZE,
+    flexBasis: '30%',
+    flexGrow: 1,
+    minWidth: CARD_MIN_WIDTH,
+    minHeight: CARD_MIN_WIDTH,
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     padding: Spacing.xs,
@@ -294,8 +299,10 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   addedCard: {
-    width: CARD_SIZE,
-    minHeight: CARD_SIZE,
+    flexBasis: '30%',
+    flexGrow: 1,
+    minWidth: CARD_MIN_WIDTH,
+    minHeight: CARD_MIN_WIDTH,
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     padding: Spacing.xs,

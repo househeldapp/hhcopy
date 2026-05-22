@@ -10,7 +10,15 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { BorderRadius, Colors, Spacing } from '../../constants';
@@ -125,108 +133,121 @@ export function SetupRewardEditor({
   return (
     <>
       <PortalSafeModal visible={visible} onRequestClose={onClose}>
-        <View style={styles.container}>
-          <View style={styles.header}>
-            <Text variant="h3" style={styles.headerTitle}>
-              {headerText}
-            </Text>
-            <Pressable
-              onPress={onClose}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Close editor"
-            >
-              <Ionicons name="close" size={22} color={Colors.textSecondary} />
-            </Pressable>
-          </View>
-
-          <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-            <View style={styles.iconRow}>
+        {/* Phase 3 hotfix 8 Item 5: SafeAreaView edges=['top'] keeps the
+            "Customize" header (and the "Unlimited / Monthly Cap" toggle
+            below it, which Bryson called out specifically) below the
+            iPhone status bar. Same fix as SetupChoreEditor. */}
+        <SafeAreaView style={styles.container} edges={['top']}>
+          {/* KeyboardAvoidingView so the footer Save button stays above
+              the keyboard when name/price/limitCount TextInputs are
+              focused. Mirrors the SetupChoreEditor pattern in the
+              sibling file. */}
+          <KeyboardAvoidingView
+            style={styles.kav}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          >
+            <View style={styles.header}>
+              <Text variant="h3" style={styles.headerTitle}>
+                {headerText}
+              </Text>
               <Pressable
-                style={styles.iconButton}
-                onPress={() => setEmojiPickerVisible(true)}
+                onPress={onClose}
+                hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel="Change icon"
+                accessibilityLabel="Close editor"
               >
-                <Text variant="h2" style={styles.iconText}>
-                  {icon}
-                </Text>
+                <Ionicons name="close" size={22} color={Colors.textSecondary} />
               </Pressable>
-              <Text variant="caption" color={Colors.textSecondary}>
-                Tap to change
-              </Text>
             </View>
 
-            <View style={styles.fieldGroup}>
-              <Text variant="caption" color={Colors.textSecondary}>
-                Name
-              </Text>
-              <TextInput
-                value={name}
-                onChangeText={setName}
-                placeholder="e.g. Movie night"
-                autoCapitalize="sentences"
-              />
-            </View>
+            <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+              <View style={styles.iconRow}>
+                <Pressable
+                  style={styles.iconButton}
+                  onPress={() => setEmojiPickerVisible(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Change icon"
+                >
+                  <Text variant="h2" style={styles.iconText}>
+                    {icon}
+                  </Text>
+                </Pressable>
+                <Text variant="caption" color={Colors.textSecondary}>
+                  Tap to change
+                </Text>
+              </View>
 
-            <View style={styles.fieldGroup}>
-              <Text variant="caption" color={Colors.textSecondary}>
-                Cost (points)
-              </Text>
-              <TextInput
-                value={priceStr}
-                onChangeText={raw => setPriceStr(raw.replace(/\D/g, '').slice(0, 5))}
-                placeholder="50"
-                keyboardType="numeric"
-                inputAccessoryViewID={ACCESSORY_ID}
-              />
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text variant="caption" color={Colors.textSecondary}>
-                Redemption limit
-              </Text>
-              <SegmentedToggle
-                options={LIMIT_OPTIONS}
-                value={limitMode}
-                onChange={setLimitMode}
-                fullWidth
-              />
-            </View>
-
-            {limitMode === 'monthly' ? (
               <View style={styles.fieldGroup}>
                 <Text variant="caption" color={Colors.textSecondary}>
-                  Times per month
+                  Name
                 </Text>
                 <TextInput
-                  value={limitCountStr}
-                  onChangeText={raw => setLimitCountStr(raw.replace(/\D/g, '').slice(0, 3))}
-                  placeholder="4"
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="e.g. Movie night"
+                  autoCapitalize="sentences"
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text variant="caption" color={Colors.textSecondary}>
+                  Cost (points)
+                </Text>
+                <TextInput
+                  value={priceStr}
+                  onChangeText={raw => setPriceStr(raw.replace(/\D/g, '').slice(0, 5))}
+                  placeholder="50"
                   keyboardType="numeric"
                   inputAccessoryViewID={ACCESSORY_ID}
                 />
               </View>
-            ) : null}
 
-            {error ? (
-              <Text variant="caption" color={Colors.error}>
-                {error}
-              </Text>
-            ) : null}
-          </ScrollView>
+              <View style={styles.fieldGroup}>
+                <Text variant="caption" color={Colors.textSecondary}>
+                  Redemption limit
+                </Text>
+                <SegmentedToggle
+                  options={LIMIT_OPTIONS}
+                  value={limitMode}
+                  onChange={setLimitMode}
+                  fullWidth
+                />
+              </View>
 
-          <View style={styles.footer}>
-            {canDelete ? (
-              <Button
-                title="Delete"
-                variant="ghost"
-                onPress={() => setConfirmDeleteVisible(true)}
-              />
-            ) : null}
-            <Button title="Save" onPress={handleSave} fullWidth={!canDelete} />
-          </View>
-        </View>
+              {limitMode === 'monthly' ? (
+                <View style={styles.fieldGroup}>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Times per month
+                  </Text>
+                  <TextInput
+                    value={limitCountStr}
+                    onChangeText={raw => setLimitCountStr(raw.replace(/\D/g, '').slice(0, 3))}
+                    placeholder="4"
+                    keyboardType="numeric"
+                    inputAccessoryViewID={ACCESSORY_ID}
+                  />
+                </View>
+              ) : null}
+
+              {error ? (
+                <Text variant="caption" color={Colors.error}>
+                  {error}
+                </Text>
+              ) : null}
+            </ScrollView>
+
+            <View style={styles.footer}>
+              {canDelete ? (
+                <Button
+                  title="Delete"
+                  variant="ghost"
+                  onPress={() => setConfirmDeleteVisible(true)}
+                />
+              ) : null}
+              <Button title="Save" onPress={handleSave} fullWidth={!canDelete} />
+            </View>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
       </PortalSafeModal>
 
       <EmojiPicker
@@ -263,6 +284,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: BorderRadius.lg,
     borderTopRightRadius: BorderRadius.lg,
   },
+  kav: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

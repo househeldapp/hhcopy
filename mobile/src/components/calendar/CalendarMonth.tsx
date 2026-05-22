@@ -14,7 +14,7 @@ import {
 } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
-import { DateCell } from './DateCell';
+import { DateCell, type DateCellAssignee } from './DateCell';
 import { DayDetailPanel } from './DayDetailPanel';
 import { Text } from '../ui';
 
@@ -41,22 +41,31 @@ export const CalendarMonth: React.FC = () => {
     return eachDayOfInterval({ start: gridStart, end: gridEnd });
   }, [currentMonth.year, currentMonth.month]);
 
-  const getDotsForDate = (day: Date): string[] => {
+  // Phase 3 hotfix 8 Item 2 (Option B): cell rendering is avatar cluster
+  // + total count instead of one color dot per unique assignee. Compute
+  // both the deduped assignee list (for the visible avatars + overflow
+  // chip) and the raw instance count (for the trailing number) in one
+  // pass through the day's instances.
+  const getDayCellData = (day: Date): { assignees: DateCellAssignee[]; totalCount: number } => {
     const dateStr = format(day, 'yyyy-MM-dd');
     let instances = getInstancesForDate(dateStr);
     if (selectedProfileIds.length > 0) {
       instances = instances.filter(ci => selectedProfileIds.includes(ci.assignedTo));
     }
-    const seenProfiles = new Set<string>();
-    const dots: string[] = [];
+    const seen = new Set<string>();
+    const assignees: DateCellAssignee[] = [];
     for (const inst of instances) {
-      if (!seenProfiles.has(inst.assignedTo)) {
-        seenProfiles.add(inst.assignedTo);
-        const profile = profiles.find(p => p.id === inst.assignedTo);
-        dots.push(profile?.avatarColor || Colors.textTertiary);
-      }
+      if (seen.has(inst.assignedTo)) continue;
+      seen.add(inst.assignedTo);
+      const profile = profiles.find(p => p.id === inst.assignedTo);
+      assignees.push({
+        id: inst.assignedTo,
+        name: profile?.name ?? '?',
+        color: profile?.avatarColor ?? Colors.textTertiary,
+        avatarUrl: profile?.avatarUrl ?? null,
+      });
     }
-    return dots;
+    return { assignees, totalCount: instances.length };
   };
 
   const handleDayPress = (day: Date) => {
@@ -105,17 +114,21 @@ export const CalendarMonth: React.FC = () => {
 
       {weeks.map((week, wi) => (
         <View key={wi} style={styles.weekRow}>
-          {week.map((day, di) => (
-            <DateCell
-              key={di}
-              date={getDate(day)}
-              isToday={isSameDay(day, today)}
-              isSelected={selectedDate === format(day, 'yyyy-MM-dd')}
-              isCurrentMonth={isSameMonth(day, monthDate)}
-              dots={getDotsForDate(day)}
-              onPress={() => handleDayPress(day)}
-            />
-          ))}
+          {week.map((day, di) => {
+            const { assignees, totalCount } = getDayCellData(day);
+            return (
+              <DateCell
+                key={di}
+                date={getDate(day)}
+                isToday={isSameDay(day, today)}
+                isSelected={selectedDate === format(day, 'yyyy-MM-dd')}
+                isCurrentMonth={isSameMonth(day, monthDate)}
+                assignees={assignees}
+                totalCount={totalCount}
+                onPress={() => handleDayPress(day)}
+              />
+            );
+          })}
         </View>
       ))}
 

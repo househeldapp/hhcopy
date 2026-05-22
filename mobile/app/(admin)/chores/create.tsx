@@ -28,6 +28,7 @@ import {
   SuggestionPicker,
   RecurrenceConfig,
   SchedulePreview,
+  RotationOrderList,
 } from '../../../src/components/chores';
 import {
   Toast,
@@ -870,60 +871,18 @@ export default function CreateChoreScreen() {
               </View>
             )}
 
-            {/* Rotation Order — only when Rotate mode is active. Hidden under Same
-                Schedule because the order has no meaning when everyone is assigned
-                every cycle. */}
+            {/* Rotation Order — drag-to-reorder when Rotate mode is active.
+                Phase 3 hotfix 8 Item 1: replaces the old per-row arrow-button
+                stepper with a DraggableFlatList (long-press to grab + drag).
+                Web falls back to arrow buttons inside RotationOrderList. */}
             {selectedAssignees.length >= 2 && rotationMode === 'rotate' && (
               <View style={styles.assigneeOrderSection}>
                 <Text style={styles.fieldLabel}>Rotation Order</Text>
-                {selectedAssignees.map((id, index) => {
-                  const p = assignableProfiles.find(pr => pr.id === id);
-                  if (!p) return null;
-                  return (
-                    <View key={id} style={styles.assigneeOrderRow}>
-                      <Avatar
-                        name={p.name}
-                        size="sm"
-                        backgroundColor={p.avatarColor}
-                        imageUrl={p.avatarUrl}
-                      />
-                      <Text style={styles.assigneeOrderName}>{p.name}</Text>
-                      {index > 0 && (
-                        <Pressable
-                          onPress={() => {
-                            const arr = [...selectedAssignees];
-                            [arr[index - 1], arr[index]] = [arr[index], arr[index - 1]];
-                            setSelectedAssignees(arr);
-                          }}
-                          style={styles.assigneeReorderBtn}
-                          hitSlop={4}
-                        >
-                          <Ionicons name="arrow-up" size={18} color={Colors.textSecondary} />
-                        </Pressable>
-                      )}
-                      {index < selectedAssignees.length - 1 && (
-                        <Pressable
-                          onPress={() => {
-                            const arr = [...selectedAssignees];
-                            [arr[index], arr[index + 1]] = [arr[index + 1], arr[index]];
-                            setSelectedAssignees(arr);
-                          }}
-                          style={styles.assigneeReorderBtn}
-                          hitSlop={4}
-                        >
-                          <Ionicons name="arrow-down" size={18} color={Colors.textSecondary} />
-                        </Pressable>
-                      )}
-                      <Pressable
-                        onPress={() => toggleAssignee(id)}
-                        style={styles.assigneeReorderBtn}
-                        hitSlop={4}
-                      >
-                        <Ionicons name="close-circle" size={18} color={Colors.error} />
-                      </Pressable>
-                    </View>
-                  );
-                })}
+                <RotationOrderList
+                  value={selectedAssignees}
+                  profiles={assignableProfiles}
+                  onChange={setSelectedAssignees}
+                />
               </View>
             )}
           </View>
