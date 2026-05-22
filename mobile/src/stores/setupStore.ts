@@ -275,14 +275,15 @@ export const useSetupStore = create<SetupState>((set, get) => ({
       // any guards on /(app)/* see an authenticated session.
       useProfileStore.getState().loadFromApiUser(resp.user);
       useAuthStore.setState({ isAuthenticated: true, user: resp.user, loading: false });
-      // Clear the setup state — the household is now real.
+      // Phase 3 hotfix 9 Item 1 (P0 data loss): the session is genuinely
+      // gone server-side so the UUID gets cleared from SecureStore here.
+      // The in-memory store fields stay populated so /(setup)/payment +
+      // /(setup)/review's back path still see members/chores/rewards/
+      // allowance — the wipe is deferred to /(setup)/complete's effect.
+      // Previously we wiped both at once and any back-from-payment
+      // rendered a blank review screen.
       await storedUuidClear();
-      set({
-        uuid: null,
-        loading: false,
-        hydrated: true,
-        ...EMPTY_STATE_FIELDS,
-      });
+      set({ uuid: null, loading: false, hydrated: true });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not complete signup.';
       set({ error: message, loading: false });
