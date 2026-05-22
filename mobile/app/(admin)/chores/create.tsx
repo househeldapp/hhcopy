@@ -199,6 +199,7 @@ export default function CreateChoreScreen() {
       points: number;
       room: string;
       category: string;
+      defaultScheduleType?: 'recurring' | 'on_request';
     }) => {
       setName(template.name);
       setIcon(template.icon);
@@ -206,6 +207,17 @@ export default function CreateChoreScreen() {
       setRewardPoints(template.points);
       setRoom(template.room);
       setCategory(template.category);
+      // Phase 3 hotfix 6 (Item 9): preset overhaul. When a template
+      // declares it's on-request by default (e.g. Wash Dishes, Take
+      // Out Trash, Fold Laundry), seed scheduleType + reset the
+      // recurrence picker so the parent doesn't have to flip the
+      // segment manually + clear the day grid.
+      if (template.defaultScheduleType === 'on_request') {
+        setScheduleType('on_request');
+        setNeverRecur(true);
+        setRecurrencePattern('weekly');
+        setRecurrenceDays([]);
+      }
     },
     []
   );

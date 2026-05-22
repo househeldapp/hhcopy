@@ -6,9 +6,45 @@ export type ChoreTemplate = {
   suggestedPoints: number;
   room: string;
   category: string;
+  // Phase 3 hotfix 6 (Item 9): when set, picking this preset in the
+  // chore-create form seeds the schedule_type accordingly. Bryson's
+  // call: kitchen "as-needed" tasks (Wash Dishes, Take Out Trash,
+  // Load/Unload Dishwasher, Set/Clear Table, Take Out Recycling) plus
+  // bedroom personal tasks (Tidy Up Toys, Put Away Clothes, Fold
+  // Laundry) are on-request by default since they don't run on a
+  // fixed daily cadence. Unset → recurring (the legacy default).
+  defaultScheduleType?: 'recurring' | 'on_request';
 };
 
+// Object-key insertion order is the rendering order in SuggestionGrid +
+// SuggestionPicker. General is moved to first per Item 9.
 export const choreTemplates: Record<string, ChoreTemplate[]> = {
+  General: [
+    {
+      name: 'Sort Mail',
+      icon: '📬',
+      suggestedEffort: 1,
+      suggestedPoints: 0,
+      room: 'General',
+      category: 'General',
+    },
+    {
+      name: 'Feed Pet',
+      icon: '🐾',
+      suggestedEffort: 1,
+      suggestedPoints: 0,
+      room: 'General',
+      category: 'Pet Care',
+    },
+    {
+      name: 'Walk Dog',
+      icon: '🐕',
+      suggestedEffort: 2,
+      suggestedPoints: 0,
+      room: 'General',
+      category: 'Pet Care',
+    },
+  ],
   Kitchen: [
     {
       name: 'Wash Dishes',
@@ -17,6 +53,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
       suggestedPoints: 0,
       room: 'Kitchen',
       category: 'Cleaning',
+      defaultScheduleType: 'on_request',
     },
     {
       name: 'Clean Counters',
@@ -41,14 +78,16 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
       suggestedPoints: 0,
       room: 'Kitchen',
       category: 'General',
+      defaultScheduleType: 'on_request',
     },
     {
       name: 'Load Dishwasher',
-      icon: '🍽️',
+      icon: '🍴',
       suggestedEffort: 1,
       suggestedPoints: 0,
       room: 'Kitchen',
       category: 'Cleaning',
+      defaultScheduleType: 'on_request',
     },
     {
       name: 'Unload Dishwasher',
@@ -57,6 +96,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
       suggestedPoints: 0,
       room: 'Kitchen',
       category: 'Cleaning',
+      defaultScheduleType: 'on_request',
     },
     {
       name: 'Wipe Table',
@@ -73,14 +113,27 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
       suggestedPoints: 0,
       room: 'Kitchen',
       category: 'General',
+      defaultScheduleType: 'on_request',
     },
     {
       name: 'Clear Table',
-      icon: '🍽️',
+      icon: '🍴',
       suggestedEffort: 1,
       suggestedPoints: 0,
       room: 'Kitchen',
       category: 'General',
+      defaultScheduleType: 'on_request',
+    },
+    // Phase 3 hotfix 6 (Item 9): "Take Out Recycling" moved from Outdoor
+    // → Kitchen per Bryson — kitchen is where the bin lives.
+    {
+      name: 'Take Out Recycling',
+      icon: '♻️',
+      suggestedEffort: 1,
+      suggestedPoints: 0,
+      room: 'Kitchen',
+      category: 'General',
+      defaultScheduleType: 'on_request',
     },
   ],
   Bathroom: [
@@ -103,7 +156,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     {
       name: 'Sweep Bathroom Floor',
       icon: '🧹',
-      suggestedEffort: 1,
+      suggestedEffort: 2,
       suggestedPoints: 0,
       room: 'Bathroom',
       category: 'Cleaning',
@@ -127,7 +180,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     {
       name: 'Clean Bathtub',
       icon: '🛁',
-      suggestedEffort: 3,
+      suggestedEffort: 2,
       suggestedPoints: 0,
       room: 'Bathroom',
       category: 'Cleaning',
@@ -142,7 +195,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Wash Face',
-      icon: '🧴',
+      icon: '🧼',
       suggestedEffort: 1,
       suggestedPoints: 0,
       room: 'Bathroom',
@@ -189,6 +242,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
       suggestedPoints: 0,
       room: 'Bedroom',
       category: 'Organization',
+      defaultScheduleType: 'on_request',
     },
     {
       name: 'Organize Desk',
@@ -205,6 +259,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
       suggestedPoints: 0,
       room: 'Bedroom',
       category: 'Laundry',
+      defaultScheduleType: 'on_request',
     },
     {
       name: 'Vacuum Floor',
@@ -229,6 +284,17 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
       suggestedPoints: 0,
       room: 'Bedroom',
       category: 'Education',
+    },
+    // Phase 3 hotfix 6 (Item 9): "Fold Laundry" moved from General →
+    // Bedroom per Bryson — laundry lives in the bedroom in his model.
+    {
+      name: 'Fold Laundry',
+      icon: '👕',
+      suggestedEffort: 2,
+      suggestedPoints: 0,
+      room: 'Bedroom',
+      category: 'Laundry',
+      defaultScheduleType: 'on_request',
     },
   ],
   'Living Room': [
@@ -291,14 +357,6 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
       category: 'Outdoor',
     },
     {
-      name: 'Take Out Recycling',
-      icon: '♻️',
-      suggestedEffort: 1,
-      suggestedPoints: 0,
-      room: 'Outdoor',
-      category: 'General',
-    },
-    {
       name: 'Sweep Porch',
       icon: '🧹',
       suggestedEffort: 2,
@@ -321,40 +379,6 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
       suggestedPoints: 30,
       room: 'Outdoor',
       category: 'Outdoor',
-    },
-  ],
-  General: [
-    {
-      name: 'Fold Laundry',
-      icon: '👕',
-      suggestedEffort: 2,
-      suggestedPoints: 0,
-      room: 'General',
-      category: 'Laundry',
-    },
-    {
-      name: 'Sort Mail',
-      icon: '📬',
-      suggestedEffort: 1,
-      suggestedPoints: 0,
-      room: 'General',
-      category: 'General',
-    },
-    {
-      name: 'Feed Pet',
-      icon: '🐾',
-      suggestedEffort: 1,
-      suggestedPoints: 0,
-      room: 'General',
-      category: 'Pet Care',
-    },
-    {
-      name: 'Walk Dog',
-      icon: '🐕',
-      suggestedEffort: 2,
-      suggestedPoints: 0,
-      room: 'General',
-      category: 'Pet Care',
     },
   ],
 };

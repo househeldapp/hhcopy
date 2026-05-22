@@ -15,6 +15,11 @@ interface SuggestionPickerProps {
     points: number;
     room: string;
     category: string;
+    // Phase 3 hotfix 6 (Item 9): forwarded from the template so the
+    // chore-create form can seed schedule_type when the preset is
+    // marked on_request. Unset → caller leaves the existing
+    // recurring default in place.
+    defaultScheduleType?: 'recurring' | 'on_request';
   }) => void;
 }
 
@@ -40,6 +45,7 @@ export const SuggestionPicker: React.FC<SuggestionPickerProps> = ({ onSelect }) 
       points: template.suggestedPoints,
       room: template.room,
       category: template.category,
+      defaultScheduleType: template.defaultScheduleType,
     });
     setVisible(false);
   };
