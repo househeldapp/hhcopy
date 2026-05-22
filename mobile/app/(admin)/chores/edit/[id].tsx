@@ -130,7 +130,10 @@ export default function EditChoreScreen() {
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [monthlyDays, setMonthlyDays] = useState<number[]>([1]);
-  const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([{ ordinal: 1, dayOfWeek: 1 }]);
+  // Phase 3 hotfix 6 (Items 2+3): custom recurrence rules start empty.
+  // Edit screen still hydrates from chore.monthlyRules below if the chore
+  // already had rules saved — only new edits land in the empty state.
+  const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([]);
   const [startDate, setStartDate] = useState<string>(() => {
     const d = new Date();
     const yyyy = d.getFullYear();
@@ -183,7 +186,7 @@ export default function EditChoreScreen() {
       setRecurrenceDays([...chore.recurrenceDays]);
       setMonthlyDays(chore.monthlyDays?.length ? [...chore.monthlyDays] : [1]);
       setMonthlyRules(
-        chore.monthlyRules.length > 0 ? chore.monthlyRules : [{ ordinal: 1, dayOfWeek: 1 }]
+        chore.monthlyRules
       );
       setCompleteByTime(chore.completeByTime);
       setReminderInterval(chore.reminderInterval ?? 'weekly');
@@ -309,6 +312,15 @@ export default function EditChoreScreen() {
       recurrenceDays.length === 0
     ) {
       setToastMessage('Please select at least one day for this schedule.');
+      setToastType('error');
+      setToastVisible(true);
+      return;
+    }
+
+    // Phase 3 hotfix 6 (Items 2+3): custom recurrence rules must have at
+    // least one rule configured — mirror of create.tsx validation.
+    if (recurrencePattern === 'custom' && !neverRecur && monthlyRules.length === 0) {
+      setToastMessage('Please configure the custom recurrence rule.');
       setToastType('error');
       setToastVisible(true);
       return;

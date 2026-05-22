@@ -133,7 +133,11 @@ export default function CreateChoreScreen() {
   const [recurrenceInterval, setRecurrenceInterval] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
   const [monthlyDays, setMonthlyDays] = useState<number[]>([1]);
-  const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([{ ordinal: 1, dayOfWeek: 1 }]);
+  // Phase 3 hotfix 6 (Items 2+3): custom recurrence rules start empty so
+  // the parent has to deliberately configure the cadence. Validated below
+  // — saving with custom + zero rules surfaces a toast instead of
+  // silently committing an unusable chore.
+  const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([]);
   // δ-3 #11: start_date defaults to today on create. neverRecur defaults
   // false for recurring, flipped true when the user picks on_request below
   // (so on-request chores ship with the Never pill checked per Bryson).
@@ -302,6 +306,18 @@ export default function CreateChoreScreen() {
       recurrenceDays.length === 0
     ) {
       setToastMessage('Please select at least one day for this schedule.');
+      setToastType('error');
+      setToastVisible(true);
+      return;
+    }
+
+    // Phase 3 hotfix 6 (Items 2+3): custom recurrence rules must have at
+    // least one rule configured. Applies regardless of scheduleType because
+    // RecurrenceConfig renders the same picker for recurring + on-request
+    // (δ-3 #11), and we want to fail loud on save rather than silently
+    // commit an empty custom pattern.
+    if (recurrencePattern === 'custom' && !neverRecur && monthlyRules.length === 0) {
+      setToastMessage('Please configure the custom recurrence rule.');
       setToastType('error');
       setToastVisible(true);
       return;
