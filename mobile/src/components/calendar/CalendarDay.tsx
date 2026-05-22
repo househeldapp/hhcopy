@@ -5,7 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO, addDays, subDays } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
-import { EffortDots, ChoreStatusBadge } from '../chores';
+import { getDisplayStatus } from '../../stores/choreStore';
+import { EffortDots, ChoreStatusBadge, getChoreStatusColor } from '../chores';
 import { Avatar, Text } from '../ui';
 import type { ChoreInstance } from '../../types';
 
@@ -88,11 +89,15 @@ export const CalendarDay: React.FC = () => {
   const renderChoreBlock = (instance: ChoreInstance) => {
     const profile = getProfile(instance.assignedTo);
     const profileColor = PROFILE_COLORS[instance.assignedTo] || Colors.textTertiary;
+    // Phase 2 quick-win #4: border colour-codes the chore state, not the
+    // assignee — at-a-glance distinction between Pending / Approved /
+    // Rejected. Avatar pill at the right still carries the assignee colour.
+    const stateColor = getChoreStatusColor(getDisplayStatus(instance));
 
     return (
       <Pressable
         key={instance.id}
-        style={[styles.choreBlock, { borderLeftColor: profileColor }]}
+        style={[styles.choreBlock, { borderLeftColor: stateColor }]}
         onPress={() => handleChorePress(instance)}
         accessibilityRole="button"
         accessibilityLabel={`${instance.choreName}, ${instance.status}`}

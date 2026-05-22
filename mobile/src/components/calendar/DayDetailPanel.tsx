@@ -6,7 +6,7 @@ import { format, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useChoreStore, useProfileStore, useCalendarStore } from '../../stores';
 import { getDisplayStatus, type DisplayStatus } from '../../stores/choreStore';
-import { EffortDots, ChoreStatusBadge } from '../chores';
+import { EffortDots, ChoreStatusBadge, getChoreStatusColor } from '../chores';
 import { PortalSafeModal, Text } from '../ui';
 import type { ChoreInstance } from '../../types';
 
@@ -182,15 +182,18 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
         <ScrollView style={styles.list} showsVerticalScrollIndicator={false} nestedScrollEnabled>
           {instances.map(instance => {
             const profile = getProfile(instance.assignedTo);
-            const assignee = profiles.find(p => p.id === instance.assignedTo);
-            const profileColor = assignee?.avatarColor || Colors.textTertiary;
+            const profileColor = profile?.avatarColor || Colors.textTertiary;
             const instDisplayStatus = getDisplayStatus(instance);
             const circleStyle = getStatusCircleStyle(instDisplayStatus);
+            // Phase 2 quick-win #4: row border colour-codes the chore state,
+            // not the assignee — matches CalendarWeek + CalendarDay. The
+            // mini-avatar at the right still uses the assignee's colour.
+            const stateColor = getChoreStatusColor(instDisplayStatus);
 
             return (
               <Pressable
                 key={instance.id}
-                style={[styles.choreRow, { borderLeftColor: profileColor }]}
+                style={[styles.choreRow, { borderLeftColor: stateColor }]}
                 onPress={() => handleChorePress(instance)}
                 accessibilityRole="button"
                 accessibilityLabel={`${instance.choreName}, ${instance.status}`}

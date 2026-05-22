@@ -1,5 +1,5 @@
 export { EffortDots } from './EffortDots';
-export { ChoreStatusBadge } from './ChoreStatusBadge';
+export { ChoreStatusBadge, CHORE_STATUS_MAP, getChoreStatusColor } from './ChoreStatusBadge';
 export { ChoreStatusText } from './ChoreStatusText';
 export { ChoreCard } from './ChoreCard';
 export { ChecklistView } from './ChecklistView';

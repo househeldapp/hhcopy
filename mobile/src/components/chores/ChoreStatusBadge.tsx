@@ -13,7 +13,9 @@ interface StatusConfig {
   color: string;
 }
 
-const STATUS_MAP: Record<DisplayStatus, StatusConfig> = {
+// Exported so other surfaces (calendar cards, home row badges) can colour-code
+// to the same 6-state palette without redefining it. Single source of truth.
+export const CHORE_STATUS_MAP: Record<DisplayStatus, StatusConfig> = {
   upcoming: { label: 'Upcoming', color: Colors.textTertiary },
   incomplete: { label: 'Incomplete', color: Colors.error },
   overdue: { label: 'Overdue', color: Colors.error },
@@ -22,6 +24,12 @@ const STATUS_MAP: Record<DisplayStatus, StatusConfig> = {
   rejected: { label: 'Rejected', color: Colors.warning },
   pending_request: { label: 'Pending Request', color: Colors.secondary },
 };
+
+export function getChoreStatusColor(status: DisplayStatus): string {
+  return CHORE_STATUS_MAP[status].color;
+}
+
+const STATUS_MAP = CHORE_STATUS_MAP;
 
 export const ChoreStatusBadge: React.FC<ChoreStatusBadgeProps> = ({ status }) => {
   const config = STATUS_MAP[status];
