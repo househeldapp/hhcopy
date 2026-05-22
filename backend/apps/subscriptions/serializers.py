@@ -1,8 +1,31 @@
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 from rest_framework import serializers
 
 from .models import HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
+
+# Stripe Checkout success_url / cancel_url accept any string Stripe can
+# redirect to; the mobile app uses the househeld:// custom URL scheme so
+# iOS bounces straight back into the installed app instead of opening a
+# browser. DRF's stock URLField only allows http/https/ftp/ftps, so we
+# validate the scheme + minimal structure ourselves. The admin
+# re-subscribe flow keeps using https URLs, so both schemes coexist here.
+ALLOWED_CHECKOUT_RETURN_URL_SCHEMES = frozenset({"http", "https", "househeld"})
+
+
+def _validate_checkout_return_url(value: str) -> None:
+    try:
+        parsed = urlsplit(value)
+    except ValueError as exc:
+        raise serializers.ValidationError("Enter a valid URL.") from exc
+    if parsed.scheme not in ALLOWED_CHECKOUT_RETURN_URL_SCHEMES:
+        raise serializers.ValidationError(
+            f"URL scheme must be one of: {', '.join(sorted(ALLOWED_CHECKOUT_RETURN_URL_SCHEMES))}."
+        )
+    if not parsed.netloc and not parsed.path:
+        raise serializers.ValidationError("Enter a valid URL.")
 
 
 class SubscriptionPlanSerializer(serializers.ModelSerializer):
@@ -59,8 +82,11 @@ class SubscriptionEventSerializer(serializers.ModelSerializer):
 class CheckoutRequestSerializer(serializers.Serializer):
     plan_id = serializers.UUIDField(required=False)
     stripe_price_id = serializers.CharField(required=False)
-    success_url = serializers.URLField(required=False, allow_blank=True)
-    cancel_url = serializers.URLField(required=False, allow_blank=True)
+    # CharField + custom validator (not URLField) so the mobile setup flow
+    # can pass househeld://... deep links — see
+    # ALLOWED_CHECKOUT_RETURN_URL_SCHEMES above for the allowlist.
+    success_url = serializers.CharField(required=False, allow_blank=True, validators=[_validate_checkout_return_url])
+    cancel_url = serializers.CharField(required=False, allow_blank=True, validators=[_validate_checkout_return_url])
     trial_days = serializers.IntegerField(required=False, min_value=0, max_value=90)
     # QA Wave 3 Phase 3 B6: when True, the view adds the one-time $1
     # trial-fee line item (from settings.STRIPE_PRICE_ID_TRIAL_FEE) so
