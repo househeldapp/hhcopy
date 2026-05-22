@@ -246,3 +246,53 @@ class TestSignupAndClaimRejections:
         # Session stays unclaimed so the visitor can retry.
         bad_session.refresh_from_db()
         assert bad_session.is_claimed is False
+
+    def test_malformed_date_of_birth_returns_400_not_500(self, client):
+        """Phase 3 hotfix regression guard. A kid DOB sent as "20041806"
+        (no dashes) used to crash profile.save() at the DB layer and
+        bubble up as a 500. The view now catches the Django
+        ValidationError and re-raises it as a DRF 400 with a useful
+        detail keyed to the members list.
+        """
+        bad_data = _valid_session_data()
+        # Replace Emma's DOB with the malformation Bryson typed.
+        bad_data["members"][1]["date_of_birth"] = "20041806"
+        bad_session = AnonymousSession.objects.create(data=bad_data)
+
+        resp = client.post(URL, _valid_payload(bad_session.id), format="json")
+
+        assert resp.status_code == 400, resp.data
+        # Error should be keyed to "members" with a human-readable note
+        # about the date format expectation.
+        assert "members" in resp.data
+        assert any("date" in str(m).lower() for m in resp.data["members"])
+        # No partial side-effects survived the rollback.
+        assert User.objects.filter(email="newparent@example.com").count() == 0
+        bad_session.refresh_from_db()
+        assert bad_session.is_claimed is False
+
+    def test_malformed_dob_does_not_persist_partial_household(self, client):
+        """Tighter assertion on the rollback path: even with valid Mom +
+        admin members, a single kid with a bad DOB rolls back the entire
+        transaction — no Household, no Profiles, no Chores, no Rewards
+        survive. Ensures @transaction.atomic envelopes everything."""
+        from apps.chores.models import Chore
+        from apps.rewards.models import Reward
+        from apps.users.models import Household, Profile
+
+        bad_data = _valid_session_data()
+        bad_data["members"][1]["date_of_birth"] = "not-a-date"
+        bad_session = AnonymousSession.objects.create(data=bad_data)
+
+        before_h = Household.objects.count()
+        before_p = Profile.objects.count()
+        before_c = Chore.objects.count()
+        before_r = Reward.objects.count()
+
+        resp = client.post(URL, _valid_payload(bad_session.id), format="json")
+        assert resp.status_code == 400
+
+        assert Household.objects.count() == before_h
+        assert Profile.objects.count() == before_p
+        assert Chore.objects.count() == before_c
+        assert Reward.objects.count() == before_r
