@@ -25,7 +25,6 @@ import {
   Text,
   TextInput,
 } from '../../../src/components/ui';
-import { AdminLockButton } from '../../../src/components/AdminLockButton';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import type { ChoreInstance } from '../../../src/types';
 
@@ -148,7 +147,6 @@ export default function RequestsScreen() {
             >
               <Ionicons name="add-circle" size={26} color={Colors.primary} />
             </Pressable>
-            <AdminLockButton />
           </>
         }
       />

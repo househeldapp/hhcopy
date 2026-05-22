@@ -8,7 +8,6 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
 import { Avatar, PortalSafeModal, Text, Toast, EmptyState } from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
-import { AdminLockButton } from '../../../src/components/AdminLockButton';
 import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 
@@ -253,11 +252,8 @@ export default function ApprovalsScreen() {
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </Pressable>
         <Text style={styles.headerTitle}>Approvals</Text>
-        {/* Replaces the layout spacer with the Lock Now affordance —
-            approvals uses a custom header (not ScreenHero) so it gets
-            wired in-place rather than via the trailing-slot convention
-            documented on ScreenHero. */}
-        <AdminLockButton />
+        {/* AdminLockButton removed in Phase 3 hotfix 9 Item 6/9 sweep. */}
+        <View style={styles.headerSpacer} />
       </View>
 
       {/* Segmented control */}
@@ -750,6 +746,12 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  // Mirrors backButton width so the header title stays centered after
+  // the AdminLockButton removal (Phase 3 hotfix 9 Item 6).
+  headerSpacer: {
+    width: 44,
+    height: 44,
   },
   headerTitle: {
     fontSize: 24,
