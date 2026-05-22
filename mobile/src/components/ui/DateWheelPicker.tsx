@@ -10,6 +10,7 @@ interface DateWheelPickerProps {
   mode: 'date' | 'time';
   label: string;
   minimumDate?: Date;
+  maximumDate?: Date;
 }
 
 function formatDate(date: Date): string {
@@ -34,6 +35,7 @@ export function DateWheelPicker({
   mode,
   label,
   minimumDate,
+  maximumDate,
 }: DateWheelPickerProps) {
   const [showPicker, setShowPicker] = useState(false);
 
@@ -53,6 +55,7 @@ export function DateWheelPicker({
   // web build.
   if (Platform.OS === 'web') {
     const minIso = minimumDate ? minimumDate.toISOString().slice(0, 10) : undefined;
+    const maxIso = maximumDate ? maximumDate.toISOString().slice(0, 10) : undefined;
     const inputValue =
       mode === 'date'
         ? !isNaN(value.getTime())
@@ -68,6 +71,7 @@ export function DateWheelPicker({
             type={mode}
             value={inputValue}
             min={minIso}
+            max={maxIso}
             onChange={(e: { target: { value: string } }) => {
               const v = e.target.value;
               if (!v) return;
@@ -125,6 +129,7 @@ export function DateWheelPicker({
           display="spinner"
           onChange={handleChange}
           minimumDate={minimumDate}
+          maximumDate={maximumDate}
           textColor={Colors.textPrimary}
           themeVariant="light"
           style={styles.picker}
