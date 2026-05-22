@@ -5,6 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as Sentry from '@sentry/react-native';
 import Constants from 'expo-constants';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StripeProviderWrapper } from '../src/components/StripeProviderWrapper';
 import { FeedbackButton } from '../src/components/FeedbackButton';
 import { AdminPinPrompt } from '../src/components/AdminPinPrompt';
@@ -81,11 +82,20 @@ function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <StatusBar style="dark" />
-      <StripeProviderWrapper
-        publishableKey={stripePk}
-        merchantIdentifier="merchant.com.househeld.app"
-      >
+      {/* Phase 3 hotfix 10 Item 2: SafeAreaProvider was missing from
+          the React tree entirely. SafeAreaView from
+          react-native-safe-area-context falls back to bare measurement
+          without a provider, which is unreliable on first render +
+          inside RNModal native windows. Mount once at app root so all
+          screens (setup, app, admin) get correct insets immediately.
+          PortalSafeModal mounts its own nested provider inside the
+          modal native window — context can't cross that boundary. */}
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <StripeProviderWrapper
+          publishableKey={stripePk}
+          merchantIdentifier="merchant.com.househeld.app"
+        >
         {/* ErrorBoundary wraps the full screen tree so render-time
             throws inside any screen surface a recoverable fallback
             instead of a blank/red-screen. AdminPinPrompt + GlobalToast
@@ -108,7 +118,8 @@ function RootLayout() {
           <GlobalToast />
           <FeedbackButton />
         </ErrorBoundary>
-      </StripeProviderWrapper>
+        </StripeProviderWrapper>
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
