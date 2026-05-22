@@ -16,7 +16,6 @@ Test-mode keys were configured on 2026-05-22 across all three runtime surfaces i
 Verified via `heroku run python -c "from django.conf import settings; print(settings.STRIPE_SECRET_KEY[:15])"` against Heroku release v22.
 
 Live-mode keys (`sk_live_*`, `pk_live_*`) are intentionally deferred until production launch. When the time comes, the same three commands replay against the same three variables — no code change needed.
-
 ## Heroku GitHub auto-deploy hook broken (May 2026)
 
 - Symptom: PRs #159, #162, #164, #166 merged to `main`; none triggered an automatic Heroku deploy. The Heroku release counter only moves when a human runs `git subtree push --prefix=backend` from a local checkout.
