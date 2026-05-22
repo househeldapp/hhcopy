@@ -14,7 +14,7 @@ interface SubscriptionState {
   load: () => Promise<void>;
   createCheckout: (
     planId: string,
-    opts?: { successUrl?: string; cancelUrl?: string; trialDays?: number }
+    opts?: { successUrl?: string; cancelUrl?: string; trialDays?: number; withTrialFee?: boolean }
   ) => Promise<{ url: string; sessionId: string }>;
   cancelSubscription: () => Promise<void>;
   resubscribe: (
@@ -144,6 +144,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
       successUrl: opts?.successUrl,
       cancelUrl: opts?.cancelUrl,
       trialDays: opts?.trialDays,
+      withTrialFee: opts?.withTrialFee,
     });
     return { url: result.url, sessionId: result.sessionId };
   },
