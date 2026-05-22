@@ -149,3 +149,20 @@ standalone PR.
   the `--prefix=backend` and produce an empty-buildpack failure
   (we've now done this twice)
 - Tracked for: a standalone tooling PR after the α-1 hotfix lands
+
+## Subscription-lapsed full blocking modal (deferred from Phase 3 hotfix 6)
+
+Bryson requested a full-screen blocking modal that prevents app navigation when `IsHouseholdEntitled` returns 402 (trial ended or subscription cancelled). Phase 3 hotfix 6 (Item 8) shipped the relabel-only fix — the existing `SubscriptionLapsedBanner` now reads "Your trial has ended" / "Subscribe to continue" instead of the ambiguous "Renew" — but the blocking modal is intentionally deferred.
+
+Why deferred:
+- Larger surface area: needs to lock navigation (route guard or modal-on-mount inside the admin layout), decide which routes still work (chore-view, profile-switch?), and decide what dismissal options exist (force-quit only? settings-only?).
+- Stripe Customer Portal integration: a "manage subscription" path lets users update payment method without going through a fresh checkout. Adds a `/api/subscriptions/portal/` endpoint + Stripe `billingPortal.sessions.create` call.
+- The relabel resolves Bryson's "what is this Renew text" complaint immediately; the blocking modal addresses a different concern (users ignoring the banner). Ship the cheap fix first, design the modal properly with Richard.
+
+Resolution path:
+1. Design pass with Richard: which routes stay accessible when lapsed? (Profile-switch + sign-out at minimum.)
+2. Backend: add a `POST /api/subscriptions/portal/` endpoint that returns a Stripe Customer Portal session URL.
+3. Frontend: replace the banner with a `LapsedSubscriptionModal` that mounts on `(admin)/_layout.tsx` and `(app)/_layout.tsx`, blocks app navigation until subscribed, offers two CTAs (resubscribe via Checkout, manage existing via Portal).
+4. Confirm that kids' read-only access is preserved (kids never trigger the modal — entitlement is household-scoped).
+
+Out of scope until QA Wave 3 closes. Track as a standalone follow-up PR.
