@@ -31,13 +31,21 @@ import { Href, useRouter } from 'expo-router';
 
 import { Colors, Spacing } from '../../src/constants';
 import { Button, Checkbox, Text, TextInput } from '../../src/components/ui';
-import { useSetupStore } from '../../src/stores';
+import { useAuthStore, useSetupStore } from '../../src/stores';
 import { apiErrorAlert, extractApiErrorMessage } from '../../src/utils/apiErrorAlert';
 
 export default function SetupAccount() {
   const router = useRouter();
   const claim = useSetupStore(s => s.claim);
   const loading = useSetupStore(s => s.loading);
+  // Phase 3 hotfix 10 Item 3: detect post-claim state so back navigation
+  // from payment lands on a "✓ Account created" confirmation rather than
+  // an empty form. setupStore.claim() flips authStore.isAuthenticated +
+  // populates authStore.user but leaves this screen's form state cleared
+  // — without the confirmation branch the user thinks they need to
+  // resubmit (which would 400 on the now-claimed session).
+  const isAuthenticated = useAuthStore(s => s.isAuthenticated);
+  const authedUserEmail = useAuthStore(s => s.user?.email);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -74,6 +82,52 @@ export default function SetupAccount() {
       apiErrorAlert(err, 'Signup failed');
     }
   };
+
+  // Phase 3 hotfix 10 Item 3: post-claim confirmation. setupStore.claim()
+  // flipped authStore.isAuthenticated true — back navigation from
+  // payment lands here. Render a confirmation instead of the empty
+  // form so the user doesn't try to resubmit (which would 400).
+  if (isAuthenticated) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <View style={styles.header}>
+          <Pressable
+            onPress={() => router.back()}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+          >
+            <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
+          </Pressable>
+        </View>
+        <View style={styles.content}>
+          <View style={styles.confirmHero}>
+            <View style={styles.checkCircle}>
+              <Ionicons name="checkmark" size={32} color={Colors.white} />
+            </View>
+            <Text variant="h2" style={styles.confirmTitle}>
+              Account created
+            </Text>
+            {authedUserEmail ? (
+              <Text variant="body" color={Colors.textSecondary} style={styles.confirmSubhead}>
+                Signed in as {authedUserEmail}
+              </Text>
+            ) : null}
+            <Text variant="body" color={Colors.textSecondary} style={styles.confirmSubhead}>
+              Continue to start your trial.
+            </Text>
+          </View>
+        </View>
+        <View style={styles.cta}>
+          <Button
+            title="Continue"
+            fullWidth
+            onPress={() => router.replace('/(setup)/payment' as Href)}
+          />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -187,5 +241,28 @@ const styles = StyleSheet.create({
   cta: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.md,
+  },
+  // Phase 3 hotfix 10 Item 3 — post-claim confirmation surface.
+  confirmHero: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+  },
+  checkCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: Colors.success,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.xs,
+  },
+  confirmTitle: {
+    textAlign: 'center',
+  },
+  confirmSubhead: {
+    textAlign: 'center',
+    paddingHorizontal: Spacing.md,
   },
 });
