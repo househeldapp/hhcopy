@@ -34,14 +34,14 @@ function buildReturnUrl(path: string): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     return `${window.location.origin}${path}`;
   }
-  // Mirror (admin)/subscription/subscribe.tsx: send Stripe an https
-  // universal-link target rather than the househeld:// custom scheme.
-  // The backend's CheckoutRequestSerializer uses URLField which only
-  // accepts http(s)/ftp(s), so the custom scheme is rejected with a 400
-  // before the Stripe API is ever called. iOS opens https://househeld.app
-  // back into the installed app via the associated-domains entitlement
-  // that already wires the admin re-subscribe flow.
-  return `https://househeld.app${path}`;
+  // Use the househeld:// custom scheme registered via expo.scheme in
+  // app.json:9. Going via https://househeld.app/... required an
+  // Associated Domains entitlement that isn't on the current build, so
+  // Stripe's redirect landed in Safari instead of bouncing back into
+  // the app. The backend CheckoutRequestSerializer accepts househeld
+  // explicitly (see ALLOWED_CHECKOUT_RETURN_URL_SCHEMES in
+  // apps/subscriptions/serializers.py).
+  return `househeld://${path.replace(/^\//, '')}`;
 }
 
 export default function SetupPayment() {
