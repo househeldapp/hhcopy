@@ -306,7 +306,7 @@ export default function ApprovalsScreen() {
                     <Text style={styles.listRowTitle} numberOfLines={1}>
                       {ci.choreName}
                     </Text>
-                    <Text style={styles.listRowSub} numberOfLines={1}>
+                    <Text style={styles.listRowSub} numberOfLines={1} ellipsizeMode="tail">
                       {profile?.name ?? 'Unknown'} · {formatTime(ci.completedAt)}
                     </Text>
                   </View>
@@ -345,7 +345,7 @@ export default function ApprovalsScreen() {
                   <Text style={styles.listRowTitle} numberOfLines={1}>
                     {rd.rewardName}
                   </Text>
-                  <Text style={styles.listRowSub} numberOfLines={1}>
+                  <Text style={styles.listRowSub} numberOfLines={1} ellipsizeMode="tail">
                     {profile?.name ?? 'Unknown'} {'\u00B7'} {rd.pointsSpent} pts {'\u00B7'}{' '}
                     {formatTime(rd.createdAt)}
                   </Text>
@@ -833,6 +833,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
     marginTop: 2,
+    // Phase 3 hotfix 9 Item 8 (tentative): allow the text to shrink
+    // inside the listRowInfo flex parent. numberOfLines={1} +
+    // ellipsizeMode="tail" are set on the Text components themselves
+    // — this rule just ensures flexbox lets the text yield space to
+    // sibling content. If smoke still shows overflow we'll get a
+    // screenshot and dig deeper.
+    flexShrink: 1,
   },
 
   // Rewards tab — keep existing card styles
