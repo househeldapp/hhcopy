@@ -3,6 +3,20 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## Stripe live-mode keys (deferred until production launch)
+
+Test-mode keys were configured on 2026-05-22 across all three runtime surfaces in preparation for the Phase 3 setup-first onboarding sprint:
+
+| Surface | Variable | Key prefix |
+|---|---|---|
+| Heroku (`househeld-api-benmore`) | `STRIPE_SECRET_KEY` | `sk_test_51TXMhw` |
+| EAS (`@househeld-ben-147/househeld`, all envs) | `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY` | `pk_test_51TXMhw` |
+| Vercel (`benmore-technologies/househeld-web`, all envs) | `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY` | `pk_test_51TXMhw` |
+
+Verified via `heroku run python -c "from django.conf import settings; print(settings.STRIPE_SECRET_KEY[:15])"` against Heroku release v22.
+
+Live-mode keys (`sk_live_*`, `pk_live_*`) are intentionally deferred until production launch. When the time comes, the same three commands replay against the same three variables — no code change needed.
+
 ## Heroku GitHub auto-deploy hook broken (May 2026)
 
 - Symptom: PRs #159, #162, #164, #166 merged to `main`; none triggered an automatic Heroku deploy. The Heroku release counter only moves when a human runs `git subtree push --prefix=backend` from a local checkout.
