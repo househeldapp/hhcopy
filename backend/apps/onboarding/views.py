@@ -90,6 +90,25 @@ class AnonymousSessionViewSet(viewsets.ModelViewSet):
 REQUIRED_SESSION_KEYS = ("household_name", "master_pin", "members")
 
 
+def _format_django_validation_error(exc: DjangoValidationError) -> dict[str, list[str] | str]:
+    """Convert a django.core.exceptions.ValidationError into a DRF-shaped
+    error dict so the client receives a 400 with a useful detail rather
+    than a 500 traceback. Tries to extract a leading field name from the
+    message ("date_of_birth value has an invalid date format") for the
+    common case where a model field's to_python() raises.
+    """
+    messages = list(exc.messages) if hasattr(exc, "messages") else [str(exc)]
+    # Common shape from DateField.to_python:
+    #   "'20041806' value has an invalid date format. ..."
+    # We can't reliably extract the field name from the message itself, but
+    # the most common failure is the kid date_of_birth path, so default to
+    # pointing the client at the members list.
+    joined = " ".join(messages)
+    if "date format" in joined.lower():
+        return {"members": ["One or more dates of birth are malformed (expected YYYY-MM-DD)."]}
+    return {"detail": messages}
+
+
 class SignupAndClaimView(APIView):
     """POST /api/auth/signup-and-claim/ — turn a populated AnonymousSession
     into a User + Household + Profiles + Chores + Rewards + Allowance.
@@ -135,7 +154,19 @@ class SignupAndClaimView(APIView):
         except DjangoValidationError as exc:
             raise ValidationError({"password": list(exc.messages)}) from exc
 
-        user, household, _profiles_by_name = self._claim(session, payload, data, members)
+        # Defensive: model.save() can raise django ValidationError (e.g. a
+        # malformed date_of_birth string slipping past the JSON-shape check),
+        # which would otherwise bubble up as a 500. Catch it inside the
+        # atomic boundary's wrapper here and re-raise as a DRF 400 with a
+        # field-pointed detail so the client gets an actionable message.
+        # ValueError covers int()/float() coercion failures on numeric
+        # fields like reward_points or per_user_amounts.
+        try:
+            user, household, _profiles_by_name = self._claim(session, payload, data, members)
+        except DjangoValidationError as exc:
+            raise ValidationError(_format_django_validation_error(exc)) from exc
+        except ValueError as exc:
+            raise ValidationError({"members": f"Invalid setup data: {exc}"}) from exc
         tokens = self._tokens_for(user)
 
         return Response(
