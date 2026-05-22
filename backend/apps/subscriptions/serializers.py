@@ -62,6 +62,13 @@ class CheckoutRequestSerializer(serializers.Serializer):
     success_url = serializers.URLField(required=False, allow_blank=True)
     cancel_url = serializers.URLField(required=False, allow_blank=True)
     trial_days = serializers.IntegerField(required=False, min_value=0, max_value=90)
+    # QA Wave 3 Phase 3 B6: when True, the view adds the one-time $1
+    # trial-fee line item (from settings.STRIPE_PRICE_ID_TRIAL_FEE) so
+    # the Checkout session bills $1 upfront alongside the recurring
+    # price with a 7-day trial. Default False preserves the legacy
+    # single-line-item checkout for any existing callers (re-subscribe
+    # flow, etc.).
+    with_trial_fee = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs):
         if not attrs.get("plan_id") and not attrs.get("stripe_price_id"):
