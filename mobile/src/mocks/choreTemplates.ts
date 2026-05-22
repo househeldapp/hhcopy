@@ -20,6 +20,27 @@ export type ChoreTemplate = {
 // SuggestionPicker. General is moved to first per Item 9.
 export const choreTemplates: Record<string, ChoreTemplate[]> = {
   General: [
+    // Phase 3 hotfix 7 (Item 7): two household-maintenance presets added.
+    // Both default to on-request because they're cadence-based ("when
+    // it's bin night", "every quarter or so") rather than daily-fixed.
+    {
+      name: 'Trash/Recycling Day',
+      icon: '🗑️',
+      suggestedEffort: 2,
+      suggestedPoints: 0,
+      room: 'General',
+      category: 'General',
+      defaultScheduleType: 'on_request',
+    },
+    {
+      name: 'Replace A/C Filters',
+      icon: '🌬️',
+      suggestedEffort: 2,
+      suggestedPoints: 0,
+      room: 'General',
+      category: 'General',
+      defaultScheduleType: 'on_request',
+    },
     {
       name: 'Sort Mail',
       icon: '📬',
