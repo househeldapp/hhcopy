@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { format, parseISO } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useAllowanceStore } from '../../../src/stores';
@@ -167,7 +168,8 @@ export default function AllowanceDistribution() {
                     {payment.profileName}
                   </Text>
                   <Text variant="caption" color={Colors.textTertiary}>
-                    {payment.amount} pts &middot; {payment.periodLabel}
+                    {payment.amount} pts &middot;{' '}
+                    {format(parseISO(payment.createdAt), 'EEE, MMM d, yyyy')}
                   </Text>
                 </View>
                 <Chip

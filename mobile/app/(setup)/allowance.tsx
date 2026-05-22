@@ -12,7 +12,14 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
@@ -99,96 +106,108 @@ export default function SetupAllowanceScreen() {
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text variant="h2">Allowance (optional)</Text>
-        <Text variant="body" color={Colors.textSecondary}>
-          Set a recurring amount per kid. You can leave this off and turn it on later from settings.
-        </Text>
+      {/* KeyboardAvoidingView keeps the auto-payout toggle reachable
+          above the iOS numeric keyboard when amount inputs are focused.
+          Bryson reported the toggle disappeared behind the keyboard on
+          his iPhone — the screen-bottom Continue button stayed visible
+          but the auto-pay row sat inside the now-shorter scroll area. */}
+      <KeyboardAvoidingView
+        style={styles.kav}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 24 : 0}
+      >
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text variant="h2">Allowance (optional)</Text>
+          <Text variant="body" color={Colors.textSecondary}>
+            Set a recurring amount per kid. You can leave this off and turn it on later from
+            settings.
+          </Text>
 
-        <View style={styles.card}>
-          <View style={styles.toggleRow}>
-            <Text variant="body" weight="semiBold">
-              Enable allowance
-            </Text>
-            <ToggleSwitch value={enabled} onValueChange={setEnabled} />
-          </View>
+          <View style={styles.card}>
+            <View style={styles.toggleRow}>
+              <Text variant="body" weight="semiBold">
+                Enable allowance
+              </Text>
+              <ToggleSwitch value={enabled} onValueChange={setEnabled} />
+            </View>
 
-          {enabled ? (
-            <>
-              <View style={styles.fieldGroup}>
-                <Text variant="caption" color={Colors.textSecondary}>
-                  How often
-                </Text>
-                <SegmentedToggle
-                  options={PERIOD_OPTIONS}
-                  value={period}
-                  onChange={setPeriod}
-                  fullWidth
-                />
-              </View>
-
-              <View style={styles.fieldGroup}>
-                <Text variant="caption" color={Colors.textSecondary}>
-                  Amount per kid (points)
-                </Text>
-                {kids.length === 0 ? (
-                  <Text variant="caption" color={Colors.textTertiary}>
-                    No kids added yet — go back to step 1 to add some.
-                  </Text>
-                ) : (
-                  kids.map(kid => (
-                    <View key={kid.name} style={styles.amountRow}>
-                      <Avatar
-                        name={kid.name}
-                        size="sm"
-                        backgroundColor={kid.avatar_color ?? undefined}
-                      />
-                      <Text
-                        variant="body"
-                        style={styles.amountName}
-                        numberOfLines={1}
-                        ellipsizeMode="tail"
-                      >
-                        {kid.name}
-                      </Text>
-                      <View style={styles.amountInputWrap}>
-                        <TextInput
-                          value={amounts[kid.name] ?? ''}
-                          onChangeText={value =>
-                            setAmounts(prev => ({
-                              ...prev,
-                              [kid.name]: value.replace(/\D/g, '').slice(0, 6),
-                            }))
-                          }
-                          placeholder="0"
-                          keyboardType="numeric"
-                          inputAccessoryViewID={AMOUNT_ACCESSORY_ID}
-                        />
-                      </View>
-                    </View>
-                  ))
-                )}
-              </View>
-
-              <View style={styles.toggleRow}>
-                <View style={styles.toggleLabel}>
-                  <Text variant="body" weight="semiBold">
-                    Auto-pay on due day
-                  </Text>
+            {enabled ? (
+              <>
+                <View style={styles.fieldGroup}>
                   <Text variant="caption" color={Colors.textSecondary}>
-                    Skip manual approvals each cycle.
+                    How often
                   </Text>
+                  <SegmentedToggle
+                    options={PERIOD_OPTIONS}
+                    value={period}
+                    onChange={setPeriod}
+                    fullWidth
+                  />
                 </View>
-                <ToggleSwitch value={autoPayout} onValueChange={setAutoPayout} />
-              </View>
-            </>
-          ) : null}
-        </View>
-      </ScrollView>
 
-      <View style={styles.cta}>
-        <Button title="Continue" fullWidth onPress={handleContinue} />
-      </View>
+                <View style={styles.fieldGroup}>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Amount per kid (points)
+                  </Text>
+                  {kids.length === 0 ? (
+                    <Text variant="caption" color={Colors.textTertiary}>
+                      No kids added yet — go back to step 1 to add some.
+                    </Text>
+                  ) : (
+                    kids.map(kid => (
+                      <View key={kid.name} style={styles.amountRow}>
+                        <Avatar
+                          name={kid.name}
+                          size="sm"
+                          backgroundColor={kid.avatar_color ?? undefined}
+                        />
+                        <Text
+                          variant="body"
+                          style={styles.amountName}
+                          numberOfLines={1}
+                          ellipsizeMode="tail"
+                        >
+                          {kid.name}
+                        </Text>
+                        <View style={styles.amountInputWrap}>
+                          <TextInput
+                            value={amounts[kid.name] ?? ''}
+                            onChangeText={value =>
+                              setAmounts(prev => ({
+                                ...prev,
+                                [kid.name]: value.replace(/\D/g, '').slice(0, 6),
+                              }))
+                            }
+                            placeholder="0"
+                            keyboardType="numeric"
+                            inputAccessoryViewID={AMOUNT_ACCESSORY_ID}
+                          />
+                        </View>
+                      </View>
+                    ))
+                  )}
+                </View>
+
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleLabel}>
+                    <Text variant="body" weight="semiBold">
+                      Auto-pay on due day
+                    </Text>
+                    <Text variant="caption" color={Colors.textSecondary}>
+                      Skip manual approvals each cycle.
+                    </Text>
+                  </View>
+                  <ToggleSwitch value={autoPayout} onValueChange={setAutoPayout} />
+                </View>
+              </>
+            ) : null}
+          </View>
+        </ScrollView>
+
+        <View style={styles.cta}>
+          <Button title="Continue" fullWidth onPress={handleContinue} />
+        </View>
+      </KeyboardAvoidingView>
       <KeyboardDoneAccessory nativeID={AMOUNT_ACCESSORY_ID} />
     </SafeAreaView>
   );
@@ -196,6 +215,7 @@ export default function SetupAllowanceScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
+  kav: { flex: 1 },
   header: {
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.xs,

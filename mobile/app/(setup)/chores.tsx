@@ -49,16 +49,6 @@ const ALL_CHORE_SUGGESTIONS: ChoreSuggestionItem[] = Object.entries(choreTemplat
     }))
 );
 
-const PRESELECTED_NAMES = [
-  { category: 'Bedroom', name: 'Make Bed' },
-  { category: 'Bathroom', name: 'Brush Teeth' },
-  { category: 'Kitchen', name: 'Take Out Trash' },
-  { category: 'Bedroom', name: 'Tidy Up Toys' },
-  { category: 'Kitchen', name: 'Wash Dishes' },
-];
-
-const PRESELECTED_IDS = PRESELECTED_NAMES.map(({ category, name }) => presetId(category, name));
-
 const DEFAULT_REWARD_POINTS = 5;
 
 export default function SetupChores() {
@@ -66,10 +56,13 @@ export default function SetupChores() {
   const existingChores = useSetupStore(s => s.chores);
   const patch = useSetupStore(s => s.patch);
 
-  // If the user is returning from review.tsx, hydrate the selection
-  // from the persisted state so they don't see "nothing checked".
+  // Phase 2 quick-wins: setup starts with zero chores selected — Bryson
+  // wants the parent to deliberately opt-in to each preset rather than
+  // start from a defaulted-on list and have to deselect what they don't
+  // want. Returning from review.tsx still re-hydrates the user's prior
+  // selection.
   const initialIds = useMemo(() => {
-    if (existingChores.length === 0) return PRESELECTED_IDS;
+    if (existingChores.length === 0) return [];
     return ALL_CHORE_SUGGESTIONS.filter(s =>
       existingChores.some(c => c.name === s.template.name)
     ).map(s => s.id);
