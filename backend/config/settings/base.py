@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.compliance",
     "apps.subscriptions",
+    "apps.onboarding",
     "apps.landing",
 ]
 
