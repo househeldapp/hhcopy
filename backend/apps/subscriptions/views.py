@@ -105,6 +105,18 @@ class CheckoutSessionView(APIView):
         success_url = data.get("success_url") or _success_url_default()
         cancel_url = data.get("cancel_url") or _cancel_url_default()
 
+        # QA Wave 3 Phase 3 B6: setup flow opts into the $1 trial fee
+        # by passing with_trial_fee=true. We resolve to the configured
+        # price id here so callers don't need to know the env var name.
+        trial_fee_price_id: str | None = None
+        if data.get("with_trial_fee"):
+            trial_fee_price_id = (settings.STRIPE_PRICE_ID_TRIAL_FEE or "").strip() or None
+            if trial_fee_price_id is None:
+                return Response(
+                    {"detail": "Trial fee price is not configured on the server."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         try:
             result = create_checkout_session(
                 household=household,
@@ -112,6 +124,7 @@ class CheckoutSessionView(APIView):
                 success_url=success_url,
                 cancel_url=cancel_url,
                 trial_days=data.get("trial_days"),
+                trial_fee_price_id=trial_fee_price_id,
             )
         except SubscriptionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
