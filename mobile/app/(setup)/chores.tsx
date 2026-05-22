@@ -24,13 +24,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Href, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
-import {
-  Button,
-  ConfirmDialog,
-  EmojiIcon,
-  PortalSafeModal,
-  Text,
-} from '../../src/components/ui';
+import { Button, ConfirmDialog, EmojiIcon, PortalSafeModal, Text } from '../../src/components/ui';
 import {
   SetupChoreEditor,
   type SetupChoreDraft,
@@ -305,8 +299,8 @@ export default function SetupChores() {
             Scheduled vs on-request
           </Text>
           <Text variant="body" color={Colors.textSecondary} style={styles.explainerCopy}>
-            <Text weight="semiBold">Scheduled</Text> chores happen on the days you pick (e.g.
-            Make Bed every weekday morning).{'\n\n'}
+            <Text weight="semiBold">Scheduled</Text> chores happen on the days you pick (e.g. Make
+            Bed every weekday morning).{'\n\n'}
             <Text weight="semiBold">On-request</Text> chores only show up when someone needs them
             (e.g. Take Out Trash — done whenever the bin is full).
           </Text>

@@ -138,7 +138,11 @@ export function SetupChoreEditor({
       setError('Please enter a chore name.');
       return;
     }
-    if (scheduleType === 'recurring' && recurrencePattern === 'weekly' && recurrenceDays.length === 0) {
+    if (
+      scheduleType === 'recurring' &&
+      recurrencePattern === 'weekly' &&
+      recurrenceDays.length === 0
+    ) {
       setError('Please select at least one day for this chore.');
       return;
     }
