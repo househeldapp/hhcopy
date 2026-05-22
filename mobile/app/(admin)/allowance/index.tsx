@@ -26,7 +26,8 @@ function computeNextPaymentDate(lastDate: Date, period: AllowancePeriod): Date {
 export default function AllowanceLandingScreen() {
   const router = useRouter();
   const profiles = useProfileStore(s => s.profiles);
-  const { config, pendingPayments, load, payUser, declineUser } = useAllowanceStore();
+  const { config, pendingPayments, paymentHistory, load, payUser, declineUser } =
+    useAllowanceStore();
 
   useEffect(() => {
     load();
@@ -35,7 +36,14 @@ export default function AllowanceLandingScreen() {
 
   const members = profiles.filter(p => p.role === 'member');
 
-  const lastPayment = config.lastPaymentDate ? parseISO(config.lastPaymentDate) : null;
+  // Derive the "Last payment" row from the most recent paid entry in
+  // paymentHistory instead of config.lastPaymentDate. payUser() updates
+  // paymentHistory locally on each distribution; config.lastPaymentDate
+  // only refreshes on a full reload of the config, which left the
+  // header rows stale until next focus. paymentHistory is sorted newest-
+  // first by allowanceStore.payUser/declineUser via [paid, ...history].
+  const latestPaid = paymentHistory.find(p => p.status === 'paid');
+  const lastPayment = latestPaid?.createdAt ? parseISO(latestPaid.createdAt) : null;
   const nextPayment =
     lastPayment && config.period !== 'disabled'
       ? computeNextPaymentDate(lastPayment, config.period)

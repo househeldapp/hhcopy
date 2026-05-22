@@ -28,11 +28,17 @@ import jwt
 from django.conf import settings
 from django.utils import timezone
 
-# Absolute TTL — no sliding. After 30 min the admin must re-enter PIN.
-# Sliding TTL was rejected in design review: keeps the token alive
-# indefinitely while the phone is in active use, defeating the gate's
-# purpose if a kid grabs the phone mid-session.
-ADMIN_TOKEN_TTL = timedelta(minutes=30)
+# Absolute TTL — no sliding. Bumped from 30 minutes → 24 hours in Phase 3
+# hotfix 6 (Bryson 3 PM 2026-05-22): the 30-min cadence forced parents to
+# re-enter PIN multiple times per day mid-routine, which read as a bug.
+# 24h matches what most "trusted device" sessions allow elsewhere while
+# still bounding exposure if a phone is lost. Manual re-lock via the
+# AdminLockButton on notification-settings remains the escape hatch for
+# shared-device scenarios (kid grabs phone mid-session) — that path calls
+# clearAdminToken() client-side and is unaffected by this TTL change.
+# Sliding TTL was still rejected: a kid would just keep the token alive
+# indefinitely by triggering activity.
+ADMIN_TOKEN_TTL = timedelta(hours=24)
 
 ADMIN_TOKEN_SCOPE = "admin"  # noqa: S105 — token scope label, not a credential
 
