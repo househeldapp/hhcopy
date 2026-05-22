@@ -14,7 +14,7 @@
  *     screen enforces that gate before letting the user Continue.
  */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -23,6 +23,7 @@ import { BorderRadius, Colors, Spacing } from '../../constants';
 import type { SetupMember } from '../../services/setup';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
+import { DateWheelPicker } from '../ui/DateWheelPicker';
 import { SegmentedToggle } from '../ui/SegmentedToggle';
 import { Text } from '../ui/Text';
 import { TextInput } from '../ui/TextInput';
@@ -46,23 +47,52 @@ function pickDefaultColor(existing: SetupMember[]): string {
   return AVATAR_PALETTE[0];
 }
 
+// Backend stores DOB as a YYYY-MM-DD string (Django DateField). Format
+// the Date locally rather than relying on toISOString(), which converts
+// to UTC and can shift the date across midnight in negative-UTC zones.
+function toIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function defaultDob(): Date {
+  // Sensible mid-childhood anchor so the wheel doesn't open on today's
+  // date (which is invalid for a kid). User can scroll up/down freely.
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - 8);
+  return d;
+}
+
 export function MemberPicker({ members, onChange }: MemberPickerProps) {
   const [name, setName] = useState('');
   const [role, setRole] = useState<'admin' | 'member'>(
     members.some(m => m.role === 'admin') ? 'member' : 'admin'
   );
   const [color, setColor] = useState<string>(() => pickDefaultColor(members));
-  const [dob, setDob] = useState('');
+  const [dobDate, setDobDate] = useState<Date>(() => defaultDob());
+  const [dobTouched, setDobTouched] = useState(false);
+
+  const dobBounds = useMemo(() => {
+    const today = new Date();
+    const min = new Date();
+    min.setFullYear(today.getFullYear() - 18);
+    return { min, max: today };
+  }, []);
 
   const handleAdd = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
     const next: SetupMember = { name: trimmed, role, avatar_color: color };
-    if (dob.trim()) next.date_of_birth = dob.trim();
+    if (role === 'member' && dobTouched) {
+      next.date_of_birth = toIsoDate(dobDate);
+    }
     const updated = [...members, next];
     onChange(updated);
     setName('');
-    setDob('');
+    setDobDate(defaultDob());
+    setDobTouched(false);
     setColor(pickDefaultColor(updated));
     // After adding the first admin, default subsequent additions to kid role.
     if (role === 'admin') setRole('member');
@@ -112,11 +142,16 @@ export function MemberPicker({ members, onChange }: MemberPickerProps) {
         <TextInput value={name} onChangeText={setName} placeholder="Name" autoCapitalize="words" />
         <SegmentedToggle options={ROLE_OPTIONS} value={role} onChange={setRole} fullWidth />
         {role === 'member' ? (
-          <TextInput
-            value={dob}
-            onChangeText={setDob}
-            placeholder="Date of birth (YYYY-MM-DD)"
-            keyboardType="numeric"
+          <DateWheelPicker
+            value={dobDate}
+            onChange={d => {
+              setDobDate(d);
+              setDobTouched(true);
+            }}
+            mode="date"
+            label={dobTouched ? 'Date of birth' : 'Date of birth (optional — tap to set)'}
+            minimumDate={dobBounds.min}
+            maximumDate={dobBounds.max}
           />
         ) : null}
         <View style={styles.colorRow}>
