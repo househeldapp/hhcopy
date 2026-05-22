@@ -7,11 +7,15 @@ export type RewardTemplate = {
   maxRedemptionsPerMonth: number | null;
 };
 
-// Pricing guide (aligned with Mar 27 sync: 100 pts = $1):
+// Pricing guide (Phase 3 hotfix 9 correction: 10 pts = $1 is the
+// project-canonical ratio, used by pointsToDollars + the allowance
+// per-user toggle. Earlier comment + Money/Shopping prices used a
+// 100:1 ratio by mistake — fixed here to 10:1 with Bryson's spec
+// values applied to each preset):
 //   Free privileges / screen time     → 10–50 pts, unlimited
 //   Educational (books, art)          → 100–200 pts, 4×/mo
 //   Consumable treats + activities    → 50–150 pts, 4–8×/mo
-//   Money, gift cards, tangible items → 200+ pts @ 100 pts/$1, 1–2×/mo
+//   Money, gift cards, tangible items → at 10 pts/$1, 1–2×/mo
 export const rewardTemplates: Record<string, RewardTemplate[]> = {
   Entertainment: [
     {
@@ -99,7 +103,7 @@ export const rewardTemplates: Record<string, RewardTemplate[]> = {
       name: 'Skip One Chore',
       icon: '⏭️',
       category: 'Privileges',
-      suggestedPoints: 200,
+      suggestedPoints: 100,
       maxRedemptionsPerMonth: 2,
     },
     {
@@ -113,7 +117,7 @@ export const rewardTemplates: Record<string, RewardTemplate[]> = {
       name: 'Friend Sleepover',
       icon: '🛏️',
       category: 'Privileges',
-      suggestedPoints: 250,
+      suggestedPoints: 120,
       maxRedemptionsPerMonth: 1,
     },
     {
@@ -181,7 +185,7 @@ export const rewardTemplates: Record<string, RewardTemplate[]> = {
       name: 'New Toy',
       icon: '🧸',
       category: 'Shopping',
-      suggestedPoints: 1500,
+      suggestedPoints: 80,
       maxRedemptionsPerMonth: 1,
     },
     {
@@ -195,38 +199,38 @@ export const rewardTemplates: Record<string, RewardTemplate[]> = {
       name: 'Clothing Item',
       icon: '👕',
       category: 'Shopping',
-      suggestedPoints: 2500,
+      suggestedPoints: 150,
       maxRedemptionsPerMonth: 1,
     },
   ],
   Money: [
-    // 100 pts = $1 (confirmed Mar 27 meeting).
+    // Phase 3 hotfix 9: ratio corrected to 10 pts = $1 (was 100:1).
     {
       name: '$5 Cash',
       icon: '💵',
       category: 'Money',
-      suggestedPoints: 500,
+      suggestedPoints: 50,
       maxRedemptionsPerMonth: 2,
     },
     {
       name: '$10 Cash',
       icon: '💰',
       category: 'Money',
-      suggestedPoints: 1000,
+      suggestedPoints: 100,
       maxRedemptionsPerMonth: 1,
     },
     {
       name: '$20 Gift Card',
       icon: '🎁',
       category: 'Money',
-      suggestedPoints: 2000,
+      suggestedPoints: 200,
       maxRedemptionsPerMonth: 1,
     },
     {
       name: 'Savings Deposit ($5)',
       icon: '🏦',
       category: 'Money',
-      suggestedPoints: 400,
+      suggestedPoints: 350,
       maxRedemptionsPerMonth: 2,
     },
   ],
