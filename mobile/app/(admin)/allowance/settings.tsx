@@ -530,6 +530,10 @@ export default function AllowanceSettingsScreen() {
                     backgroundColor={member.avatarColor ?? undefined}
                   />
                   <Text style={styles.userName}>{member.name}</Text>
+                  {/* Phase 3 hotfix 10 Item 1: column flex so the gold
+                      "= $X" caption hangs below the input rather than
+                      competing for row width. Long values like
+                      "= $99999.99" used to push past the wrap. */}
                   <View style={styles.amountInputWrap}>
                     <TextInput
                       value={displayed}
@@ -538,7 +542,9 @@ export default function AllowanceSettingsScreen() {
                       keyboardType={unitMode === 'dollars' ? 'decimal-pad' : 'numeric'}
                       inputAccessoryViewID={PER_USER_ACCESSORY_ID}
                     />
-                    <Text style={styles.amountDollar}>= ${dollarValue}</Text>
+                    <Text style={styles.amountDollar} numberOfLines={1} ellipsizeMode="tail">
+                      = ${dollarValue}
+                    </Text>
                   </View>
                 </View>
               );
@@ -730,9 +736,12 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.xs,
   },
   amountInputWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
+    // Column-flex so the dollar caption stacks under the input rather
+    // than competing with it horizontally. Width unchanged so existing
+    // row layout (Avatar + name + input column) keeps its proportions.
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 2,
     width: 140,
   },
   amountText: {
@@ -746,6 +755,7 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     fontFamily: 'Nunito_500Medium',
     color: Colors.secondary,
+    textAlign: 'right',
   },
   infoBox: {
     flexDirection: 'row',
