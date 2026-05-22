@@ -8,7 +8,6 @@ import { format, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useSubscriptionStore } from '../../../src/stores';
 import { Button, ConfirmDialog, ProgressRing, ScreenHero, Text } from '../../../src/components/ui';
-import { AdminLockButton } from '../../../src/components/AdminLockButton';
 
 export default function SubscriptionScreen() {
   const router = useRouter();
@@ -157,11 +156,7 @@ export default function SubscriptionScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScreenHero
-        title="Subscription"
-        onBack={() => router.back()}
-        trailing={<AdminLockButton />}
-      />
+      <ScreenHero title="Subscription" onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {renderStatusCard()}

@@ -93,8 +93,12 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
   onChangeMonthlyDays,
   onChangeMonthlyRules,
 }) => {
-  const [ruleOrdinal, setRuleOrdinal] = useState(1);
-  const [ruleDayOfWeek, setRuleDayOfWeek] = useState(1);
+  // Phase 3 hotfix 9 Item 7: sentinel defaults so no ordinal/day
+  // chip renders as active until the user explicitly taps both.
+  // Bryson reported the "1st" + "Mon" pre-highlight read as "already
+  // configured" and silently committed a phantom rule on Add.
+  const [ruleOrdinal, setRuleOrdinal] = useState(0);
+  const [ruleDayOfWeek, setRuleDayOfWeek] = useState(-1);
 
   // δ-3 #11: render even for on_request schedule. Bryson asked for the
   // schedule section to be visible across both chore types so the start
@@ -110,7 +114,9 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
     }
   };
 
+  const canAddCustomRule = ruleOrdinal > 0 && ruleDayOfWeek >= 0;
   const addCustomRule = () => {
+    if (!canAddCustomRule) return;
     const exists = monthlyRules.some(
       r => r.ordinal === ruleOrdinal && r.dayOfWeek === ruleDayOfWeek
     );
@@ -443,11 +449,21 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
             </View>
             <Pressable
               onPress={addCustomRule}
-              style={styles.addRuleButton}
+              style={[styles.addRuleButton, !canAddCustomRule && styles.addRuleButtonDisabled]}
+              disabled={!canAddCustomRule}
               accessibilityRole="button"
+              accessibilityState={{ disabled: !canAddCustomRule }}
             >
-              <Ionicons name="add-circle" size={20} color={Colors.primary} />
-              <Text variant="body" weight="semiBold" color={Colors.primary}>
+              <Ionicons
+                name="add-circle"
+                size={20}
+                color={canAddCustomRule ? Colors.primary : Colors.textTertiary}
+              />
+              <Text
+                variant="body"
+                weight="semiBold"
+                color={canAddCustomRule ? Colors.primary : Colors.textTertiary}
+              >
                 Add Rule
               </Text>
             </Pressable>
@@ -608,6 +624,9 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: Spacing.xs,
     minHeight: 44,
+  },
+  addRuleButtonDisabled: {
+    opacity: 0.6,
   },
   neverPill: {
     flexDirection: 'row',

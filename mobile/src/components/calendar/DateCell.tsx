@@ -4,14 +4,20 @@ import { Colors, BorderRadius } from '../../constants';
 import { Text } from '../ui';
 
 /**
- * Compact day cell for the month-view calendar (Phase 3 hotfix 8 Item 2,
- * Option B): replaces the "measles" colored-dot row with an avatar
- * cluster + overflow chip + total chore count.
+ * Compact day cell for the month-view calendar.
  *
- * Up to 2 unique assignees show as 12x12 stacked mini-avatars; a "+N"
- * chip indicates how many more unique assignees have chores that day;
- * a small number to the right shows the total instance count regardless
- * of how many assignees that spans.
+ * Phase 3 hotfix 8 Item 2 (Option B) — Avatar cluster + overflow chip +
+ * total count below the date number, replacing the colored-dot row.
+ *
+ * Phase 3 hotfix 9 Item 11 — Today / Selected indicators refactored
+ * from cell-level borders to inner circles around the date number,
+ * mirroring the iOS Calendar app:
+ *   - Today: filled primary circle with white text
+ *   - Selected (different day): outlined primaryDark circle
+ *   - Today === Selected: filled today circle wins (today is implicitly
+ *     selected when the user opens the calendar)
+ *   - Different days: both indicators visible simultaneously on their
+ *     respective cells
  */
 
 export interface DateCellAssignee {
@@ -57,34 +63,39 @@ export const DateCell: React.FC<DateCellProps> = ({
   const visible = assignees.slice(0, MAX_VISIBLE_AVATARS);
   const overflow = Math.max(0, assignees.length - MAX_VISIBLE_AVATARS);
 
-  const dateColor =
-    isToday && isSelected
-      ? Colors.white
-      : isToday
-        ? Colors.primary
-        : isSelected
-          ? Colors.primaryDark
-          : !isCurrentMonth
-            ? Colors.textTertiary
-            : Colors.textPrimary;
+  // Today's filled circle wins when today === selected (don't double up).
+  // Selected outline only shows on days that aren't also today.
+  const showTodayCircle = isToday;
+  const showSelectedCircle = isSelected && !isToday;
+
+  const dateColor = isToday
+    ? Colors.white
+    : isSelected
+      ? Colors.primaryDark
+      : !isCurrentMonth
+        ? Colors.textTertiary
+        : Colors.textPrimary;
 
   const dateWeight: 'medium' | 'bold' = isToday || isSelected ? 'bold' : 'medium';
 
   return (
     <Pressable
       onPress={onPress}
-      style={[
-        styles.cell,
-        isSelected && styles.cellSelected,
-        isToday && styles.cellToday,
-        isToday && isSelected && styles.cellTodaySelected,
-      ]}
+      style={styles.cell}
       accessibilityRole="button"
       accessibilityLabel={`Day ${date}${isToday ? ', today' : ''}${isSelected ? ', selected' : ''}${totalCount > 0 ? `, ${totalCount} chores` : ''}`}
     >
-      <Text variant="bodySmall" weight={dateWeight} color={dateColor}>
-        {date}
-      </Text>
+      <View
+        style={[
+          styles.dateCircle,
+          showTodayCircle && styles.dateCircleToday,
+          showSelectedCircle && styles.dateCircleSelected,
+        ]}
+      >
+        <Text variant="bodySmall" weight={dateWeight} color={dateColor}>
+          {date}
+        </Text>
+      </View>
       {totalCount > 0 ? (
         <View style={styles.summaryRow}>
           <View style={styles.avatarsRow}>
@@ -110,7 +121,11 @@ export const DateCell: React.FC<DateCellProps> = ({
               </View>
             ) : null}
           </View>
-          <Text style={styles.totalCount}>{totalCount}</Text>
+          {/* Phase 3 hotfix 9 Item 10: hide the total-count number when
+              there's only 1 chore — a single avatar already conveys "1
+              chore for this kid". Multi-chore days still show the count
+              because the avatars don't disambiguate quantity. */}
+          {totalCount > 1 ? <Text style={styles.totalCount}>{totalCount}</Text> : null}
         </View>
       ) : (
         // Reserve the row's vertical space so day cells stay equal height
@@ -123,7 +138,10 @@ export const DateCell: React.FC<DateCellProps> = ({
 };
 
 const CELL_MIN_HEIGHT = 52;
-const MINI_AVATAR_SIZE = 14;
+// Phase 3 hotfix 9 Item 10: smaller avatars (was 14) so the cluster
+// doesn't crowd the today indicator on small-screen iPhones.
+const MINI_AVATAR_SIZE = 12;
+const DATE_CIRCLE_SIZE = 28;
 
 const styles = StyleSheet.create({
   cell: {
@@ -131,34 +149,36 @@ const styles = StyleSheet.create({
     minHeight: CELL_MIN_HEIGHT,
     alignItems: 'center',
     justifyContent: 'flex-start',
-    paddingTop: 4,
+    paddingTop: 2,
     paddingBottom: 2,
     borderRadius: BorderRadius.sm,
   },
-  cellSelected: {
-    backgroundColor: `${Colors.primaryDark}15`,
-    borderWidth: 2,
-    borderColor: Colors.primaryDark,
+  // Inner circle around the date number; sized so the today + selected
+  // states have an obvious, easy-to-distinguish marker.
+  dateCircle: {
+    width: DATE_CIRCLE_SIZE,
+    height: DATE_CIRCLE_SIZE,
+    borderRadius: DATE_CIRCLE_SIZE / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  cellToday: {
-    borderWidth: 2,
-    borderColor: Colors.primary,
-    backgroundColor: `${Colors.primary}0D`,
-  },
-  cellTodaySelected: {
+  dateCircleToday: {
     backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+  },
+  dateCircleSelected: {
+    borderWidth: 1.5,
+    borderColor: Colors.primaryDark,
   },
   summaryRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 3,
-    gap: 4,
+    marginTop: 2,
+    gap: 3,
     minHeight: MINI_AVATAR_SIZE,
   },
   summaryRowEmpty: {
-    marginTop: 3,
+    marginTop: 2,
     minHeight: MINI_AVATAR_SIZE,
   },
   avatarsRow: {
@@ -175,7 +195,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.surface,
   },
   miniAvatarOverlap: {
-    marginLeft: -4,
+    marginLeft: -3,
   },
   miniAvatarImage: {
     width: MINI_AVATAR_SIZE - 2,
@@ -183,8 +203,8 @@ const styles = StyleSheet.create({
     borderRadius: (MINI_AVATAR_SIZE - 2) / 2,
   },
   miniAvatarInitial: {
-    fontSize: 8,
-    lineHeight: 10,
+    fontSize: 7,
+    lineHeight: 9,
     fontFamily: 'Nunito_700Bold',
     color: Colors.white,
   },
@@ -192,8 +212,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceSecondary,
   },
   overflowChipText: {
-    fontSize: 8,
-    lineHeight: 10,
+    fontSize: 7,
+    lineHeight: 9,
     fontFamily: 'Nunito_600SemiBold',
     color: Colors.textSecondary,
   },

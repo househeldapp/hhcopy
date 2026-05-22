@@ -8,7 +8,6 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
 import { Avatar, PortalSafeModal, Text, Toast, EmptyState } from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
-import { AdminLockButton } from '../../../src/components/AdminLockButton';
 import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 
@@ -253,11 +252,8 @@ export default function ApprovalsScreen() {
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </Pressable>
         <Text style={styles.headerTitle}>Approvals</Text>
-        {/* Replaces the layout spacer with the Lock Now affordance —
-            approvals uses a custom header (not ScreenHero) so it gets
-            wired in-place rather than via the trailing-slot convention
-            documented on ScreenHero. */}
-        <AdminLockButton />
+        {/* AdminLockButton removed in Phase 3 hotfix 9 Item 6/9 sweep. */}
+        <View style={styles.headerSpacer} />
       </View>
 
       {/* Segmented control */}
@@ -310,7 +306,7 @@ export default function ApprovalsScreen() {
                     <Text style={styles.listRowTitle} numberOfLines={1}>
                       {ci.choreName}
                     </Text>
-                    <Text style={styles.listRowSub} numberOfLines={1}>
+                    <Text style={styles.listRowSub} numberOfLines={1} ellipsizeMode="tail">
                       {profile?.name ?? 'Unknown'} · {formatTime(ci.completedAt)}
                     </Text>
                   </View>
@@ -349,7 +345,7 @@ export default function ApprovalsScreen() {
                   <Text style={styles.listRowTitle} numberOfLines={1}>
                     {rd.rewardName}
                   </Text>
-                  <Text style={styles.listRowSub} numberOfLines={1}>
+                  <Text style={styles.listRowSub} numberOfLines={1} ellipsizeMode="tail">
                     {profile?.name ?? 'Unknown'} {'\u00B7'} {rd.pointsSpent} pts {'\u00B7'}{' '}
                     {formatTime(rd.createdAt)}
                   </Text>
@@ -751,6 +747,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Mirrors backButton width so the header title stays centered after
+  // the AdminLockButton removal (Phase 3 hotfix 9 Item 6).
+  headerSpacer: {
+    width: 44,
+    height: 44,
+  },
   headerTitle: {
     fontSize: 24,
     lineHeight: 32,
@@ -831,6 +833,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Nunito_500Medium',
     color: Colors.textSecondary,
     marginTop: 2,
+    // Phase 3 hotfix 9 Item 8 (tentative): allow the text to shrink
+    // inside the listRowInfo flex parent. numberOfLines={1} +
+    // ellipsizeMode="tail" are set on the Text components themselves
+    // — this rule just ensures flexbox lets the text yield space to
+    // sibling content. If smoke still shows overflow we'll get a
+    // screenshot and dig deeper.
+    flexShrink: 1,
   },
 
   // Rewards tab — keep existing card styles

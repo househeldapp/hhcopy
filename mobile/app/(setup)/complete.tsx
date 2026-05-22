@@ -17,18 +17,27 @@ import { Href, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
 import { Button, Text } from '../../src/components/ui';
+import { useSetupStore } from '../../src/stores';
 
 const AUTO_REDIRECT_MS = 1800;
 
 export default function SetupComplete() {
   const router = useRouter();
+  const resetSetup = useSetupStore(s => s.reset);
 
   useEffect(() => {
+    // Phase 3 hotfix 9 Item 1: deferred setupStore wipe lives here now
+    // instead of inside claim(). By the time the user reaches this
+    // screen, the Stripe webhook has flipped the subscription to
+    // TRIALING and the household is real — the local setup cache is
+    // safe to drop. Running on mount (no dep on router) so a
+    // back-button retreat from this screen still doesn't restore data.
+    resetSetup();
     const timer = setTimeout(() => {
       router.replace('/(app)' as Href);
     }, AUTO_REDIRECT_MS);
     return () => clearTimeout(timer);
-  }, [router]);
+  }, [router, resetSetup]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
