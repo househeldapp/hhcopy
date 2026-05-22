@@ -84,6 +84,10 @@ const EFFORT_OPTIONS: { value: EffortKey; label: string }[] = [
 ];
 
 const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// Month day grid stops at 28 to avoid the 30/31 edge-cases in short
+// months; chore generator handles the missing dates gracefully but
+// the picker UI keeps it simple by exposing only the always-valid range.
+const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
 
 export function SetupChoreEditor({
   visible,
@@ -99,6 +103,10 @@ export function SetupChoreEditor({
   const [scheduleType, setScheduleType] = useState<ScheduleType>('recurring');
   const [recurrencePattern, setRecurrencePattern] = useState<RecurrencePattern>('weekly');
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
+  // Phase 3 hotfix 9 Item 2: monthly day-of-month state, empty by
+  // default so the user has to explicitly pick day(s). Validate on
+  // Save (parallels the weekly-days + custom-rules patterns).
+  const [monthlyDays, setMonthlyDays] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
@@ -121,6 +129,7 @@ export function SetupChoreEditor({
         setRecurrencePattern('weekly');
       }
       setRecurrenceDays(initial.recurrence_days ?? []);
+      setMonthlyDays(initial.monthly_days ?? []);
     } else {
       setName('');
       setIcon('📋');
@@ -128,15 +137,24 @@ export function SetupChoreEditor({
       setScheduleType('recurring');
       setRecurrencePattern('weekly');
       setRecurrenceDays([]);
+      setMonthlyDays([]);
     }
     setError(null);
   }, [visible, initial]);
 
   const dayPickerVisible = scheduleType === 'recurring' && recurrencePattern === 'weekly';
+  const monthPickerVisible = scheduleType === 'recurring' && recurrencePattern === 'monthly';
+  const dailyCaptionVisible = scheduleType === 'recurring' && recurrencePattern === 'daily';
 
   const toggleDay = (idx: number) => {
     setRecurrenceDays(prev =>
-      prev.includes(idx) ? prev.filter(d => d !== idx) : [...prev, idx].sort()
+      prev.includes(idx) ? prev.filter(d => d !== idx) : [...prev, idx].sort((a, b) => a - b)
+    );
+  };
+
+  const toggleMonthDay = (day: number) => {
+    setMonthlyDays(prev =>
+      prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day].sort((a, b) => a - b)
     );
   };
 
@@ -154,6 +172,14 @@ export function SetupChoreEditor({
       setError('Please select at least one day for this chore.');
       return;
     }
+    if (
+      scheduleType === 'recurring' &&
+      recurrencePattern === 'monthly' &&
+      monthlyDays.length === 0
+    ) {
+      setError('Please select at least one day of the month.');
+      return;
+    }
     const draft: SetupChoreDraft = {
       name: trimmed,
       icon,
@@ -165,6 +191,8 @@ export function SetupChoreEditor({
       recurrence_pattern: scheduleType === 'recurring' ? recurrencePattern : '',
       recurrence_days:
         scheduleType === 'recurring' && recurrencePattern === 'weekly' ? recurrenceDays : [],
+      monthly_days:
+        scheduleType === 'recurring' && recurrencePattern === 'monthly' ? monthlyDays : [],
       room: initial?.room ?? 'General',
       category: initial?.category ?? 'General',
     };
@@ -311,6 +339,45 @@ export function SetupChoreEditor({
                 </View>
               ) : null}
 
+              {monthPickerVisible ? (
+                <View style={styles.fieldGroup}>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Which day(s) of the month?
+                  </Text>
+                  <View style={styles.monthGrid}>
+                    {MONTH_DAYS.map(day => {
+                      const selected = monthlyDays.includes(day);
+                      return (
+                        <Pressable
+                          key={day}
+                          style={[styles.monthCell, selected && styles.monthCellActive]}
+                          onPress={() => toggleMonthDay(day)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Toggle day ${day}`}
+                          accessibilityState={{ selected }}
+                        >
+                          <Text
+                            variant="caption"
+                            weight={selected ? 'semiBold' : 'medium'}
+                            color={selected ? Colors.surface : Colors.textPrimary}
+                          >
+                            {day}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+
+              {dailyCaptionVisible ? (
+                <View style={styles.fieldGroup}>
+                  <Text variant="caption" color={Colors.textTertiary}>
+                    Repeats every day at the chore&apos;s due time.
+                  </Text>
+                </View>
+              ) : null}
+
               {error ? (
                 <Text variant="caption" color={Colors.error}>
                   {error}
@@ -418,6 +485,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dayPillActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  monthGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  monthCell: {
+    width: 36,
+    height: 36,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthCellActive: {
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
   },
