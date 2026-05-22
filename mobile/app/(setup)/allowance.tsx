@@ -33,7 +33,10 @@ import {
   Text,
   TextInput,
   ToggleSwitch,
+  UnitToggle,
+  type UnitMode,
 } from '../../src/components/ui';
+import { dollarsToPoints, pointsToDollars } from '../../src/utils/conversions';
 
 const AMOUNT_ACCESSORY_ID = 'setup-allowance-amount-done';
 import type { SetupAllowance } from '../../src/services/setup';
@@ -59,6 +62,13 @@ export default function SetupAllowanceScreen() {
   const [period, setPeriod] = useState<Period>(
     (allowance.period && allowance.period !== 'disabled' ? allowance.period : 'weekly') as Period
   );
+  // Phase 3 hotfix 7 (Item 6): amounts are stored as point strings
+  // regardless of which unit the user typed in. The unit toggle changes
+  // both the displayed input value AND which converter runs on
+  // onChangeText. Default to pts since that's the canonical household
+  // currency. One toggle per screen (not per kid) — kids are entered
+  // in series in the same unit.
+  const [unitMode, setUnitMode] = useState<UnitMode>('pts');
   const [amounts, setAmounts] = useState<Record<string, string>>(() => {
     const seed: Record<string, string> = {};
     for (const kid of kids) {
@@ -68,6 +78,35 @@ export default function SetupAllowanceScreen() {
     return seed;
   });
   const [autoPayout, setAutoPayout] = useState(allowance.auto_payout ?? false);
+
+  // The stored string in `amounts` is ALWAYS points. When dollarsMode
+  // is on, render it as dollars; persist back through dollarsToPoints
+  // so the canonical points value is what hits setupStore.
+  const displayValue = useCallback(
+    (kidName: string): string => {
+      const stored = amounts[kidName] ?? '';
+      if (stored === '') return '';
+      const points = parseInt(stored, 10) || 0;
+      if (unitMode === 'dollars') return pointsToDollars(points);
+      return String(points);
+    },
+    [amounts, unitMode]
+  );
+
+  const handleAmountChange = useCallback(
+    (kidName: string, raw: string) => {
+      if (unitMode === 'pts') {
+        const digits = raw.replace(/\D/g, '').slice(0, 6);
+        setAmounts(prev => ({ ...prev, [kidName]: digits }));
+      } else {
+        // Dollars mode — allow one decimal point + up to 2 decimals
+        const cleaned = raw.replace(/[^0-9.]/g, '').slice(0, 8);
+        const points = cleaned === '' ? 0 : dollarsToPoints(cleaned);
+        setAmounts(prev => ({ ...prev, [kidName]: cleaned === '' ? '' : String(points) }));
+      }
+    },
+    [unitMode]
+  );
 
   const handleContinue = useCallback(() => {
     if (!enabled) {
@@ -146,9 +185,12 @@ export default function SetupAllowanceScreen() {
                 </View>
 
                 <View style={styles.fieldGroup}>
-                  <Text variant="caption" color={Colors.textSecondary}>
-                    Amount per kid (points)
-                  </Text>
+                  <View style={styles.amountHeaderRow}>
+                    <Text variant="caption" color={Colors.textSecondary}>
+                      Amount per kid
+                    </Text>
+                    <UnitToggle value={unitMode} onChange={setUnitMode} />
+                  </View>
                   {kids.length === 0 ? (
                     <Text variant="caption" color={Colors.textTertiary}>
                       No kids added yet — go back to step 1 to add some.
@@ -171,15 +213,10 @@ export default function SetupAllowanceScreen() {
                         </Text>
                         <View style={styles.amountInputWrap}>
                           <TextInput
-                            value={amounts[kid.name] ?? ''}
-                            onChangeText={value =>
-                              setAmounts(prev => ({
-                                ...prev,
-                                [kid.name]: value.replace(/\D/g, '').slice(0, 6),
-                              }))
-                            }
-                            placeholder="0"
-                            keyboardType="numeric"
+                            value={displayValue(kid.name)}
+                            onChangeText={value => handleAmountChange(kid.name, value)}
+                            placeholder={unitMode === 'dollars' ? '0.00' : '0'}
+                            keyboardType={unitMode === 'dollars' ? 'decimal-pad' : 'numeric'}
                             inputAccessoryViewID={AMOUNT_ACCESSORY_ID}
                           />
                         </View>
@@ -247,6 +284,11 @@ const styles = StyleSheet.create({
   },
   fieldGroup: {
     gap: Spacing.xs,
+  },
+  amountHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   amountRow: {
     flexDirection: 'row',

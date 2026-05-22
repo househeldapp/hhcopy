@@ -1,12 +1,12 @@
 /**
- * /(setup)/rewards — preset-driven reward picker.
+ * /(setup)/rewards — preset-driven reward picker with tap-to-edit flow
+ * (Phase 3 hotfix 7 Items 3 + 4).
  *
- * Same shape as /(setup)/chores: SuggestionGrid over the preset templates,
- * default selections, selected items serialised to SetupReward[] and
- * pushed through setupStore.patch().
- *
- * Rewards inherit the template's suggestedPoints as the price. Parents
- * can adjust individual prices from /(admin)/rewards after signup.
+ * Same shape as the updated (setup)/chores.tsx: two card grids ("Your
+ * rewards" + "Suggested"), tap to open SetupRewardEditor. Rewards
+ * don't need the first-time explainer popup (chores already taught
+ * the concept on the prior screen) but require a minimum 3 rewards
+ * before Continue.
  */
 
 import { useCallback, useMemo, useState } from 'react';
@@ -15,68 +15,97 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
-import { Colors, Spacing } from '../../src/constants';
-import { rewardTemplates, type RewardTemplate } from '../../src/constants/rewardTemplates';
-import { Button, Text } from '../../src/components/ui';
+import { BorderRadius, Colors, Spacing } from '../../src/constants';
+import { Button, ConfirmDialog, EmojiIcon, Text } from '../../src/components/ui';
 import {
-  SuggestionGrid,
-  type SuggestionItem,
-} from '../../src/components/onboarding/SuggestionGrid';
+  SetupRewardEditor,
+  type SetupRewardDraft,
+} from '../../src/components/setup/SetupRewardEditor';
+import { rewardTemplates, type RewardTemplate } from '../../src/constants/rewardTemplates';
 import type { SetupReward } from '../../src/services/setup';
 import { useSetupStore } from '../../src/stores';
 
-interface RewardSuggestionItem extends SuggestionItem {
-  category: string;
-  template: RewardTemplate;
-}
+const ALL_TEMPLATES: { category: string; template: RewardTemplate }[] = Object.entries(
+  rewardTemplates
+).flatMap(([category, presets]) => presets.map(template => ({ category, template })));
 
-function presetId(category: string, name: string): string {
-  return `${category}::${name}`;
+function templateToDraft(template: RewardTemplate): SetupRewardDraft {
+  return {
+    name: template.name,
+    icon: template.icon,
+    price: template.suggestedPoints,
+    requires_approval: true,
+    requires_scheduling: false,
+    limit_period: template.maxRedemptionsPerMonth == null ? 'unlimited' : 'monthly',
+    limit_count: template.maxRedemptionsPerMonth ?? 0,
+  };
 }
-
-const ALL_REWARD_SUGGESTIONS: RewardSuggestionItem[] = Object.entries(rewardTemplates).flatMap(
-  ([category, presets]) =>
-    presets.map(template => ({
-      id: presetId(category, template.name),
-      name: template.name,
-      icon: template.icon,
-      category,
-      template,
-    }))
-);
 
 export default function SetupRewards() {
   const router = useRouter();
-  const existingRewards = useSetupStore(s => s.rewards);
+  const rewards = useSetupStore(s => s.rewards);
   const patch = useSetupStore(s => s.patch);
 
-  // Phase 2 quick-wins: setup starts with zero rewards selected. Same
-  // rationale as (setup)/chores.tsx — opt-in over opt-out. Returning
-  // from review.tsx still re-hydrates a prior selection.
-  const initialIds = useMemo(() => {
-    if (existingRewards.length === 0) return [];
-    return ALL_REWARD_SUGGESTIONS.filter(s =>
-      existingRewards.some(r => r.name === s.template.name)
-    ).map(s => s.id);
-  }, [existingRewards]);
+  const [editorVisible, setEditorVisible] = useState(false);
+  const [editorInitial, setEditorInitial] = useState<SetupRewardDraft | null>(null);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
 
-  const [selectedIds, setSelectedIds] = useState<string[]>(initialIds);
+  const suggested = useMemo(() => {
+    const addedNames = new Set(rewards.map(r => r.name));
+    return ALL_TEMPLATES.filter(({ template }) => !addedNames.has(template.name));
+  }, [rewards]);
+
+  const openEditorForExisting = useCallback(
+    (idx: number) => {
+      setEditorInitial(rewards[idx]);
+      setEditingIndex(idx);
+      setEditorVisible(true);
+    },
+    [rewards]
+  );
+
+  const openEditorForPreset = useCallback((template: RewardTemplate) => {
+    setEditorInitial(templateToDraft(template));
+    setEditingIndex(null);
+    setEditorVisible(true);
+  }, []);
+
+  const handleEditorSave = useCallback(
+    (draft: SetupRewardDraft) => {
+      if (editingIndex !== null) {
+        const next = rewards.map((r, i) => (i === editingIndex ? draft : r)) as SetupReward[];
+        patch({ rewards: next });
+      } else {
+        patch({ rewards: [...rewards, draft] });
+      }
+      setEditorVisible(false);
+      setEditorInitial(null);
+      setEditingIndex(null);
+    },
+    [rewards, editingIndex, patch]
+  );
+
+  const handleEditorDelete = useCallback(() => {
+    if (editingIndex === null) return;
+    const next = rewards.filter((_, i) => i !== editingIndex);
+    patch({ rewards: next });
+    setEditorVisible(false);
+    setEditorInitial(null);
+    setEditingIndex(null);
+  }, [rewards, editingIndex, patch]);
+
+  const handleCardDelete = useCallback(() => {
+    if (confirmDeleteIdx === null) return;
+    const idx = confirmDeleteIdx;
+    setConfirmDeleteIdx(null);
+    const next = rewards.filter((_, i) => i !== idx);
+    patch({ rewards: next });
+  }, [rewards, confirmDeleteIdx, patch]);
 
   const handleContinue = useCallback(() => {
-    const next: SetupReward[] = ALL_REWARD_SUGGESTIONS.filter(s => selectedIds.includes(s.id)).map(
-      item => ({
-        name: item.template.name,
-        icon: item.template.icon,
-        price: item.template.suggestedPoints,
-        requires_approval: true,
-        requires_scheduling: false,
-        limit_period: item.template.maxRedemptionsPerMonth == null ? 'unlimited' : 'monthly',
-        limit_count: item.template.maxRedemptionsPerMonth ?? 0,
-      })
-    );
-    patch({ rewards: next });
     router.push('/(setup)/allowance' as Href);
-  }, [selectedIds, patch, router]);
+  }, [router]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -95,29 +124,132 @@ export default function SetupRewards() {
       </View>
 
       <View style={styles.titleArea}>
-        <Text variant="h2">Pick a few rewards</Text>
+        <Text variant="h2">Add rewards</Text>
         <Text variant="body" color={Colors.textSecondary}>
-          What can kids redeem with the points they earn? You can tune prices and add more later.
+          Kids redeem these with the points they earn. Tap a suggestion to add and customize.
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.gridArea} showsVerticalScrollIndicator={false}>
-        <SuggestionGrid
-          items={ALL_REWARD_SUGGESTIONS}
-          preselectedIds={initialIds}
-          onSelectionChange={setSelectedIds}
-        />
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {rewards.length > 0 ? (
+          <View style={styles.section}>
+            <Text variant="caption" color={Colors.textSecondary} style={styles.sectionLabel}>
+              Your rewards ({rewards.length})
+            </Text>
+            <View style={styles.grid}>
+              {rewards.map((reward, idx) => (
+                <Pressable
+                  key={`${reward.name}-${idx}`}
+                  style={styles.addedCard}
+                  onPress={() => openEditorForExisting(idx)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Edit ${reward.name}`}
+                >
+                  <View style={styles.checkmark}>
+                    <Ionicons name="checkmark" size={12} color={Colors.surface} />
+                  </View>
+                  <EmojiIcon
+                    emoji={reward.icon || '🎁'}
+                    size="md"
+                    containerBg={Colors.emojiTintNeutral}
+                    containerRadius="md"
+                  />
+                  <Text
+                    variant="caption"
+                    weight="semiBold"
+                    numberOfLines={2}
+                    style={styles.cardLabel}
+                  >
+                    {reward.name}
+                  </Text>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    {reward.price} pts
+                  </Text>
+                  <Pressable
+                    onPress={e => {
+                      e.stopPropagation();
+                      setConfirmDeleteIdx(idx);
+                    }}
+                    style={styles.deleteChip}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${reward.name}`}
+                  >
+                    <Ionicons name="close" size={12} color={Colors.error} />
+                  </Pressable>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        <View style={styles.section}>
+          <Text variant="caption" color={Colors.textSecondary} style={styles.sectionLabel}>
+            Suggested
+          </Text>
+          <View style={styles.grid}>
+            {suggested.map(({ template }) => (
+              <Pressable
+                key={template.name}
+                style={styles.presetCard}
+                onPress={() => openEditorForPreset(template)}
+                accessibilityRole="button"
+                accessibilityLabel={`Add ${template.name}`}
+              >
+                <EmojiIcon
+                  emoji={template.icon || '🎁'}
+                  size="md"
+                  containerBg={Colors.emojiTintNeutral}
+                  containerRadius="md"
+                />
+                <Text variant="caption" numberOfLines={2} style={styles.cardLabel}>
+                  {template.name}
+                </Text>
+                <Text variant="caption" color={Colors.textSecondary}>
+                  {template.suggestedPoints} pts
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
       </ScrollView>
 
       <View style={styles.cta}>
         <Text variant="caption" color={Colors.textSecondary} style={styles.summary}>
-          {selectedIds.length} reward{selectedIds.length === 1 ? '' : 's'} selected
+          {rewards.length < 3
+            ? `Add at least 3 rewards to continue (${rewards.length}/3 added)`
+            : `${rewards.length} rewards added`}
         </Text>
-        <Button title="Continue" fullWidth onPress={handleContinue} />
+        <Button title="Continue" fullWidth onPress={handleContinue} disabled={rewards.length < 3} />
       </View>
+
+      <SetupRewardEditor
+        visible={editorVisible}
+        initial={editorInitial}
+        canDelete={editingIndex !== null}
+        onSave={handleEditorSave}
+        onDelete={handleEditorDelete}
+        onClose={() => {
+          setEditorVisible(false);
+          setEditorInitial(null);
+          setEditingIndex(null);
+        }}
+      />
+
+      <ConfirmDialog
+        visible={confirmDeleteIdx !== null}
+        title="Remove this reward?"
+        message="You can add it back from the suggestions below."
+        confirmLabel="Remove"
+        destructive
+        onConfirm={handleCardDelete}
+        onCancel={() => setConfirmDeleteIdx(null)}
+      />
     </SafeAreaView>
   );
 }
+
+const CARD_SIZE = 96;
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
@@ -134,9 +266,71 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.sm,
     gap: Spacing.xs,
   },
-  gridArea: {
+  scrollContent: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.lg,
+    gap: Spacing.md,
+  },
+  section: {
+    gap: Spacing.xs,
+  },
+  sectionLabel: {
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  presetCard: {
+    width: CARD_SIZE,
+    minHeight: CARD_SIZE,
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.xs,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    gap: 4,
+  },
+  addedCard: {
+    width: CARD_SIZE,
+    minHeight: CARD_SIZE,
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.xs,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    gap: 4,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  cardLabel: {
+    textAlign: 'center',
+  },
+  checkmark: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deleteChip: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.error,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cta: {
     paddingHorizontal: Spacing.md,

@@ -60,23 +60,40 @@ export function showConfirm(
 // either { detail: string }, { non_field_errors: [string] }, or
 // { field_name: [string] } — we walk those shapes in priority order so the
 // user sees the most specific message available before falling back.
+//
+// Phase 3 hotfix 7 (Item 1): when no extractable field is present (HTML
+// error pages, empty responses, opaque 5xx), append the HTTP status to
+// the fallback so the next repro tells us what class of failure happened
+// instead of always saying "check your connection". Mirrors PR #178 B1's
+// philosophy — surface what went wrong, don't mask it.
 export function extractApiErrorMessage(err: unknown, fallback: string): string {
-  const response = (err as { response?: { data?: unknown } } | null | undefined)?.response;
+  const response = (err as { response?: { status?: number; data?: unknown } } | null | undefined)
+    ?.response;
   const data = response?.data;
-  if (data == null) return fallback;
+  const status = response?.status;
+
+  // Helper for the no-usable-body branches — annotates the fallback with
+  // the HTTP status when we have one.
+  const withStatus = (msg: string): string =>
+    typeof status === 'number' ? `${msg} (HTTP ${status})` : msg;
+
+  if (data == null) {
+    // status undefined → true network error (request never reached server)
+    return typeof status === 'number' ? withStatus(fallback) : fallback;
+  }
 
   if (typeof data === 'string') {
     // Heroku 404/502 etc. return HTML error pages; dumping that into an
-    // alert is worse than a generic fallback. Detect and skip.
+    // alert is worse than a status-annotated fallback. Detect and skip.
     const trimmed = data.trim();
     const lower = trimmed.toLowerCase();
     if (lower.startsWith('<!doctype') || trimmed.startsWith('<')) {
-      return fallback;
+      return withStatus(fallback);
     }
     return data;
   }
 
-  if (typeof data !== 'object') return fallback;
+  if (typeof data !== 'object') return withStatus(fallback);
 
   const obj = data as Record<string, unknown>;
 
@@ -93,7 +110,7 @@ export function extractApiErrorMessage(err: unknown, fallback: string): string {
     if (typeof val === 'string') return val;
   }
 
-  return fallback;
+  return withStatus(fallback);
 }
 
 export function apiErrorAlert(

@@ -21,9 +21,10 @@
  */
 
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as WebBrowser from 'expo-web-browser';
+import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
@@ -104,6 +105,22 @@ export default function SetupPayment() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      {/* Phase 3 hotfix 7 (Item 5): back from payment skips the now-
+          stale (setup)/account.tsx (user is authenticated post-
+          signup-and-claim, can't resubmit) and lands on (setup)/review
+          so they can edit upstream sections (members/chores/rewards/
+          allowance) before retrying payment. router.replace, not push,
+          to avoid stacking a payment-can't-be-back-to entry. */}
+      <View style={styles.header}>
+        <Pressable
+          onPress={() => router.replace('/(setup)/review' as Href)}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
+        </Pressable>
+      </View>
       <View style={styles.content}>
         <View style={styles.hero}>
           <Text variant="h2">Start your trial</Text>
@@ -173,10 +190,15 @@ export default function SetupPayment() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
+  header: {
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.xs,
+    paddingBottom: Spacing.xs,
+  },
   content: {
     flex: 1,
     paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.lg,
+    paddingTop: Spacing.md,
     gap: Spacing.md,
   },
   hero: {
