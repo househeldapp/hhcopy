@@ -11,6 +11,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -27,7 +28,6 @@ import {
   Button,
   ConfirmDialog,
   EmojiPicker,
-  KeyboardDoneAccessory,
   PortalSafeModal,
   SegmentedToggle,
   Text,
@@ -53,7 +53,12 @@ const LIMIT_OPTIONS: { value: LimitMode; label: string }[] = [
   { value: 'monthly', label: 'Monthly cap' },
 ];
 
-const ACCESSORY_ID = 'setup-reward-editor-price';
+// Phase 3 hotfix 10 Item 4: KeyboardDoneAccessory + inputAccessoryViewID
+// don't work through the RNModal native-window boundary on iOS — the
+// previous nativeID lookup silently no-op'd even after Hotfix 9 moved
+// the accessory inside the modal tree. Switched to a Keyboard.addListener
+// + always-on-top "Done" Pressable approach that doesn't depend on iOS
+// InputAccessoryView resolution.
 
 export function SetupRewardEditor({
   visible,
@@ -71,6 +76,22 @@ export function SetupRewardEditor({
   const [error, setError] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
+  // Phase 3 hotfix 10 Item 4: track keyboard visibility so we can show
+  // an explicit Done bar above the keyboard when iOS numeric keypads
+  // are up. iOS numeric pads have no Return key — the previous
+  // KeyboardDoneAccessory approach failed to resolve through the
+  // modal's native window. This listener-driven approach is
+  // architecture-independent.
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (!visible) return;
@@ -198,7 +219,6 @@ export function SetupRewardEditor({
                   onChangeText={raw => setPriceStr(raw.replace(/\D/g, '').slice(0, 5))}
                   placeholder="50"
                   keyboardType="numeric"
-                  inputAccessoryViewID={ACCESSORY_ID}
                 />
               </View>
 
@@ -224,7 +244,6 @@ export function SetupRewardEditor({
                     onChangeText={raw => setLimitCountStr(raw.replace(/\D/g, '').slice(0, 3))}
                     placeholder="4"
                     keyboardType="numeric"
-                    inputAccessoryViewID={ACCESSORY_ID}
                   />
                 </View>
               ) : null}
@@ -246,14 +265,25 @@ export function SetupRewardEditor({
               ) : null}
               <Button title="Save" onPress={handleSave} fullWidth={!canDelete} />
             </View>
-            {/* Phase 3 hotfix 9 Item 4: KeyboardDoneAccessory must live
-                inside the modal's view hierarchy so iOS InputAccessoryView
-                can resolve the nativeID from the focused TextInput.
-                Previously this was outside PortalSafeModal — the lookup
-                crossed the RNModal native-window boundary and silently
-                no-op'd. price + limitCount keyboards now show the Done
-                bar correctly. */}
-            <KeyboardDoneAccessory nativeID={ACCESSORY_ID} />
+            {/* Phase 3 hotfix 10 Item 4: explicit Done bar when an iOS
+                numeric keyboard is up. Replaces the
+                KeyboardDoneAccessory + inputAccessoryViewID approach
+                that silently failed across the RNModal native-window
+                boundary. Architecture-independent — works because we
+                listen to Keyboard events directly and render an in-tree
+                Pressable, no native-context resolution involved. */}
+            {Platform.OS === 'ios' && keyboardOpen ? (
+              <Pressable
+                onPress={() => Keyboard.dismiss()}
+                style={styles.keyboardDoneBar}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss keyboard"
+              >
+                <Text variant="button" color={Colors.primary}>
+                  Done
+                </Text>
+              </Pressable>
+            ) : null}
           </KeyboardAvoidingView>
         </SafeAreaView>
       </PortalSafeModal>
@@ -335,5 +365,16 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
+  },
+  // Phase 3 hotfix 10 Item 4 — Done bar shown above the keyboard
+  // when an iOS numeric pad is up. Inline-rendered Pressable so it
+  // works regardless of the modal/native-window architecture.
+  keyboardDoneBar: {
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+    alignItems: 'flex-end',
   },
 });

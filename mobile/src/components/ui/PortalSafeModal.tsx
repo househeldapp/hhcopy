@@ -1,5 +1,6 @@
 import React from 'react';
 import { Modal as RNModal, Platform, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 interface PortalSafeModalProps {
   visible: boolean;
@@ -40,6 +41,13 @@ export const PortalSafeModal: React.FC<PortalSafeModalProps> = ({
     };
     return createPortal(overlay, target);
   }
+  // Phase 3 hotfix 10 Item 2: RNModal creates a separate native window
+  // on iOS, and React Context (including SafeAreaInsetsContext) does NOT
+  // propagate across that boundary. Wrap the modal's children in a
+  // nested SafeAreaProvider so any SafeAreaView / useSafeAreaInsets()
+  // inside the modal measures correctly on first render. Fixes the
+  // "first-tap header behind status bar" race on SetupChoreEditor +
+  // SetupRewardEditor.
   return (
     <RNModal
       visible={visible}
@@ -47,7 +55,7 @@ export const PortalSafeModal: React.FC<PortalSafeModalProps> = ({
       animationType={animationType}
       onRequestClose={onRequestClose}
     >
-      {children}
+      <SafeAreaProvider>{children}</SafeAreaProvider>
     </RNModal>
   );
 };
