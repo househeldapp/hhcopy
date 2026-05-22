@@ -111,9 +111,17 @@ export default function SetupRewards() {
 
       <View style={styles.cta}>
         <Text variant="caption" color={Colors.textSecondary} style={styles.summary}>
-          {selectedIds.length} reward{selectedIds.length === 1 ? '' : 's'} selected
+          {/* Phase 3 hotfix 7 (Item 4): minimum 3 rewards before continue */}
+          {selectedIds.length < 3
+            ? `Add at least 3 rewards to continue (${selectedIds.length}/3 selected)`
+            : `${selectedIds.length} reward${selectedIds.length === 1 ? '' : 's'} selected`}
         </Text>
-        <Button title="Continue" fullWidth onPress={handleContinue} />
+        <Button
+          title="Continue"
+          fullWidth
+          onPress={handleContinue}
+          disabled={selectedIds.length < 3}
+        />
       </View>
     </SafeAreaView>
   );
