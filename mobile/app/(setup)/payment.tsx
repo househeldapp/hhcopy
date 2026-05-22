@@ -123,7 +123,7 @@ export default function SetupPayment() {
             </Text>
           </View>
           <Text variant="caption" color={Colors.textSecondary}>
-            First-week trial · refundable through Settings → Subscription
+            First-week trial · cancel anytime in Settings → Subscription
           </Text>
 
           <View style={styles.divider} />
