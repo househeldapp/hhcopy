@@ -34,7 +34,14 @@ function buildReturnUrl(path: string): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     return `${window.location.origin}${path}`;
   }
-  return `househeld://${path.replace(/^\//, '')}`;
+  // Mirror (admin)/subscription/subscribe.tsx: send Stripe an https
+  // universal-link target rather than the househeld:// custom scheme.
+  // The backend's CheckoutRequestSerializer uses URLField which only
+  // accepts http(s)/ftp(s), so the custom scheme is rejected with a 400
+  // before the Stripe API is ever called. iOS opens https://househeld.app
+  // back into the installed app via the associated-domains entitlement
+  // that already wires the admin re-subscribe flow.
+  return `https://househeld.app${path}`;
 }
 
 export default function SetupPayment() {
