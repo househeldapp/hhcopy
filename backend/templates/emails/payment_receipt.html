@@ -1,0 +1,40 @@
+{% extends "emails/base.html" %}
+{% block title %}HouseHeld payment receipt{% endblock %}
+{% block content %}
+<h1 style="margin: 0 0 12px 0; font-size: 22px; font-weight: 700; color: #0f172a;">Payment received</h1>
+<p style="margin: 0 0 16px 0;">
+  Hi {{ admin_name|default:"there" }},
+</p>
+<p style="margin: 0 0 16px 0;">
+  Thanks for your payment. Here's your receipt:
+</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin: 16px 0; border-collapse: collapse;">
+  <tr>
+    <td style="padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #64748b;">Amount</td>
+    <td style="padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #0f172a; text-align: right; font-weight: 600;">${{ amount_dollars }}</td>
+  </tr>
+  <tr>
+    <td style="padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #64748b;">Date</td>
+    <td style="padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #0f172a; text-align: right;">{{ paid_at }}</td>
+  </tr>
+  <tr>
+    <td style="padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #64748b;">Invoice</td>
+    <td style="padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #0f172a; text-align: right;">{{ invoice_number }}</td>
+  </tr>
+  <tr>
+    <td style="padding: 10px 0; font-size: 14px; color: #64748b;">Description</td>
+    <td style="padding: 10px 0; font-size: 14px; color: #0f172a; text-align: right;">{{ description }}</td>
+  </tr>
+</table>
+{% if hosted_invoice_url %}
+<p style="margin: 16px 0;">
+  <a href="{{ hosted_invoice_url }}"
+     style="display: inline-block; background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 600;">
+    View invoice
+  </a>
+</p>
+{% endif %}
+<p style="margin: 16px 0 0 0; font-size: 14px; color: #64748b;">
+  This receipt is for your records. Your subscription continues as normal — no action needed.
+</p>
+{% endblock %}

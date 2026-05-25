@@ -1,0 +1,17 @@
+HouseHeld — parental consent recorded
+
+Hi {{ parent_name|default:"there" }},
+
+This confirms that you provided verifiable parental consent under the Children's Online Privacy Protection Act (COPPA, 15 U.S.C. § 6501–6506) for the following child's profile on HouseHeld:
+
+  Child's profile: {{ child_name }}
+  Date of consent: {{ consent_date }}
+  Household:       {{ household_name }}
+
+You can review or withdraw this consent at any time in HouseHeld → Settings → Privacy. Withdrawing consent removes the child's profile.
+
+This message is also archived for compliance purposes at {{ privacy_email }}.
+
+Questions? Contact {{ support_email }}.
+
+— HouseHeld

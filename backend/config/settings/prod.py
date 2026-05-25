@@ -51,13 +51,22 @@ if SENTRY_DSN:
         before_send=scrub_event,
     )
 
-# Email Configuration
+# Email Configuration — Resend SMTP (Sprint D)
+# - EMAIL_HOST_USER is the literal string "resend" per Resend's SMTP spec.
+# - EMAIL_HOST_PASSWORD must be a Resend API key (`re_...`), set on Heroku
+#   via `heroku config:set RESEND_API_KEY=re_xxx --app househeld-prod-api`.
+# - Port 465 + USE_SSL is the most compatible Resend SMTP endpoint.
+# - DEFAULT_FROM_EMAIL is read from base.py (env-driven). Until Bryson
+#   verifies househeld.app in Resend, set it to a verified resend.dev
+#   sender via `heroku config:set DEFAULT_FROM_EMAIL=onboarding@resend.dev`.
+#   See docs/EMAIL_DEPLOYMENT.md for the swap procedure.
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-EMAIL_HOST = env("EMAIL_HOST", default="smtp.gmail.com")
-EMAIL_PORT = env.int("EMAIL_PORT", default=587)
-EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
-EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
-EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_HOST = env("EMAIL_HOST", default="smtp.resend.com")
+EMAIL_PORT = env.int("EMAIL_PORT", default=465)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=True)
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="resend")
+EMAIL_HOST_PASSWORD = env("RESEND_API_KEY", default=env("EMAIL_HOST_PASSWORD", default=""))
 
 # Logging
 LOGGING = {

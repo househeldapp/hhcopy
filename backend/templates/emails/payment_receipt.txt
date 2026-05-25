@@ -1,0 +1,19 @@
+HouseHeld payment receipt
+
+Hi {{ admin_name|default:"there" }},
+
+Thanks for your payment. Here's your receipt:
+
+  Amount:      ${{ amount_dollars }}
+  Date:        {{ paid_at }}
+  Invoice:     {{ invoice_number }}
+  Description: {{ description }}
+{% if hosted_invoice_url %}
+View full invoice: {{ hosted_invoice_url }}
+{% endif %}
+
+Your subscription continues as normal — no action needed.
+
+Questions? Contact {{ support_email }}.
+
+— HouseHeld
