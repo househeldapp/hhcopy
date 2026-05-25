@@ -1,0 +1,23 @@
+{% extends "emails/base.html" %}
+{% block title %}Your HouseHeld trial ends soon{% endblock %}
+{% block content %}
+<h1 style="margin: 0 0 12px 0; font-size: 22px; font-weight: 700; color: #0f172a;">Your trial ends in {{ days_remaining }} days</h1>
+<p style="margin: 0 0 16px 0;">
+  Hi {{ admin_name|default:"there" }},
+</p>
+<p style="margin: 0 0 16px 0;">
+  Your HouseHeld trial wraps up on <strong>{{ trial_end_date }}</strong>. After that, your subscription will renew at <strong>$7.99/month</strong> on the card on file.
+</p>
+<p style="margin: 0 0 16px 0;">
+  Nothing to do if you'd like to keep going — your subscription renews automatically and chores keep working. If you'd rather cancel, you can manage your plan in the app:
+</p>
+<p style="margin: 24px 0;">
+  <a href="{{ manage_url }}"
+     style="display: inline-block; background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 600;">
+    Manage subscription
+  </a>
+</p>
+<p style="margin: 16px 0 0 0; font-size: 14px; color: #64748b;">
+  Cancel anytime before {{ trial_end_date }} to avoid being charged.
+</p>
+{% endblock %}

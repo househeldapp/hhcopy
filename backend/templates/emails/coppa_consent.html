@@ -1,0 +1,31 @@
+{% extends "emails/base.html" %}
+{% block title %}HouseHeld — parental consent recorded{% endblock %}
+{% block content %}
+<h1 style="margin: 0 0 12px 0; font-size: 22px; font-weight: 700; color: #0f172a;">Parental consent recorded</h1>
+<p style="margin: 0 0 16px 0;">
+  Hi {{ parent_name|default:"there" }},
+</p>
+<p style="margin: 0 0 16px 0;">
+  This confirms that you provided verifiable parental consent under the Children's Online Privacy Protection Act (COPPA, 15 U.S.C. § 6501–6506) for the following child's profile on HouseHeld:
+</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin: 16px 0; border-collapse: collapse;">
+  <tr>
+    <td style="padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #64748b;">Child's profile</td>
+    <td style="padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #0f172a; text-align: right; font-weight: 600;">{{ child_name }}</td>
+  </tr>
+  <tr>
+    <td style="padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #64748b;">Date of consent</td>
+    <td style="padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #0f172a; text-align: right;">{{ consent_date }}</td>
+  </tr>
+  <tr>
+    <td style="padding: 10px 0; font-size: 14px; color: #64748b;">Household</td>
+    <td style="padding: 10px 0; font-size: 14px; color: #0f172a; text-align: right;">{{ household_name }}</td>
+  </tr>
+</table>
+<p style="margin: 16px 0 0 0; font-size: 14px; color: #64748b;">
+  You can review or withdraw this consent at any time in HouseHeld → Settings → Privacy. Withdrawing consent removes the child's profile.
+</p>
+<p style="margin: 16px 0 0 0; font-size: 14px; color: #64748b;">
+  This message is also archived for compliance purposes at <a href="mailto:{{ privacy_email }}" style="color: #2563eb;">{{ privacy_email }}</a>.
+</p>
+{% endblock %}
