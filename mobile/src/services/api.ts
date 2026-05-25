@@ -7,9 +7,16 @@ import { clearAdminToken, getAdminToken } from './adminToken';
 import { useAdminPinPromptStore } from '../stores/adminPinPromptStore';
 import { useEntitlementStore } from '../stores/entitlementStore';
 
+// Sprint B B-0 fix: EXPO_PUBLIC_API_URL must win over the app.json
+// `extra.apiUrl` fallback. The previous order silently re-routed
+// production OTAs to whatever URL was baked into app.json at the time
+// of the published bundle — even when EAS env vars on the
+// `production` environment had been swapped to a new backend. The
+// extra.apiUrl path is kept as a fallback for non-EAS bundles (bare
+// Expo Go runs, local dev where the env var is unset).
 const BASE_URL =
-  (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ??
   process.env.EXPO_PUBLIC_API_URL ??
+  (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ??
   'http://localhost:8000';
 
 export const ACCESS_TOKEN_KEY = 'hh_access_token';
