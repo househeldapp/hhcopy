@@ -15,6 +15,7 @@ from typing import Any
 import stripe
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 from apps.users.models import Household
 
@@ -289,6 +290,7 @@ def handle_webhook_event(event: dict[str, Any]) -> None:
             amount_cents=int(obj.get("amount_paid") or 0),
             occurred_at=_event_time(event),
         )
+        _email_payment_receipt(household=household, invoice=obj)
         return
 
     if event_type == "invoice.payment_failed":
@@ -318,14 +320,19 @@ def handle_webhook_event(event: dict[str, Any]) -> None:
 
 
 def _notify_trial_will_end(household: Household, *, stripe_sub: dict[str, Any]) -> None:
-    """Push a notification to every admin profile in the household that
-    the trial is about to end.
+    """Push notification + transactional email to admins that the trial
+    is about to end.
 
-    Idempotent: ``notify`` dedupes on ``dedupe_key`` so re-delivering the
-    same Stripe event won't spam the inbox. Stripe sends this event 3
-    days before ``trial_end``; if we get more than one (Stripe retries,
-    or admin manually extends the trial) we still only show one row.
+    Idempotent on the push side: ``notify`` dedupes on ``dedupe_key`` so
+    re-delivering the same Stripe event won't spam the inbox. Stripe sends
+    this event 3 days before ``trial_end``; if we get more than one
+    (retry, admin manually extends trial), we still only show one row.
+
+    Email side (Sprint D): goes to the household owner's email address.
+    Failures are logged + Sentry but never raise — the push is already
+    sent and the webhook handler must return 200 to Stripe.
     """
+    from apps.notifications.email import send_branded_email
     from apps.notifications.models import Notification
     from apps.notifications.services import notify_admins
 
@@ -342,6 +349,70 @@ def _notify_trial_will_end(household: Household, *, stripe_sub: dict[str, Any]) 
         },
         dedupe_key=dedupe_key,
     )
+
+    # Email to the household owner. Stripe sends this 3 days before trial_end
+    # by default, but we render the actual `days_remaining` from the payload
+    # so the message stays accurate if Stripe ever moves the threshold.
+    owner_email = (household.owner.email or "").strip()
+    if not owner_email:
+        return
+    trial_end_dt = datetime.fromtimestamp(int(trial_end_ts), tz=timezone.utc) if trial_end_ts else None
+    days_remaining = max((trial_end_dt.date() - timezone.now().date()).days, 0) if trial_end_dt else 3
+    send_branded_email(
+        subject=f"Your HouseHeld trial ends in {days_remaining} days",
+        recipient_list=[owner_email],
+        template_base="emails/trial_ending",
+        context={
+            "admin_name": _admin_display_name(household),
+            "days_remaining": days_remaining,
+            "trial_end_date": trial_end_dt.strftime("%B %-d, %Y") if trial_end_dt else "",
+            "manage_url": settings.PAYMENT_WEBSITE_URL,
+        },
+    )
+
+
+def _email_payment_receipt(*, household: Household, invoice: dict[str, Any]) -> None:
+    """Email a receipt to the household owner when an invoice is paid.
+
+    Idempotency note: Stripe webhook handler is already idempotent via
+    `_log_event` (which short-circuits on duplicate `stripe_event_id`).
+    By the time we get here, this is the first time we're processing this
+    invoice, so safe to email. Failures are logged but never raise.
+    """
+    from apps.notifications.email import send_branded_email
+
+    owner_email = (household.owner.email or "").strip()
+    if not owner_email:
+        return
+
+    amount_cents = int(invoice.get("amount_paid") or 0)
+    amount_dollars = f"{amount_cents / 100:.2f}"
+    paid_at_ts = invoice.get("status_transitions", {}).get("paid_at") or invoice.get("created")
+    paid_at = datetime.fromtimestamp(int(paid_at_ts), tz=timezone.utc).strftime("%B %-d, %Y") if paid_at_ts else ""
+
+    send_branded_email(
+        subject="HouseHeld — payment receipt",
+        recipient_list=[owner_email],
+        template_base="emails/payment_receipt",
+        context={
+            "admin_name": _admin_display_name(household),
+            "amount_dollars": amount_dollars,
+            "paid_at": paid_at,
+            "invoice_number": invoice.get("number") or invoice.get("id") or "",
+            "description": _invoice_description(invoice),
+            "hosted_invoice_url": invoice.get("hosted_invoice_url") or "",
+        },
+    )
+
+
+def _admin_display_name(household: Household) -> str:
+    """First-name string for greeting the household owner in emails.
+
+    Falls back to '' if no first_name is set — templates handle the
+    `default:"there"` filter so the greeting still works.
+    """
+    user = household.owner
+    return (getattr(user, "first_name", "") or "").strip()
 
 
 def _route_vpc_succeeded(*, intent: dict[str, Any]) -> None:
