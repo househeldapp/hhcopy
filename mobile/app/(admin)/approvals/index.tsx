@@ -296,11 +296,12 @@ export default function ApprovalsScreen() {
                   }}
                 >
                   <View style={styles.listRowIcon}>
-                    {ci.icon ? (
-                      <Text style={styles.listRowEmoji}>{ci.icon}</Text>
-                    ) : (
-                      <Ionicons name="checkbox-outline" size={22} color={Colors.textSecondary} />
-                    )}
+                    {/* Phase 3 hotfix 11 (Bug 2): emoji fallback matches
+                        home + ChoreCard pattern. The previous Ionicons
+                        checkbox-outline made any null-icon chore look
+                        broken vs the 📋 clipboard glyph the rest of the
+                        app shows. */}
+                    <Text style={styles.listRowEmoji}>{ci.icon || '📋'}</Text>
                   </View>
                   <View style={styles.listRowInfo}>
                     <Text style={styles.listRowTitle} numberOfLines={1}>
@@ -379,13 +380,10 @@ export default function ApprovalsScreen() {
                   </View>
 
                   <ScrollView showsVerticalScrollIndicator={false}>
-                    {/* Large emoji */}
+                    {/* Large emoji — Phase 3 hotfix 11 (Bug 2): same
+                        📋 fallback as the row above. */}
                     <View style={styles.popupEmojiWrapper}>
-                      {ci.icon ? (
-                        <Text style={styles.popupEmoji}>{ci.icon}</Text>
-                      ) : (
-                        <Ionicons name="checkbox-outline" size={48} color={Colors.textSecondary} />
-                      )}
+                      <Text style={styles.popupEmoji}>{ci.icon || '📋'}</Text>
                     </View>
 
                     {/* Detail rows */}
