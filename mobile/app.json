@@ -70,7 +70,7 @@
       "typedRoutes": true
     },
     "extra": {
-      "apiUrl": "https://househeld-api-benmore-5d053c039ffc.herokuapp.com",
+      "apiUrl": "https://househeld-prod-api-3cd56fa2dbf5.herokuapp.com",
       "router": {
         "origin": false
       },
