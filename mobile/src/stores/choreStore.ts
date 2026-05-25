@@ -124,7 +124,12 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       set(state => ({
         choreInstances: state.choreInstances.map(ci => (ci.id === instanceId ? updated : ci)),
       }));
-      await refreshActiveProfileIfMatch(updated.assignedTo);
+      // Phase 3 hotfix 11 (Bug 1): no refreshActiveProfileIfMatch here — when
+      // a kid completes their own chore, the helper's checkStoredAuth() call
+      // raced the local instance update and reverted status back to
+      // 'incomplete' on the first tap. The API response above is the source
+      // of truth. approveChore still refreshes (admin path), so XP updates
+      // on actual approval continue to land.
     } catch (err) {
       console.warn('completeChore failed', err);
       throw err;
