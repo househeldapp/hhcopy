@@ -22,7 +22,7 @@
       "channel": "production",
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://househeld-api-benmore-5d053c039ffc.herokuapp.com"
+        "EXPO_PUBLIC_API_URL": "https://househeld-prod-api-3cd56fa2dbf5.herokuapp.com"
       }
     }
   },
