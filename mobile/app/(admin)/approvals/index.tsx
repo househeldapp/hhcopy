@@ -66,7 +66,12 @@ export default function ApprovalsScreen() {
   const [showApproveCheckmark, setShowApproveCheckmark] = useState(false);
 
   useEffect(() => {
-    if (choreInstances.length === 0) loadChoresFromApi();
+    // Phase 3 hotfix 11 (Bug 2): refetch chores on every mount, not just
+    // when the store is empty. Custom chores created earlier in the
+    // session can carry a stale `icon` field (resolved to null at
+    // mapApiInstanceToInstance time) and the 📋 fallback would mask
+    // them; force-reload makes sure approvers see the real emoji.
+    loadChoresFromApi();
     if (redemptions.length === 0) loadRewardsFromApi();
     // Profiles come from login/checkStoredAuth — never mock-backfill here,
     // or profile IDs won't match real backend UUIDs → "Unknown" names.
