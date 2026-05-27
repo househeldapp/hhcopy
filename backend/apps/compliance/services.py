@@ -622,9 +622,11 @@ def delete_profile_data(
         "notifications": Notification.objects.filter(profile=subject_profile).count(),
     }
 
-    # TODO(DO Spaces migration): iterate ChoreInstance.photos and call bucket
-    # delete for each object key before the FK cascade. Left as a follow-up
-    # when Cloudinary → DO Spaces migration lands.
+    # TODO(photo retention): ChoreInstance.photos now holds Bucketeer S3
+    # object keys (see apps/chores/photo_storage.py). On profile deletion,
+    # iterate those keys and call default_storage.delete(key) before the FK
+    # cascade so kids' photos don't linger in the bucket. Deferred to the
+    # post-launch CCPA/GDPR retention work per the Photo Upload Sprint.
 
     subject_profile_id = subject_profile.id
     subject_profile.delete()

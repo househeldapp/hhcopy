@@ -34,7 +34,23 @@ SECURE_HSTS_PRELOAD = True
 
 # WhiteNoise — compressed + hashed static files for Heroku
 STORAGES = {
-    "default": {"BACKEND": "cloudinary_storage.storage.MediaCloudinaryStorage"},
+    # Media (chore photos) → Bucketeer S3. Private ACL; reads go through
+    # short-lived signed URLs (querystring_auth + 1h expiry). Credentials
+    # come from the BUCKETEER_* config vars the add-on sets.
+    "default": {
+        "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
+        "OPTIONS": {
+            "bucket_name": env("BUCKETEER_BUCKET_NAME", default=""),
+            "region_name": env("BUCKETEER_AWS_REGION", default="us-east-1"),
+            "access_key": env("BUCKETEER_AWS_ACCESS_KEY_ID", default=""),
+            "secret_key": env("BUCKETEER_AWS_SECRET_ACCESS_KEY", default=""),
+            "default_acl": "private",
+            "querystring_auth": True,
+            "querystring_expire": 3600,
+            "signature_version": "s3v4",
+            "file_overwrite": False,
+        },
+    },
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 

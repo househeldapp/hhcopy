@@ -3,12 +3,15 @@ from __future__ import annotations
 import logging
 from datetime import UTC, date, datetime, timedelta
 
+from django.conf import settings
+from django.core.files.storage import default_storage
 from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -24,9 +27,51 @@ from apps.users.models import Household, Profile
 from apps.users.permissions import IsAdminProfile
 
 from .models import Chore, ChoreInstance
+from .photo_storage import build_photo_key
 from .services import generate_instances_for_chore
 
 logger = logging.getLogger(__name__)
+
+
+class UploadPhotoView(APIView):
+    """Server-mediated chore-photo upload (COPPA: kids' photos never transit
+    an unsigned client preset).
+
+    POST multipart `photo` -> stores under a private per-household S3 key,
+    returns {key, url}. The mobile app persists the KEY in the completion
+    payload; signed URLs are minted on read in ChoreInstanceSerializer.
+
+    Auth: any authenticated household member, gated on an entitled
+    subscription (same gate as completing chores). NOT admin-gated — kids
+    upload their own completion photos.
+    """
+
+    permission_classes = [IsAuthenticated, IsHouseholdEntitled]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request: Request) -> Response:
+        upload = request.FILES.get("photo")
+        if upload is None:
+            raise ValidationError({"photo": "No photo file provided."})
+        content_type = (getattr(upload, "content_type", "") or "").lower()
+        if content_type not in settings.CHORE_PHOTO_ALLOWED_TYPES:
+            raise ValidationError({"photo": f"Unsupported file type '{content_type}'. Allowed: images only."})
+        if upload.size > settings.CHORE_PHOTO_MAX_BYTES:
+            max_mb = settings.CHORE_PHOTO_MAX_BYTES // (1024 * 1024)
+            raise ValidationError({"photo": f"File too large (max {max_mb} MB)."})
+
+        household = Household.objects.filter(owner=request.user).first()
+        if household is None:
+            raise ValidationError("User has no household.")
+
+        key = build_photo_key(household.id)
+        # file_overwrite=False + the uuid in the key means save() keeps our
+        # exact key (no collision suffix), so the returned name == key.
+        saved_key = default_storage.save(key, upload)
+        return Response(
+            {"key": saved_key, "url": default_storage.url(saved_key)},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 def _instance_reward_points(instance) -> int:

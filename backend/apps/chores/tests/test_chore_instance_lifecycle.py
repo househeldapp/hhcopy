@@ -67,22 +67,25 @@ class TestComplete:
         inst.refresh_from_db()
         assert inst.status == ChoreInstance.Status.AWAITING_APPROVAL
 
-    def test_complete_with_https_photo_succeeds(self, owner_client, household):
+    def test_complete_with_s3_key_succeeds(self, owner_client, household):
+        # Photos are now S3 keys (from /chores/upload-photo/), stored raw on
+        # the instance; signed URLs are minted on read by the serializer.
+        key = f"chores/{household.id}/20260101120000_abc123.jpg"
         inst = _instance(household, requires_approval=True)
         resp = owner_client.post(
             f"/api/chores/instances/{inst.id}/complete/",
-            {"checklist_completed": {}, "photos": ["https://res.cloudinary.com/x/p.jpg"]},
+            {"checklist_completed": {}, "photos": [key]},
             format="json",
         )
         assert resp.status_code == 200
         inst.refresh_from_db()
-        assert inst.photos == ["https://res.cloudinary.com/x/p.jpg"]
+        assert inst.photos == [key]  # raw key persisted, not a URL
 
     def test_complete_with_local_file_uri_rejected(self, owner_client, household):
-        """REGRESSION MARKER: the photos field is a URLField, so a local
-        file:// URI (what expo-image-picker hands back) is rejected with 400.
-        This is the root cause of the prod photo-completion bug — when the
-        upload pipeline lands, this test should flip to expect 200."""
+        """A local file:// URI (or any non-our-bucket reference) is rejected
+        with 400 — the completion payload only accepts S3 keys under our
+        `chores/` prefix. This is the backend half of the photo-upload fix:
+        the mobile app uploads first and sends a key, never a local URI."""
         inst = _instance(household, requires_approval=True, requires_photo=True)
         resp = owner_client.post(
             f"/api/chores/instances/{inst.id}/complete/",
