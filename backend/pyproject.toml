@@ -91,8 +91,13 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "*/migrations/*.py" = ["ALL"]
-"*/tests/*.py" = ["S101", "ARG", "S106"]
-"tests/*.py" = ["S101", "ARG", "S106"]
+# Tests: asserts (S101), unused fixture/signature args (ARG), and test-only
+# "secret"-looking literals (S105/S106/S107 — e.g. fake whsec_/token strings).
+"*/tests/*.py" = ["S101", "ARG", "S105", "S106", "S107"]
+"tests/*.py" = ["S101", "ARG", "S105", "S106", "S107"]
+# Root conftest fixtures depend on the pytest `db` fixture as a param even
+# when the body doesn't reference it.
+"conftest.py" = ["ARG001"]
 "*/settings/*.py" = ["F403", "F405"]
 "__init__.py" = ["F401"]
 # DRF viewset actions take `request`/`pk` as part of the framework signature.
@@ -174,7 +179,7 @@ addopts = [
     "--cov=apps",
     "--cov-report=html",
     "--cov-report=term-missing:skip-covered",
-    "--cov-fail-under=0",  # TODO: raise to 80 once tests are written
+    "--cov-fail-under=60",  # Test Sprint PR2: raised from 0; ratchet toward 70 in PR4
     "--reuse-db",
     "--nomigrations",
     "-n", "auto",
@@ -192,7 +197,7 @@ omit = [
 ]
 
 [tool.coverage.report]
-fail_under = 0  # TODO: raise to 80 once tests are written
+fail_under = 60  # Test Sprint PR2: raised from 0; ratchet toward 70 in PR4
 show_missing = true
 skip_covered = true
 exclude_lines = [
