@@ -37,8 +37,7 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
     "drf_spectacular",
-    "cloudinary_storage",
-    "cloudinary",
+    "storages",
     # Local apps
     "apps.users",
     "apps.chores",
@@ -199,15 +198,20 @@ CORS_ALLOW_CREDENTIALS = True
 # ResetDemoView (backend/apps/users/views.py:416) reads X-Demo-Reset-Token.
 CORS_ALLOW_HEADERS = (*default_headers, "x-admin-token", "x-demo-reset-token")
 
-# Cloudinary Settings
-CLOUDINARY_STORAGE = {
-    "CLOUD_NAME": env("CLOUDINARY_CLOUD_NAME", default=""),
-    "API_KEY": env("CLOUDINARY_API_KEY", default=""),
-    "API_SECRET": env("CLOUDINARY_API_SECRET", default=""),
-}
-
-# Use Cloudinary for media files
-DEFAULT_FILE_STORAGE = "cloudinary_storage.storage.MediaCloudinaryStorage"
+# Media storage (chore-completion photos) — Bucketeer S3 in production
+# (configured via prod.py STORAGES). Dev/test fall back to the framework
+# default FileSystemStorage. Photos are stored PRIVATE; the API serves
+# them via short-lived signed URLs minted on read in
+# ChoreInstanceSerializer — never public, never an expiring URL in the DB.
+CHORE_PHOTO_MAX_BYTES = env.int("CHORE_PHOTO_MAX_BYTES", default=10 * 1024 * 1024)
+CHORE_PHOTO_KEY_PREFIX = "chores"
+CHORE_PHOTO_ALLOWED_TYPES = [
+    "image/jpeg",
+    "image/png",
+    "image/heic",
+    "image/heif",
+    "image/webp",
+]
 
 # Stripe Settings
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")

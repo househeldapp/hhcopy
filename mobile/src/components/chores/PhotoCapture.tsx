@@ -1,14 +1,17 @@
-import React from 'react';
-import { View, Image, Pressable, ScrollView, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { View, Image, Pressable, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius } from '../../constants';
 import { Text } from '../ui';
 import { showAlert } from '../../utils/apiErrorAlert';
+import { uploadPhoto } from '../../services/photos';
 
 interface PhotoCaptureProps {
+  // Values are S3 keys (freshly added this session) or signed URLs (loaded
+  // from a saved instance — the serializer signs keys on read).
   photos: string[];
-  onAddPhoto: (uri: string) => void;
+  onAddPhoto: (key: string) => void;
   onRemovePhoto: (index: number) => void;
   maxPhotos?: number;
   required?: boolean;
@@ -24,6 +27,14 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
   allowGallery = false,
 }) => {
   const canAddMore = photos.length < maxPhotos;
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  // Maps a returned S3 key -> the local preview URI captured this session,
+  // so we can show the picked photo immediately (the key itself isn't
+  // displayable). Loaded photos are already signed URLs and render directly.
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  // Last local URI we tried to upload — kept so "Retry" can re-attempt.
+  const [pendingUri, setPendingUri] = useState<string | null>(null);
 
   const requestCameraPermission = async (): Promise<boolean> => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
@@ -37,17 +48,33 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
     return true;
   };
 
+  // Resize + upload, then hand the parent the S3 key. Errors surface inline
+  // with a Retry — NOT the generic "check your connection" toast.
+  const uploadAndStore = async (localUri: string) => {
+    setUploading(true);
+    setUploadError(null);
+    setPendingUri(localUri);
+    try {
+      const key = await uploadPhoto(localUri);
+      setPreviews(prev => ({ ...prev, [key]: localUri }));
+      onAddPhoto(key);
+      setPendingUri(null);
+    } catch {
+      setUploadError('Photo upload failed. Tap retry.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleTakePhoto = async () => {
     const hasPermission = await requestCameraPermission();
     if (!hasPermission) return;
-
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.7,
     });
-
     if (!result.canceled && result.assets[0]) {
-      onAddPhoto(result.assets[0].uri);
+      await uploadAndStore(result.assets[0].uri);
     }
   };
 
@@ -56,10 +83,51 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.7,
     });
-
     if (!result.canceled && result.assets[0]) {
-      onAddPhoto(result.assets[0].uri);
+      await uploadAndStore(result.assets[0].uri);
     }
+  };
+
+  const handleRetry = () => {
+    if (pendingUri) uploadAndStore(pendingUri);
+  };
+
+  // Resolve a displayable URI for a stored value (preview for fresh keys,
+  // the signed URL itself for loaded photos).
+  const displayUriFor = (value: string): string | undefined =>
+    previews[value] ?? (value.startsWith('http') ? value : undefined);
+
+  const renderUploadStatus = () => {
+    if (uploading) {
+      return (
+        <View style={styles.statusRow}>
+          <ActivityIndicator size="small" color={Colors.primary} />
+          <Text variant="caption" color={Colors.textSecondary}>
+            Uploading photo…
+          </Text>
+        </View>
+      );
+    }
+    if (uploadError) {
+      return (
+        <View style={styles.statusRow}>
+          <Ionicons name="alert-circle" size={16} color={Colors.error} />
+          <Text variant="caption" color={Colors.error}>
+            {uploadError}
+          </Text>
+          <Pressable
+            onPress={handleRetry}
+            style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
+            accessibilityRole="button"
+          >
+            <Text variant="buttonSmall" color={Colors.primary}>
+              Retry
+            </Text>
+          </Pressable>
+        </View>
+      );
+    }
+    return null;
   };
 
   if (photos.length === 0) {
@@ -78,7 +146,11 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
           <View style={styles.buttonGroup}>
             <Pressable
               onPress={handleTakePhoto}
-              style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
+              disabled={uploading}
+              style={({ pressed }) => [
+                styles.actionButton,
+                (pressed || uploading) && styles.pressed,
+              ]}
               accessibilityRole="button"
             >
               <Ionicons name="camera" size={18} color={Colors.primary} />
@@ -89,7 +161,11 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
             {allowGallery && (
               <Pressable
                 onPress={handleChooseFromGallery}
-                style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
+                disabled={uploading}
+                style={({ pressed }) => [
+                  styles.actionButton,
+                  (pressed || uploading) && styles.pressed,
+                ]}
                 accessibilityRole="button"
               >
                 <Ionicons name="images" size={18} color={Colors.primary} />
@@ -99,6 +175,7 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
               </Pressable>
             )}
           </View>
+          {renderUploadStatus()}
         </View>
       </View>
     );
@@ -106,39 +183,45 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
 
   return (
     <View style={styles.container}>
-      {required && photos.length === 0 ? (
-        <View style={styles.requiredRow}>
-          <Ionicons name="camera" size={16} color={Colors.error} />
-          <Text variant="caption" color={Colors.error}>
-            Photo required
-          </Text>
-        </View>
-      ) : null}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.thumbnailScroll}
       >
-        {photos.map((uri, index) => (
-          <View key={`${uri}-${index}`} style={styles.thumbnailWrapper}>
-            <Image source={{ uri }} style={styles.thumbnail} />
-            <Pressable
-              onPress={() => onRemovePhoto(index)}
-              style={({ pressed }) => [styles.removeButton, pressed && styles.pressed]}
-              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-              accessibilityRole="button"
-              accessibilityLabel="Remove photo"
-            >
-              <Ionicons name="close-circle" size={22} color={Colors.error} />
-            </Pressable>
-          </View>
-        ))}
+        {photos.map((value, index) => {
+          const uri = displayUriFor(value);
+          return (
+            <View key={`${value}-${index}`} style={styles.thumbnailWrapper}>
+              {uri ? (
+                <Image source={{ uri }} style={styles.thumbnail} />
+              ) : (
+                <View style={[styles.thumbnail, styles.thumbnailPlaceholder]}>
+                  <Ionicons name="image" size={24} color={Colors.textTertiary} />
+                </View>
+              )}
+              <Pressable
+                onPress={() => onRemovePhoto(index)}
+                style={({ pressed }) => [styles.removeButton, pressed && styles.pressed]}
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                accessibilityRole="button"
+                accessibilityLabel="Remove photo"
+              >
+                <Ionicons name="close-circle" size={22} color={Colors.error} />
+              </Pressable>
+            </View>
+          );
+        })}
       </ScrollView>
+      {renderUploadStatus()}
       {canAddMore ? (
         <View style={styles.addMoreRow}>
           <Pressable
             onPress={handleTakePhoto}
-            style={({ pressed }) => [styles.addMoreButton, pressed && styles.pressed]}
+            disabled={uploading}
+            style={({ pressed }) => [
+              styles.addMoreButton,
+              (pressed || uploading) && styles.pressed,
+            ]}
             accessibilityRole="button"
           >
             <Ionicons name="camera" size={16} color={Colors.primary} />
@@ -149,7 +232,11 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
           {allowGallery && (
             <Pressable
               onPress={handleChooseFromGallery}
-              style={({ pressed }) => [styles.addMoreButton, pressed && styles.pressed]}
+              disabled={uploading}
+              style={({ pressed }) => [
+                styles.addMoreButton,
+                (pressed || uploading) && styles.pressed,
+              ]}
               accessibilityRole="button"
             >
               <Ionicons name="images" size={16} color={Colors.primary} />
@@ -172,6 +259,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: Spacing.xs,
+  },
+  retryButton: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    borderColor: Colors.primary,
   },
   emptyBox: {
     borderWidth: 2,
@@ -211,6 +311,11 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: BorderRadius.sm,
+  },
+  thumbnailPlaceholder: {
+    backgroundColor: Colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   removeButton: {
     position: 'absolute',

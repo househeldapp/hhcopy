@@ -143,6 +143,15 @@ class ChoreInstanceSerializer(serializers.ModelSerializer):
     room = serializers.CharField(source="chore.room", read_only=True)
     category = serializers.CharField(source="chore.category", read_only=True)
     checklist = ChecklistItemSerializer(source="chore.checklist_items", many=True, read_only=True)
+    # Photos are stored as private S3 keys; mint fresh signed URLs on every
+    # read so they never expire at rest (admins approve well after the 1h
+    # signed-URL window). See apps/chores/photo_storage.py.
+    photos = serializers.SerializerMethodField()
+
+    def get_photos(self, obj) -> list[str]:
+        from .photo_storage import signed_photo_url
+
+        return [signed_photo_url(key) for key in (obj.photos or [])]
 
     class Meta:
         model = ChoreInstance
@@ -191,9 +200,25 @@ class ChoreInstanceSerializer(serializers.ModelSerializer):
         ]
 
 
+def _validate_our_photo_key(value: str) -> str:
+    """Reject anything that isn't a key under our chore-photo prefix — stops
+    a client from persisting an arbitrary or cross-bucket reference."""
+    from .photo_storage import is_our_photo_key
+
+    if not is_our_photo_key(value):
+        raise serializers.ValidationError("Invalid photo reference.")
+    return value
+
+
 class CompleteInstanceSerializer(serializers.Serializer):
     checklist_completed = serializers.DictField(child=serializers.BooleanField(), required=False, default=dict)
-    photos = serializers.ListField(child=serializers.URLField(), required=False, default=list)
+    # Photos arrive as S3 keys from /chores/upload-photo/ (not URLs). Each is
+    # validated to live under our prefix before it's persisted on the instance.
+    photos = serializers.ListField(
+        child=serializers.CharField(validators=[_validate_our_photo_key]),
+        required=False,
+        default=list,
+    )
 
 
 class RejectInstanceSerializer(serializers.Serializer):
