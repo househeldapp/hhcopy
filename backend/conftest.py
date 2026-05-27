@@ -1,10 +1,12 @@
-"""Shared test fixtures for HouseHeld backend.
+"""Project-root shared test fixtures for HouseHeld backend.
+
+Lives at the backend/ root (not backend/tests/) so fixtures are available
+to BOTH the top-level tests/ dir AND every app's tests/ package — pytest
+discovers conftest.py at each level from rootdir down.
 
 Schema note: a `User` is just the account owner (email + password). It has
 NO display_name and NO role — those live on `Profile`. The real shape is
 User (owner) -> Household (one per user) -> Profile (many: admin/member).
-Fixtures below build that hierarchy via the factory-boy factories in
-`backend/factories/`.
 """
 
 import pytest
@@ -21,8 +23,8 @@ def api_client() -> APIClient:
 
 @pytest.fixture()
 def user(db):
-    """Account owner (email + password 'testpass123'). No profile/household
-    attached — use `household` / `admin_profile` when you need those."""
+    """Account owner (email + password 'testpass123'). No household attached —
+    use `household` / `admin_profile` when you need those."""
     return UserFactory()
 
 
