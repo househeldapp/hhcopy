@@ -102,9 +102,24 @@ heroku config:set \
 | `CORS_ALLOWED_ORIGINS` | Vercel production URL | `https://househeld-web.vercel.app` |
 | `PAYMENT_WEBSITE_URL` | Same as CORS origin | Stripe success/cancel + VPC return URL |
 
+### Media storage — Bucketeer (S3) for chore-completion photos
+- Provision: `heroku addons:create bucketeer:hobbyist --app <app>` (hobbyist
+  is ~$5/mo cap, not free). Auto-sets `BUCKETEER_AWS_ACCESS_KEY_ID`,
+  `BUCKETEER_AWS_SECRET_ACCESS_KEY`, `BUCKETEER_BUCKET_NAME`,
+  `BUCKETEER_AWS_REGION` — no manual env work.
+- `prod.py` `STORAGES["default"]` points at `S3Boto3Storage` keyed off those
+  vars, with `default_acl=private` + `querystring_auth` (signed URLs,
+  `AWS_QUERYSTRING_EXPIRE=3600`). Photos upload via
+  `POST /api/chores/upload-photo/` (server-mediated, COPPA-safe); the DB
+  stores S3 **keys**, and `ChoreInstanceSerializer` mints fresh signed URLs
+  on read (no expiring URLs at rest). Dev/test use FileSystemStorage.
+- Cloudinary is fully removed (was never functional). `CLOUDINARY_*` no
+  longer read anywhere.
+
 ### Optional / deferred
-- `CLOUDINARY_*` — photo upload pipeline not wired (audit Area 7). Skip until built.
-- `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` — master-PIN reset emails are wired with `fail_silently=True`. Without SMTP creds, recovery emails just don't send. Configure when recovery flow gets real users.
+- `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` — legacy SMTP knobs; Resend is now
+  wired via `RESEND_API_KEY` (see `EMAIL_DEPLOYMENT.md`). master-PIN reset
+  uses `fail_silently=True`.
 - `QA_WEBHOOK_TOKEN` — Benmore-internal feedback button. See `DEFERRED.md`.
 
 ### Heroku-provided automatically

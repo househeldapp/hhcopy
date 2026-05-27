@@ -174,7 +174,19 @@ Two items from Bryson's QA list were flagged as needing a screenshot before acti
 - **Item #20 — "Skip button on chores/rewards setup"**: spec said to remove a Skip button from `(setup)/chores.tsx` + `(setup)/rewards.tsx`. Repeated grep across all four hotfix sprints found no `Skip` strings on those screens; only `Continue` was rendered, and current Hotfix 7 SetupChoreEditor / SetupRewardEditor flow doesn't expose one either. Likely Bryson was reading an earlier build state that no longer exists. If a future smoke screenshots an actual Skip button, reopen as a fresh QA ticket.
 - **Item #23 — "Allowance top icon clipping"**: spec said to fix a clipped top icon on `(setup)/allowance.tsx`. Repeated reads found no top icon on that screen — only chevron-back + step caption. Likely referring to a different screen or a stale build. Reopen with a screenshot.
 
-## Chore-completion photos stored as device-local file:// URIs
+## ✅ RESOLVED — Chore-completion photos (Photo Upload Sprint, 2026-05-27)
+
+Resolved by the **Bucketeer S3 upload pipeline**. Mobile resizes (1080px/80%)
+and uploads to `POST /api/chores/upload-photo/` (server-mediated, COPPA-safe),
+which stores the file under a private per-household key and returns it. The
+**key** (not a URL) is persisted in `instance.photos`; `ChoreInstanceSerializer`
+mints short-lived signed URLs on read, so photos stay viewable in Approvals
+indefinitely without ever storing an expiring URL. `CompleteInstanceSerializer`
+rejects any non-bucket reference. Vestigial Cloudinary config was removed in
+the same PR. Follow-up (post-launch): delete S3 objects on profile erasure for
+CCPA/GDPR — tracked in `apps/compliance/services.py`.
+
+Original diagnosis, kept for history:
 
 Carried over from Phase 3 hotfix 6 Item 6 diagnosis (no Heroku log access far enough back to repro Bryson's exact failure). The photo flow on chore completion:
 
