@@ -1,7 +1,16 @@
-"""Shared test fixtures for HouseHeld backend."""
+"""Shared test fixtures for HouseHeld backend.
+
+Schema note: a `User` is just the account owner (email + password). It has
+NO display_name and NO role — those live on `Profile`. The real shape is
+User (owner) -> Household (one per user) -> Profile (many: admin/member).
+Fixtures below build that hierarchy via the factory-boy factories in
+`backend/factories/`.
+"""
 
 import pytest
 from rest_framework.test import APIClient
+
+from factories import HouseholdFactory, ProfileFactory, UserFactory
 
 
 @pytest.fixture()
@@ -12,19 +21,31 @@ def api_client() -> APIClient:
 
 @pytest.fixture()
 def user(db):
-    """Create and return a test user."""
-    from apps.users.models import User
+    """Account owner (email + password 'testpass123'). No profile/household
+    attached — use `household` / `admin_profile` when you need those."""
+    return UserFactory()
 
-    return User.objects.create_user(
-        email="testuser@example.com",
-        password="testpass123",
-        display_name="Test User",
-        role=User.Role.PARENT,
-    )
+
+@pytest.fixture()
+def household(db, user):
+    """Household owned by `user` (master PIN '1234')."""
+    return HouseholdFactory(owner=user)
+
+
+@pytest.fixture()
+def admin_profile(db, household):
+    """Admin (parent) profile in `household`."""
+    return ProfileFactory(household=household, admin=True)
+
+
+@pytest.fixture()
+def member_profile(db, household):
+    """Member (child) profile in `household`."""
+    return ProfileFactory(household=household)
 
 
 @pytest.fixture()
 def auth_client(api_client: APIClient, user) -> APIClient:
-    """Authenticated DRF API client."""
+    """DRF API client authenticated as `user` (the account owner)."""
     api_client.force_authenticate(user=user)
     return api_client
