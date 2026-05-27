@@ -356,7 +356,7 @@ def _notify_trial_will_end(household: Household, *, stripe_sub: dict[str, Any]) 
     owner_email = (household.owner.email or "").strip()
     if not owner_email:
         return
-    trial_end_dt = datetime.fromtimestamp(int(trial_end_ts), tz=timezone.utc) if trial_end_ts else None
+    trial_end_dt = datetime.fromtimestamp(int(trial_end_ts), tz=UTC) if trial_end_ts else None
     days_remaining = max((trial_end_dt.date() - timezone.now().date()).days, 0) if trial_end_dt else 3
     send_branded_email(
         subject=f"Your HouseHeld trial ends in {days_remaining} days",
@@ -388,7 +388,7 @@ def _email_payment_receipt(*, household: Household, invoice: dict[str, Any]) -> 
     amount_cents = int(invoice.get("amount_paid") or 0)
     amount_dollars = f"{amount_cents / 100:.2f}"
     paid_at_ts = invoice.get("status_transitions", {}).get("paid_at") or invoice.get("created")
-    paid_at = datetime.fromtimestamp(int(paid_at_ts), tz=timezone.utc).strftime("%B %-d, %Y") if paid_at_ts else ""
+    paid_at = datetime.fromtimestamp(int(paid_at_ts), tz=UTC).strftime("%B %-d, %Y") if paid_at_ts else ""
 
     send_branded_email(
         subject="HouseHeld — payment receipt",
