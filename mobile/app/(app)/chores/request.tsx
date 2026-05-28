@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
@@ -17,6 +17,18 @@ const ACTIVE_STATUSES: ChoreInstance['status'][] = [
   'awaiting_approval',
   'pending_request',
 ];
+
+// QA-2 #11+14: tri-state CTA for each row in the request screen.
+//   - 'request'  → no active instance for this user on this chore
+//   - 'cancel'   → user-initiated pending request (self-cancelable)
+//   - 'due_now'  → admin-assigned active instance (NOT self-cancelable;
+//                  tap opens the existing instance detail)
+type RowCtaState = 'request' | 'cancel' | 'due_now';
+
+function ctaStateFor(instance: ChoreInstance | undefined): RowCtaState {
+  if (!instance) return 'request';
+  return instance.status === 'pending_request' ? 'cancel' : 'due_now';
+}
 
 function formatCountdown(dueDate: string, dueTime: string): { label: string; overdue: boolean } {
   const due = parseISO(`${dueDate}T${dueTime || '23:59'}:00`);
@@ -159,31 +171,64 @@ export default function KidRequestScreen() {
                     </Text>
                   )}
                 </View>
-                {mine ? (
-                  <Pressable
-                    style={[styles.cta, styles.ctaCancel, busy && styles.ctaDisabled]}
-                    onPress={() => handleCancel(mine.id)}
-                    disabled={busy}
-                    accessibilityRole="button"
-                    hitSlop={12}
-                  >
-                    <Text variant="caption" weight="semiBold" color={Colors.white}>
-                      {busy ? '…' : 'Cancel'}
-                    </Text>
-                  </Pressable>
-                ) : (
-                  <Pressable
-                    style={[styles.cta, busy && styles.ctaDisabled]}
-                    onPress={() => handleRequest(c.id)}
-                    disabled={busy}
-                    accessibilityRole="button"
-                    hitSlop={12}
-                  >
-                    <Text variant="caption" weight="semiBold" color={Colors.white}>
-                      {busy ? '…' : 'Request'}
-                    </Text>
-                  </Pressable>
-                )}
+                {(() => {
+                  // QA-2 #11+14: three CTAs, not two. The prior "any active
+                  // instance → Cancel" path showed Cancel on instances the
+                  // backend correctly rejects (anything other than
+                  // pending_request returns 400 from self-cancel), which
+                  // confused users. Now: pending_request stays cancellable;
+                  // active admin assignments show "Due Now" and route the
+                  // tap to the instance detail.
+                  const cta = ctaStateFor(mine);
+                  if (cta === 'cancel' && mine) {
+                    return (
+                      <Pressable
+                        style={[styles.cta, styles.ctaCancel, busy && styles.ctaDisabled]}
+                        onPress={() => handleCancel(mine.id)}
+                        disabled={busy}
+                        accessibilityRole="button"
+                        accessibilityLabel="Cancel request"
+                        hitSlop={12}
+                      >
+                        <Text variant="caption" weight="semiBold" color={Colors.white}>
+                          {busy ? '…' : 'Cancel'}
+                        </Text>
+                      </Pressable>
+                    );
+                  }
+                  if (cta === 'due_now' && mine) {
+                    return (
+                      <Pressable
+                        style={[styles.cta, styles.ctaDueNow, busy && styles.ctaDisabled]}
+                        onPress={() =>
+                          router.push(`/(app)/chores/${mine.id}?from=/(app)/chores/request` as Href)
+                        }
+                        disabled={busy}
+                        accessibilityRole="button"
+                        accessibilityLabel="Due now — open chore"
+                        hitSlop={12}
+                      >
+                        <Text variant="caption" weight="semiBold" color={Colors.textPrimary}>
+                          Due Now
+                        </Text>
+                      </Pressable>
+                    );
+                  }
+                  return (
+                    <Pressable
+                      style={[styles.cta, busy && styles.ctaDisabled]}
+                      onPress={() => handleRequest(c.id)}
+                      disabled={busy}
+                      accessibilityRole="button"
+                      accessibilityLabel="Request chore"
+                      hitSlop={12}
+                    >
+                      <Text variant="caption" weight="semiBold" color={Colors.white}>
+                        {busy ? '…' : 'Request'}
+                      </Text>
+                    </Pressable>
+                  );
+                })()}
               </View>
             );
           })
@@ -227,5 +272,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ctaCancel: { backgroundColor: Colors.error },
+  // QA-2 #11+14: amber "Due Now" CTA visually distinct from blue Request
+  // (action available) and red Cancel (destructive); the user is being
+  // told this chore is already on their plate, not prompted to do
+  // anything new.
+  ctaDueNow: { backgroundColor: Colors.secondary },
   ctaDisabled: { opacity: 0.6 },
 });
