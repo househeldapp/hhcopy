@@ -23,9 +23,9 @@ const ACTIVE_STATUSES: ChoreInstance['status'][] = [
 //   - 'cancel'   → user-initiated pending request (self-cancelable)
 //   - 'due_now'  → admin-assigned active instance (NOT self-cancelable;
 //                  tap opens the existing instance detail)
-type RowCtaState = 'request' | 'cancel' | 'due_now';
+export type RowCtaState = 'request' | 'cancel' | 'due_now';
 
-function ctaStateFor(instance: ChoreInstance | undefined): RowCtaState {
+export function ctaStateFor(instance: ChoreInstance | undefined): RowCtaState {
   if (!instance) return 'request';
   return instance.status === 'pending_request' ? 'cancel' : 'due_now';
 }
