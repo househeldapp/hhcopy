@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
   KeyboardTypeOptions,
+  ReturnKeyTypeOptions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
@@ -24,6 +25,11 @@ interface TextInputProps {
   // iOS-only — pairs the input with a sibling <KeyboardDoneAccessory>
   // sharing the same nativeID so numeric keyboards get a Done button.
   inputAccessoryViewID?: string;
+  // QA-1 item 9: default single-line inputs to a "Done" return key so the
+  // keyboard dismisses cleanly on submit. Multiline inputs keep the
+  // platform default newline behavior so users can format descriptions.
+  returnKeyType?: ReturnKeyTypeOptions;
+  onSubmitEditing?: () => void;
 }
 
 export const TextInput: React.FC<TextInputProps> = ({
@@ -38,6 +44,8 @@ export const TextInput: React.FC<TextInputProps> = ({
   autoCapitalize,
   maxLength,
   inputAccessoryViewID,
+  returnKeyType,
+  onSubmitEditing,
 }) => {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
@@ -69,6 +77,8 @@ export const TextInput: React.FC<TextInputProps> = ({
           numberOfLines={multiline ? 3 : 1}
           textAlignVertical={multiline ? 'top' : 'center'}
           inputAccessoryViewID={inputAccessoryViewID}
+          returnKeyType={returnKeyType ?? (multiline ? 'default' : 'done')}
+          onSubmitEditing={onSubmitEditing}
         />
         {secureTextEntry ? (
           <Pressable onPress={togglePasswordVisibility} style={styles.eyeButton} hitSlop={8}>

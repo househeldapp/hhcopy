@@ -237,9 +237,17 @@ export default function Home() {
           // empty 0/0 rows for every household member added noise — Bryson's
           // QA flagged Mom-as-admin's empty row as confusing. Single empty-
           // state line when no profile has any chores on the selected day.
-          const visibleProfiles = profiles.filter(
-            (p: Profile) => (choresByProfile[p.id]?.length ?? 0) > 0
-          );
+          //
+          // Order (QA-1 item 12): active profile's section first, then other
+          // profiles alphabetically by name. Sort recomputes on profile
+          // switch because activeProfileId is in the comparator closure.
+          const visibleProfiles = profiles
+            .filter((p: Profile) => (choresByProfile[p.id]?.length ?? 0) > 0)
+            .sort((a: Profile, b: Profile) => {
+              if (a.id === activeProfileId) return -1;
+              if (b.id === activeProfileId) return 1;
+              return a.name.localeCompare(b.name);
+            });
           if (visibleProfiles.length === 0) {
             return (
               <Text variant="bodySmall" color={Colors.textSecondary} style={styles.emptyDayText}>

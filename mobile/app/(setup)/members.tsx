@@ -32,7 +32,7 @@ export default function SetupMembers() {
   const patch = useSetupStore(s => s.patch);
 
   const hasAdmin = members.some(m => m.role === 'admin');
-  const canContinue = householdName.trim().length > 0 && masterPin.length >= 4 && hasAdmin;
+  const canContinue = householdName.trim().length > 0 && masterPin.length === 4 && hasAdmin;
 
   const handleContinue = useCallback(() => {
     if (!canContinue) return;
@@ -75,15 +75,15 @@ export default function SetupMembers() {
 
         <View style={styles.fieldGroup}>
           <Text variant="caption" color={Colors.textSecondary}>
-            Master PIN (4–6 digits)
+            Master PIN (4 digits)
           </Text>
           <TextInput
             value={masterPin}
-            onChangeText={value => patch({ masterPin: value.replace(/\D/g, '').slice(0, 6) })}
+            onChangeText={value => patch({ masterPin: value.replace(/\D/g, '').slice(0, 4) })}
             placeholder="••••"
             keyboardType="numeric"
             secureTextEntry
-            maxLength={6}
+            maxLength={4}
             inputAccessoryViewID={PIN_ACCESSORY_ID}
           />
           <Text variant="caption" color={Colors.textTertiary}>
