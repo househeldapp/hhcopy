@@ -1,5 +1,13 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
-import { View, Pressable, ScrollView, Image, StyleSheet, StatusBar } from 'react-native';
+import {
+  View,
+  Pressable,
+  ScrollView,
+  Image,
+  StyleSheet,
+  StatusBar,
+  ActivityIndicator,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,6 +39,11 @@ export default function ApprovalsScreen() {
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [photoModalUri, setPhotoModalUri] = useState<string | null>(null);
+  // Per-URL loading state for chore-proof photos. Backend mints fresh
+  // signed URLs on every read (per-second X-Amz-Date), so the URL-keyed
+  // <Image> cache misses on each Approvals remount and the user sees a
+  // blank gray box during the ~3-5s download. This overlays a spinner.
+  const [imageLoading, setImageLoading] = useState<Record<string, boolean>>({});
   // Tracks chore-instance + redemption IDs whose mutation is in flight.
   // Rapid-tapping the approve/reject buttons was previously queuing
   // multiple racing requests; the row's buttons now disable until the
@@ -468,7 +481,26 @@ export default function ApprovalsScreen() {
                               setPhotoModalUri(uri);
                             }}
                           >
-                            <Image source={{ uri }} style={styles.photoThumb} />
+                            <View style={styles.photoThumbContainer}>
+                              <Image
+                                source={{ uri }}
+                                style={styles.photoThumb}
+                                onLoadStart={() =>
+                                  setImageLoading(prev => ({ ...prev, [uri]: true }))
+                                }
+                                onLoadEnd={() =>
+                                  setImageLoading(prev => ({ ...prev, [uri]: false }))
+                                }
+                              />
+                              {imageLoading[uri] && (
+                                <View
+                                  style={styles.photoLoadingOverlay}
+                                  testID={`photo-thumb-loading-${idx}`}
+                                >
+                                  <ActivityIndicator size="small" color={Colors.primary} />
+                                </View>
+                              )}
+                            </View>
                           </Pressable>
                         ))}
                       </ScrollView>
@@ -717,7 +749,20 @@ export default function ApprovalsScreen() {
             </View>
           </Pressable>
           {photoModalUri && (
-            <Image source={{ uri: photoModalUri }} style={styles.photoFull} resizeMode="contain" />
+            <View style={styles.photoModalImageContainer}>
+              <Image
+                source={{ uri: photoModalUri }}
+                style={styles.photoFull}
+                resizeMode="contain"
+                onLoadStart={() => setImageLoading(prev => ({ ...prev, [photoModalUri]: true }))}
+                onLoadEnd={() => setImageLoading(prev => ({ ...prev, [photoModalUri]: false }))}
+              />
+              {imageLoading[photoModalUri] && (
+                <View style={styles.photoModalLoadingOverlay} testID="photo-modal-loading">
+                  <ActivityIndicator size="large" color={Colors.white} />
+                </View>
+              )}
+            </View>
           )}
         </View>
       </PortalSafeModal>
@@ -906,12 +951,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginBottom: Spacing.sm,
   },
+  photoThumbContainer: {
+    width: 56,
+    height: 56,
+    marginRight: Spacing.xs,
+    borderRadius: BorderRadius.sm,
+    backgroundColor: Colors.surfaceSecondary,
+    overflow: 'hidden',
+    position: 'relative',
+  },
   photoThumb: {
     width: 56,
     height: 56,
     borderRadius: BorderRadius.sm,
-    marginRight: Spacing.xs,
-    backgroundColor: Colors.surfaceSecondary,
+  },
+  photoLoadingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardActionsWrapper: {
     position: 'relative',
@@ -959,9 +1016,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  photoFull: {
+  photoModalImageContainer: {
     width: '90%',
     height: '70%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoFull: {
+    width: '100%',
+    height: '100%',
+  },
+  photoModalLoadingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   // Chore detail popup
