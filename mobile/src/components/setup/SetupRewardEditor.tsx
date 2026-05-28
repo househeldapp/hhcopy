@@ -257,13 +257,18 @@ export function SetupRewardEditor({
 
             <View style={styles.footer}>
               {canDelete ? (
-                <Button
-                  title="Delete"
-                  variant="ghost"
-                  onPress={() => setConfirmDeleteVisible(true)}
-                />
+                <View style={styles.footerButton}>
+                  <Button
+                    title="Delete"
+                    variant="ghost"
+                    fullWidth
+                    onPress={() => setConfirmDeleteVisible(true)}
+                  />
+                </View>
               ) : null}
-              <Button title="Save" onPress={handleSave} fullWidth={!canDelete} />
+              <View style={styles.footerButton}>
+                <Button title="Save" onPress={handleSave} fullWidth />
+              </View>
             </View>
             {/* Phase 3 hotfix 10 Item 4: explicit Done bar when an iOS
                 numeric keyboard is up. Replaces the
@@ -365,6 +370,12 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
+  },
+  // Each footer button takes 50% of the row when both Save+Delete are
+  // rendered; when only Save is rendered (new-reward mode), its flex:1
+  // parent fills the whole row → effectively full-width still. (QA-1 #6)
+  footerButton: {
+    flex: 1,
   },
   // Phase 3 hotfix 10 Item 4 — Done bar shown above the keyboard
   // when an iOS numeric pad is up. Inline-rendered Pressable so it
