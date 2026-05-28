@@ -167,6 +167,26 @@ Resolution path:
 
 Out of scope until QA Wave 3 closes. Track as a standalone follow-up PR.
 
+## Photo Approvals cache stability — deferred (2026-05-28)
+
+Bryson reported the Approvals row thumbnail takes ~3-5s to render on every nav-back to Approvals, even for photos previously viewed in the same session. Phase A diagnostic traced this to two compounding factors:
+
+1. **Signed URL freshness.** `backend/apps/chores/photo_storage.py` calls `default_storage.url(key)` which delegates to `boto3.generate_presigned_url('get_object', ...)`. boto3's SigV4 signing embeds the current second's timestamp in `X-Amz-Date`, so every serializer read produces a *different* URL string for the same S3 key. React Native's bare `<Image>` cache is URL-keyed → guaranteed miss on every Approvals re-mount → full 1.4 MB re-download.
+2. **No mobile loading state** (fixed in this PR — `feature/photo-polish-cached-urls-spinner`).
+
+**Considered + rejected** for the polish PR:
+
+- **Round `ExpiresIn` to hour boundary.** Verified empirically on prod (`househeld-prod-api`, 2026-05-28): same key, same `ExpiresIn=1800`, called 3s apart → `X-Amz-Date=20260528T194608Z` vs `X-Amz-Date=20260528T194611Z` → byte-different URLs. `ExpiresIn` alone does not stabilize URLs.
+- **Monkey-patch `botocore.auth.datetime` scoped to the signing call.** Works but depends on a lib internal not in boto3's public API. Any boto3 patch release touching `auth.py` could silently revert URLs to per-second freshness. Bryson's launch infrastructure shouldn't depend on this kind of trick.
+- **Manually construct SigV4 URL with fixed timestamp.** ~40 lines of hand-rolled HMAC-SHA256 + canonical-request crypto. Maintenance liability for a polish win.
+
+**Resolution path** (post-launch, when Sprint B 1.0.5 binary ships):
+
+1. Add `expo-image-manipulator` resize back into the dep graph and ship a new TestFlight binary (Sprint B already plans the 1.0.5 cut). Resize to 1080px / 80% → file size drops from 1.4 MB to ~150-300 KB → cache miss is ~10× less painful even if URL still freshens per-second.
+2. Add `expo-image` (native module, also needs the 1.0.5 binary). It has a built-in disk cache keyed by content hash, not URL string — cache hits across remounts regardless of signed-URL freshness.
+
+Both deferrals are blocked on the same prerequisite (1.0.5 binary). When the binary ships, both lift in one polish PR.
+
 ## Stale-closed QA items (no reproduction received after 4+ hotfix sprints)
 
 Two items from Bryson's QA list were flagged as needing a screenshot before action; none arrived across Hotfix 5/6/7/8. Closing as stale so they stop reappearing in Phase A diagnostics:
