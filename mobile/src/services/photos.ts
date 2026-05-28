@@ -1,11 +1,12 @@
-import * as ImageManipulator from 'expo-image-manipulator';
 import { api } from './api';
 
-// Resize/compress targets (locked: 1080px max width, 80% JPEG). Cuts upload
-// bandwidth + S3 storage and speeds the UX, without visible quality loss for
-// chore-proof photos.
-const MAX_WIDTH = 1080;
-const JPEG_QUALITY = 0.8;
+// A-lite: no native image-processing module here. (A resize library was a
+// native module absent from the shipped TestFlight binary, so OTA-importing
+// it crashed on launch.) Compression is handled by expo-image-picker's
+// `quality` param at capture time — already in the binary. iPhone photos at
+// that quality land ~1-3 MB, well under the backend's 10 MB cap. A proper
+// 1080px downscale returns once a new binary (Sprint B 1.0.5) bundles a
+// resize module.
 
 interface UploadPhotoResponse {
   key: string;
@@ -13,23 +14,18 @@ interface UploadPhotoResponse {
 }
 
 /**
- * Resize a locally-picked image and upload it to the backend, which stores
- * it in the private Bucketeer S3 bucket and returns an opaque S3 key.
+ * Upload a locally-picked image to the backend, which stores it in the
+ * private Bucketeer S3 bucket and returns an opaque S3 key.
  *
  * Returns the KEY (not a URL) — callers persist the key in the chore
  * completion payload. The backend mints short-lived signed URLs on read.
  */
 export async function uploadPhoto(localUri: string): Promise<string> {
-  const manipulated = await ImageManipulator.manipulateAsync(
-    localUri,
-    [{ resize: { width: MAX_WIDTH } }], // width-only keeps aspect ratio
-    { compress: JPEG_QUALITY, format: ImageManipulator.SaveFormat.JPEG }
-  );
-
   const form = new FormData();
-  // React Native's FormData accepts a {uri,name,type} file object.
+  // React Native's FormData accepts a {uri,name,type} file object. The URI
+  // is the picker output directly (already quality-compressed at capture).
   form.append('photo', {
-    uri: manipulated.uri,
+    uri: localUri,
     name: 'chore-photo.jpg',
     type: 'image/jpeg',
   } as unknown as Blob);
