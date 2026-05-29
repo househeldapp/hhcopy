@@ -1,6 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import {
-  ActivityIndicator,
   View,
   Text,
   Pressable,
@@ -32,6 +31,7 @@ import {
 } from '../../../../src/components/chores';
 import {
   Avatar,
+  Button,
   ConfirmDialog,
   EmojiPicker,
   PointStepper,
@@ -99,6 +99,7 @@ export default function EditChoreScreen() {
   const chores = useChoreStore(s => s.chores);
   const choreInstances = useChoreStore(s => s.choreInstances);
   const updateChore = useChoreStore(s => s.updateChore);
+  const deleteChore = useChoreStore(s => s.deleteChore);
   const profiles = useProfileStore(s => s.profiles);
 
   const chore = chores.find(c => c.id === id);
@@ -159,6 +160,8 @@ export default function EditChoreScreen() {
   // unprompted). Starts false; the Custom pill onPress flips it true.
   const [roomCustomFocus, setRoomCustomFocus] = useState(false);
   const [categoryCustomFocus, setCategoryCustomFocus] = useState(false);
+  // QA-5 Item 4: footer delete confirmation.
+  const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
 
   // ---- Pre-fill from existing chore ----------------------------------------
   useEffect(() => {
@@ -906,24 +909,30 @@ export default function EditChoreScreen() {
             )}
           </View>
         )}
-
-        {/* ---- Save Button ---- */}
-        <Pressable
-          onPress={handleSave}
-          disabled={submitting}
-          style={({ pressed }) => [
-            styles.saveButton,
-            pressed && !submitting && styles.saveButtonPressed,
-            submitting && styles.saveButtonDisabled,
-          ]}
-        >
-          {submitting ? (
-            <ActivityIndicator size="small" color={Colors.white} />
-          ) : (
-            <Text style={styles.saveButtonText}>Save Changes</Text>
-          )}
-        </Pressable>
       </ScrollView>
+
+      {/* QA-5 Item 4: sticky footer — Save stays visible at the bottom of the
+          viewport (was the last child inside the ScrollView), with a 50/50
+          Delete alongside it, matching the QA-1 setup-editor footer. */}
+      <View style={styles.footer}>
+        <View style={styles.footerButton}>
+          <Button
+            title="Delete"
+            variant="ghost"
+            fullWidth
+            disabled={submitting}
+            onPress={() => setConfirmDeleteVisible(true)}
+          />
+        </View>
+        <View style={styles.footerButton}>
+          <Button
+            title={submitting ? 'Saving…' : 'Save Changes'}
+            fullWidth
+            disabled={submitting}
+            onPress={handleSave}
+          />
+        </View>
+      </View>
 
       <Toast
         message={toastMessage}
@@ -942,6 +951,25 @@ export default function EditChoreScreen() {
       <ChoreSchedulingExplainer
         visible={explainerVisible}
         onDismiss={() => setExplainerVisible(false)}
+      />
+      <ConfirmDialog
+        visible={confirmDeleteVisible}
+        title="Delete this chore?"
+        message="Delete this chore? This can't be undone."
+        confirmLabel="Delete"
+        cancelLabel="Keep"
+        destructive
+        onConfirm={async () => {
+          setConfirmDeleteVisible(false);
+          if (!id) return;
+          try {
+            await deleteChore(id);
+            router.back();
+          } catch (err) {
+            apiErrorAlert(err, 'Failed to delete chore');
+          }
+        }}
+        onCancel={() => setConfirmDeleteVisible(false)}
       />
       <ConfirmDialog
         visible={pendingReorder !== null}
@@ -1438,24 +1466,17 @@ const styles = StyleSheet.create({
   },
 
   // -- Save button ----------------------------------------------------------
-  saveButton: {
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.md,
-    height: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: Spacing.sm,
+  // QA-5 Item 4: sticky footer (Delete + Save, 50/50) — mirrors the setup
+  // editor footer. Lives outside the ScrollView so Save is always visible.
+  footer: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    backgroundColor: Colors.surface,
   },
-  saveButtonDisabled: {
-    opacity: 0.5,
-  },
-  saveButtonPressed: {
-    opacity: 0.7,
-  },
-  saveButtonText: {
-    fontSize: 16,
-    lineHeight: 20,
-    fontFamily: 'Nunito_600SemiBold',
-    color: Colors.white,
+  footerButton: {
+    flex: 1,
   },
 });
