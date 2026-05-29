@@ -27,7 +27,6 @@ export default function RequestDetailScreen() {
   const approveChore = useChoreStore(s => s.approveChore);
   const rejectChore = useChoreStore(s => s.rejectChore);
   const cancelInstance = useChoreStore(s => s.cancelInstance);
-  const acceptKidRequest = useChoreStore(s => s.acceptKidRequest);
   const declineKidRequest = useChoreStore(s => s.declineKidRequest);
   const profiles = useProfileStore(s => s.profiles);
 
@@ -56,7 +55,13 @@ export default function RequestDetailScreen() {
   const handleApprove = (id: string) => approveChore(id);
   const handleReject = (id: string) => rejectChore(id, '');
   const handleCancel = (id: string) => setPendingCancelId(id);
-  const handleAccept = (id: string) => acceptKidRequest(id, null);
+  // Item 13: accept now opens the points-config screen (pre-filled with
+  // this requesting kid) instead of accepting immediately with no points.
+  const handleAccept = (id: string) =>
+    router.push({
+      pathname: '/(admin)/requests/accept/[instanceId]',
+      params: { instanceId: id },
+    } as unknown as Href);
   const handleDecline = (id: string) => setPendingDeclineId(id);
 
   const handleCancelConfirm = () => {
