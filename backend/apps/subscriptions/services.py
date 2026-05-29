@@ -341,7 +341,7 @@ def _notify_trial_will_end(household: Household, *, stripe_sub: dict[str, Any]) 
     notify_admins(
         household,
         type=Notification.Type.TRIAL_ENDING,
-        title="Trial ends in 3 days",
+        title="Trial Ends In 3 Days",
         body="Your trial wraps up soon — manage your subscription in Settings.",
         data={
             "stripe_subscription_id": stripe_sub.get("id", ""),

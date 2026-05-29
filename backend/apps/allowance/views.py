@@ -118,7 +118,7 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
         notify(
             profile,
             type=Notification.Type.ALLOWANCE_PAID,
-            title="Allowance paid!",
+            title="Allowance Paid!",
             body=f"You received {payment.amount} pts{period_suffix}.",
             data={
                 "payment_id": str(payment.id),
@@ -148,7 +148,7 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
         notify(
             payment.profile,
             type=Notification.Type.ALLOWANCE_DECLINED,
-            title="Allowance declined",
+            title="Allowance Declined",
             body="Your allowance payment was declined. Contact your parent.",
             data={"payment_id": str(payment.id)},
             dedupe_key=f"allowance_payment:{payment.id}:declined",
