@@ -62,6 +62,7 @@ class TestBackfillOnboardingCompletedAt:
 
         household.refresh_from_db()
         # Stamp unchanged.
+        assert household.onboarding_completed_at is not None
         delta = abs((household.onboarding_completed_at - pre_stamp).total_seconds())
         assert delta < 1
 
@@ -102,6 +103,7 @@ class TestBackfillOnboardingCompletedAt:
         h1.refresh_from_db()
         h2.refresh_from_db()
         # h1 untouched.
+        assert h1.onboarding_completed_at is not None
         assert abs((h1.onboarding_completed_at - pre_stamp).total_seconds()) < 1
         # h2 stamped.
         assert h2.onboarding_completed_at is not None
