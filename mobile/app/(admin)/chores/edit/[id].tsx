@@ -28,6 +28,7 @@ import {
   SchedulePreview,
   ChoreStatusText,
   RotationOrderList,
+  ChoreSchedulingExplainer,
 } from '../../../../src/components/chores';
 import {
   Avatar,
@@ -149,6 +150,9 @@ export default function EditChoreScreen() {
   const [rotationMode, setRotationMode] = useState<'same' | 'rotate'>('same');
   const [submitting, setSubmitting] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // QA-5 Item 7: Schedule explainer (i) — was added to create/detail/setup
+  // in QA-2 #221 but missed here.
+  const [explainerVisible, setExplainerVisible] = useState(false);
 
   // ---- Pre-fill from existing chore ----------------------------------------
   useEffect(() => {
@@ -691,7 +695,19 @@ export default function EditChoreScreen() {
 
         {/* ---- Section 4: Schedule ---- */}
         <View style={styles.formSection}>
-          <Text style={styles.sectionTitle}>Schedule</Text>
+          <View style={styles.sectionTitleRow}>
+            <Text style={styles.sectionTitle}>Schedule</Text>
+            {/* QA-5 Item 7: tap to open the Chore Scheduling explainer
+                (recurring vs on-request) — mirrors create.tsx. */}
+            <Pressable
+              onPress={() => setExplainerVisible(true)}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="What does Schedule mean?"
+            >
+              <Ionicons name="information-circle-outline" size={18} color={Colors.textTertiary} />
+            </Pressable>
+          </View>
 
           {/* Schedule Type Segmented Control */}
           <View style={styles.segmentedControl}>
@@ -915,6 +931,10 @@ export default function EditChoreScreen() {
         title="Choose an Icon"
         selectedEmoji={icon ?? undefined}
       />
+      <ChoreSchedulingExplainer
+        visible={explainerVisible}
+        onDismiss={() => setExplainerVisible(false)}
+      />
       <ConfirmDialog
         visible={pendingReorder !== null}
         title="Reorder Assignees"
@@ -1004,6 +1024,13 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
+    marginBottom: 4,
+  },
+  // QA-5 Item 7: section title + trailing (i) info icon (Schedule).
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
     marginBottom: 4,
   },
 
