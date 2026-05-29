@@ -20,7 +20,12 @@ import {
   CHORE_ICON_CATEGORIES,
 } from '../../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
-import { EffortDots, RecurrenceConfig, SchedulePreview } from '../../../../src/components/chores';
+import {
+  EffortDots,
+  RecurrenceConfig,
+  SchedulePreview,
+  ChoreSchedulingExplainer,
+} from '../../../../src/components/chores';
 import {
   Avatar,
   Button,
@@ -207,6 +212,7 @@ export default function ChoreDetailEditScreen() {
 
   const [icon, setIcon] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
+  const [explainerVisible, setExplainerVisible] = useState(false);
   const [rotationMode, setRotationMode] = useState<'same' | 'rotate'>('same');
 
   // UI state
@@ -715,6 +721,18 @@ export default function ChoreDetailEditScreen() {
 
         {/* ▸ Schedule */}
         <AccordionSection title="Schedule">
+          {/* QA-2 #10: inline (i) icon opens the Chore Scheduling explainer. */}
+          <View style={styles.scheduleLabelRow}>
+            <Text style={styles.scheduleLabel}>Schedule type</Text>
+            <Pressable
+              onPress={() => setExplainerVisible(true)}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="What does Schedule mean?"
+            >
+              <Ionicons name="information-circle-outline" size={18} color={Colors.textTertiary} />
+            </Pressable>
+          </View>
           <View style={styles.scheduleTypeRow}>
             {(['recurring', 'on_request'] as ScheduleType[]).map(st => {
               const labels: Record<ScheduleType, string> = {
@@ -880,6 +898,10 @@ export default function ChoreDetailEditScreen() {
           setPendingReorder(null);
         }}
         onCancel={() => setPendingReorder(null)}
+      />
+      <ChoreSchedulingExplainer
+        visible={explainerVisible}
+        onDismiss={() => setExplainerVisible(false)}
       />
     </SafeAreaView>
   );
@@ -1181,6 +1203,19 @@ const styles = StyleSheet.create({
   },
 
   // -- Schedule type --------------------------------------------------------
+  // Inline section label + info icon, sits above scheduleTypeRow. QA-2 #10.
+  scheduleLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    marginBottom: Spacing.xs,
+  },
+  scheduleLabel: {
+    fontSize: 14,
+    lineHeight: 18,
+    fontFamily: 'Nunito_500Medium',
+    color: Colors.textSecondary,
+  },
   scheduleTypeRow: {
     flexDirection: 'row',
     backgroundColor: Colors.surfaceSecondary,
