@@ -227,6 +227,12 @@ export const AssignmentGrid: React.FC<AssignmentGridProps> = ({
 
   const renderExpandedDetail = (chore: Chore) => (
     <View style={styles.expandedDetail}>
+      {/* QA-5 Item 5: full chore title — the grid row name is clamped to 2
+          lines in the narrow name column, so long titles truncate. Show the
+          complete name here when the row is expanded. */}
+      <Text variant="bodySmall" weight="semiBold" style={styles.expandedTitle}>
+        {chore.name}
+      </Text>
       {chore.description ? (
         <Text variant="bodySmall">{chore.description}</Text>
       ) : (
@@ -449,6 +455,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,
     gap: Spacing.xs,
+  },
+  expandedTitle: {
+    color: Colors.textPrimary,
   },
   expandedDescriptionEmpty: {
     fontStyle: 'italic',
