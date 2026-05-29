@@ -141,10 +141,7 @@ export function DateWheelPicker({
       >
         <Ionicons name={iconName} size={20} color={Colors.textSecondary} />
         <Text
-          style={[
-            styles.valueText,
-            placeholder && !hasOpened ? styles.valueTextPlaceholder : null,
-          ]}
+          style={[styles.valueText, placeholder && !hasOpened ? styles.valueTextPlaceholder : null]}
         >
           {displayValue}
         </Text>
