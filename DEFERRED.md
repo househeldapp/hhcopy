@@ -223,3 +223,15 @@ Resolution path:
 4. Migration: existing rows with `file://` URIs are effectively dead photos; either NULL them out or backfill from device storage if any are still accessible.
 
 Estimated 1-2 day sprint. Tracked from Hotfix 7 Phase A Round 2. Out of scope until QA Wave 3 closes — admins haven't reported photo-review as a blocker yet, only as a "would be nice" carryover.
+
+---
+
+## ROOMS preset array triplicated (QA-5 Item 2)
+
+The chore `ROOMS` preset list is defined inline in three screens —
+`mobile/app/(admin)/chores/create.tsx`, `edit/[id].tsx`, and
+`detail/[id].tsx` — and must be kept in sync by hand (QA-5 added
+`'Outdoor'` to all three). Per QA-5 Decision 4 the shared-constant
+refactor was deferred to keep that change minimal. Follow-up: extract a
+single `ROOMS` (and likely `CATEGORIES`) constant into `src/constants`
+and import it in all three editors. Low risk, ~30 min.

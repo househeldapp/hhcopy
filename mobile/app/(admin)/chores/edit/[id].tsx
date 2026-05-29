@@ -1,6 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import {
-  ActivityIndicator,
   View,
   Text,
   Pressable,
@@ -28,9 +27,11 @@ import {
   SchedulePreview,
   ChoreStatusText,
   RotationOrderList,
+  ChoreSchedulingExplainer,
 } from '../../../../src/components/chores';
 import {
   Avatar,
+  Button,
   ConfirmDialog,
   EmojiPicker,
   PointStepper,
@@ -56,6 +57,7 @@ const ROOMS = [
   'Dining Room',
   'Garage',
   'Yard',
+  'Outdoor',
   'General',
   'Custom',
 ];
@@ -97,6 +99,7 @@ export default function EditChoreScreen() {
   const chores = useChoreStore(s => s.chores);
   const choreInstances = useChoreStore(s => s.choreInstances);
   const updateChore = useChoreStore(s => s.updateChore);
+  const deleteChore = useChoreStore(s => s.deleteChore);
   const profiles = useProfileStore(s => s.profiles);
 
   const chore = chores.find(c => c.id === id);
@@ -148,6 +151,17 @@ export default function EditChoreScreen() {
   const [rotationMode, setRotationMode] = useState<'same' | 'rotate'>('same');
   const [submitting, setSubmitting] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // QA-5 Item 7: Schedule explainer (i) — was added to create/detail/setup
+  // in QA-2 #221 but missed here.
+  const [explainerVisible, setExplainerVisible] = useState(false);
+  // QA-5 Item 3: only autofocus the custom room/category input when the
+  // user actively taps "Custom" — NOT when an existing chore's custom
+  // value pre-fills the field on load (that popped the keyboard
+  // unprompted). Starts false; the Custom pill onPress flips it true.
+  const [roomCustomFocus, setRoomCustomFocus] = useState(false);
+  const [categoryCustomFocus, setCategoryCustomFocus] = useState(false);
+  // QA-5 Item 4: footer delete confirmation.
+  const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
 
   // ---- Pre-fill from existing chore ----------------------------------------
   useEffect(() => {
@@ -525,6 +539,7 @@ export default function EditChoreScreen() {
                 <Pressable
                   key={r}
                   onPress={() => {
+                    if (r === 'Custom' && room !== 'Custom') setRoomCustomFocus(true);
                     setRoom(room === r ? '' : r);
                     if (r !== 'Custom') setCustomRoom('');
                   }}
@@ -542,7 +557,7 @@ export default function EditChoreScreen() {
                   placeholderTextColor={Colors.textTertiary}
                   value={customRoom}
                   onChangeText={setCustomRoom}
-                  autoFocus
+                  autoFocus={roomCustomFocus}
                 />
               </View>
             )}
@@ -556,6 +571,7 @@ export default function EditChoreScreen() {
                 <Pressable
                   key={c}
                   onPress={() => {
+                    if (c === 'Custom' && category !== 'Custom') setCategoryCustomFocus(true);
                     setCategory(category === c ? '' : c);
                     if (c !== 'Custom') setCustomCategory('');
                   }}
@@ -575,7 +591,7 @@ export default function EditChoreScreen() {
                   placeholderTextColor={Colors.textTertiary}
                   value={customCategory}
                   onChangeText={setCustomCategory}
-                  autoFocus
+                  autoFocus={categoryCustomFocus}
                 />
               </View>
             )}
@@ -690,7 +706,19 @@ export default function EditChoreScreen() {
 
         {/* ---- Section 4: Schedule ---- */}
         <View style={styles.formSection}>
-          <Text style={styles.sectionTitle}>Schedule</Text>
+          <View style={styles.sectionTitleRow}>
+            <Text style={styles.sectionTitle}>Schedule</Text>
+            {/* QA-5 Item 7: tap to open the Chore Scheduling explainer
+                (recurring vs on-request) — mirrors create.tsx. */}
+            <Pressable
+              onPress={() => setExplainerVisible(true)}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="What does Schedule mean?"
+            >
+              <Ionicons name="information-circle-outline" size={18} color={Colors.textTertiary} />
+            </Pressable>
+          </View>
 
           {/* Schedule Type Segmented Control */}
           <View style={styles.segmentedControl}>
@@ -881,24 +909,30 @@ export default function EditChoreScreen() {
             )}
           </View>
         )}
-
-        {/* ---- Save Button ---- */}
-        <Pressable
-          onPress={handleSave}
-          disabled={submitting}
-          style={({ pressed }) => [
-            styles.saveButton,
-            pressed && !submitting && styles.saveButtonPressed,
-            submitting && styles.saveButtonDisabled,
-          ]}
-        >
-          {submitting ? (
-            <ActivityIndicator size="small" color={Colors.white} />
-          ) : (
-            <Text style={styles.saveButtonText}>Save Changes</Text>
-          )}
-        </Pressable>
       </ScrollView>
+
+      {/* QA-5 Item 4: sticky footer — Save stays visible at the bottom of the
+          viewport (was the last child inside the ScrollView), with a 50/50
+          Delete alongside it, matching the QA-1 setup-editor footer. */}
+      <View style={styles.footer}>
+        <View style={styles.footerButton}>
+          <Button
+            title="Delete"
+            variant="ghost"
+            fullWidth
+            disabled={submitting}
+            onPress={() => setConfirmDeleteVisible(true)}
+          />
+        </View>
+        <View style={styles.footerButton}>
+          <Button
+            title={submitting ? 'Saving…' : 'Save Changes'}
+            fullWidth
+            disabled={submitting}
+            onPress={handleSave}
+          />
+        </View>
+      </View>
 
       <Toast
         message={toastMessage}
@@ -913,6 +947,29 @@ export default function EditChoreScreen() {
         categories={CHORE_ICON_CATEGORIES}
         title="Choose an Icon"
         selectedEmoji={icon ?? undefined}
+      />
+      <ChoreSchedulingExplainer
+        visible={explainerVisible}
+        onDismiss={() => setExplainerVisible(false)}
+      />
+      <ConfirmDialog
+        visible={confirmDeleteVisible}
+        title="Delete this chore?"
+        message="Delete this chore? This can't be undone."
+        confirmLabel="Delete"
+        cancelLabel="Keep"
+        destructive
+        onConfirm={async () => {
+          setConfirmDeleteVisible(false);
+          if (!id) return;
+          try {
+            await deleteChore(id);
+            router.back();
+          } catch (err) {
+            apiErrorAlert(err, 'Failed to delete chore');
+          }
+        }}
+        onCancel={() => setConfirmDeleteVisible(false)}
       />
       <ConfirmDialog
         visible={pendingReorder !== null}
@@ -1003,6 +1060,13 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
+    marginBottom: 4,
+  },
+  // QA-5 Item 7: section title + trailing (i) info icon (Schedule).
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
     marginBottom: 4,
   },
 
@@ -1402,24 +1466,17 @@ const styles = StyleSheet.create({
   },
 
   // -- Save button ----------------------------------------------------------
-  saveButton: {
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.md,
-    height: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: Spacing.sm,
+  // QA-5 Item 4: sticky footer (Delete + Save, 50/50) — mirrors the setup
+  // editor footer. Lives outside the ScrollView so Save is always visible.
+  footer: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    backgroundColor: Colors.surface,
   },
-  saveButtonDisabled: {
-    opacity: 0.5,
-  },
-  saveButtonPressed: {
-    opacity: 0.7,
-  },
-  saveButtonText: {
-    fontSize: 16,
-    lineHeight: 20,
-    fontFamily: 'Nunito_600SemiBold',
-    color: Colors.white,
+  footerButton: {
+    flex: 1,
   },
 });
