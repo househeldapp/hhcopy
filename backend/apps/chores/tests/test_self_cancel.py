@@ -234,7 +234,7 @@ class TestSelfCancelAuthGating:
         chore = _make_chore(household_with_kids["household"])
         instance = _make_instance(chore, household_with_kids["emma"])
 
-        assert "HTTP_X_ADMIN_TOKEN" not in auth_client._credentials  # type: ignore[attr-defined]
+        assert "HTTP_X_ADMIN_TOKEN" not in auth_client._credentials
 
         resp = auth_client.post(
             f"/api/chores/instances/{instance.id}/self-cancel/",
