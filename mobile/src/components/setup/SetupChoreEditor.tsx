@@ -38,6 +38,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Sentry from '@sentry/react-native';
 
 import { BorderRadius, CHORE_ICON_CATEGORIES, Colors, Spacing } from '../../constants';
 import {
@@ -159,6 +160,18 @@ export function SetupChoreEditor({
     setError(null);
   }, [visible, initial]);
 
+  // QA-6 Issue 4 (telemetry only): breadcrumb the editor open/close so the
+  // intermittent "freeze after selecting a chore" is diagnosable from
+  // Sentry. No behavioural change.
+  useEffect(() => {
+    Sentry.addBreadcrumb({
+      category: 'setup.chore-editor',
+      message: visible ? 'editor opened' : 'editor closed',
+      level: 'info',
+      data: { mode: initial ? (canDelete ? 'edit' : 'customize') : 'blank' },
+    });
+  }, [visible, initial, canDelete]);
+
   const dayPickerVisible = scheduleType === 'recurring' && recurrencePattern === 'weekly';
   const monthPickerVisible = scheduleType === 'recurring' && recurrencePattern === 'monthly';
   const dailyCaptionVisible = scheduleType === 'recurring' && recurrencePattern === 'daily';
@@ -216,6 +229,11 @@ export function SetupChoreEditor({
       room: initial?.room ?? 'General',
       category: initial?.category ?? 'General',
     };
+    Sentry.addBreadcrumb({
+      category: 'setup.chore-editor',
+      message: 'chore saved',
+      level: 'info',
+    });
     onSave(draft);
   };
 
