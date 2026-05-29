@@ -40,6 +40,67 @@ jest.mock('expo-notifications', () => ({
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
 
+// axios — its fetch adapter crashes on jest's expo-streams polyfill
+// ("Cannot cancel a stream that already has a reader") the moment
+// src/services/api.ts imports it. Stub a no-op instance (with the
+// interceptor + verb surface api.ts wires up at module load) so any
+// test that transitively imports the stores/api can mount.
+jest.mock('axios', () => {
+  const instance = {
+    interceptors: {
+      request: { use: jest.fn() },
+      response: { use: jest.fn() },
+    },
+    get: jest.fn(() => Promise.resolve({ data: {} })),
+    post: jest.fn(() => Promise.resolve({ data: {} })),
+    put: jest.fn(() => Promise.resolve({ data: {} })),
+    patch: jest.fn(() => Promise.resolve({ data: {} })),
+    delete: jest.fn(() => Promise.resolve({ data: {} })),
+    defaults: { headers: { common: {} } },
+  };
+  const mockAxios = {
+    create: () => instance,
+    post: jest.fn(() => Promise.resolve({ data: {} })),
+    isAxiosError: () => false,
+  };
+  return { __esModule: true, default: mockAxios, isAxiosError: () => false };
+});
+
+// react-native-reanimated + react-native-draggable-flatlist — both pull
+// the Worklets native module, which isn't initialized in jest. The setup
+// chore editor imports the chores barrel (→ RotationOrderList →
+// draggable-flatlist), so stub them. Reanimated ships a jest mock;
+// draggable-flatlist is stubbed to passthrough decorators + a null list.
+jest.mock('react-native-reanimated', () => jest.requireActual('react-native-reanimated/mock'));
+jest.mock('react-native-draggable-flatlist', () => {
+  const passthrough = ({ children }: any) => children;
+  return {
+    __esModule: true,
+    default: () => null,
+    ScaleDecorator: passthrough,
+    ShadowDecorator: passthrough,
+    OpacityDecorator: passthrough,
+    NestableScrollContainer: passthrough,
+    NestableDraggableFlatList: () => null,
+  };
+});
+
+// react-native-safe-area-context — render SafeAreaView/Provider as plain
+// passthroughs and return zero insets. RNModal spins up a separate native
+// window whose SafeAreaInsetsContext doesn't resolve in jsdom, so the real
+// provider would hang on first measure. Keeps the setup-editor modals
+// (wrapped in PortalSafeModal → SafeAreaProvider) renderable in tests.
+jest.mock('react-native-safe-area-context', () => {
+  const actual = jest.requireActual('react-native-safe-area-context');
+  const ReactNative = jest.requireActual('react-native');
+  return {
+    ...actual,
+    SafeAreaProvider: ({ children }: any) => children,
+    SafeAreaView: ReactNative.View,
+    useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  };
+});
+
 // expo-router — light navigation mock. Screens under test can read these
 // and assert push/replace/back were called.
 jest.mock('expo-router', () => ({

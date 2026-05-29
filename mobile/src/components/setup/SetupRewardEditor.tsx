@@ -3,8 +3,16 @@
  * the reward tap-to-edit flow (Phase 3 hotfix 7, Item 3).
  *
  * Same shape as SetupChoreEditor (sibling) but narrower — rewards
- * don't have a schedule. Fields: name, icon, price (points),
- * unlimited-or-monthly limit toggle.
+ * don't have a schedule. Fields: name, description, icon, price
+ * (points), redemption-limit period + count.
+ *
+ * QA-3 Item 7: the limit period now offers the full in-app set
+ * (Unlimited / Daily / Weekly / Monthly / Yearly) rather than the old
+ * Unlimited-or-Monthly toggle, and an optional multiline description
+ * was added. requires_approval=true / requires_scheduling=false remain
+ * hardcoded — an intentional onboarding simplification (scheduling +
+ * per-user pricing + image upload stay in the post-signup admin editor;
+ * see QA3_SETUP_PARITY_AUDIT.md "Design Decisions").
  *
  * Save validation: name non-empty, price > 0.
  */
@@ -46,12 +54,26 @@ interface SetupRewardEditorProps {
   onClose: () => void;
 }
 
-type LimitMode = 'unlimited' | 'monthly';
+// Full in-app limit-period set (mirrors mocks/rewards LimitPeriod and the
+// (admin)/rewards editor). 'unlimited' is an explicit enum value, not
+// null; limit_count is ignored (sent as 0) when unlimited.
+type LimitPeriod = NonNullable<SetupReward['limit_period']>;
 
-const LIMIT_OPTIONS: { value: LimitMode; label: string }[] = [
+const LIMIT_OPTIONS: { value: LimitPeriod; label: string }[] = [
   { value: 'unlimited', label: 'Unlimited' },
-  { value: 'monthly', label: 'Monthly cap' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'yearly', label: 'Yearly' },
 ];
+
+// "Times per <unit>" caption for the count field, per selected period.
+const PERIOD_UNIT: Record<Exclude<LimitPeriod, 'unlimited'>, string> = {
+  daily: 'day',
+  weekly: 'week',
+  monthly: 'month',
+  yearly: 'year',
+};
 
 // Phase 3 hotfix 10 Item 4: KeyboardDoneAccessory + inputAccessoryViewID
 // don't work through the RNModal native-window boundary on iOS — the
@@ -69,9 +91,10 @@ export function SetupRewardEditor({
   onClose,
 }: SetupRewardEditorProps) {
   const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
   const [icon, setIcon] = useState('🎁');
   const [priceStr, setPriceStr] = useState('');
-  const [limitMode, setLimitMode] = useState<LimitMode>('unlimited');
+  const [limitPeriod, setLimitPeriod] = useState<LimitPeriod>('unlimited');
   const [limitCountStr, setLimitCountStr] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
@@ -97,21 +120,23 @@ export function SetupRewardEditor({
     if (!visible) return;
     if (initial) {
       setName(initial.name ?? '');
+      setDescription(initial.description ?? '');
       setIcon(initial.icon || '🎁');
       setPriceStr(initial.price > 0 ? String(initial.price) : '');
       const lp = initial.limit_period;
       if (lp && lp !== 'unlimited') {
-        setLimitMode('monthly');
+        setLimitPeriod(lp);
         setLimitCountStr(initial.limit_count ? String(initial.limit_count) : '');
       } else {
-        setLimitMode('unlimited');
+        setLimitPeriod('unlimited');
         setLimitCountStr('');
       }
     } else {
       setName('');
+      setDescription('');
       setIcon('🎁');
       setPriceStr('');
-      setLimitMode('unlimited');
+      setLimitPeriod('unlimited');
       setLimitCountStr('');
     }
     setError(null);
@@ -130,13 +155,14 @@ export function SetupRewardEditor({
     }
     const draft: SetupRewardDraft = {
       name: trimmed,
+      description: description.trim() || undefined,
       icon,
       price,
       requires_approval: true,
       requires_scheduling: false,
-      limit_period: limitMode,
+      limit_period: limitPeriod,
       limit_count:
-        limitMode === 'monthly' ? Math.max(0, parseInt(limitCountStr || '0', 10) || 0) : 0,
+        limitPeriod === 'unlimited' ? 0 : Math.max(0, parseInt(limitCountStr || '0', 10) || 0),
     };
     onSave(draft);
   };
@@ -210,6 +236,21 @@ export function SetupRewardEditor({
                 />
               </View>
 
+              {/* QA-3 Item 7: optional multiline description, matching the
+                  in-app reward editor's Description field. */}
+              <View style={styles.fieldGroup}>
+                <Text variant="caption" color={Colors.textSecondary}>
+                  Description (optional)
+                </Text>
+                <TextInput
+                  value={description}
+                  onChangeText={setDescription}
+                  placeholder="Add details kids will see"
+                  autoCapitalize="sentences"
+                  multiline
+                />
+              </View>
+
               <View style={styles.fieldGroup}>
                 <Text variant="caption" color={Colors.textSecondary}>
                   Cost (points)
@@ -228,16 +269,17 @@ export function SetupRewardEditor({
                 </Text>
                 <SegmentedToggle
                   options={LIMIT_OPTIONS}
-                  value={limitMode}
-                  onChange={setLimitMode}
+                  value={limitPeriod}
+                  onChange={setLimitPeriod}
+                  size="sm"
                   fullWidth
                 />
               </View>
 
-              {limitMode === 'monthly' ? (
+              {limitPeriod !== 'unlimited' ? (
                 <View style={styles.fieldGroup}>
                   <Text variant="caption" color={Colors.textSecondary}>
-                    Times per month
+                    Times per {PERIOD_UNIT[limitPeriod]}
                   </Text>
                   <TextInput
                     value={limitCountStr}

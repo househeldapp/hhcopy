@@ -50,6 +50,13 @@ const PERIOD_OPTIONS: { value: Period; label: string }[] = [
   { value: 'daily', label: 'Daily' },
 ];
 
+// QA-3 Item 8: payout-day pickers. Index 0 = Monday to match the backend
+// AllowanceConfig.day_of_week convention (mocks/allowance: "0=Mon") and
+// the in-app (admin)/allowance/settings.tsx picker. Month grid stops at
+// 28 to dodge the 30/31 short-month edge cases, same as the in-app grid.
+const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
+
 export default function SetupAllowanceScreen() {
   const router = useRouter();
   const members = useSetupStore(s => s.members);
@@ -78,6 +85,23 @@ export default function SetupAllowanceScreen() {
     return seed;
   });
   const [autoPayout, setAutoPayout] = useState(allowance.auto_payout ?? false);
+  // QA-3 Item 8: payout-day state. day_of_week defaults to Monday (0);
+  // monthly days seed from saved config or default to the 1st (mirrors
+  // the in-app editor's [1] default + min-1 invariant below).
+  const [dayOfWeek, setDayOfWeek] = useState<number>(allowance.day_of_week ?? 0);
+  const [monthlyDays, setMonthlyDays] = useState<number[]>(
+    allowance.monthly_days && allowance.monthly_days.length > 0 ? allowance.monthly_days : [1]
+  );
+
+  const toggleMonthDay = useCallback((day: number) => {
+    setMonthlyDays(prev => {
+      if (prev.includes(day)) {
+        // Min-1 guard: monthly distribution must fire on at least one day.
+        return prev.length > 1 ? prev.filter(d => d !== day) : prev;
+      }
+      return [...prev, day].sort((a, b) => a - b);
+    });
+  }, []);
 
   // The stored string in `amounts` is ALWAYS points. When dollarsMode
   // is on, render it as dollars; persist back through dollarsToPoints
@@ -124,10 +148,15 @@ export default function SetupAllowanceScreen() {
         period,
         auto_payout: autoPayout,
         per_user_amounts,
+        // QA-3 Item 8: surface the payout day so the backend stops
+        // silently defaulting to Monday / the 1st. day_of_week only
+        // matters for weekly; monthly_days only for monthly.
+        day_of_week: dayOfWeek,
+        monthly_days: period === 'monthly' ? monthlyDays : [],
       },
     });
     router.push('/(setup)/review' as Href);
-  }, [enabled, period, amounts, autoPayout, patch, router]);
+  }, [enabled, period, amounts, autoPayout, dayOfWeek, monthlyDays, patch, router]);
 
   // Phase 3 hotfix 9 Item 5: explicit "Set up later" skip button per
   // Bryson's spec. Routes forward the same as Continue-with-toggle-off
@@ -193,6 +222,72 @@ export default function SetupAllowanceScreen() {
                     fullWidth
                   />
                 </View>
+
+                {/* QA-3 Item 8: weekly → pick the payout day; monthly →
+                    pick day(s) of the month. Mirrors the in-app
+                    (admin)/allowance/settings.tsx pickers. Daily needs no
+                    picker (pays every day). */}
+                {period === 'weekly' ? (
+                  <View style={styles.fieldGroup}>
+                    <Text variant="caption" color={Colors.textSecondary}>
+                      Pay out on
+                    </Text>
+                    <View style={styles.dayRow}>
+                      {DAYS_OF_WEEK.map((day, idx) => {
+                        const selected = dayOfWeek === idx;
+                        return (
+                          <Pressable
+                            key={day}
+                            style={[styles.dayPill, selected && styles.dayPillActive]}
+                            onPress={() => setDayOfWeek(idx)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Pay out on ${day}`}
+                            accessibilityState={{ selected }}
+                          >
+                            <Text
+                              variant="caption"
+                              weight={selected ? 'semiBold' : 'medium'}
+                              color={selected ? Colors.surface : Colors.textPrimary}
+                            >
+                              {day.slice(0, 3)}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ) : null}
+
+                {period === 'monthly' ? (
+                  <View style={styles.fieldGroup}>
+                    <Text variant="caption" color={Colors.textSecondary}>
+                      Pay out on day(s) of the month
+                    </Text>
+                    <View style={styles.monthGrid}>
+                      {MONTH_DAYS.map(day => {
+                        const selected = monthlyDays.includes(day);
+                        return (
+                          <Pressable
+                            key={day}
+                            style={[styles.monthCell, selected && styles.monthCellActive]}
+                            onPress={() => toggleMonthDay(day)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Toggle day ${day}`}
+                            accessibilityState={{ selected }}
+                          >
+                            <Text
+                              variant="caption"
+                              weight={selected ? 'semiBold' : 'medium'}
+                              color={selected ? Colors.surface : Colors.textPrimary}
+                            >
+                              {day}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ) : null}
 
                 <View style={styles.fieldGroup}>
                   <View style={styles.amountHeaderRow}>
@@ -300,6 +395,44 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  // QA-3 Item 8: weekly day pills + monthly day grid. Mirrors the
+  // SetupChoreEditor weekly/monthly pickers for visual consistency.
+  dayRow: {
+    flexDirection: 'row',
+    gap: Spacing.xs,
+    flexWrap: 'wrap',
+  },
+  dayPill: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.circle,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    minWidth: 44,
+    alignItems: 'center',
+  },
+  dayPillActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  monthGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  monthCell: {
+    width: 36,
+    height: 36,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthCellActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
   },
   amountRow: {
     flexDirection: 'row',
