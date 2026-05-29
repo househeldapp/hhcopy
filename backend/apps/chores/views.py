@@ -219,7 +219,7 @@ class ChoreViewSet(viewsets.ModelViewSet):
             notify(
                 profile,
                 type=Notification.Type.CHORE_REQUEST_ASSIGNED,
-                title="New chore request",
+                title="New Chore Request",
                 body=f"You've been asked to do: {chore.name}",
                 data={"chore_instance_id": str(instance.id), "chore_id": str(chore.id)},
             )
@@ -280,7 +280,7 @@ class ChoreViewSet(viewsets.ModelViewSet):
         notify_admins(
             chore.household,
             type=Notification.Type.CHORE_REQUEST_RECEIVED,
-            title="New chore request",
+            title="New Chore Request",
             body=f"{profile.name} wants to do: {chore.name}",
             data={"chore_instance_id": str(instance.id), "chore_id": str(chore.id)},
         )
@@ -437,7 +437,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             notify_admins(
                 instance.chore.household,
                 type=Notification.Type.CHORE_PENDING,
-                title="Chore awaiting approval",
+                title="Chore Awaiting Approval",
                 body=f"{instance.assigned_to.name} completed '{instance.chore.name}'",
                 data={"chore_instance_id": str(instance.id)},
                 dedupe_key=f"chore_instance:{instance.id}:pending",
@@ -545,7 +545,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         notify(
             profile,
             type=Notification.Type.CHORE_APPROVED,
-            title="Chore approved!",
+            title="Chore Approved!",
             body=f"You earned {instance.xp_awarded} pts for {instance.chore.name}",
             data={"chore_instance_id": str(instance.id)},
             dedupe_key=f"chore_instance:{instance.id}:approved",
@@ -554,7 +554,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             notify(
                 profile,
                 type=Notification.Type.BADGE_EARNED,
-                title="New badge!",
+                title="New Badge!",
                 body=f"You earned a tier {summary['tier_reached']} badge on {instance.chore.name}",
                 data={"chore_id": str(instance.chore.id), "tier": summary["tier_reached"]},
             )
@@ -562,7 +562,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             notify(
                 profile,
                 type=Notification.Type.LEVEL_UP,
-                title="Level up!",
+                title="Level Up!",
                 body=f"You reached level {summary['new_level']}",
                 data={"level": summary["new_level"]},
             )
@@ -641,7 +641,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         notify(
             instance.assigned_to,
             type=Notification.Type.CHORE_REQUEST_ACCEPTED,
-            title="Request accepted",
+            title="Request Accepted",
             body=f"You can now do: {instance.chore.name}",
             data={"chore_instance_id": str(instance.id)},
         )
@@ -660,7 +660,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         notify(
             profile,
             type=Notification.Type.CHORE_REQUEST_DECLINED,
-            title="Request declined",
+            title="Request Declined",
             body=feedback or f"Your request for '{chore_name}' was declined",
             data={"chore_name": chore_name},
         )
@@ -677,7 +677,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         notify(
             instance.assigned_to,
             type=Notification.Type.CHORE_REJECTED,
-            title="Chore needs redo",
+            title="Chore Needs Redo",
             body=instance.rejection_feedback or f"{instance.chore.name} was rejected",
             data={"chore_instance_id": str(instance.id)},
             dedupe_key=f"chore_instance:{instance.id}:rejected",

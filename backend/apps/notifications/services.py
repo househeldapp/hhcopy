@@ -127,7 +127,7 @@ def create_on_request_reminders() -> int:
         notify_admins(
             chore.household,
             type=Notification.Type.ON_REQUEST_REMINDER,
-            title="On-request chore available",
+            title="On-Request Chore Available",
             body=f"{chore.name} is ready to be requested.",
             data={"chore_id": str(chore.id), "chore_name": chore.name},
         )
