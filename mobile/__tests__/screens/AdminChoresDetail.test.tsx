@@ -67,4 +67,12 @@ describe('ChoreDetailEditScreen — custom-room autofocus gating (QA-5 Item 3)',
     // (no unprompted keyboard). Gated on a real Custom-pill tap.
     expect(input.props.autoFocus).toBeFalsy();
   });
+
+  // QA-6 Issue 2: the Schedule explainer (i) existed but lived in a
+  // collapsed-by-default accordion, so it wasn't visible at rest. The
+  // Schedule section now defaults open → the (i) renders on mount.
+  it('shows the Schedule (i) explainer trigger at mount (Schedule open)', () => {
+    render(<ChoreDetailEditScreen />);
+    expect(screen.getByLabelText('What does Schedule mean?')).toBeTruthy();
+  });
 });
