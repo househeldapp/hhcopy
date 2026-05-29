@@ -54,6 +54,7 @@ const ROOMS = [
   'Dining Room',
   'Garage',
   'Yard',
+  'Outdoor',
   'General',
   'Custom',
 ];
@@ -191,6 +192,11 @@ export default function ChoreDetailEditScreen() {
   const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
   const [customCategory, setCustomCategory] = useState('');
+  // QA-5 Item 3: autofocus the custom input only on a user-initiated
+  // "Custom" tap, not when a pre-existing custom value loads (which popped
+  // the keyboard unprompted on open).
+  const [roomCustomFocus, setRoomCustomFocus] = useState(false);
+  const [categoryCustomFocus, setCategoryCustomFocus] = useState(false);
   const [effortLevel, setEffortLevel] = useState<1 | 2 | 3>(2);
   const [rewardPoints, setRewardPoints] = useState(15);
   const [requiresPhoto, setRequiresPhoto] = useState(false);
@@ -489,6 +495,7 @@ export default function ChoreDetailEditScreen() {
                 <Pressable
                   key={r}
                   onPress={() => {
+                    if (r === 'Custom' && room !== 'Custom') setRoomCustomFocus(true);
                     setRoom(room === r ? '' : r);
                     if (r !== 'Custom') setCustomRoom('');
                   }}
@@ -507,7 +514,7 @@ export default function ChoreDetailEditScreen() {
                 placeholderTextColor={Colors.textTertiary}
                 value={customRoom}
                 onChangeText={setCustomRoom}
-                autoFocus
+                autoFocus={roomCustomFocus}
               />
             </View>
           )}
@@ -519,6 +526,7 @@ export default function ChoreDetailEditScreen() {
                 <Pressable
                   key={c}
                   onPress={() => {
+                    if (c === 'Custom' && category !== 'Custom') setCategoryCustomFocus(true);
                     setCategory(category === c ? '' : c);
                     if (c !== 'Custom') setCustomCategory('');
                   }}
@@ -539,7 +547,7 @@ export default function ChoreDetailEditScreen() {
                 placeholderTextColor={Colors.textTertiary}
                 value={customCategory}
                 onChangeText={setCustomCategory}
-                autoFocus
+                autoFocus={categoryCustomFocus}
               />
             </View>
           )}
