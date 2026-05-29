@@ -15,9 +15,16 @@
  *     custom-rules validation philosophy)
  *
  * Deliberately narrower than (admin)/chores/create.tsx — no assignees,
- * no checklist, no rotation, no points stepper. setup auth context
- * doesn't have profiles populated yet and chore-detail customization
- * is reachable in the admin form post-signup.
+ * no checklist, no rotation. setup auth context doesn't have profiles
+ * populated yet and chore-detail customization (description, room,
+ * category, schedule depth) is reachable in the admin form post-signup.
+ *
+ * QA-3 Item 3: reward points are now editable here via PointStepper,
+ * matching the in-app editor's DIRECT-entry model (points are
+ * independent of effort — the effort segment is a difficulty label, it
+ * does NOT derive points). Previously points were silently hardcoded to
+ * 5 regardless of effort. requires_approval follows points > 0, exactly
+ * as (admin)/chores/create.tsx derives it.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -37,6 +44,7 @@ import {
   Button,
   ConfirmDialog,
   EmojiPicker,
+  PointStepper,
   PortalSafeModal,
   SegmentedToggle,
   Text,
@@ -101,6 +109,11 @@ export function SetupChoreEditor({
   const [name, setName] = useState('');
   const [icon, setIcon] = useState<string>('📋');
   const [effort, setEffort] = useState<EffortKey>('2');
+  // QA-3 Item 3: directly-entered reward points. Default 0 mirrors the
+  // in-app create form (admin/chores/create.tsx) where rewardPoints
+  // starts at 0; preset-derived drafts seed from the template's
+  // suggestedPoints (see chores.tsx templateToDraft).
+  const [rewardPoints, setRewardPoints] = useState(0);
   const [scheduleType, setScheduleType] = useState<ScheduleType>('recurring');
   const [recurrencePattern, setRecurrencePattern] = useState<RecurrencePattern>('weekly');
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
@@ -123,6 +136,7 @@ export function SetupChoreEditor({
       setIcon(initial.icon || '📋');
       const eff = String(initial.effort_level ?? 2) as EffortKey;
       setEffort(eff === '1' || eff === '3' ? eff : '2');
+      setRewardPoints(typeof initial.reward_points === 'number' ? initial.reward_points : 0);
       setScheduleType(initial.schedule_type === 'on_request' ? 'on_request' : 'recurring');
       const pattern = (initial.recurrence_pattern ?? '') as string;
       if (pattern === 'daily' || pattern === 'weekly' || pattern === 'monthly') {
@@ -136,6 +150,7 @@ export function SetupChoreEditor({
       setName('');
       setIcon('📋');
       setEffort('2');
+      setRewardPoints(0);
       setScheduleType('recurring');
       setRecurrencePattern('weekly');
       setRecurrenceDays([]);
@@ -186,9 +201,12 @@ export function SetupChoreEditor({
       name: trimmed,
       icon,
       effort_level: parseInt(effort, 10),
-      reward_points: initial?.reward_points ?? 5,
+      // QA-3 Item 3: send the user-entered points (was hardcoded 5).
+      // requires_approval tracks points > 0, matching the in-app
+      // create/edit derivation (requiresApproval = rewardPoints > 0).
+      reward_points: rewardPoints,
       requires_photo: false,
-      requires_approval: true,
+      requires_approval: rewardPoints > 0,
       schedule_type: scheduleType,
       recurrence_pattern: scheduleType === 'recurring' ? recurrencePattern : '',
       recurrence_days:
@@ -282,6 +300,16 @@ export function SetupChoreEditor({
                   onChange={setEffort}
                   fullWidth
                 />
+              </View>
+
+              {/* QA-3 Item 3: reward points — direct entry via the shared
+                  PointStepper (same control the in-app editor uses), so
+                  points no longer silently default to 5. */}
+              <View style={styles.fieldGroup}>
+                <Text variant="caption" color={Colors.textSecondary}>
+                  Reward points
+                </Text>
+                <PointStepper value={rewardPoints} onChange={setRewardPoints} />
               </View>
 
               <View style={styles.fieldGroup}>

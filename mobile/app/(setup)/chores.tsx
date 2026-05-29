@@ -44,9 +44,13 @@ function templateToDraft(template: ChoreTemplate): SetupChoreDraft {
     name: template.name,
     icon: template.icon,
     effort_level: template.suggestedEffort,
-    reward_points: 5,
+    // QA-3 Item 3: carry the template's suggested points through instead
+    // of a hardcoded 5; the editor's PointStepper lets the parent adjust.
+    // requires_approval follows points > 0 (mirrors the in-app editor),
+    // finalized in SetupChoreEditor.handleSave on save.
+    reward_points: template.suggestedPoints,
     requires_photo: false,
-    requires_approval: true,
+    requires_approval: template.suggestedPoints > 0,
     schedule_type: template.defaultScheduleType ?? 'recurring',
     // Blank schedule by default per spec Item 2(e). User must pick
     // pattern + days in the editor before Save accepts.
