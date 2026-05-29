@@ -449,13 +449,19 @@ export function SetupChoreEditor({
               </View>
             </View>
           </KeyboardAvoidingView>
+
+          {/* QA-6 Issue 1: the explainer must be a DESCENDANT of the
+              editor's PortalSafeModal. On iOS PortalSafeModal is a native
+              RN.Modal; a sibling modal rendered outside it can't present
+              over the open editor (it stacked fine on web's overlay, which
+              hid the bug). Nested here it presents within the same native
+              window — matches the working create.tsx behaviour. */}
+          <ChoreSchedulingExplainer
+            visible={explainerVisible}
+            onDismiss={() => setExplainerVisible(false)}
+          />
         </SafeAreaView>
       </PortalSafeModal>
-
-      <ChoreSchedulingExplainer
-        visible={explainerVisible}
-        onDismiss={() => setExplainerVisible(false)}
-      />
 
       <EmojiPicker
         visible={emojiPickerVisible}
