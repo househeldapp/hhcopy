@@ -8,23 +8,25 @@
  *      editor with the stored customized values.
  *   2. "Suggested" — presets from choreTemplates that aren't already
  *      added by name. Tap → open the editor with template-derived
- *      defaults; first tap of the editor lifetime shows the explainer
- *      popup (one-shot per install via SecureStore).
+ *      defaults.
  *
  * Saving in the editor either pushes a new chore (preset-add path) or
  * patches the existing entry in place (re-edit path). Continue is
  * gated on having ≥1 chore added (Item 2g).
+ *
+ * QA-2 #10: the "Scheduled vs on-request" explainer popup previously
+ * one-shot fired here on first preset tap; it's now triggered by an (i)
+ * info icon inside the chore editors via ChoreSchedulingExplainer.
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as SecureStore from 'expo-secure-store';
 import { Href, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
-import { Button, ConfirmDialog, EmojiIcon, PortalSafeModal, Text } from '../../src/components/ui';
+import { Button, ConfirmDialog, EmojiIcon, Text } from '../../src/components/ui';
 import {
   SetupChoreEditor,
   type SetupChoreDraft,
@@ -32,26 +34,6 @@ import {
 import { choreTemplates, type ChoreTemplate } from '../../src/mocks/choreTemplates';
 import type { SetupChore } from '../../src/services/setup';
 import { useSetupStore } from '../../src/stores';
-
-const EXPLAINER_SEEN_KEY = 'hh_setup_chore_explainer_seen';
-
-const isWeb = Platform.OS === 'web';
-
-async function getExplainerSeen(): Promise<boolean> {
-  if (isWeb) {
-    if (typeof window === 'undefined') return false;
-    return window.localStorage.getItem(EXPLAINER_SEEN_KEY) === '1';
-  }
-  return (await SecureStore.getItemAsync(EXPLAINER_SEEN_KEY)) === '1';
-}
-
-async function setExplainerSeen(): Promise<void> {
-  if (isWeb) {
-    if (typeof window !== 'undefined') window.localStorage.setItem(EXPLAINER_SEEN_KEY, '1');
-    return;
-  }
-  await SecureStore.setItemAsync(EXPLAINER_SEEN_KEY, '1');
-}
 
 const ALL_TEMPLATES: { category: string; template: ChoreTemplate }[] = Object.entries(
   choreTemplates
@@ -83,7 +65,6 @@ export default function SetupChores() {
   const [editorVisible, setEditorVisible] = useState(false);
   const [editorInitial, setEditorInitial] = useState<SetupChoreDraft | null>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [explainerVisible, setExplainerVisible] = useState(false);
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
 
   // Suggested = templates that aren't already in setupStore.chores
@@ -102,25 +83,17 @@ export default function SetupChores() {
     [chores]
   );
 
-  const openEditorForPreset = useCallback(async (template: ChoreTemplate) => {
-    // First-time explainer check (Item 2f). One-shot per install.
-    const seen = await getExplainerSeen();
+  // QA-2 #10: removed the one-shot first-preset-tap trigger that opened
+  // a "Scheduled vs on-request" explainer over the setup list page. The
+  // explainer is now user-triggered from inside the chore editors via
+  // an (i) info icon next to the Schedule Type toggle — see
+  // ChoreSchedulingExplainer. The getExplainerSeen / setExplainerSeen
+  // storage helpers are retained but unused (dormant for rollback).
+  const openEditorForPreset = useCallback((template: ChoreTemplate) => {
     setEditorInitial(templateToDraft(template));
     setEditingIndex(null);
-    if (!seen) {
-      setExplainerVisible(true);
-      // editor opens after explainer dismiss
-      return;
-    }
     setEditorVisible(true);
   }, []);
-
-  const handleExplainerDismiss = useCallback(async () => {
-    await setExplainerSeen();
-    setExplainerVisible(false);
-    // The user tapped a preset → we stashed the draft → now show the editor.
-    if (editorInitial) setEditorVisible(true);
-  }, [editorInitial]);
 
   const handleEditorSave = useCallback(
     (draft: SetupChoreDraft) => {
@@ -287,27 +260,6 @@ export default function SetupChores() {
         }}
       />
 
-      <PortalSafeModal visible={explainerVisible} onRequestClose={handleExplainerDismiss}>
-        <View style={styles.explainerBody}>
-          <Ionicons
-            name="information-circle"
-            size={40}
-            color={Colors.primary}
-            style={styles.explainerIcon}
-          />
-          <Text variant="h3" style={styles.explainerTitle}>
-            Scheduled vs on-request
-          </Text>
-          <Text variant="body" color={Colors.textSecondary} style={styles.explainerCopy}>
-            <Text weight="semiBold">Scheduled</Text> chores happen on the days you pick (e.g. Make
-            Bed every weekday morning).{'\n\n'}
-            <Text weight="semiBold">On-request</Text> chores only show up when someone needs them
-            (e.g. Take Out Trash — done whenever the bin is full).
-          </Text>
-          <Button title="Got it" onPress={handleExplainerDismiss} fullWidth />
-        </View>
-      </PortalSafeModal>
-
       <ConfirmDialog
         visible={confirmDeleteIdx !== null}
         title="Remove this chore?"
@@ -419,20 +371,5 @@ const styles = StyleSheet.create({
   },
   summary: {
     textAlign: 'center',
-  },
-  explainerBody: {
-    padding: Spacing.md,
-    gap: Spacing.sm,
-    alignItems: 'center',
-  },
-  explainerIcon: {
-    alignSelf: 'center',
-  },
-  explainerTitle: {
-    textAlign: 'center',
-  },
-  explainerCopy: {
-    textAlign: 'center',
-    paddingHorizontal: Spacing.sm,
   },
 });

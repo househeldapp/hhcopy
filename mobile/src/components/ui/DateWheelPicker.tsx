@@ -11,6 +11,17 @@ interface DateWheelPickerProps {
   label: string;
   minimumDate?: Date;
   maximumDate?: Date;
+  // Fires the first time the user expands the inline picker. Lets callers
+  // gate "user explicitly engaged with the picker" — useful when the
+  // default value might already match the user's actual answer (e.g. a
+  // kid's birthday matching the placeholder default would otherwise never
+  // produce an `onChange` event since the wheel doesn't move). QA-2 #5.
+  onOpen?: () => void;
+  // Optional placeholder rendered when caller wants to defer showing
+  // the formatted value until first interaction. When provided AND the
+  // user hasn't engaged yet (showPicker has never been true), this is
+  // shown instead of the formatted date. QA-2 #5.
+  placeholder?: string;
 }
 
 function formatDate(date: Date): string {
@@ -36,8 +47,14 @@ export function DateWheelPicker({
   label,
   minimumDate,
   maximumDate,
+  onOpen,
+  placeholder,
 }: DateWheelPickerProps) {
   const [showPicker, setShowPicker] = useState(false);
+  // Tracks whether the user has expanded the picker at least once. Used
+  // to swap the placeholder for the formatted value and to fire onOpen
+  // exactly once per mount (QA-2 #5).
+  const [hasOpened, setHasOpened] = useState(false);
 
   const handleChange = (_event: DateTimePickerEvent, date?: Date) => {
     if (Platform.OS === 'android') {
@@ -49,6 +66,11 @@ export function DateWheelPicker({
   };
 
   const formattedValue = mode === 'date' ? formatDate(value) : formatTime(value);
+  // When a placeholder is provided AND the user hasn't engaged yet, show
+  // the placeholder instead of the default-value-formatted string. This
+  // makes "no input yet" visually distinct from "user picked the default
+  // intentionally" (QA-2 #5).
+  const displayValue = placeholder && !hasOpened ? placeholder : formattedValue;
   const iconName = mode === 'date' ? 'calendar-outline' : 'time-outline';
 
   // On web, use a native HTML input — the RN datetimepicker has no usable
@@ -109,11 +131,20 @@ export function DateWheelPicker({
         style={styles.pressable}
         onPress={() => {
           LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-          setShowPicker(!showPicker);
+          const opening = !showPicker;
+          setShowPicker(opening);
+          if (opening && !hasOpened) {
+            setHasOpened(true);
+            onOpen?.();
+          }
         }}
       >
         <Ionicons name={iconName} size={20} color={Colors.textSecondary} />
-        <Text style={styles.valueText}>{formattedValue}</Text>
+        <Text
+          style={[styles.valueText, placeholder && !hasOpened ? styles.valueTextPlaceholder : null]}
+        >
+          {displayValue}
+        </Text>
         <Ionicons
           name={showPicker ? 'chevron-up' : 'chevron-down'}
           size={16}
@@ -162,6 +193,9 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textPrimary,
     flex: 1,
+  },
+  valueTextPlaceholder: {
+    color: Colors.textTertiary,
   },
   chevron: {
     marginLeft: 'auto',

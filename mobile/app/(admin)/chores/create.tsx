@@ -29,6 +29,7 @@ import {
   RecurrenceConfig,
   SchedulePreview,
   RotationOrderList,
+  ChoreSchedulingExplainer,
 } from '../../../src/components/chores';
 import {
   Toast,
@@ -146,6 +147,7 @@ export default function CreateChoreScreen() {
   const [rotationMode, setRotationMode] = useState<'same' | 'rotate'>('same');
   const [icon, setIcon] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
+  const [explainerVisible, setExplainerVisible] = useState(false);
   const [nameError, setNameError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
@@ -692,7 +694,18 @@ export default function CreateChoreScreen() {
 
         {/* ---- Section 4: Schedule ---- */}
         <View style={styles.formSection}>
-          <Text style={styles.sectionTitle}>Schedule</Text>
+          <View style={styles.sectionTitleRow}>
+            <Text style={styles.sectionTitle}>Schedule</Text>
+            {/* QA-2 #10: tap to open "Chore Scheduling" explainer. */}
+            <Pressable
+              onPress={() => setExplainerVisible(true)}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="What does Schedule mean?"
+            >
+              <Ionicons name="information-circle-outline" size={18} color={Colors.textTertiary} />
+            </Pressable>
+          </View>
 
           {/* Schedule Type — recurring vs on-request. Adopting the shared
               SegmentedToggle keeps this in lockstep with the same control
@@ -921,6 +934,11 @@ export default function CreateChoreScreen() {
         title="Choose an Icon"
         selectedEmoji={icon ?? undefined}
       />
+
+      <ChoreSchedulingExplainer
+        visible={explainerVisible}
+        onDismiss={() => setExplainerVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -980,6 +998,13 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
+    marginBottom: 4,
+  },
+  // Section title + trailing info icon. QA-2 #10.
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
     marginBottom: 4,
   },
 

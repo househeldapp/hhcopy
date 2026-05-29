@@ -42,6 +42,7 @@ import {
   Text,
   TextInput,
 } from '../ui';
+import { ChoreSchedulingExplainer } from '../chores';
 import type { SetupChore } from '../../services/setup';
 
 export type SetupChoreDraft = SetupChore;
@@ -110,6 +111,7 @@ export function SetupChoreEditor({
   const [error, setError] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
+  const [explainerVisible, setExplainerVisible] = useState(false);
 
   // Re-seed form state every time the editor opens with a new initial
   // chore. useState initialisers only fire once, so this is the only way
@@ -283,9 +285,27 @@ export function SetupChoreEditor({
               </View>
 
               <View style={styles.fieldGroup}>
-                <Text variant="caption" color={Colors.textSecondary}>
-                  Schedule
-                </Text>
+                <View style={styles.labelRow}>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Schedule
+                  </Text>
+                  {/* QA-2 #10: tap to open "Chore Scheduling" explainer
+                      (recurring vs on-request). Replaces the one-shot
+                      first-preset-tap trigger that was on the setup
+                      list page. */}
+                  <Pressable
+                    onPress={() => setExplainerVisible(true)}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel="What does Schedule mean?"
+                  >
+                    <Ionicons
+                      name="information-circle-outline"
+                      size={18}
+                      color={Colors.textTertiary}
+                    />
+                  </Pressable>
+                </View>
                 <SegmentedToggle
                   options={SCHEDULE_TYPE_OPTIONS}
                   value={scheduleType}
@@ -404,6 +424,11 @@ export function SetupChoreEditor({
         </SafeAreaView>
       </PortalSafeModal>
 
+      <ChoreSchedulingExplainer
+        visible={explainerVisible}
+        onDismiss={() => setExplainerVisible(false)}
+      />
+
       <EmojiPicker
         visible={emojiPickerVisible}
         onClose={() => setEmojiPickerVisible(false)}
@@ -471,6 +496,12 @@ const styles = StyleSheet.create({
   iconText: {
     fontSize: 36,
     lineHeight: 40,
+  },
+  // Inline row: section label + trailing info icon. QA-2 #10.
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
   },
   fieldGroup: {
     gap: Spacing.xs,
