@@ -40,6 +40,20 @@ jest.mock('expo-notifications', () => ({
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
 
+// @sentry/react-native — native module; stub the JS API so breadcrumb /
+// capture calls (now made from stores + the setup editor) are safe in jest
+// and assertable. Stable jest.fn()s so tests can inspect calls.
+jest.mock('@sentry/react-native', () => ({
+  __esModule: true,
+  init: jest.fn(),
+  wrap: (c: unknown) => c,
+  addBreadcrumb: jest.fn(),
+  captureException: jest.fn(),
+  captureMessage: jest.fn(),
+  setUser: jest.fn(),
+  setTag: jest.fn(),
+}));
+
 // axios — its fetch adapter crashes on jest's expo-streams polyfill
 // ("Cannot cancel a stream that already has a reader") the moment
 // src/services/api.ts imports it. Stub a no-op instance (with the

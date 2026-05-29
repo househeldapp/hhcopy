@@ -124,6 +124,7 @@ export function FeedbackButton() {
               placeholderTextColor={Colors.textTertiary}
               multiline
               numberOfLines={5}
+              returnKeyType="done"
               style={styles.textarea}
               editable={state !== 'submitting'}
               autoFocus

@@ -100,6 +100,7 @@ export default function RewardShop() {
             placeholderTextColor={Colors.textTertiary}
             value={searchQuery}
             onChangeText={setSearchQuery}
+            returnKeyType="done"
             autoCapitalize="none"
             autoCorrect={false}
           />

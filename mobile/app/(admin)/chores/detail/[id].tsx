@@ -727,8 +727,10 @@ export default function ChoreDetailEditScreen() {
           </View>
         </AccordionSection>
 
-        {/* ▸ Schedule */}
-        <AccordionSection title="Schedule">
+        {/* ▸ Schedule — QA-6 Issue 2: default-open so the Schedule (i)
+            explainer trigger is visible at rest (it existed but was hidden
+            inside this collapsed-by-default accordion). */}
+        <AccordionSection title="Schedule" defaultOpen>
           {/* QA-2 #10: inline (i) icon opens the Chore Scheduling explainer. */}
           <View style={styles.scheduleLabelRow}>
             <Text style={styles.scheduleLabel}>Schedule type</Text>

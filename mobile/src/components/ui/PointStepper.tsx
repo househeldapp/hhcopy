@@ -79,6 +79,7 @@ export function PointStepper({
               value={editText}
               onChangeText={setEditText}
               keyboardType="number-pad"
+              returnKeyType="done"
               autoFocus
               selectTextOnFocus
               onBlur={handleSubmitEdit}
@@ -100,6 +101,7 @@ export function PointStepper({
                     value={editText}
                     onChangeText={setEditText}
                     keyboardType="decimal-pad"
+                    returnKeyType="done"
                     autoFocus
                     selectTextOnFocus
                     onBlur={handleSubmitEdit}

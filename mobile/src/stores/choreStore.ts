@@ -8,6 +8,11 @@ import * as choresApi from '../services/chores';
 
 const SYNC_TAGS = { area: 'background-sync', store: 'choreStore' } as const;
 
+// QA-6 Issue 6: statuses that keep an instance "active" — these surface in
+// the Today tab even when overdue (dueDate < today), so an accepted/active
+// chore can't fall through the Today/Upcoming date gap and vanish.
+const ACTIVE_TODAY_STATUSES: ChoreStatus[] = ['incomplete', 'upcoming', 'awaiting_approval'];
+
 // ---------------------------------------------------------------------------
 // Display status helper (computes "overdue" from stored "incomplete")
 // ---------------------------------------------------------------------------
@@ -412,9 +417,17 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
     const { choreInstances } = get();
     const todayStr = format(new Date(), 'yyyy-MM-dd');
     return choreInstances.filter(ci => {
-      if (ci.dueDate !== todayStr) return false;
       if (profileId && ci.assignedTo !== profileId) return false;
-      return true;
+      // Due today: show regardless of status (preserves approved/rejected
+      // -today so "all done" + redo prompts still work).
+      if (ci.dueDate === todayStr) return true;
+      // QA-6 Issue 6: overdue-but-still-active instances also surface in
+      // Today. Without this, an active chore whose dueDate is in the past
+      // (e.g. an accepted on-request request made on a prior day, or a
+      // timezone-skewed due_date) fell through every kid tab — Today
+      // required ==today, Upcoming required >today — and vanished.
+      if (ci.dueDate < todayStr && ACTIVE_TODAY_STATUSES.includes(ci.status)) return true;
+      return false;
     });
   },
 
