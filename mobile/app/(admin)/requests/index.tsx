@@ -52,7 +52,6 @@ export default function RequestsScreen() {
   const chores = useChoreStore(s => s.chores);
   const instances = useChoreStore(s => s.choreInstances);
   const load = useChoreStore(s => s.load);
-  const acceptKidRequest = useChoreStore(s => s.acceptKidRequest);
   const declineKidRequest = useChoreStore(s => s.declineKidRequest);
   const cancelInstance = useChoreStore(s => s.cancelInstance);
   const profiles = useProfileStore(s => s.profiles);
@@ -281,7 +280,12 @@ export default function RequestsScreen() {
                     </View>
                     <Pressable
                       style={[styles.iconBtn, { backgroundColor: Colors.success }]}
-                      onPress={() => acceptKidRequest(ci.id, null)}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/(admin)/requests/accept/[instanceId]',
+                          params: { instanceId: ci.id },
+                        } as unknown as Href)
+                      }
                       accessibilityLabel="Accept"
                       accessibilityRole="button"
                     >
