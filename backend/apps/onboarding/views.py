@@ -48,7 +48,7 @@ class AnonymousSessionViewSet(viewsets.ModelViewSet):
     http_method_names = ["post", "get", "patch", "delete", "head", "options"]
 
     def get_object(self) -> AnonymousSession:
-        session = super().get_object()
+        session: AnonymousSession = super().get_object()
         # Expired or already-claimed sessions are functionally gone —
         # the client should clear its UUID and bounce back to /welcome.
         if session.is_expired or session.is_claimed:
@@ -274,9 +274,9 @@ class SignupAndClaimView(APIView):
             # IDs now that profiles exist.
             per_user_amounts: dict[str, int] = {}
             for member_name, amount in per_user_amounts_in.items():
-                profile = profiles_by_name.get(member_name)
-                if profile is not None:
-                    per_user_amounts[str(profile.id)] = int(amount or 0)
+                member_profile = profiles_by_name.get(member_name)
+                if member_profile is not None:
+                    per_user_amounts[str(member_profile.id)] = int(amount or 0)
             AllowanceConfig.objects.update_or_create(
                 household=household,
                 defaults={

@@ -126,7 +126,7 @@ class RedemptionViewSet(viewsets.ModelViewSet):
             notify_admins(
                 household,
                 type=Notification.Type.REWARD_PENDING_APPROVAL,
-                title="Reward request",
+                title="Reward Request",
                 body=f"{profile.name} requested {reward.name}",
                 data={
                     "redemption_id": str(redemption.id),
@@ -155,7 +155,7 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         notify(
             redemption.profile,
             type=Notification.Type.REWARD_APPROVED,
-            title="Reward approved!",
+            title="Reward Approved!",
             body=f"Your {redemption.reward.name} is ready.",
             data={
                 "redemption_id": str(redemption.id),
@@ -193,7 +193,7 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         notify(
             redemption.profile,
             type=Notification.Type.REWARD_DENIED,
-            title="Reward denied",
+            title="Reward Denied",
             body=f"Your request for {redemption.reward.name} was denied{reason_suffix}.",
             data={
                 "redemption_id": str(redemption.id),

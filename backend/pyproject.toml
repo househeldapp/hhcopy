@@ -146,6 +146,17 @@ ignore_missing_imports = true
 module = "*.migrations.*"
 ignore_errors = true
 
+# factory-boy ships py.typed but (a) doesn't re-export its public names, which
+# trips the global no_implicit_reexport (factory.Sequence "not exported"), and
+# (b) has no return typing, so mypy reads `HouseholdFactory()` as the factory
+# class rather than the model — cascading "XFactory has no attribute id" / type
+# mismatches across every test that builds objects. Treat the package as
+# untyped so factory-derived values are Any. Clears ~77 errors without
+# silencing real type-checking in our own code.
+[[tool.mypy.overrides]]
+module = ["factory", "factory.*"]
+follow_imports = "skip"
+
 [[tool.mypy.overrides]]
 module = "*.tests.*"
 disallow_untyped_defs = false
