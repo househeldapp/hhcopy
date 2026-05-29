@@ -95,6 +95,16 @@ export default function SetupChores() {
     setEditorVisible(true);
   }, []);
 
+  // QA-3 Item 2: "Create your own" path. Opens the editor with a null
+  // initial so SetupChoreEditor renders its blank "Add chore" form
+  // (empty name, default icon/effort, recurring/weekly). Save lands on
+  // the same new-chore push path as a preset add (editingIndex === null).
+  const openEditorForBlank = useCallback(() => {
+    setEditorInitial(null);
+    setEditingIndex(null);
+    setEditorVisible(true);
+  }, []);
+
   const handleEditorSave = useCallback(
     (draft: SetupChoreDraft) => {
       if (editingIndex !== null) {
@@ -210,6 +220,26 @@ export default function SetupChores() {
             Suggested
           </Text>
           <View style={styles.grid}>
+            {/* QA-3 Item 2: blank-slate entry. Dashed outline + primary
+                "+" so it reads as "create", visually distinct from the
+                solid preset cards beside it. Always first in the grid. */}
+            <Pressable
+              style={styles.createCard}
+              onPress={openEditorForBlank}
+              accessibilityRole="button"
+              accessibilityLabel="Create your own chore"
+            >
+              <Ionicons name="add" size={28} color={Colors.primary} />
+              <Text
+                variant="caption"
+                weight="semiBold"
+                color={Colors.primary}
+                numberOfLines={2}
+                style={styles.cardLabel}
+              >
+                Create your own
+              </Text>
+            </Pressable>
             {suggested.map(({ template }) => (
               <Pressable
                 key={template.name}
@@ -336,6 +366,24 @@ const styles = StyleSheet.create({
     gap: 6,
     borderWidth: 1,
     borderColor: Colors.primary,
+  },
+  // QA-3 Item 2: "Create your own" card. Dashed outline + centered
+  // content distinguishes it from the solid-surface preset cards. Same
+  // flex sizing so it slots into the grid as a normal cell.
+  createCard: {
+    flexBasis: '30%',
+    flexGrow: 1,
+    minWidth: CARD_MIN_WIDTH,
+    minHeight: CARD_MIN_WIDTH,
+    backgroundColor: Colors.background,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    borderStyle: 'dashed',
   },
   cardLabel: {
     textAlign: 'center',
