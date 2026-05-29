@@ -8,15 +8,23 @@
  *
  * Back button returns to /(setup)/welcome — the visitor can change
  * their mind without leaving setup orphaned.
+ *
+ * QA-3 Item 4: a text-only "Start over" button appears here for
+ * returning visitors who already have an in-progress session (uuid set
+ * from setupStore.hydrate on /welcome → /intro). A new visitor's uuid
+ * is still null until they tap Continue, so the button stays hidden for
+ * them. Confirm → setupStore.discard() wipes the backend session +
+ * secure-store UUID + in-memory state, then routes back to /welcome.
  */
 
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
-import { Button, Text } from '../../src/components/ui';
+import { Button, ConfirmDialog, Text } from '../../src/components/ui';
 import { useSetupStore } from '../../src/stores';
 
 interface IntroStep {
@@ -57,6 +65,11 @@ export default function SetupIntro() {
   const router = useRouter();
   const ensureSession = useSetupStore(s => s.ensureSession);
   const loading = useSetupStore(s => s.loading);
+  // QA-3 Item 4: only returning visitors with a live session see "Start
+  // over". A fresh visitor has uuid === null until Continue mints one.
+  const uuid = useSetupStore(s => s.uuid);
+  const discard = useSetupStore(s => s.discard);
+  const [confirmVisible, setConfirmVisible] = useState(false);
 
   const handleContinue = async () => {
     try {
@@ -66,6 +79,14 @@ export default function SetupIntro() {
       // ensureSession sets state.error on failure; show inline below if needed.
       // Soft no-op here — user can retry. Error UI is in the store state.
     }
+  };
+
+  const handleStartOver = async () => {
+    setConfirmVisible(false);
+    await discard();
+    // Session + state are wiped; bounce to the top of the flow. replace()
+    // (not push) so Back can't return to this now-empty intro.
+    router.replace('/(setup)/welcome' as Href);
   };
 
   return (
@@ -116,7 +137,27 @@ export default function SetupIntro() {
           disabled={loading}
           onPress={handleContinue}
         />
+        {uuid ? (
+          <Button
+            title="Start over"
+            variant="ghost"
+            fullWidth
+            disabled={loading}
+            onPress={() => setConfirmVisible(true)}
+          />
+        ) : null}
       </View>
+
+      <ConfirmDialog
+        visible={confirmVisible}
+        title="Start over?"
+        message="This will delete all your saved progress and start fresh. Continue?"
+        confirmLabel="Start over"
+        cancelLabel="Keep my progress"
+        destructive
+        onConfirm={handleStartOver}
+        onCancel={() => setConfirmVisible(false)}
+      />
     </SafeAreaView>
   );
 }
