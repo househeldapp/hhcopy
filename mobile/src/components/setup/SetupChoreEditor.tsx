@@ -460,30 +460,34 @@ export function SetupChoreEditor({
             visible={explainerVisible}
             onDismiss={() => setExplainerVisible(false)}
           />
+
+          {/* QA-6 Issue 3: same nesting fix as Issue 1 — EmojiPicker and
+              ConfirmDialog must be DESCENDANTS of the editor's
+              PortalSafeModal, or on iOS they can't present over the open
+              editor (the icon picker silently failed to open). */}
+          <EmojiPicker
+            visible={emojiPickerVisible}
+            onClose={() => setEmojiPickerVisible(false)}
+            onSelect={emoji => {
+              setIcon(emoji);
+              setEmojiPickerVisible(false);
+            }}
+            categories={CHORE_ICON_CATEGORIES}
+            title="Choose a chore icon"
+            selectedEmoji={icon}
+          />
+
+          <ConfirmDialog
+            visible={confirmDeleteVisible}
+            title="Remove this chore?"
+            message="It will be removed from your setup. You can add it back from the suggestions."
+            confirmLabel="Remove"
+            destructive
+            onConfirm={handleDeleteConfirmed}
+            onCancel={() => setConfirmDeleteVisible(false)}
+          />
         </SafeAreaView>
       </PortalSafeModal>
-
-      <EmojiPicker
-        visible={emojiPickerVisible}
-        onClose={() => setEmojiPickerVisible(false)}
-        onSelect={emoji => {
-          setIcon(emoji);
-          setEmojiPickerVisible(false);
-        }}
-        categories={CHORE_ICON_CATEGORIES}
-        title="Choose a chore icon"
-        selectedEmoji={icon}
-      />
-
-      <ConfirmDialog
-        visible={confirmDeleteVisible}
-        title="Remove this chore?"
-        message="It will be removed from your setup. You can add it back from the suggestions."
-        confirmLabel="Remove"
-        destructive
-        onConfirm={handleDeleteConfirmed}
-        onCancel={() => setConfirmDeleteVisible(false)}
-      />
     </>
   );
 }
