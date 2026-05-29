@@ -149,6 +149,12 @@ export function MemberPicker({ members, onChange }: MemberPickerProps) {
               setDobDate(d);
               setDobTouched(true);
             }}
+            // QA-2 #5: count picker-open as the "touched" event. Without
+            // this, a user whose kid's birthday happens to match the
+            // default-shown date can never satisfy the dobTouched gate
+            // (the wheel never moves → onChange never fires).
+            onOpen={() => setDobTouched(true)}
+            placeholder={dobTouched ? undefined : 'Select birthdate'}
             mode="date"
             label="Date of birth"
             minimumDate={dobBounds.min}
