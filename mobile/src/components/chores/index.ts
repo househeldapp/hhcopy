@@ -10,3 +10,4 @@ export { MonthlyDayPicker } from './MonthlyDayPicker';
 export { SchedulePreview } from './SchedulePreview';
 export { AssignmentGrid } from './AssignmentGrid';
 export { RotationOrderList } from './RotationOrderList';
+export { ChoreSchedulingExplainer } from './ChoreSchedulingExplainer';
