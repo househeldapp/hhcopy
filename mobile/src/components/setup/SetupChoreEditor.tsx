@@ -38,6 +38,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Sentry from '@sentry/react-native';
 
 import { BorderRadius, CHORE_ICON_CATEGORIES, Colors, Spacing } from '../../constants';
 import {
@@ -159,6 +160,18 @@ export function SetupChoreEditor({
     setError(null);
   }, [visible, initial]);
 
+  // QA-6 Issue 4 (telemetry only): breadcrumb the editor open/close so the
+  // intermittent "freeze after selecting a chore" is diagnosable from
+  // Sentry. No behavioural change.
+  useEffect(() => {
+    Sentry.addBreadcrumb({
+      category: 'setup.chore-editor',
+      message: visible ? 'editor opened' : 'editor closed',
+      level: 'info',
+      data: { mode: initial ? (canDelete ? 'edit' : 'customize') : 'blank' },
+    });
+  }, [visible, initial, canDelete]);
+
   const dayPickerVisible = scheduleType === 'recurring' && recurrencePattern === 'weekly';
   const monthPickerVisible = scheduleType === 'recurring' && recurrencePattern === 'monthly';
   const dailyCaptionVisible = scheduleType === 'recurring' && recurrencePattern === 'daily';
@@ -216,6 +229,11 @@ export function SetupChoreEditor({
       room: initial?.room ?? 'General',
       category: initial?.category ?? 'General',
     };
+    Sentry.addBreadcrumb({
+      category: 'setup.chore-editor',
+      message: 'chore saved',
+      level: 'info',
+    });
     onSave(draft);
   };
 
@@ -449,35 +467,45 @@ export function SetupChoreEditor({
               </View>
             </View>
           </KeyboardAvoidingView>
+
+          {/* QA-6 Issue 1: the explainer must be a DESCENDANT of the
+              editor's PortalSafeModal. On iOS PortalSafeModal is a native
+              RN.Modal; a sibling modal rendered outside it can't present
+              over the open editor (it stacked fine on web's overlay, which
+              hid the bug). Nested here it presents within the same native
+              window — matches the working create.tsx behaviour. */}
+          <ChoreSchedulingExplainer
+            visible={explainerVisible}
+            onDismiss={() => setExplainerVisible(false)}
+          />
+
+          {/* QA-6 Issue 3: same nesting fix as Issue 1 — EmojiPicker and
+              ConfirmDialog must be DESCENDANTS of the editor's
+              PortalSafeModal, or on iOS they can't present over the open
+              editor (the icon picker silently failed to open). */}
+          <EmojiPicker
+            visible={emojiPickerVisible}
+            onClose={() => setEmojiPickerVisible(false)}
+            onSelect={emoji => {
+              setIcon(emoji);
+              setEmojiPickerVisible(false);
+            }}
+            categories={CHORE_ICON_CATEGORIES}
+            title="Choose a chore icon"
+            selectedEmoji={icon}
+          />
+
+          <ConfirmDialog
+            visible={confirmDeleteVisible}
+            title="Remove this chore?"
+            message="It will be removed from your setup. You can add it back from the suggestions."
+            confirmLabel="Remove"
+            destructive
+            onConfirm={handleDeleteConfirmed}
+            onCancel={() => setConfirmDeleteVisible(false)}
+          />
         </SafeAreaView>
       </PortalSafeModal>
-
-      <ChoreSchedulingExplainer
-        visible={explainerVisible}
-        onDismiss={() => setExplainerVisible(false)}
-      />
-
-      <EmojiPicker
-        visible={emojiPickerVisible}
-        onClose={() => setEmojiPickerVisible(false)}
-        onSelect={emoji => {
-          setIcon(emoji);
-          setEmojiPickerVisible(false);
-        }}
-        categories={CHORE_ICON_CATEGORIES}
-        title="Choose a chore icon"
-        selectedEmoji={icon}
-      />
-
-      <ConfirmDialog
-        visible={confirmDeleteVisible}
-        title="Remove this chore?"
-        message="It will be removed from your setup. You can add it back from the suggestions."
-        confirmLabel="Remove"
-        destructive
-        onConfirm={handleDeleteConfirmed}
-        onCancel={() => setConfirmDeleteVisible(false)}
-      />
     </>
   );
 }

@@ -332,30 +332,34 @@ export function SetupRewardEditor({
               </Pressable>
             ) : null}
           </KeyboardAvoidingView>
+
+          {/* QA-6 Issue 3: EmojiPicker + ConfirmDialog must be DESCENDANTS
+              of the editor's PortalSafeModal — on iOS a sibling modal can't
+              present over the open editor, so the icon picker never opened.
+              (Same fix as SetupChoreEditor; broken on iOS everywhere.) */}
+          <EmojiPicker
+            visible={emojiPickerVisible}
+            onClose={() => setEmojiPickerVisible(false)}
+            onSelect={emoji => {
+              setIcon(emoji);
+              setEmojiPickerVisible(false);
+            }}
+            categories={REWARD_ICON_CATEGORIES}
+            title="Choose a reward icon"
+            selectedEmoji={icon}
+          />
+
+          <ConfirmDialog
+            visible={confirmDeleteVisible}
+            title="Remove this reward?"
+            message="It will be removed from your setup. You can add it back from the suggestions."
+            confirmLabel="Remove"
+            destructive
+            onConfirm={handleDeleteConfirmed}
+            onCancel={() => setConfirmDeleteVisible(false)}
+          />
         </SafeAreaView>
       </PortalSafeModal>
-
-      <EmojiPicker
-        visible={emojiPickerVisible}
-        onClose={() => setEmojiPickerVisible(false)}
-        onSelect={emoji => {
-          setIcon(emoji);
-          setEmojiPickerVisible(false);
-        }}
-        categories={REWARD_ICON_CATEGORIES}
-        title="Choose a reward icon"
-        selectedEmoji={icon}
-      />
-
-      <ConfirmDialog
-        visible={confirmDeleteVisible}
-        title="Remove this reward?"
-        message="It will be removed from your setup. You can add it back from the suggestions."
-        confirmLabel="Remove"
-        destructive
-        onConfirm={handleDeleteConfirmed}
-        onCancel={() => setConfirmDeleteVisible(false)}
-      />
     </>
   );
 }

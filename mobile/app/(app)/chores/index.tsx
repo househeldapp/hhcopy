@@ -1,5 +1,12 @@
-import React, { useCallback, useMemo } from 'react';
-import { ActivityIndicator, View, ScrollView, StyleSheet, ViewStyle } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  View,
+  ScrollView,
+  StyleSheet,
+  ViewStyle,
+  RefreshControl,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect, Href } from 'expo-router';
 import { format, isToday, isTomorrow, parseISO } from 'date-fns';
@@ -131,6 +138,18 @@ export default function MyChoresScreen() {
   // refreshes (focus reload, post-create refetch) keep the existing list
   // visible while the new data lands.
   const isInitialLoad = loading && choreInstances.length === 0;
+  // QA-6 Issue 6: explicit pull-to-refresh so a kid can force a refetch
+  // (e.g. after a parent accepts their request) without relying solely on
+  // the focus reload.
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await useChoreStore.getState().loadFromApi();
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
   const activeTab = useChoreStore(s => s.activeTab);
   const setActiveTab = useChoreStore(s => s.setActiveTab);
   const sortBy = useChoreStore(s => s.sortBy);
@@ -316,6 +335,7 @@ export default function MyChoresScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         stickyHeaderIndices={[0, 2]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <TabHeader />
 

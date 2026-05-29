@@ -234,10 +234,30 @@ export const useSetupStore = create<SetupState>((set, get) => ({
       // First flush from a still-anonymous session: lazily mint one.
       uuid = await get().ensureSession();
     }
+    // QA-6 Issue 4 (telemetry only): breadcrumb flush start/ok + flag
+    // unusually slow flushes, so the intermittent setup freeze can be
+    // correlated in Sentry. No behavioural change.
+    const startedAt = Date.now();
+    Sentry.addBreadcrumb({ category: 'setup.flush', message: 'flush start', level: 'info' });
     try {
       const data = buildSessionData(get());
       await setupService.updateSession(uuid, data);
+      const ms = Date.now() - startedAt;
+      Sentry.addBreadcrumb({
+        category: 'setup.flush',
+        message: 'flush ok',
+        level: 'info',
+        data: { ms },
+      });
+      if (ms > 3000) {
+        Sentry.captureMessage('setup flush slow', {
+          level: 'warning',
+          tags: { area: 'setupStore.flush' },
+          extra: { ms },
+        });
+      }
     } catch (err) {
+      Sentry.addBreadcrumb({ category: 'setup.flush', message: 'flush error', level: 'warning' });
       const status = (err as { response?: { status?: number } }).response?.status;
       if (status === 404) {
         // Backend says the session is gone (expired or claimed by
