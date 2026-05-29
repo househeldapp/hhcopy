@@ -153,6 +153,12 @@ export default function EditChoreScreen() {
   // QA-5 Item 7: Schedule explainer (i) — was added to create/detail/setup
   // in QA-2 #221 but missed here.
   const [explainerVisible, setExplainerVisible] = useState(false);
+  // QA-5 Item 3: only autofocus the custom room/category input when the
+  // user actively taps "Custom" — NOT when an existing chore's custom
+  // value pre-fills the field on load (that popped the keyboard
+  // unprompted). Starts false; the Custom pill onPress flips it true.
+  const [roomCustomFocus, setRoomCustomFocus] = useState(false);
+  const [categoryCustomFocus, setCategoryCustomFocus] = useState(false);
 
   // ---- Pre-fill from existing chore ----------------------------------------
   useEffect(() => {
@@ -530,6 +536,7 @@ export default function EditChoreScreen() {
                 <Pressable
                   key={r}
                   onPress={() => {
+                    if (r === 'Custom' && room !== 'Custom') setRoomCustomFocus(true);
                     setRoom(room === r ? '' : r);
                     if (r !== 'Custom') setCustomRoom('');
                   }}
@@ -547,7 +554,7 @@ export default function EditChoreScreen() {
                   placeholderTextColor={Colors.textTertiary}
                   value={customRoom}
                   onChangeText={setCustomRoom}
-                  autoFocus
+                  autoFocus={roomCustomFocus}
                 />
               </View>
             )}
@@ -561,6 +568,7 @@ export default function EditChoreScreen() {
                 <Pressable
                   key={c}
                   onPress={() => {
+                    if (c === 'Custom' && category !== 'Custom') setCategoryCustomFocus(true);
                     setCategory(category === c ? '' : c);
                     if (c !== 'Custom') setCustomCategory('');
                   }}
@@ -580,7 +588,7 @@ export default function EditChoreScreen() {
                   placeholderTextColor={Colors.textTertiary}
                   value={customCategory}
                   onChangeText={setCustomCategory}
-                  autoFocus
+                  autoFocus={categoryCustomFocus}
                 />
               </View>
             )}
