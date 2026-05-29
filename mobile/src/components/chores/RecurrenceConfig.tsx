@@ -218,6 +218,7 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
                 if (!isNaN(n) && n > 0) onChangeInterval(n);
               }}
               keyboardType="number-pad"
+              returnKeyType="done"
               selectTextOnFocus
             />
             <Pressable
@@ -257,6 +258,7 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
                 if (!isNaN(n) && n > 0) onChangeInterval(n);
               }}
               keyboardType="number-pad"
+              returnKeyType="done"
               selectTextOnFocus
             />
             <Pressable
@@ -321,6 +323,7 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
                 if (!isNaN(n) && n > 0) onChangeInterval(n);
               }}
               keyboardType="number-pad"
+              returnKeyType="done"
               selectTextOnFocus
             />
             <Pressable

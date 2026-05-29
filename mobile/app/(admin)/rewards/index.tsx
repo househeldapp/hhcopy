@@ -62,6 +62,7 @@ export default function ManageRewards() {
             placeholderTextColor={Colors.textTertiary}
             value={searchQuery}
             onChangeText={setSearchQuery}
+            returnKeyType="done"
           />
           {searchQuery.length > 0 && (
             <Pressable onPress={() => setSearchQuery('')} hitSlop={8} accessibilityRole="button">
