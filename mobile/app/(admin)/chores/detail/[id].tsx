@@ -54,6 +54,7 @@ const ROOMS = [
   'Dining Room',
   'Garage',
   'Yard',
+  'Outdoor',
   'General',
   'Custom',
 ];
