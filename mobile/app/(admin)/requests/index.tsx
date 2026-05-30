@@ -7,10 +7,10 @@
 //   collapsible.
 // Footer: Send custom notification.
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Pressable, StyleSheet, ScrollView } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { View, Pressable, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { Href } from 'expo-router';
 import { parseISO, differenceInCalendarDays } from 'date-fns';
@@ -71,9 +71,26 @@ export default function RequestsScreen() {
     what: string;
   } | null>(null);
 
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // QA-6 follow-up: reload on every focus (not just mount) so the
+  // "Incoming — from kids" list drops a request that was just accepted on
+  // the config screen. Completes the admin/kid refresh symmetry — QA-6
+  // Issue 6 fixed the kid's destination list; this fixes the admin's
+  // originating list (same staleness class).
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  // Pull-to-refresh for user-driven refresh (mirrors the kid chores list).
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await useChoreStore.getState().load();
+    } finally {
+      setRefreshing(false);
+    }
   }, []);
 
   const onRequestChores = useMemo(() => {
@@ -171,7 +188,10 @@ export default function RequestsScreen() {
               placeholder="Search on-request chores"
             />
           </View>
-          <ScrollView contentContainerStyle={styles.listContent}>
+          <ScrollView
+            contentContainerStyle={styles.listContent}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          >
             {onRequestChores.length === 0 ? (
               <View style={styles.empty}>
                 <Ionicons name="hand-left-outline" size={48} color={Colors.textTertiary} />
@@ -233,7 +253,10 @@ export default function RequestsScreen() {
           </ScrollView>
         </>
       ) : (
-        <ScrollView contentContainerStyle={styles.listContent}>
+        <ScrollView
+          contentContainerStyle={styles.listContent}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        >
           <Pressable
             onPress={() => setIncomingOpen(v => !v)}
             style={styles.groupHeader}
