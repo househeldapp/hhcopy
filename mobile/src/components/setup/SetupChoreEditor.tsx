@@ -1,30 +1,32 @@
 /**
  * SetupChoreEditor — modal overlay used by (setup)/chores.tsx for the
- * tap-to-edit flow (Phase 3 hotfix 7, Item 2).
+ * tap-to-edit flow.
  *
- * Open via a tap on either:
- *   - A preset card (not yet added) → preset values pre-fill, save
- *     adds a new SetupChore entry
- *   - An already-added setup chore card → existing SetupChore values
- *     pre-fill, save patches the entry in place
+ * QA-7 (Bryson literal-parity rebuild): this editor mirrors
+ * (admin)/chores/create.tsx section-for-section — Name & Description
+ * (incl. icon, description, room, category), Points & Effort, Requirements
+ * (photo toggle + checklist), Schedule (full RecurrenceConfig: daily /
+ * weekly / monthly / custom, interval, start date, never-recur,
+ * complete-by-time), and Assignees (Same/Rotate + rotation order). The
+ * shared chore components (RecurrenceConfig, SchedulePreview,
+ * RotationOrderList) are reused directly so the controls are identical.
  *
- * Save validation:
- *   - Name non-empty
- *   - Schedule type must be set explicitly (recurring + days picked,
- *     or on_request) — blank schedule is rejected (matches Hotfix 6
- *     custom-rules validation philosophy)
+ * Pre-signup there are no Profile UUIDs, so assignees are stored by member
+ * NAME and resolved to Profile UUIDs at claim — the same pattern the setup
+ * allowance already uses (backend onboarding/views.py _claim,
+ * SetupAllowance.per_user_amounts). RotationOrderList is fed name-keyed
+ * pseudo-profiles built from the setup roster.
  *
- * Deliberately narrower than (admin)/chores/create.tsx — no assignees,
- * no checklist, no rotation. setup auth context doesn't have profiles
- * populated yet and chore-detail customization (description, room,
- * category, schedule depth) is reachable in the admin form post-signup.
+ * Assignee gate (QA-7 decision): ≥1 assignee is required only for
+ * RECURRING chores, where the picker is shown — on-request chores show the
+ * same info-text the in-app editor shows and are assigned later from the
+ * Requests page. (In-app create.tsx gates ≥1 assignee unconditionally at
+ * :286 but only renders the picker for recurring — a latent in-app trap we
+ * deliberately do NOT replicate; see PR body.)
  *
- * QA-3 Item 3: reward points are now editable here via PointStepper,
- * matching the in-app editor's DIRECT-entry model (points are
- * independent of effort — the effort segment is a difficulty label, it
- * does NOT derive points). Previously points were silently hardcoded to
- * 5 regardless of effort. requires_approval follows points > 0, exactly
- * as (admin)/chores/create.tsx derives it.
+ * Save validation mirrors create.tsx word-for-word: name required;
+ * recurring needs an assignee + a real pattern (not Never); weekly needs a
+ * day; custom needs a rule; no empty checklist steps.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -35,13 +37,15 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Sentry from '@sentry/react-native';
 
-import { BorderRadius, CHORE_ICON_CATEGORIES, Colors, Spacing } from '../../constants';
+import { BorderRadius, CHORE_ICON_CATEGORIES, Colors, Shadows, Spacing } from '../../constants';
 import {
+  Avatar,
   Button,
   ConfirmDialog,
   EmojiPicker,
@@ -50,119 +54,230 @@ import {
   SegmentedToggle,
   Text,
   TextInput,
+  ToggleSwitch,
 } from '../ui';
-import { ChoreSchedulingExplainer } from '../chores';
-import type { SetupChore } from '../../services/setup';
+import {
+  ChoreSchedulingExplainer,
+  RecurrenceConfig,
+  RotationOrderList,
+  SchedulePreview,
+} from '../chores';
+import type { SetupChore, SetupMember } from '../../services/setup';
+import type { MonthlyRule, Profile } from '../../types';
 
 export type SetupChoreDraft = SetupChore;
 
 interface SetupChoreEditorProps {
   visible: boolean;
-  // Pre-fill source. Either an existing setup chore (re-tap) or a
-  // template-derived draft from the preset (first add). Treated
-  // uniformly — the editor just owns the form state.
   initial: SetupChoreDraft | null;
-  // Existing-chore mode shows the Delete button; preset-add mode hides
-  // it (nothing to delete yet).
   canDelete: boolean;
+  // Setup roster — drives the assignee picker. Optional (defaults to [])
+  // so the editor renders standalone in tests / on-request flows.
+  members?: SetupMember[];
   onSave: (chore: SetupChoreDraft) => void;
   onDelete?: () => void;
   onClose: () => void;
 }
 
 type ScheduleType = 'recurring' | 'on_request';
-type RecurrencePattern = 'daily' | 'weekly' | 'monthly';
+type RecurrencePattern = 'daily' | 'weekly' | 'monthly' | 'custom';
+type RotationMode = 'same' | 'rotate';
+
+interface LocalChecklistItem {
+  id: string;
+  description: string;
+  order: number;
+}
+
+// ---------------------------------------------------------------------------
+// Constants — mirror (admin)/chores/create.tsx exactly.
+// ---------------------------------------------------------------------------
+const ROOMS = [
+  'Kitchen',
+  'Bathroom',
+  'Bedroom',
+  'Living Room',
+  'Dining Room',
+  'Garage',
+  'Yard',
+  'Outdoor',
+  'General',
+  'Custom',
+];
+const CATEGORIES = [
+  'Cleaning',
+  'Kitchen',
+  'Laundry',
+  'Outdoor',
+  'Pet Care',
+  'Organization',
+  'Hygiene',
+  'Education',
+  'General',
+  'Custom',
+];
+
+const EFFORT_OPTIONS: { value: 1 | 2 | 3; label: string; color: string }[] = [
+  { value: 1, label: 'Easy', color: Colors.success },
+  { value: 2, label: 'Medium', color: Colors.warning },
+  { value: 3, label: 'Hard', color: Colors.error },
+];
 
 const SCHEDULE_TYPE_OPTIONS: { value: ScheduleType; label: string }[] = [
   { value: 'recurring', label: 'Recurring' },
   { value: 'on_request', label: 'On-Request' },
 ];
 
-const RECURRENCE_PATTERN_OPTIONS: { value: RecurrencePattern; label: string }[] = [
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'monthly', label: 'Monthly' },
-];
+function todayIso(): string {
+  const d = new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
 
-// SegmentedToggle is generic <T extends string>; keep effort as string
-// keys and convert at save time.
-type EffortKey = '1' | '2' | '3';
-const EFFORT_OPTIONS: { value: EffortKey; label: string }[] = [
-  { value: '1', label: 'Easy' },
-  { value: '2', label: 'Medium' },
-  { value: '3', label: 'Hard' },
-];
-
-const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-// Month day grid stops at 28 to avoid the 30/31 edge-cases in short
-// months; chore generator handles the missing dates gracefully but
-// the picker UI keeps it simple by exposing only the always-valid range.
-const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
+let checklistKeySeq = 0;
+function freshChecklistId(): string {
+  checklistKeySeq += 1;
+  return `cl-setup-${checklistKeySeq}`;
+}
 
 export function SetupChoreEditor({
   visible,
   initial,
   canDelete,
+  members = [],
   onSave,
   onDelete,
   onClose,
 }: SetupChoreEditorProps) {
+  // ---- Form state (mirrors create.tsx) ------------------------------------
   const [name, setName] = useState('');
-  const [icon, setIcon] = useState<string>('📋');
-  const [effort, setEffort] = useState<EffortKey>('2');
-  // QA-3 Item 3: directly-entered reward points. Default 0 mirrors the
-  // in-app create form (admin/chores/create.tsx) where rewardPoints
-  // starts at 0; preset-derived drafts seed from the template's
-  // suggestedPoints (see chores.tsx templateToDraft).
+  const [icon, setIcon] = useState<string | null>(null);
+  const [description, setDescription] = useState('');
+  const [room, setRoom] = useState('');
+  const [customRoom, setCustomRoom] = useState('');
+  const [category, setCategory] = useState('');
+  const [customCategory, setCustomCategory] = useState('');
+  const [effortLevel, setEffortLevel] = useState<1 | 2 | 3>(2);
   const [rewardPoints, setRewardPoints] = useState(0);
+  const [requiresPhoto, setRequiresPhoto] = useState(false);
+  const [checklist, setChecklist] = useState<LocalChecklistItem[]>([]);
   const [scheduleType, setScheduleType] = useState<ScheduleType>('recurring');
   const [recurrencePattern, setRecurrencePattern] = useState<RecurrencePattern>('weekly');
+  const [recurrenceInterval, setRecurrenceInterval] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
-  // Phase 3 hotfix 9 Item 2: monthly day-of-month state, empty by
-  // default so the user has to explicitly pick day(s). Validate on
-  // Save (parallels the weekly-days + custom-rules patterns).
-  const [monthlyDays, setMonthlyDays] = useState<number[]>([]);
+  const [monthlyDays, setMonthlyDays] = useState<number[]>([1]);
+  const [monthlyRules, setMonthlyRules] = useState<MonthlyRule[]>([]);
+  const [startDate, setStartDate] = useState<string>(todayIso);
+  const [neverRecur, setNeverRecur] = useState(false);
+  const [completeByTime, setCompleteByTime] = useState('23:59');
+  const [assigneeNames, setAssigneeNames] = useState<string[]>([]);
+  const [rotationMode, setRotationMode] = useState<RotationMode>('same');
+
   const [error, setError] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
   const [explainerVisible, setExplainerVisible] = useState(false);
 
-  // Re-seed form state every time the editor opens with a new initial
-  // chore. useState initialisers only fire once, so this is the only way
-  // to make re-opening the editor with a different preset reset the form.
+  // Re-seed every time the editor opens with a new initial chore. useState
+  // initialisers only fire once, so this is the only place re-opening with
+  // a different preset resets the form.
   useEffect(() => {
     if (!visible) return;
     if (initial) {
       setName(initial.name ?? '');
-      setIcon(initial.icon || '📋');
-      const eff = String(initial.effort_level ?? 2) as EffortKey;
-      setEffort(eff === '1' || eff === '3' ? eff : '2');
+      setIcon(initial.icon ? initial.icon : null);
+      setDescription(initial.description ?? '');
+      const eff = (initial.effort_level ?? 2) as 1 | 2 | 3;
+      setEffortLevel(eff === 1 || eff === 3 ? eff : 2);
       setRewardPoints(typeof initial.reward_points === 'number' ? initial.reward_points : 0);
-      setScheduleType(initial.schedule_type === 'on_request' ? 'on_request' : 'recurring');
-      const pattern = (initial.recurrence_pattern ?? '') as string;
-      if (pattern === 'daily' || pattern === 'weekly' || pattern === 'monthly') {
-        setRecurrencePattern(pattern);
+      setRequiresPhoto(Boolean(initial.requires_photo));
+
+      if (initial.room && ROOMS.includes(initial.room)) {
+        setRoom(initial.room);
+        setCustomRoom('');
+      } else if (initial.room && initial.room !== 'General') {
+        setRoom('Custom');
+        setCustomRoom(initial.room);
       } else {
-        setRecurrencePattern('weekly');
+        setRoom('');
+        setCustomRoom('');
       }
+      if (initial.category && CATEGORIES.includes(initial.category)) {
+        setCategory(initial.category);
+        setCustomCategory('');
+      } else if (initial.category && initial.category !== 'General') {
+        setCategory('Custom');
+        setCustomCategory(initial.category);
+      } else {
+        setCategory('');
+        setCustomCategory('');
+      }
+
+      const sched: ScheduleType =
+        initial.schedule_type === 'on_request' ? 'on_request' : 'recurring';
+      setScheduleType(sched);
+      const pattern = (initial.recurrence_pattern ?? '') as string;
+      setRecurrencePattern(
+        pattern === 'daily' || pattern === 'monthly' || pattern === 'custom' ? pattern : 'weekly'
+      );
+      setRecurrenceInterval(
+        typeof initial.recurrence_interval === 'number' && initial.recurrence_interval > 0
+          ? initial.recurrence_interval
+          : 1
+      );
       setRecurrenceDays(initial.recurrence_days ?? []);
-      setMonthlyDays(initial.monthly_days ?? []);
+      setMonthlyDays(initial.monthly_days?.length ? initial.monthly_days : [1]);
+      setMonthlyRules(initial.monthly_rules ?? []);
+      setStartDate(initial.start_date || todayIso());
+      setNeverRecur(
+        typeof initial.never_recur === 'boolean' ? initial.never_recur : sched === 'on_request'
+      );
+      setCompleteByTime(initial.complete_by_time || '23:59');
+
+      setChecklist(
+        (initial.checklist ?? []).map((c, i) => ({
+          id: freshChecklistId(),
+          description: c.description,
+          order: typeof c.order === 'number' ? c.order : i,
+        }))
+      );
+
+      const sortedAssignments = [...(initial.assignments ?? [])].sort(
+        (a, b) => a.rotation_order - b.rotation_order
+      );
+      setAssigneeNames(sortedAssignments.map(a => a.name));
+      setRotationMode(sortedAssignments.some(a => a.rotation_order > 0) ? 'rotate' : 'same');
     } else {
       setName('');
-      setIcon('📋');
-      setEffort('2');
+      setIcon(null);
+      setDescription('');
+      setRoom('');
+      setCustomRoom('');
+      setCategory('');
+      setCustomCategory('');
+      setEffortLevel(2);
       setRewardPoints(0);
+      setRequiresPhoto(false);
+      setChecklist([]);
       setScheduleType('recurring');
       setRecurrencePattern('weekly');
+      setRecurrenceInterval(1);
       setRecurrenceDays([]);
-      setMonthlyDays([]);
+      setMonthlyDays([1]);
+      setMonthlyRules([]);
+      setStartDate(todayIso());
+      setNeverRecur(false);
+      setCompleteByTime('23:59');
+      setAssigneeNames([]);
+      setRotationMode('same');
     }
     setError(null);
   }, [visible, initial]);
 
-  // QA-6 Issue 4 (telemetry only): breadcrumb the editor open/close so the
-  // intermittent "freeze after selecting a chore" is diagnosable from
-  // Sentry. No behavioural change.
+  // QA-6 Issue 4 (telemetry only): breadcrumb open/close so the
+  // intermittent "freeze after selecting a chore" is diagnosable.
   useEffect(() => {
     Sentry.addBreadcrumb({
       category: 'setup.chore-editor',
@@ -172,68 +287,131 @@ export function SetupChoreEditor({
     });
   }, [visible, initial, canDelete]);
 
-  const dayPickerVisible = scheduleType === 'recurring' && recurrencePattern === 'weekly';
-  const monthPickerVisible = scheduleType === 'recurring' && recurrencePattern === 'monthly';
-  const dailyCaptionVisible = scheduleType === 'recurring' && recurrencePattern === 'daily';
+  // Name-keyed pseudo-profiles so RotationOrderList (which resolves by
+  // Profile.id) can render the setup roster. id === member name is the
+  // stable pre-signup identifier; resolved to a real UUID at claim.
+  const memberProfiles = useMemo<Profile[]>(
+    () =>
+      members.map(m => ({
+        id: m.name,
+        name: m.name,
+        role: m.role,
+        avatarUrl: null,
+        avatarColor: m.avatar_color,
+        dateOfBirth: m.date_of_birth ?? '',
+        totalXp: 0,
+        currentLevel: 1,
+        pointsBalance: 0,
+        isActive: true,
+        coppaConsentGiven: false,
+        notificationsEnabled: false,
+        pin: null,
+        hasPinSet: false,
+      })),
+    [members]
+  );
 
-  const toggleDay = (idx: number) => {
-    setRecurrenceDays(prev =>
-      prev.includes(idx) ? prev.filter(d => d !== idx) : [...prev, idx].sort((a, b) => a - b)
+  // ---- Checklist handlers (mirror create.tsx) -----------------------------
+  const addChecklistItem = () => {
+    setChecklist(prev => [
+      ...prev,
+      { id: freshChecklistId(), description: '', order: prev.length },
+    ]);
+  };
+  const updateChecklistItem = (id: string, text: string) => {
+    setChecklist(prev =>
+      prev.map(item => (item.id === id ? { ...item, description: text } : item))
     );
   };
+  const removeChecklistItem = (id: string) => {
+    setChecklist(prev =>
+      prev.filter(item => item.id !== id).map((item, i) => ({ ...item, order: i }))
+    );
+  };
+  const moveChecklistItem = (index: number, direction: 'up' | 'down') => {
+    setChecklist(prev => {
+      const arr = [...prev];
+      const target = direction === 'up' ? index - 1 : index + 1;
+      if (target < 0 || target >= arr.length) return prev;
+      [arr[index], arr[target]] = [arr[target], arr[index]];
+      return arr.map((item, i) => ({ ...item, order: i }));
+    });
+  };
 
-  const toggleMonthDay = (day: number) => {
-    setMonthlyDays(prev =>
-      prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day].sort((a, b) => a - b)
+  const toggleAssignee = (memberName: string) => {
+    setAssigneeNames(prev =>
+      prev.includes(memberName) ? prev.filter(n => n !== memberName) : [...prev, memberName]
     );
   };
 
   const handleSave = () => {
     const trimmed = name.trim();
     if (!trimmed) {
-      setError('Please enter a chore name.');
+      setError('Chore name is required');
+      return;
+    }
+    // Recurring-only assignee gate (QA-7): on-request is assigned later
+    // from the Requests page, mirroring the in-app editor's visible UX.
+    if (scheduleType === 'recurring' && assigneeNames.length === 0) {
+      setError('Please assign this chore to at least one person.');
+      return;
+    }
+    if (scheduleType === 'recurring' && neverRecur) {
+      setError('Recurring chores must have a recurrence pattern selected.');
       return;
     }
     if (
       scheduleType === 'recurring' &&
+      !neverRecur &&
       recurrencePattern === 'weekly' &&
       recurrenceDays.length === 0
     ) {
-      setError('Please select at least one day for this chore.');
+      setError('Please select at least one day for this schedule.');
       return;
     }
-    if (
-      scheduleType === 'recurring' &&
-      recurrencePattern === 'monthly' &&
-      monthlyDays.length === 0
-    ) {
-      setError('Please select at least one day of the month.');
+    if (recurrencePattern === 'custom' && !neverRecur && monthlyRules.length === 0) {
+      setError('Please configure the custom recurrence rule.');
       return;
     }
+    if (checklist.some(c => c.description.trim() === '')) {
+      setError('You have an empty checklist step. Fill it in or remove it before saving.');
+      return;
+    }
+
+    const isRecurring = scheduleType === 'recurring';
     const draft: SetupChoreDraft = {
       name: trimmed,
-      icon,
-      effort_level: parseInt(effort, 10),
-      // QA-3 Item 3: send the user-entered points (was hardcoded 5).
-      // requires_approval tracks points > 0, matching the in-app
-      // create/edit derivation (requiresApproval = rewardPoints > 0).
+      icon: icon ?? '',
+      description: description.trim(),
+      effort_level: effortLevel,
       reward_points: rewardPoints,
-      requires_photo: false,
+      requires_photo: requiresPhoto,
+      // Mirrors create.tsx: requiresApproval = rewardPoints > 0.
       requires_approval: rewardPoints > 0,
       schedule_type: scheduleType,
-      recurrence_pattern: scheduleType === 'recurring' ? recurrencePattern : '',
-      recurrence_days:
-        scheduleType === 'recurring' && recurrencePattern === 'weekly' ? recurrenceDays : [],
-      monthly_days:
-        scheduleType === 'recurring' && recurrencePattern === 'monthly' ? monthlyDays : [],
-      room: initial?.room ?? 'General',
-      category: initial?.category ?? 'General',
+      recurrence_pattern: isRecurring ? recurrencePattern : '',
+      recurrence_days: isRecurring && recurrencePattern === 'weekly' ? recurrenceDays : [],
+      monthly_days: isRecurring && recurrencePattern === 'monthly' ? monthlyDays : [],
+      monthly_rules: isRecurring && recurrencePattern === 'custom' ? monthlyRules : [],
+      recurrence_interval: isRecurring ? recurrenceInterval : 1,
+      start_date: startDate,
+      never_recur: neverRecur,
+      complete_by_time: completeByTime,
+      room: room === 'Custom' ? customRoom || 'General' : room || 'General',
+      category: category === 'Custom' ? customCategory || 'General' : category || 'General',
+      checklist: checklist
+        .filter(c => c.description.trim() !== '')
+        .map((c, i) => ({ description: c.description.trim(), order: i })),
+      // on-request chores carry no assignments — assigned from Requests.
+      assignments: isRecurring
+        ? assigneeNames.map((memberName, i) => ({
+            name: memberName,
+            rotation_order: rotationMode === 'rotate' ? i : 0,
+          }))
+        : [],
     };
-    Sentry.addBreadcrumb({
-      category: 'setup.chore-editor',
-      message: 'chore saved',
-      level: 'info',
-    });
+
+    Sentry.addBreadcrumb({ category: 'setup.chore-editor', message: 'chore saved', level: 'info' });
     onSave(draft);
   };
 
@@ -250,17 +428,7 @@ export function SetupChoreEditor({
   return (
     <>
       <PortalSafeModal visible={visible} onRequestClose={onClose}>
-        {/* Phase 3 hotfix 8 Item 5: SafeAreaView edges=['top'] keeps the
-            header below the iPhone status bar / Dynamic Island.
-            PortalSafeModal is transparent and doesn't apply insets on
-            its own. SafeAreaView from react-native-safe-area-context is
-            a no-op on web, so the existing Vercel layout is preserved. */}
         <SafeAreaView style={styles.container} edges={['top']}>
-          {/* KeyboardAvoidingView keeps the footer Save button visible
-              when the name TextInput keyboard slides up (otherwise the
-              iOS keyboard covers it). Same pattern as
-              (setup)/allowance.tsx from Hotfix 5. Android keyboards use
-              adjustResize natively, so behavior is iOS-only. */}
           <KeyboardAvoidingView
             style={styles.kav}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -279,66 +447,279 @@ export function SetupChoreEditor({
               </Pressable>
             </View>
 
-            <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-              <View style={styles.iconRow}>
-                <Pressable
-                  style={styles.iconButton}
-                  onPress={() => setEmojiPickerVisible(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Change icon"
-                >
-                  <Text variant="h2" style={styles.iconText}>
-                    {icon}
-                  </Text>
-                </Pressable>
-                <Text variant="caption" color={Colors.textSecondary}>
-                  Tap to change
+            <ScrollView
+              contentContainerStyle={styles.body}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              {/* ---- Section 1: Name & Description ---- */}
+              <View style={styles.formSection}>
+                <Text variant="h3" style={styles.sectionTitle}>
+                  Name & Description
                 </Text>
-              </View>
 
-              <View style={styles.fieldGroup}>
-                <Text variant="caption" color={Colors.textSecondary}>
-                  Name
-                </Text>
-                <TextInput
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="e.g. Wash dishes"
-                  autoCapitalize="sentences"
-                />
-              </View>
-
-              <View style={styles.fieldGroup}>
-                <Text variant="caption" color={Colors.textSecondary}>
-                  Effort
-                </Text>
-                <SegmentedToggle
-                  options={EFFORT_OPTIONS}
-                  value={effort}
-                  onChange={setEffort}
-                  fullWidth
-                />
-              </View>
-
-              {/* QA-3 Item 3: reward points — direct entry via the shared
-                  PointStepper (same control the in-app editor uses), so
-                  points no longer silently default to 5. */}
-              <View style={styles.fieldGroup}>
-                <Text variant="caption" color={Colors.textSecondary}>
-                  Reward points
-                </Text>
-                <PointStepper value={rewardPoints} onChange={setRewardPoints} />
-              </View>
-
-              <View style={styles.fieldGroup}>
-                <View style={styles.labelRow}>
+                <View style={styles.fieldGroup}>
                   <Text variant="caption" color={Colors.textSecondary}>
+                    Name <Text style={styles.required}>*</Text>
+                  </Text>
+                  <TextInput
+                    value={name}
+                    onChangeText={t => {
+                      setName(t);
+                      if (t.trim()) setError(null);
+                    }}
+                    placeholder="e.g. Clean Kitchen"
+                    autoCapitalize="sentences"
+                  />
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Icon
+                  </Text>
+                  <View style={styles.iconRow}>
+                    <Pressable
+                      onPress={() => setEmojiPickerVisible(true)}
+                      style={styles.iconSelector}
+                      accessibilityRole="button"
+                      accessibilityLabel="Change icon"
+                    >
+                      {icon ? (
+                        <Text style={styles.iconDisplay}>{icon}</Text>
+                      ) : (
+                        <Ionicons name="add-circle-outline" size={28} color={Colors.textTertiary} />
+                      )}
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setEmojiPickerVisible(true)}
+                      style={styles.iconLabelArea}
+                    >
+                      <Text variant="body" color={icon ? Colors.primary : Colors.textTertiary}>
+                        {icon ? 'Change Icon' : 'Choose an icon'}
+                      </Text>
+                    </Pressable>
+                    {icon ? (
+                      <Pressable onPress={() => setIcon(null)} hitSlop={8}>
+                        <Ionicons name="close-circle" size={20} color={Colors.error} />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Description
+                  </Text>
+                  <TextInput
+                    value={description}
+                    onChangeText={setDescription}
+                    placeholder="Add steps or details..."
+                    autoCapitalize="sentences"
+                    multiline
+                  />
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Room
+                  </Text>
+                  <View style={styles.pillRow}>
+                    {ROOMS.map(r => (
+                      <Pressable
+                        key={r}
+                        onPress={() => {
+                          setRoom(room === r ? '' : r);
+                          if (r !== 'Custom') setCustomRoom('');
+                        }}
+                        style={[styles.pill, room === r && styles.pillActive]}
+                      >
+                        <Text
+                          variant="caption"
+                          weight={room === r ? 'semiBold' : 'regular'}
+                          color={room === r ? Colors.white : Colors.textSecondary}
+                        >
+                          {r}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  {room === 'Custom' ? (
+                    <TextInput
+                      value={customRoom}
+                      onChangeText={setCustomRoom}
+                      placeholder="Enter custom room..."
+                      autoCapitalize="sentences"
+                    />
+                  ) : null}
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Category
+                  </Text>
+                  <View style={styles.pillRow}>
+                    {CATEGORIES.map(c => (
+                      <Pressable
+                        key={c}
+                        onPress={() => {
+                          setCategory(category === c ? '' : c);
+                          if (c !== 'Custom') setCustomCategory('');
+                        }}
+                        style={[styles.pill, category === c && styles.pillActive]}
+                      >
+                        <Text
+                          variant="caption"
+                          weight={category === c ? 'semiBold' : 'regular'}
+                          color={category === c ? Colors.white : Colors.textSecondary}
+                        >
+                          {c}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  {category === 'Custom' ? (
+                    <TextInput
+                      value={customCategory}
+                      onChangeText={setCustomCategory}
+                      placeholder="Enter custom category..."
+                      autoCapitalize="sentences"
+                    />
+                  ) : null}
+                </View>
+              </View>
+
+              {/* ---- Section 2: Points & Effort ---- */}
+              <View style={styles.formSection}>
+                <Text variant="h3" style={styles.sectionTitle}>
+                  Points & Effort
+                </Text>
+
+                <View style={styles.fieldGroup}>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Effort Level
+                  </Text>
+                  <View style={styles.effortRow}>
+                    {EFFORT_OPTIONS.map(opt => {
+                      const active = effortLevel === opt.value;
+                      return (
+                        <Pressable
+                          key={opt.value}
+                          onPress={() => setEffortLevel(opt.value)}
+                          style={[
+                            styles.effortButton,
+                            active && { backgroundColor: opt.color, borderColor: opt.color },
+                          ]}
+                        >
+                          <Text
+                            variant="body"
+                            weight={active ? 'semiBold' : 'medium'}
+                            color={active ? Colors.white : Colors.textSecondary}
+                          >
+                            {opt.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Reward Points
+                  </Text>
+                  <PointStepper value={rewardPoints} onChange={setRewardPoints} />
+                  {rewardPoints > 0 ? (
+                    <View style={styles.infoRow}>
+                      <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
+                      <Text variant="caption" color={Colors.info} style={styles.infoText}>
+                        Chores with points auto-require approval
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+
+              {/* ---- Section 3: Requirements ---- */}
+              <View style={styles.formSection}>
+                <Text variant="h3" style={styles.sectionTitle}>
+                  Requirements
+                </Text>
+
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleTextArea}>
+                    <Ionicons name="camera-outline" size={20} color={Colors.textSecondary} />
+                    <Text variant="body" style={styles.toggleLabel}>
+                      Require photo proof for completion
+                    </Text>
+                  </View>
+                  <ToggleSwitch value={requiresPhoto} onValueChange={setRequiresPhoto} />
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Checklist Steps
+                  </Text>
+                  {checklist.map((item, index) => (
+                    <View key={item.id} style={styles.checklistItemRow}>
+                      <Text variant="caption" weight="semiBold" style={styles.checklistNumber}>
+                        {index + 1}
+                      </Text>
+                      <View style={styles.checklistInput}>
+                        <TextInput
+                          value={item.description}
+                          onChangeText={t => updateChecklistItem(item.id, t)}
+                          placeholder={`Step ${index + 1}`}
+                          autoCapitalize="sentences"
+                        />
+                      </View>
+                      {index > 0 ? (
+                        <Pressable
+                          onPress={() => moveChecklistItem(index, 'up')}
+                          style={styles.checklistIconBtn}
+                          hitSlop={4}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Move step ${index + 1} up`}
+                        >
+                          <Ionicons name="arrow-up" size={18} color={Colors.textSecondary} />
+                        </Pressable>
+                      ) : null}
+                      {index < checklist.length - 1 ? (
+                        <Pressable
+                          onPress={() => moveChecklistItem(index, 'down')}
+                          style={styles.checklistIconBtn}
+                          hitSlop={4}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Move step ${index + 1} down`}
+                        >
+                          <Ionicons name="arrow-down" size={18} color={Colors.textSecondary} />
+                        </Pressable>
+                      ) : null}
+                      <Pressable
+                        onPress={() => removeChecklistItem(item.id)}
+                        style={styles.checklistIconBtn}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove step ${index + 1}`}
+                      >
+                        <Ionicons name="close-circle" size={20} color={Colors.error} />
+                      </Pressable>
+                    </View>
+                  ))}
+                  <Pressable onPress={addChecklistItem} style={styles.addStepButton}>
+                    <Ionicons name="add-circle-outline" size={20} color={Colors.primary} />
+                    <Text variant="body" weight="medium" color={Colors.primary}>
+                      Add Step
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              {/* ---- Section 4: Schedule ---- */}
+              <View style={styles.formSection}>
+                <View style={styles.labelRow}>
+                  <Text variant="h3" style={styles.sectionTitle}>
                     Schedule
                   </Text>
-                  {/* QA-2 #10: tap to open "Chore Scheduling" explainer
-                      (recurring vs on-request). Replaces the one-shot
-                      first-preset-tap trigger that was on the setup
-                      list page. */}
                   <Pressable
                     onPress={() => setExplainerVisible(true)}
                     hitSlop={12}
@@ -352,97 +733,185 @@ export function SetupChoreEditor({
                     />
                   </Pressable>
                 </View>
+
                 <SegmentedToggle
                   options={SCHEDULE_TYPE_OPTIONS}
                   value={scheduleType}
-                  onChange={setScheduleType}
+                  onChange={value => {
+                    setScheduleType(value);
+                    if (value === 'on_request') {
+                      setRotationMode('same');
+                      setNeverRecur(true);
+                    } else {
+                      setNeverRecur(false);
+                    }
+                  }}
                   fullWidth
                 />
+
+                <RecurrenceConfig
+                  scheduleType={scheduleType}
+                  recurrencePattern={recurrencePattern}
+                  recurrenceInterval={recurrenceInterval}
+                  recurrenceDays={recurrenceDays}
+                  completeByTime={completeByTime}
+                  monthlyDays={monthlyDays}
+                  monthlyRules={monthlyRules}
+                  startDate={startDate}
+                  onChangeStartDate={setStartDate}
+                  neverRecur={neverRecur}
+                  onChangeNeverRecur={setNeverRecur}
+                  onChangePattern={p => setRecurrencePattern(p as RecurrencePattern)}
+                  onChangeInterval={setRecurrenceInterval}
+                  onChangeDays={setRecurrenceDays}
+                  onChangeTime={setCompleteByTime}
+                  onChangeMonthlyDays={setMonthlyDays}
+                  onChangeMonthlyRules={setMonthlyRules}
+                />
+
+                {scheduleType === 'recurring' && !neverRecur ? (
+                  <SchedulePreview
+                    scheduleType={scheduleType}
+                    recurrencePattern={recurrencePattern}
+                    recurrenceDays={recurrenceDays}
+                    recurrenceInterval={recurrenceInterval}
+                    monthlyDays={monthlyDays}
+                    monthlyRules={monthlyRules}
+                  />
+                ) : null}
               </View>
 
-              {scheduleType === 'recurring' ? (
-                <View style={styles.fieldGroup}>
-                  <Text variant="caption" color={Colors.textSecondary}>
-                    Repeats
+              {/* ---- Section 5: Assignees ---- */}
+              {scheduleType === 'on_request' ? (
+                <View style={styles.formSection}>
+                  <Text variant="h3" style={styles.sectionTitle}>
+                    Assignees
                   </Text>
-                  <SegmentedToggle
-                    options={RECURRENCE_PATTERN_OPTIONS}
-                    value={recurrencePattern}
-                    onChange={setRecurrencePattern}
-                    fullWidth
-                  />
-                </View>
-              ) : null}
-
-              {dayPickerVisible ? (
-                <View style={styles.fieldGroup}>
-                  <Text variant="caption" color={Colors.textSecondary}>
-                    Which days?
-                  </Text>
-                  <View style={styles.daysRow}>
-                    {DAYS_OF_WEEK.map((label, idx) => {
-                      const selected = recurrenceDays.includes(idx);
-                      return (
-                        <Pressable
-                          key={label}
-                          style={[styles.dayPill, selected && styles.dayPillActive]}
-                          onPress={() => toggleDay(idx)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Toggle ${label}`}
-                          accessibilityState={{ selected }}
-                        >
-                          <Text
-                            variant="caption"
-                            weight={selected ? 'semiBold' : 'medium'}
-                            color={selected ? Colors.surface : Colors.textPrimary}
-                          >
-                            {label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                  <View style={styles.infoRow}>
+                    <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
+                    <Text variant="caption" color={Colors.info} style={styles.infoText}>
+                      On-request chores are assigned from the Requests page. Save this chore, then
+                      open Requests to send it to household members.
+                    </Text>
                   </View>
                 </View>
-              ) : null}
-
-              {monthPickerVisible ? (
-                <View style={styles.fieldGroup}>
-                  <Text variant="caption" color={Colors.textSecondary}>
-                    Which day(s) of the month?
+              ) : (
+                <View style={styles.formSection}>
+                  <Text variant="h3" style={styles.sectionTitle}>
+                    Assignees
                   </Text>
-                  <View style={styles.monthGrid}>
-                    {MONTH_DAYS.map(day => {
-                      const selected = monthlyDays.includes(day);
-                      return (
+
+                  {assigneeNames.length >= 2 ? (
+                    <View style={styles.rotationContainer}>
+                      <Text variant="caption" color={Colors.textSecondary}>
+                        Assignment Mode
+                      </Text>
+                      <View style={styles.rotationSegmentedControl}>
                         <Pressable
-                          key={day}
-                          style={[styles.monthCell, selected && styles.monthCellActive]}
-                          onPress={() => toggleMonthDay(day)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Toggle day ${day}`}
-                          accessibilityState={{ selected }}
+                          onPress={() => setRotationMode('same')}
+                          style={[
+                            styles.rotationSegmentButton,
+                            rotationMode === 'same' && styles.rotationSegmentButtonActive,
+                          ]}
                         >
+                          <Ionicons
+                            name="people-outline"
+                            size={16}
+                            color={rotationMode === 'same' ? Colors.primary : Colors.textSecondary}
+                          />
                           <Text
-                            variant="caption"
-                            weight={selected ? 'semiBold' : 'medium'}
-                            color={selected ? Colors.surface : Colors.textPrimary}
+                            variant="body"
+                            weight={rotationMode === 'same' ? 'semiBold' : 'medium'}
+                            color={rotationMode === 'same' ? Colors.primary : Colors.textSecondary}
                           >
-                            {day}
+                            Same Schedule
                           </Text>
                         </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-              ) : null}
+                        <Pressable
+                          onPress={() => setRotationMode('rotate')}
+                          style={[
+                            styles.rotationSegmentButton,
+                            rotationMode === 'rotate' && styles.rotationSegmentButtonActive,
+                          ]}
+                        >
+                          <Ionicons
+                            name="swap-horizontal-outline"
+                            size={16}
+                            color={
+                              rotationMode === 'rotate' ? Colors.primary : Colors.textSecondary
+                            }
+                          />
+                          <Text
+                            variant="body"
+                            weight={rotationMode === 'rotate' ? 'semiBold' : 'medium'}
+                            color={
+                              rotationMode === 'rotate' ? Colors.primary : Colors.textSecondary
+                            }
+                          >
+                            Rotate
+                          </Text>
+                        </Pressable>
+                      </View>
+                      <View style={styles.infoRow}>
+                        <Ionicons name="information-circle-outline" size={16} color={Colors.info} />
+                        <Text variant="caption" color={Colors.info} style={styles.infoText}>
+                          {rotationMode === 'same'
+                            ? 'All selected members will be assigned every time.'
+                            : 'Members take turns in order each cycle.'}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : null}
 
-              {dailyCaptionVisible ? (
-                <View style={styles.fieldGroup}>
-                  <Text variant="caption" color={Colors.textTertiary}>
-                    Repeats every day at the chore&apos;s due time.
-                  </Text>
+                  {members.length === 0 ? (
+                    <Text
+                      variant="caption"
+                      color={Colors.textTertiary}
+                      style={styles.emptyAssignees}
+                    >
+                      No household members found
+                    </Text>
+                  ) : (
+                    <View style={styles.assigneeListContainer}>
+                      {members.map(m => {
+                        const selected = assigneeNames.includes(m.name);
+                        return (
+                          <Pressable
+                            key={m.name}
+                            onPress={() => toggleAssignee(m.name)}
+                            style={[styles.assigneeRow, selected && styles.assigneeRowActive]}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: selected }}
+                          >
+                            <Avatar name={m.name} size="sm" backgroundColor={m.avatar_color} />
+                            <Text variant="body" style={styles.assigneeName}>
+                              {m.name}
+                            </Text>
+                            <Ionicons
+                              name={selected ? 'checkbox' : 'square-outline'}
+                              size={24}
+                              color={selected ? Colors.primary : Colors.textTertiary}
+                            />
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  )}
+
+                  {assigneeNames.length >= 2 && rotationMode === 'rotate' ? (
+                    <View style={styles.assigneeOrderSection}>
+                      <Text variant="caption" color={Colors.textSecondary}>
+                        Rotation Order
+                      </Text>
+                      <RotationOrderList
+                        value={assigneeNames}
+                        profiles={memberProfiles}
+                        onChange={setAssigneeNames}
+                      />
+                    </View>
+                  ) : null}
                 </View>
-              ) : null}
+              )}
 
               {error ? (
                 <Text variant="caption" color={Colors.error}>
@@ -468,21 +937,14 @@ export function SetupChoreEditor({
             </View>
           </KeyboardAvoidingView>
 
-          {/* QA-6 Issue 1: the explainer must be a DESCENDANT of the
-              editor's PortalSafeModal. On iOS PortalSafeModal is a native
-              RN.Modal; a sibling modal rendered outside it can't present
-              over the open editor (it stacked fine on web's overlay, which
-              hid the bug). Nested here it presents within the same native
-              window — matches the working create.tsx behaviour. */}
+          {/* QA-6 Issue 1 + 3: explainer, EmojiPicker and ConfirmDialog must
+              be DESCENDANTS of the editor's PortalSafeModal, or on iOS they
+              can't present over the open editor. */}
           <ChoreSchedulingExplainer
             visible={explainerVisible}
             onDismiss={() => setExplainerVisible(false)}
           />
 
-          {/* QA-6 Issue 3: same nesting fix as Issue 1 — EmojiPicker and
-              ConfirmDialog must be DESCENDANTS of the editor's
-              PortalSafeModal, or on iOS they can't present over the open
-              editor (the icon picker silently failed to open). */}
           <EmojiPicker
             visible={emojiPickerVisible}
             onClose={() => setEmojiPickerVisible(false)}
@@ -492,7 +954,7 @@ export function SetupChoreEditor({
             }}
             categories={CHORE_ICON_CATEGORIES}
             title="Choose a chore icon"
-            selectedEmoji={icon}
+            selectedEmoji={icon ?? undefined}
           />
 
           <ConfirmDialog
@@ -528,76 +990,145 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
-  headerTitle: {
-    flex: 1,
-  },
+  headerTitle: { flex: 1 },
   body: {
     padding: Spacing.md,
-    gap: Spacing.md,
+    gap: Spacing.sm,
   },
-  iconRow: {
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  iconButton: {
-    width: 72,
-    height: 72,
-    borderRadius: BorderRadius.lg,
+
+  // -- Section card (mirrors create.tsx formSection) ------------------------
+  formSection: {
     backgroundColor: Colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  iconText: {
-    fontSize: 36,
-    lineHeight: 40,
-  },
-  // Inline row: section label + trailing info icon. QA-2 #10.
+    borderRadius: BorderRadius.md,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+    ...Shadows.sm,
+  } as ViewStyle,
+  sectionTitle: { marginBottom: 4 },
   labelRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.xs,
   },
-  fieldGroup: {
-    gap: Spacing.xs,
+  fieldGroup: { gap: 6 },
+  required: { color: Colors.error },
+
+  // -- Icon -----------------------------------------------------------------
+  iconRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  iconSelector: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
   },
-  daysRow: {
-    flexDirection: 'row',
-    gap: Spacing.xs,
-    flexWrap: 'wrap',
-  },
-  dayPill: {
+  iconDisplay: { fontSize: 28, lineHeight: 34 },
+  iconLabelArea: { flex: 1 },
+
+  // -- Pills (Room / Category) ----------------------------------------------
+  pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs },
+  pill: {
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.circle,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    minWidth: 44,
-    alignItems: 'center',
-  },
-  dayPillActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  monthGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  monthCell: {
-    width: 36,
-    height: 36,
-    borderRadius: BorderRadius.sm,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    borderRadius: BorderRadius.full,
+    backgroundColor: Colors.surfaceSecondary,
+    minHeight: 36,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  monthCellActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+  pillActive: { backgroundColor: Colors.primary },
+
+  // -- Effort ---------------------------------------------------------------
+  effortRow: { flexDirection: 'row', gap: Spacing.xs },
+  effortButton: {
+    flex: 1,
+    height: 48,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+
+  // -- Info row -------------------------------------------------------------
+  infoRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  infoText: { flex: 1 },
+
+  // -- Toggle ---------------------------------------------------------------
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 48,
+  },
+  toggleTextArea: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    flex: 1,
+    marginRight: Spacing.sm,
+  },
+  toggleLabel: { flex: 1 },
+
+  // -- Checklist ------------------------------------------------------------
+  checklistItemRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  checklistNumber: { width: 20, textAlign: 'center' },
+  checklistInput: { flex: 1 },
+  checklistIconBtn: {
+    minWidth: 32,
+    minHeight: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addStepButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    minHeight: 44,
+    paddingVertical: Spacing.xs,
+  },
+
+  // -- Assignees ------------------------------------------------------------
+  assigneeListContainer: { gap: Spacing.xs },
+  assigneeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    minHeight: 52,
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.xs,
+    borderRadius: BorderRadius.sm,
+  },
+  assigneeRowActive: { backgroundColor: `${Colors.primary}10` },
+  assigneeName: { flex: 1 },
+  emptyAssignees: { fontStyle: 'italic', paddingVertical: Spacing.xs },
+  assigneeOrderSection: { marginTop: Spacing.sm, gap: Spacing.xs },
+
+  // -- Rotation mode --------------------------------------------------------
+  rotationContainer: { gap: 6, marginTop: Spacing.xs },
+  rotationSegmentedControl: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+    padding: 4,
+  },
+  rotationSegmentButton: {
+    flex: 1,
+    height: 44,
+    borderRadius: BorderRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 6,
+  },
+  rotationSegmentButtonActive: {
+    backgroundColor: Colors.surface,
+    ...Shadows.sm,
+  } as ViewStyle,
+
+  // -- Footer ---------------------------------------------------------------
   footer: {
     flexDirection: 'row',
     gap: Spacing.sm,
@@ -605,10 +1136,5 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },
-  // Each footer button takes 50% of the row when both Save+Delete are
-  // rendered; when only Save is rendered (preset-add mode), its flex:1
-  // parent fills the whole row → effectively full-width still. (QA-1 #6)
-  footerButton: {
-    flex: 1,
-  },
+  footerButton: { flex: 1 },
 });
