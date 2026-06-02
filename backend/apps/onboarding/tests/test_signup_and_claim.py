@@ -296,3 +296,101 @@ class TestSignupAndClaimRejections:
         assert Profile.objects.count() == before_p
         assert Chore.objects.count() == before_c
         assert Reward.objects.count() == before_r
+
+
+def _enriched_chore_session_data():
+    """QA-7: a chore exercising full in-app parity — extended recurrence
+    fields, a checklist, and name-keyed assignees."""
+    data = _valid_session_data()
+    data["chores"] = [
+        {
+            "name": "Make bed",
+            "icon": "🛏️",
+            "reward_points": 5,
+            "effort_level": 2,
+            "schedule_type": "recurring",
+            "recurrence_pattern": "daily",
+            "recurrence_interval": 2,
+            "start_date": "2026-01-01",
+            "never_recur": False,
+            "complete_by_time": "18:00",
+            "requires_photo": True,
+            "checklist": [
+                {"description": "Straighten sheets", "order": 0},
+                {"description": "Fluff pillows", "order": 1},
+            ],
+            "assignments": [
+                {"name": "Emma", "rotation_order": 0},
+                {"name": "Jack", "rotation_order": 1},
+            ],
+        }
+    ]
+    return data
+
+
+@pytest.mark.django_db
+class TestSignupAndClaimChoreParity:
+    """QA-7 — the claim migration carries the full in-app chore field set:
+    extended recurrence, checklist rows, and assignees resolved from member
+    NAME to Profile UUID (mirroring the allowance per_user_amounts pattern),
+    then generates instances so assigned chores are live post-signup."""
+
+    def test_chore_carries_full_recurrence_checklist_and_assignments(self, client):
+        from apps.chores.models import ChoreInstance
+
+        session = AnonymousSession.objects.create(data=_enriched_chore_session_data())
+        resp = client.post(URL, _valid_payload(session.id), format="json")
+        assert resp.status_code == 201, resp.data
+
+        household = Household.objects.get(owner__email="newparent@example.com")
+        chore = Chore.objects.get(household=household, name="Make bed")
+
+        # Extended recurrence fields persisted (were dropped pre-QA-7).
+        assert chore.recurrence_interval == 2
+        assert str(chore.complete_by_time).startswith("18:00")
+        assert chore.never_recur is False
+        assert chore.requires_photo is True
+
+        # Checklist steps → ChecklistItem rows, order preserved.
+        items = list(chore.checklist_items.order_by("order"))
+        assert [i.description for i in items] == ["Straighten sheets", "Fluff pillows"]
+
+        # Assignees resolved name → Profile UUID, rotation order preserved.
+        emma = Profile.objects.get(household=household, name="Emma")
+        jack = Profile.objects.get(household=household, name="Jack")
+        assignments = {a.profile_id: a.rotation_order for a in chore.assignments.all()}
+        assert assignments == {emma.id: 0, jack.id: 1}
+
+        # Instances generated for the next 14 days (daily, both assignees).
+        assert ChoreInstance.objects.filter(chore=chore, assigned_to=emma).exists()
+        assert ChoreInstance.objects.filter(chore=chore, assigned_to=jack).exists()
+
+    def test_unknown_assignee_name_is_skipped_not_fatal(self, client):
+        data = _enriched_chore_session_data()
+        data["chores"][0]["assignments"].append({"name": "Ghost", "rotation_order": 2})
+        session = AnonymousSession.objects.create(data=data)
+
+        resp = client.post(URL, _valid_payload(session.id), format="json")
+        assert resp.status_code == 201, resp.data
+
+        household = Household.objects.get(owner__email="newparent@example.com")
+        chore = Chore.objects.get(household=household, name="Make bed")
+        # "Ghost" resolves to no Profile and is skipped — only the two real
+        # assignees land, and the claim does not fail.
+        assert chore.assignments.count() == 2
+
+    def test_legacy_chore_without_new_keys_still_claims(self, client):
+        """Backward compatibility: a session created by an older app build
+        (no checklist / assignments / extended recurrence keys) still claims,
+        with model defaults applied for the absent fields."""
+        session = AnonymousSession.objects.create(data=_valid_session_data())
+
+        resp = client.post(URL, _valid_payload(session.id), format="json")
+        assert resp.status_code == 201, resp.data
+
+        household = Household.objects.get(owner__email="newparent@example.com")
+        chore = Chore.objects.get(household=household, name="Walk the dog")
+        assert chore.checklist_items.count() == 0
+        assert chore.assignments.count() == 0
+        assert chore.recurrence_interval == 1
+        assert chore.never_recur is False

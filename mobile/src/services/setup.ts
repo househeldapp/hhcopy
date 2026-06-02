@@ -42,6 +42,22 @@ export interface SetupChore {
   recurrence_pattern?: 'daily' | 'weekly' | 'monthly' | 'custom' | '';
   recurrence_days?: number[];
   monthly_days?: number[];
+  // QA-7: full in-app recurrence parity. monthly_rules keeps the in-app
+  // stored shape verbatim ({ordinal, dayOfWeek}, camelCase — there is no
+  // global snake/camel transform; see services/chores.ts) so a custom
+  // chore migrated at claim renders identically in the post-signup editor.
+  recurrence_interval?: number;
+  start_date?: string | null;
+  never_recur?: boolean;
+  complete_by_time?: string;
+  monthly_rules?: { ordinal: number; dayOfWeek: number }[];
+  // Checklist steps carried into ChecklistItem rows at claim.
+  checklist?: { description: string; order: number }[];
+  // QA-7: assignees stored by member NAME (resolved to Profile UUID at
+  // claim, mirroring SetupAllowance.per_user_amounts → onboarding
+  // views._claim). rotation_order encodes the Same/Rotate intent: all 0 =
+  // "Same Schedule", ascending = "Rotate".
+  assignments?: { name: string; rotation_order: number }[];
   room?: string;
   category?: string;
 }
