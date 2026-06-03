@@ -33,22 +33,51 @@ import {
   Text,
   TextInput,
   ToggleSwitch,
-  UnitToggle,
-  type UnitMode,
 } from '../../src/components/ui';
-import { dollarsToPoints, pointsToDollars } from '../../src/utils/conversions';
+import { AllowanceCustomRules } from '../../src/components/allowance/AllowanceCustomRules';
+import { pointsToDollars } from '../../src/utils/conversions';
 
 const AMOUNT_ACCESSORY_ID = 'setup-allowance-amount-done';
 import type { SetupAllowance } from '../../src/services/setup';
+import type { MonthlyRule } from '../../src/types';
 import { useSetupStore } from '../../src/stores';
 
 type Period = NonNullable<SetupAllowance['period']>;
 
+// QA-8: mirror the in-app (admin)/allowance/settings.tsx period selector
+// exactly — including Disabled (replaces the old "Enable allowance" toggle)
+// and Custom (the ordinal×weekday rule builder).
 const PERIOD_OPTIONS: { value: Period; label: string }[] = [
+  { value: 'disabled', label: 'Disabled' },
+  { value: 'daily', label: 'Daily' },
   { value: 'weekly', label: 'Weekly' },
   { value: 'monthly', label: 'Monthly' },
-  { value: 'daily', label: 'Daily' },
+  { value: 'custom', label: 'Custom' },
 ];
+
+function getOrdinalSuffix(n: number): string {
+  if (n >= 11 && n <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+
+function monthlyPreview(days: number[]): string {
+  if (days.length === 0) return '';
+  if (days.length === 1) return `${getOrdinalSuffix(days[0])} of every month`;
+  if (days.length === 2)
+    return `${getOrdinalSuffix(days[0])} and ${getOrdinalSuffix(days[1])} of every month`;
+  return `${days.slice(0, -1).map(getOrdinalSuffix).join(', ')}, and ${getOrdinalSuffix(
+    days[days.length - 1]
+  )} of every month`;
+}
 
 // QA-3 Item 8: payout-day pickers. Index 0 = Monday to match the backend
 // AllowanceConfig.day_of_week convention (mocks/allowance: "0=Mon") and
@@ -65,17 +94,11 @@ export default function SetupAllowanceScreen() {
 
   const kids = useMemo(() => members.filter(m => m.role === 'member'), [members]);
 
-  const [enabled, setEnabled] = useState((allowance.period ?? 'disabled') !== 'disabled');
-  const [period, setPeriod] = useState<Period>(
-    (allowance.period && allowance.period !== 'disabled' ? allowance.period : 'weekly') as Period
-  );
-  // Phase 3 hotfix 7 (Item 6): amounts are stored as point strings
-  // regardless of which unit the user typed in. The unit toggle changes
-  // both the displayed input value AND which converter runs on
-  // onChangeText. Default to pts since that's the canonical household
-  // currency. One toggle per screen (not per kid) — kids are entered
-  // in series in the same unit.
-  const [unitMode, setUnitMode] = useState<UnitMode>('pts');
+  // QA-8: period drives everything (Disabled = off), mirroring in-app —
+  // the separate "Enable allowance" toggle is gone. Fresh setup defaults to
+  // Disabled (allowance is opt-in).
+  const [period, setPeriod] = useState<Period>((allowance.period ?? 'disabled') as Period);
+  const [customRules, setCustomRules] = useState<MonthlyRule[]>(allowance.custom_rules ?? []);
   const [amounts, setAmounts] = useState<Record<string, string>>(() => {
     const seed: Record<string, string> = {};
     for (const kid of kids) {
@@ -103,37 +126,17 @@ export default function SetupAllowanceScreen() {
     });
   }, []);
 
-  // The stored string in `amounts` is ALWAYS points. When dollarsMode
-  // is on, render it as dollars; persist back through dollarsToPoints
-  // so the canonical points value is what hits setupStore.
-  const displayValue = useCallback(
-    (kidName: string): string => {
-      const stored = amounts[kidName] ?? '';
-      if (stored === '') return '';
-      const points = parseInt(stored, 10) || 0;
-      if (unitMode === 'dollars') return pointsToDollars(points);
-      return String(points);
-    },
-    [amounts, unitMode]
-  );
+  // QA-8: points-only entry (UnitToggle removed). `amounts` stores point
+  // strings; the dynamic "= $X" caption shows the dollar conversion.
+  const displayValue = useCallback((kidName: string): string => amounts[kidName] ?? '', [amounts]);
 
-  const handleAmountChange = useCallback(
-    (kidName: string, raw: string) => {
-      if (unitMode === 'pts') {
-        const digits = raw.replace(/\D/g, '').slice(0, 6);
-        setAmounts(prev => ({ ...prev, [kidName]: digits }));
-      } else {
-        // Dollars mode — allow one decimal point + up to 2 decimals
-        const cleaned = raw.replace(/[^0-9.]/g, '').slice(0, 8);
-        const points = cleaned === '' ? 0 : dollarsToPoints(cleaned);
-        setAmounts(prev => ({ ...prev, [kidName]: cleaned === '' ? '' : String(points) }));
-      }
-    },
-    [unitMode]
-  );
+  const handleAmountChange = useCallback((kidName: string, raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 6);
+    setAmounts(prev => ({ ...prev, [kidName]: digits }));
+  }, []);
 
   const handleContinue = useCallback(() => {
-    if (!enabled) {
+    if (period === 'disabled') {
       patch({ allowance: { period: 'disabled', auto_payout: false, per_user_amounts: {} } });
       router.push('/(setup)/review' as Href);
       return;
@@ -148,15 +151,15 @@ export default function SetupAllowanceScreen() {
         period,
         auto_payout: autoPayout,
         per_user_amounts,
-        // QA-3 Item 8: surface the payout day so the backend stops
-        // silently defaulting to Monday / the 1st. day_of_week only
-        // matters for weekly; monthly_days only for monthly.
+        // day_of_week only matters for weekly; monthly_days only for
+        // monthly; custom_rules only for custom (carried at claim).
         day_of_week: dayOfWeek,
         monthly_days: period === 'monthly' ? monthlyDays : [],
+        custom_rules: period === 'custom' ? customRules : [],
       },
     });
     router.push('/(setup)/review' as Href);
-  }, [enabled, period, amounts, autoPayout, dayOfWeek, monthlyDays, patch, router]);
+  }, [period, amounts, autoPayout, dayOfWeek, monthlyDays, customRules, patch, router]);
 
   // Phase 3 hotfix 9 Item 5: explicit "Set up later" skip button per
   // Bryson's spec. Routes forward the same as Continue-with-toggle-off
@@ -202,35 +205,36 @@ export default function SetupAllowanceScreen() {
           </Text>
 
           <View style={styles.card}>
-            <View style={styles.toggleRow}>
-              <Text variant="body" weight="semiBold">
-                Enable allowance
+            {/* QA-8: mirror in-app — period selector drives everything;
+                Disabled is the off state (no separate Enable toggle). */}
+            <View style={styles.fieldGroup}>
+              <Text variant="caption" color={Colors.textSecondary}>
+                Distribution Period
               </Text>
-              <ToggleSwitch value={enabled} onValueChange={setEnabled} />
+              <SegmentedToggle
+                options={PERIOD_OPTIONS}
+                value={period}
+                onChange={setPeriod}
+                size="sm"
+                fullWidth
+              />
             </View>
 
-            {enabled ? (
+            {period === 'disabled' ? (
+              <View style={styles.infoBox}>
+                <Ionicons name="information-circle" size={20} color={Colors.info} />
+                <Text variant="caption" color={Colors.textSecondary} style={styles.infoText}>
+                  Allowance is currently disabled. Points are only earned through chores.
+                </Text>
+              </View>
+            ) : (
               <>
-                <View style={styles.fieldGroup}>
-                  <Text variant="caption" color={Colors.textSecondary}>
-                    How often
-                  </Text>
-                  <SegmentedToggle
-                    options={PERIOD_OPTIONS}
-                    value={period}
-                    onChange={setPeriod}
-                    fullWidth
-                  />
-                </View>
-
-                {/* QA-3 Item 8: weekly → pick the payout day; monthly →
-                    pick day(s) of the month. Mirrors the in-app
-                    (admin)/allowance/settings.tsx pickers. Daily needs no
-                    picker (pays every day). */}
+                {/* Weekly → pick the payout day; monthly → day(s) of the
+                    month; custom → ordinal×weekday rules. Mirrors in-app. */}
                 {period === 'weekly' ? (
                   <View style={styles.fieldGroup}>
                     <Text variant="caption" color={Colors.textSecondary}>
-                      Pay out on
+                      Distribute on:
                     </Text>
                     <View style={styles.dayRow}>
                       {DAYS_OF_WEEK.map((day, idx) => {
@@ -241,7 +245,7 @@ export default function SetupAllowanceScreen() {
                             style={[styles.dayPill, selected && styles.dayPillActive]}
                             onPress={() => setDayOfWeek(idx)}
                             accessibilityRole="button"
-                            accessibilityLabel={`Pay out on ${day}`}
+                            accessibilityLabel={`Distribute on ${day}`}
                             accessibilityState={{ selected }}
                           >
                             <Text
@@ -261,7 +265,7 @@ export default function SetupAllowanceScreen() {
                 {period === 'monthly' ? (
                   <View style={styles.fieldGroup}>
                     <Text variant="caption" color={Colors.textSecondary}>
-                      Pay out on day(s) of the month
+                      Distribute on days:
                     </Text>
                     <View style={styles.monthGrid}>
                       {MONTH_DAYS.map(day => {
@@ -286,63 +290,89 @@ export default function SetupAllowanceScreen() {
                         );
                       })}
                     </View>
+                    {monthlyDays.length > 0 ? (
+                      <Text
+                        variant="caption"
+                        color={Colors.textTertiary}
+                        style={styles.previewText}
+                      >
+                        {monthlyPreview(monthlyDays)}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                {period === 'custom' ? (
+                  <View style={styles.fieldGroup}>
+                    <AllowanceCustomRules value={customRules} onChange={setCustomRules} />
                   </View>
                 ) : null}
 
                 <View style={styles.fieldGroup}>
-                  <View style={styles.amountHeaderRow}>
-                    <Text variant="caption" color={Colors.textSecondary}>
-                      Amount per kid
-                    </Text>
-                    <UnitToggle value={unitMode} onChange={setUnitMode} />
-                  </View>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    Per-User Amounts
+                  </Text>
                   {kids.length === 0 ? (
                     <Text variant="caption" color={Colors.textTertiary}>
                       No kids added yet — go back to step 1 to add some.
                     </Text>
                   ) : (
-                    kids.map(kid => (
-                      <View key={kid.name} style={styles.amountRow}>
-                        <Avatar
-                          name={kid.name}
-                          size="sm"
-                          backgroundColor={kid.avatar_color ?? undefined}
-                        />
-                        <Text
-                          variant="body"
-                          style={styles.amountName}
-                          numberOfLines={1}
-                          ellipsizeMode="tail"
-                        >
-                          {kid.name}
-                        </Text>
-                        <View style={styles.amountInputWrap}>
-                          <TextInput
-                            value={displayValue(kid.name)}
-                            onChangeText={value => handleAmountChange(kid.name, value)}
-                            placeholder={unitMode === 'dollars' ? '0.00' : '0'}
-                            keyboardType={unitMode === 'dollars' ? 'decimal-pad' : 'numeric'}
-                            inputAccessoryViewID={AMOUNT_ACCESSORY_ID}
+                    kids.map(kid => {
+                      const points = parseInt(amounts[kid.name] ?? '', 10) || 0;
+                      return (
+                        <View key={kid.name} style={styles.amountRow}>
+                          <Avatar
+                            name={kid.name}
+                            size="sm"
+                            backgroundColor={kid.avatar_color ?? undefined}
                           />
+                          <Text
+                            variant="body"
+                            style={styles.amountName}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                          >
+                            {kid.name}
+                          </Text>
+                          <View style={styles.amountInputWrap}>
+                            <TextInput
+                              value={displayValue(kid.name)}
+                              onChangeText={value => handleAmountChange(kid.name, value)}
+                              placeholder="0"
+                              keyboardType="numeric"
+                              inputAccessoryViewID={AMOUNT_ACCESSORY_ID}
+                            />
+                            <Text
+                              variant="caption"
+                              color={Colors.secondary}
+                              style={styles.amountDollar}
+                              numberOfLines={1}
+                              ellipsizeMode="tail"
+                            >
+                              = ${pointsToDollars(points)}
+                            </Text>
+                          </View>
                         </View>
-                      </View>
-                    ))
+                      );
+                    })
                   )}
                 </View>
 
                 <View style={styles.toggleRow}>
                   <View style={styles.toggleLabel}>
                     <Text variant="body" weight="semiBold">
-                      Auto-pay on due day
+                      Auto-payout
                     </Text>
                     <Text variant="caption" color={Colors.textSecondary}>
-                      Skip manual approvals each cycle.
+                      {autoPayout
+                        ? 'Automatic — points distributed automatically on schedule'
+                        : "Manual — you'll be notified to approve each distribution"}
                     </Text>
                   </View>
                   <ToggleSwitch value={autoPayout} onValueChange={setAutoPayout} />
                 </View>
               </>
-            ) : null}
+            )}
           </View>
         </ScrollView>
 
@@ -390,11 +420,6 @@ const styles = StyleSheet.create({
   },
   fieldGroup: {
     gap: Spacing.xs,
-  },
-  amountHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
   // QA-3 Item 8: weekly day pills + monthly day grid. Mirrors the
   // SetupChoreEditor weekly/monthly pickers for visual consistency.
@@ -444,8 +469,27 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   amountInputWrap: {
-    width: 96,
+    // Column so the "= $X" caption sits under the input (mirrors in-app).
+    width: 120,
     flexShrink: 0,
+    gap: 2,
+  },
+  amountDollar: {
+    textAlign: 'right',
+  },
+  infoBox: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.sm,
+  },
+  infoText: {
+    flex: 1,
+  },
+  previewText: {
+    fontStyle: 'italic',
+    marginTop: Spacing.xs,
   },
   cta: {
     paddingHorizontal: Spacing.md,

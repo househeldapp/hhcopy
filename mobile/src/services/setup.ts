@@ -92,6 +92,10 @@ export interface SetupAllowance {
   per_user_amounts?: Record<string, number>; // keyed by member NAME (resolved to Profile UUID at claim)
   day_of_week?: number;
   monthly_days?: number[];
+  // QA-8: custom-period ordinal×weekday rules (e.g. "2nd Tuesday"). Stored
+  // verbatim ({ordinal, dayOfWeek}) and carried to AllowanceConfig.custom_rules
+  // at claim — matches the in-app shape.
+  custom_rules?: { ordinal: number; dayOfWeek: number }[];
 }
 
 export interface SetupData {
