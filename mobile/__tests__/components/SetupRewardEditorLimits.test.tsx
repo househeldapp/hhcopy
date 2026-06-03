@@ -1,7 +1,10 @@
 /**
- * QA-3 Item 7 — SetupRewardEditor exposes the full in-app limit-period
- * set (Unlimited / Daily / Weekly / Monthly / Yearly) and an optional
- * description, and sends limit_count = 0 for the unlimited case.
+ * SetupRewardEditor — limit periods + count + description.
+ *
+ * QA-7 updated the controls to in-app parity: the limit period now defaults
+ * to **weekly** (matching (admin)/rewards/create.tsx, not the old
+ * Unlimited), the count is a +/- stepper (not a numeric TextInput), and the
+ * description placeholder matches in-app ("What is this reward?").
  */
 import { render, screen, fireEvent } from '@testing-library/react-native';
 
@@ -24,7 +27,7 @@ function renderEditor(initial: SetupReward, onSave = jest.fn()) {
   return onSave;
 }
 
-describe('SetupRewardEditor — limit periods + description (QA-3 Item 7)', () => {
+describe('SetupRewardEditor — limit periods + count (QA-7 parity)', () => {
   it('offers all five limit periods', () => {
     renderEditor(base);
     ['Unlimited', 'Daily', 'Weekly', 'Monthly', 'Yearly'].forEach(label =>
@@ -32,12 +35,13 @@ describe('SetupRewardEditor — limit periods + description (QA-3 Item 7)', () =
     );
   });
 
-  it('saves a weekly period with its count and the description', () => {
+  it('defaults to weekly (matches in-app) and saves count + description', () => {
     const onSave = renderEditor(base);
 
-    fireEvent.press(screen.getByText('Weekly'));
-    fireEvent.changeText(screen.getByPlaceholderText('4'), '3');
-    fireEvent.changeText(screen.getByPlaceholderText('Add details kids will see'), 'Family pick');
+    // Count is a +/- stepper, default 1 → bump to 3.
+    fireEvent.press(screen.getByLabelText('Increase limit count'));
+    fireEvent.press(screen.getByLabelText('Increase limit count'));
+    fireEvent.changeText(screen.getByPlaceholderText('What is this reward?'), 'Family pick');
 
     fireEvent.press(screen.getByText('Save'));
 
@@ -47,8 +51,10 @@ describe('SetupRewardEditor — limit periods + description (QA-3 Item 7)', () =
     expect(draft.description).toBe('Family pick');
   });
 
-  it('sends limit_count 0 when Unlimited (the default)', () => {
+  it('sends limit_count 0 when Unlimited is selected', () => {
     const onSave = renderEditor(base);
+
+    fireEvent.press(screen.getByText('Unlimited'));
     fireEvent.press(screen.getByText('Save'));
 
     const draft = onSave.mock.calls[0][0];
@@ -58,8 +64,8 @@ describe('SetupRewardEditor — limit periods + description (QA-3 Item 7)', () =
 
   it('seeds an existing weekly limit from initial', () => {
     renderEditor({ ...base, limit_period: 'weekly', limit_count: 2 });
-    // "Times per week" caption proves weekly was restored, count input shows 2.
-    expect(screen.getByText('Times per week')).toBeTruthy();
-    expect(screen.getByDisplayValue('2')).toBeTruthy();
+    // "Limit Count" label proves the count stepper is shown; its value is 2.
+    expect(screen.getByText('Limit Count')).toBeTruthy();
+    expect(screen.getByText('2')).toBeTruthy();
   });
 });

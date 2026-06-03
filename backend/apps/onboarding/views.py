@@ -16,6 +16,9 @@ IsHouseholdEntitled gate; that's the trial-pending state.
 
 from __future__ import annotations
 
+import logging
+from datetime import date, time, timedelta
+
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -30,13 +33,16 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.allowance.models import AllowanceConfig
-from apps.chores.models import Chore
+from apps.chores.models import ChecklistItem, Chore, ChoreAssignment
+from apps.chores.services import generate_instances_for_chore
 from apps.rewards.models import Reward
 from apps.users.models import Household, Profile, User
 from apps.users.serializers import UserSerializer
 
 from .models import AnonymousSession
 from .serializers import AnonymousSessionSerializer, SignupAndClaimSerializer
+
+logger = logging.getLogger(__name__)
 
 
 class AnonymousSessionViewSet(viewsets.ModelViewSet):
@@ -232,7 +238,28 @@ class SignupAndClaimView(APIView):
 
         for spec in data.get("chores") or []:
             spec = dict(spec)
-            Chore.objects.create(
+            # QA-7: full in-app field parity. Parse start_date /
+            # complete_by_time from their ISO strings to real date/time
+            # objects up front — Chore.objects.create() stores a raw string
+            # without coercing the in-memory attribute, which would break
+            # the date arithmetic in generate_instances_for_chore below.
+            # Malformed values fall back to sane defaults rather than 500.
+            start_date_val: date | None
+            try:
+                raw_start = spec.get("start_date")
+                start_date_val = date.fromisoformat(raw_start) if raw_start else None
+            except (TypeError, ValueError):
+                start_date_val = None
+            try:
+                complete_by_val = time.fromisoformat(spec.get("complete_by_time") or "23:59")
+            except (TypeError, ValueError):
+                complete_by_val = time(23, 59)
+
+            # recurrence_interval / never_recur / monthly_rules are passed
+            # through verbatim. monthly_rules keeps its stored {ordinal,
+            # dayOfWeek} shape so the post-signup admin editor renders the
+            # custom pattern identically.
+            chore = Chore.objects.create(
                 household=household,
                 name=spec["name"],
                 icon=spec.get("icon", "")[:8],
@@ -245,22 +272,90 @@ class SignupAndClaimView(APIView):
                 recurrence_pattern=spec.get("recurrence_pattern", ""),
                 recurrence_days=spec.get("recurrence_days") or [],
                 monthly_days=spec.get("monthly_days") or [],
+                monthly_rules=spec.get("monthly_rules") or [],
+                recurrence_interval=int(spec.get("recurrence_interval", 1) or 1),
+                start_date=start_date_val,
+                never_recur=bool(spec.get("never_recur", False)),
+                complete_by_time=complete_by_val,
                 room=spec.get("room", "General"),
                 category=spec.get("category", "General"),
             )
+
+            # Checklist steps → ChecklistItem rows (description capped at the
+            # model's 200-char limit; blank steps are dropped client-side but
+            # guarded here too).
+            for idx, item in enumerate(spec.get("checklist") or []):
+                description = (item.get("description") or "").strip()
+                if not description:
+                    continue
+                ChecklistItem.objects.create(
+                    chore=chore,
+                    description=description[:200],
+                    order=int(item.get("order", idx) or 0),
+                )
+
+            # Assignees are stored by member NAME pre-signup (no Profile UUID
+            # exists yet); resolve to the Profiles created above — same
+            # pattern as allowance per_user_amounts below. rotation_order
+            # encodes Same (all 0) vs Rotate (ascending).
+            for idx, assignment in enumerate(spec.get("assignments") or []):
+                member_name = (assignment.get("name") or "").strip()
+                assignee_profile = profiles_by_name.get(member_name)
+                if assignee_profile is None:
+                    continue
+                ChoreAssignment.objects.create(
+                    chore=chore,
+                    profile=assignee_profile,
+                    rotation_order=int(assignment.get("rotation_order", idx) or 0),
+                )
+
+            # Generate the next 14 days of instances so assigned recurring
+            # chores show up immediately post-signup (mirrors
+            # ChoreViewSet.perform_create). No-op for on_request / unassigned
+            # chores. Best-effort — never block the claim.
+            if chore.assignments.exists():
+                try:
+                    generate_instances_for_chore(
+                        chore=chore,
+                        start_date=date.today(),
+                        end_date=date.today() + timedelta(days=14),
+                    )
+                except Exception as exc:  # noqa: BLE001 — best-effort
+                    logger.error("Setup-claim instance generation failed for %s: %s", chore.id, exc)
 
         rewards_by_name: dict[str, Reward] = {}
         for spec in data.get("rewards") or []:
             spec = dict(spec)
             price = int(spec.get("price", 0) or 0)
+            # QA-7: per-user pricing is stored by member NAME pre-signup
+            # (no Profile UUID yet); resolve to Profiles now, same pattern as
+            # allowance per_user_amounts. No assigned members ⇒ an All-Users
+            # reward priced via the __all__ key (unchanged behaviour).
+            assigned_user_names = spec.get("assigned_users") or []
+            name_keyed_pricing = spec.get("user_pricing") or {}
+            assigned_ids: list[str] = []
+            user_pricing: dict[str, int]
+            if assigned_user_names:
+                user_pricing = {}
+                for member_name in assigned_user_names:
+                    member_profile = profiles_by_name.get(member_name)
+                    if member_profile is None:
+                        continue
+                    pid = str(member_profile.id)
+                    assigned_ids.append(pid)
+                    user_pricing[pid] = int(name_keyed_pricing.get(member_name, price) or 0)
+            else:
+                user_pricing = {"__all__": price}
             reward = Reward.objects.create(
                 household=household,
                 name=spec["name"],
                 icon=spec.get("icon", "")[:16],
                 description=spec.get("description", ""),
-                user_pricing={"__all__": price},
+                assigned_users=assigned_ids,
+                user_pricing=user_pricing,
                 requires_approval=bool(spec.get("requires_approval", True)),
                 requires_scheduling=bool(spec.get("requires_scheduling", False)),
+                limit_type=spec.get("limit_type") or Reward.LimitType.PER_USER,
                 limit_period=spec.get("limit_period") or Reward.LimitPeriod.UNLIMITED,
                 limit_count=int(spec.get("limit_count", 0) or 0),
             )

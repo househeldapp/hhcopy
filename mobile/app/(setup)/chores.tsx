@@ -64,6 +64,7 @@ function templateToDraft(template: ChoreTemplate): SetupChoreDraft {
 export default function SetupChores() {
   const router = useRouter();
   const chores = useSetupStore(s => s.chores);
+  const members = useSetupStore(s => s.members);
   const patch = useSetupStore(s => s.patch);
 
   const [editorVisible, setEditorVisible] = useState(false);
@@ -285,6 +286,7 @@ export default function SetupChores() {
         visible={editorVisible}
         initial={editorInitial}
         canDelete={editingIndex !== null}
+        members={members}
         onSave={handleEditorSave}
         onDelete={handleEditorDelete}
         onClose={() => {

@@ -42,6 +42,22 @@ export interface SetupChore {
   recurrence_pattern?: 'daily' | 'weekly' | 'monthly' | 'custom' | '';
   recurrence_days?: number[];
   monthly_days?: number[];
+  // QA-7: full in-app recurrence parity. monthly_rules keeps the in-app
+  // stored shape verbatim ({ordinal, dayOfWeek}, camelCase — there is no
+  // global snake/camel transform; see services/chores.ts) so a custom
+  // chore migrated at claim renders identically in the post-signup editor.
+  recurrence_interval?: number;
+  start_date?: string | null;
+  never_recur?: boolean;
+  complete_by_time?: string;
+  monthly_rules?: { ordinal: number; dayOfWeek: number }[];
+  // Checklist steps carried into ChecklistItem rows at claim.
+  checklist?: { description: string; order: number }[];
+  // QA-7: assignees stored by member NAME (resolved to Profile UUID at
+  // claim, mirroring SetupAllowance.per_user_amounts → onboarding
+  // views._claim). rotation_order encodes the Same/Rotate intent: all 0 =
+  // "Same Schedule", ascending = "Rotate".
+  assignments?: { name: string; rotation_order: number }[];
   room?: string;
   category?: string;
 }
@@ -50,11 +66,20 @@ export interface SetupReward {
   name: string;
   icon?: string;
   description?: string;
+  // `price` is the All-Users cost. In per-user mode it stays as the
+  // fallback/default while `assigned_users` + `user_pricing` (both keyed
+  // by member NAME, resolved to Profile UUIDs at claim) drive pricing.
   price: number;
   requires_approval?: boolean;
   requires_scheduling?: boolean;
+  limit_type?: 'per_user' | 'per_household';
   limit_period?: 'unlimited' | 'daily' | 'weekly' | 'monthly' | 'yearly';
   limit_count?: number;
+  // QA-7 per-user pricing — member NAMES + name-keyed prices (resolved to
+  // Profile UUIDs at claim, mirroring SetupAllowance.per_user_amounts).
+  // Empty/absent ⇒ All-Users mode.
+  assigned_users?: string[];
+  user_pricing?: Record<string, number>;
 }
 
 export interface SetupAllowance {
@@ -72,6 +97,12 @@ export interface SetupData {
   chores?: SetupChore[];
   rewards?: SetupReward[];
   allowance?: SetupAllowance;
+  // QA-7 (Q4-A): household-level reward reset days. These have no backend
+  // persistence (in-app keeps them in rewardStore only), so they're carried
+  // in the session blob and rehydrated into rewardStore client-side after
+  // claim — matching in-app's ephemeral behaviour, no new backend field.
+  weekly_reset_day?: number;
+  monthly_reset_day?: number;
 }
 
 export interface AnonymousSessionResponse {
