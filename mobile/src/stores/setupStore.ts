@@ -36,6 +36,7 @@ import type {
 } from '../services/setup';
 import { useAuthStore } from './authStore';
 import { useProfileStore } from './profileStore';
+import { useRewardStore } from './rewardStore';
 
 // ---------------------------------------------------------------------------
 // Persistence — same pattern as api.ts (SecureStore on native, localStorage
@@ -87,6 +88,10 @@ interface SetupState {
   chores: SetupChore[];
   rewards: SetupReward[];
   allowance: SetupAllowance;
+  // QA-7 (Q4-A): household-level reward reset days. Rehydrated into
+  // rewardStore after claim (see claim()).
+  weeklyResetDay: number;
+  monthlyResetDay: number;
 
   hydrate: () => Promise<void>;
   ensureSession: () => Promise<string>;
@@ -109,6 +114,8 @@ export type PartialSetupPatch = Partial<{
   chores: SetupChore[];
   rewards: SetupReward[];
   allowance: SetupAllowance;
+  weeklyResetDay: number;
+  monthlyResetDay: number;
 }>;
 
 const EMPTY_ALLOWANCE: SetupAllowance = {
@@ -124,6 +131,9 @@ const EMPTY_STATE_FIELDS = {
   chores: [] as SetupChore[],
   rewards: [] as SetupReward[],
   allowance: EMPTY_ALLOWANCE,
+  // Defaults mirror rewardStore (weeklyResetDay / monthlyResetDay = 1).
+  weeklyResetDay: 1,
+  monthlyResetDay: 1,
 };
 
 // ---------------------------------------------------------------------------
@@ -149,6 +159,8 @@ function buildSessionData(state: SetupState): SetupData {
     chores: state.chores,
     rewards: state.rewards,
     allowance: state.allowance,
+    weekly_reset_day: state.weeklyResetDay,
+    monthly_reset_day: state.monthlyResetDay,
   };
 }
 
@@ -160,6 +172,8 @@ function applyServerSnapshot(data: SetupData) {
     chores: data.chores ?? [],
     rewards: data.rewards ?? [],
     allowance: data.allowance ?? EMPTY_ALLOWANCE,
+    weeklyResetDay: data.weekly_reset_day ?? 1,
+    monthlyResetDay: data.monthly_reset_day ?? 1,
   });
 }
 
@@ -295,6 +309,12 @@ export const useSetupStore = create<SetupState>((set, get) => ({
       // any guards on /(app)/* see an authenticated session.
       useProfileStore.getState().loadFromApiUser(resp.user);
       useAuthStore.setState({ isAuthenticated: true, user: resp.user, loading: false });
+      // QA-7 (Q4-A): reward reset days have no backend home, so carry the
+      // setup-chosen values straight into rewardStore now that the user
+      // exists. Matches in-app, where these live only in rewardStore.
+      const { weeklyResetDay, monthlyResetDay } = get();
+      useRewardStore.getState().setWeeklyResetDay(weeklyResetDay);
+      useRewardStore.getState().setMonthlyResetDay(monthlyResetDay);
       // Phase 3 hotfix 9 Item 1 (P0 data loss): the session is genuinely
       // gone server-side so the UUID gets cleared from SecureStore here.
       // The in-memory store fields stay populated so /(setup)/payment +

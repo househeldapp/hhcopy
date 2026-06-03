@@ -1,20 +1,26 @@
 /**
- * SetupRewardEditor — modal overlay used by (setup)/rewards.tsx for
- * the reward tap-to-edit flow (Phase 3 hotfix 7, Item 3).
+ * SetupRewardEditor — modal overlay used by (setup)/rewards.tsx for the
+ * reward tap-to-edit flow.
  *
- * Same shape as SetupChoreEditor (sibling) but narrower — rewards
- * don't have a schedule. Fields: name, description, icon, price
- * (points), redemption-limit period + count.
+ * QA-7 (Bryson literal-parity rebuild): mirrors (admin)/rewards/create.tsx
+ * field-for-field — Basic Info (name, description, icon), Point Cost
+ * (All-Users toggle + PointStepper, or per-user member pricing), Redemption
+ * Limits (limit type, period, count + weekly/monthly reset day), and Options
+ * (require-scheduling / require-approval with the same coupling).
  *
- * QA-3 Item 7: the limit period now offers the full in-app set
- * (Unlimited / Daily / Weekly / Monthly / Yearly) rather than the old
- * Unlimited-or-Monthly toggle, and an optional multiline description
- * was added. requires_approval=true / requires_scheduling=false remain
- * hardcoded — an intentional onboarding simplification (scheduling +
- * per-user pricing + image upload stay in the post-signup admin editor;
- * see QA3_SETUP_PARITY_AUDIT.md "Design Decisions").
+ * Pre-signup there are no Profile UUIDs, so per-user pricing is stored by
+ * member NAME (`assigned_users` + name-keyed `user_pricing`) and resolved at
+ * claim — the allowance per_user_amounts pattern.
  *
- * Save validation: name non-empty, price > 0.
+ * Reward reset days (Q4-A) are household-level and have no backend home, so
+ * they're owned by setupStore (passed in via props) and rehydrated into
+ * rewardStore after claim — matching in-app's ephemeral behaviour.
+ *
+ * Image upload is intentionally NOT built — see the commented hook in the
+ * Basic Info section. It needs an anonymous-session upload path (Q2, pending
+ * Bryson); every other in-app reward field is present.
+ *
+ * Save validation mirrors create.tsx word-for-word.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -26,6 +32,7 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -33,78 +40,93 @@ import { Ionicons } from '@expo/vector-icons';
 import { BorderRadius, Colors, Spacing } from '../../constants';
 import { REWARD_ICON_CATEGORIES } from '../../constants/rewardIcons';
 import {
+  Avatar,
   Button,
   ConfirmDialog,
   EmojiPicker,
+  PointStepper,
   PortalSafeModal,
   SegmentedToggle,
   Text,
   TextInput,
+  ToggleSwitch,
 } from '../ui';
-import type { SetupReward } from '../../services/setup';
+import type { SetupMember, SetupReward } from '../../services/setup';
 
 export type SetupRewardDraft = SetupReward;
+
+type LimitType = NonNullable<SetupReward['limit_type']>;
+type LimitPeriod = NonNullable<SetupReward['limit_period']>;
 
 interface SetupRewardEditorProps {
   visible: boolean;
   initial: SetupRewardDraft | null;
   canDelete: boolean;
+  // Setup roster — drives per-user pricing (members only, mirroring in-app
+  // which lists role === 'member' profiles).
+  members?: SetupMember[];
+  // Household-level reset days (Q4-A) — owned by setupStore, edited here.
+  weeklyResetDay?: number;
+  monthlyResetDay?: number;
+  onChangeWeeklyResetDay?: (day: number) => void;
+  onChangeMonthlyResetDay?: (day: number) => void;
   onSave: (reward: SetupRewardDraft) => void;
   onDelete?: () => void;
   onClose: () => void;
 }
 
-// Full in-app limit-period set (mirrors mocks/rewards LimitPeriod and the
-// (admin)/rewards editor). 'unlimited' is an explicit enum value, not
-// null; limit_count is ignored (sent as 0) when unlimited.
-type LimitPeriod = NonNullable<SetupReward['limit_period']>;
+const LIMIT_TYPES: { value: LimitType; label: string }[] = [
+  { value: 'per_user', label: 'Per User' },
+  { value: 'per_household', label: 'Per Household' },
+];
 
-const LIMIT_OPTIONS: { value: LimitPeriod; label: string }[] = [
-  { value: 'unlimited', label: 'Unlimited' },
+const LIMIT_PERIODS: { value: LimitPeriod; label: string }[] = [
   { value: 'daily', label: 'Daily' },
   { value: 'weekly', label: 'Weekly' },
   { value: 'monthly', label: 'Monthly' },
   { value: 'yearly', label: 'Yearly' },
+  { value: 'unlimited', label: 'Unlimited' },
 ];
 
-// "Times per <unit>" caption for the count field, per selected period.
-const PERIOD_UNIT: Record<Exclude<LimitPeriod, 'unlimited'>, string> = {
-  daily: 'day',
-  weekly: 'week',
-  monthly: 'month',
-  yearly: 'year',
-};
-
-// Phase 3 hotfix 10 Item 4: KeyboardDoneAccessory + inputAccessoryViewID
-// don't work through the RNModal native-window boundary on iOS — the
-// previous nativeID lookup silently no-op'd even after Hotfix 9 moved
-// the accessory inside the modal tree. Switched to a Keyboard.addListener
-// + always-on-top "Done" Pressable approach that doesn't depend on iOS
-// InputAccessoryView resolution.
+const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHLY_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
 
 export function SetupRewardEditor({
   visible,
   initial,
   canDelete,
+  members = [],
+  weeklyResetDay = 1,
+  monthlyResetDay = 1,
+  onChangeWeeklyResetDay,
+  onChangeMonthlyResetDay,
   onSave,
   onDelete,
   onClose,
 }: SetupRewardEditorProps) {
+  const pricedMembers = useMemo(() => members.filter(m => m.role === 'member'), [members]);
+
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [icon, setIcon] = useState('🎁');
-  const [priceStr, setPriceStr] = useState('');
-  const [limitPeriod, setLimitPeriod] = useState<LimitPeriod>('unlimited');
-  const [limitCountStr, setLimitCountStr] = useState('');
+  const [icon, setIcon] = useState<string | null>(null);
+  const [pointCost, setPointCost] = useState(50);
+  const [limitType, setLimitType] = useState<LimitType>('per_user');
+  const [limitPeriod, setLimitPeriod] = useState<LimitPeriod>('weekly');
+  const [limitCount, setLimitCount] = useState(1);
+  const [requiresScheduling, setRequiresScheduling] = useState(true);
+  const [requiresApproval, setRequiresApproval] = useState(false);
+
+  // Per-user pricing (member NAME-keyed).
+  const [allUsers, setAllUsers] = useState(true);
+  const [selectedUserNames, setSelectedUserNames] = useState<string[]>([]);
+  const [perUserPrices, setPerUserPrices] = useState<Record<string, number>>({});
+  const [attemptedSave, setAttemptedSave] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
-  // Phase 3 hotfix 10 Item 4: track keyboard visibility so we can show
-  // an explicit Done bar above the keyboard when iOS numeric keypads
-  // are up. iOS numeric pads have no Return key — the previous
-  // KeyboardDoneAccessory approach failed to resolve through the
-  // modal's native window. This listener-driven approach is
-  // architecture-independent.
+  // Phase 3 hotfix 10 Item 4: Done bar above iOS numeric keyboards (the
+  // PointStepper inline editor raises one); architecture-independent.
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   useEffect(() => {
@@ -121,48 +143,101 @@ export function SetupRewardEditor({
     if (initial) {
       setName(initial.name ?? '');
       setDescription(initial.description ?? '');
-      setIcon(initial.icon || '🎁');
-      setPriceStr(initial.price > 0 ? String(initial.price) : '');
+      setIcon(initial.icon ? initial.icon : null);
+      setPointCost(initial.price > 0 ? initial.price : 50);
+      setLimitType(initial.limit_type === 'per_household' ? 'per_household' : 'per_user');
       const lp = initial.limit_period;
-      if (lp && lp !== 'unlimited') {
-        setLimitPeriod(lp);
-        setLimitCountStr(initial.limit_count ? String(initial.limit_count) : '');
+      setLimitPeriod(
+        lp === 'daily' || lp === 'monthly' || lp === 'yearly' || lp === 'unlimited' ? lp : 'weekly'
+      );
+      setLimitCount(initial.limit_count && initial.limit_count > 0 ? initial.limit_count : 1);
+      setRequiresScheduling(
+        typeof initial.requires_scheduling === 'boolean' ? initial.requires_scheduling : true
+      );
+      setRequiresApproval(Boolean(initial.requires_approval));
+
+      const assigned = initial.assigned_users ?? [];
+      if (assigned.length > 0) {
+        setAllUsers(false);
+        setSelectedUserNames(assigned);
+        setPerUserPrices({ ...(initial.user_pricing ?? {}) });
       } else {
-        setLimitPeriod('unlimited');
-        setLimitCountStr('');
+        setAllUsers(true);
+        setSelectedUserNames([]);
+        setPerUserPrices({});
       }
     } else {
       setName('');
       setDescription('');
-      setIcon('🎁');
-      setPriceStr('');
-      setLimitPeriod('unlimited');
-      setLimitCountStr('');
+      setIcon(null);
+      setPointCost(50);
+      setLimitType('per_user');
+      setLimitPeriod('weekly');
+      setLimitCount(1);
+      setRequiresScheduling(true);
+      setRequiresApproval(false);
+      setAllUsers(true);
+      setSelectedUserNames([]);
+      setPerUserPrices({});
     }
+    setAttemptedSave(false);
     setError(null);
   }, [visible, initial]);
 
+  const toggleUserSelected = (memberName: string) => {
+    setSelectedUserNames(prev => {
+      if (prev.includes(memberName)) return prev.filter(n => n !== memberName);
+      // Default a newly-selected member's price to the All-Users cost so
+      // admins don't re-enter the same number (mirrors in-app).
+      if (!perUserPrices[memberName]) {
+        setPerUserPrices(pp => ({ ...pp, [memberName]: pointCost }));
+      }
+      return [...prev, memberName];
+    });
+  };
+
+  const setUserPrice = (memberName: string, value: number) => {
+    setPerUserPrices(pp => ({ ...pp, [memberName]: value }));
+  };
+
   const handleSave = () => {
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setError('Please enter a reward name.');
+    if (!name.trim()) {
+      setError('Please enter a reward name');
       return;
     }
-    const price = parseInt(priceStr || '0', 10);
-    if (!Number.isFinite(price) || price <= 0) {
-      setError('Please enter a positive point price.');
+    if (allUsers && pointCost <= 0) {
+      setError('Point cost must be greater than 0');
       return;
     }
+    if (!allUsers && selectedUserNames.length === 0) {
+      setError('Select at least one member or enable "All Users"');
+      return;
+    }
+    if (!allUsers) {
+      const zeroPriced = selectedUserNames.filter(n => (perUserPrices[n] ?? 0) <= 0);
+      if (zeroPriced.length > 0) {
+        setAttemptedSave(true);
+        setError('Set a point cost for each selected member.');
+        return;
+      }
+    }
+
     const draft: SetupRewardDraft = {
-      name: trimmed,
+      name: name.trim(),
       description: description.trim() || undefined,
-      icon,
-      price,
-      requires_approval: true,
-      requires_scheduling: false,
+      icon: icon ?? '',
+      price: pointCost,
+      requires_approval: requiresApproval,
+      requires_scheduling: requiresScheduling,
+      limit_type: limitType,
       limit_period: limitPeriod,
-      limit_count:
-        limitPeriod === 'unlimited' ? 0 : Math.max(0, parseInt(limitCountStr || '0', 10) || 0),
+      limit_count: limitPeriod === 'unlimited' ? 0 : limitCount,
+      // All-Users ⇒ empty; per-user ⇒ names + name-keyed prices (resolved
+      // to Profile UUIDs at claim).
+      assigned_users: allUsers ? [] : selectedUserNames,
+      user_pricing: allUsers
+        ? {}
+        : Object.fromEntries(selectedUserNames.map(n => [n, perUserPrices[n] ?? pointCost])),
     };
     onSave(draft);
   };
@@ -177,18 +252,19 @@ export function SetupRewardEditor({
     return canDelete ? 'Edit reward' : 'Customize';
   }, [initial, canDelete]);
 
+  const periodUnit =
+    limitPeriod === 'daily'
+      ? 'day'
+      : limitPeriod === 'weekly'
+        ? 'week'
+        : limitPeriod === 'monthly'
+          ? 'month'
+          : 'year';
+
   return (
     <>
       <PortalSafeModal visible={visible} onRequestClose={onClose}>
-        {/* Phase 3 hotfix 8 Item 5: SafeAreaView edges=['top'] keeps the
-            "Customize" header (and the "Unlimited / Monthly Cap" toggle
-            below it, which Bryson called out specifically) below the
-            iPhone status bar. Same fix as SetupChoreEditor. */}
         <SafeAreaView style={styles.container} edges={['top']}>
-          {/* KeyboardAvoidingView so the footer Save button stays above
-              the keyboard when name/price/limitCount TextInputs are
-              focused. Mirrors the SetupChoreEditor pattern in the
-              sibling file. */}
           <KeyboardAvoidingView
             style={styles.kav}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -207,88 +283,323 @@ export function SetupRewardEditor({
               </Pressable>
             </View>
 
-            <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              contentContainerStyle={styles.body}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              {/* ---- Basic Info ---- */}
+              <Text variant="h3" style={styles.sectionTitle}>
+                Basic Info
+              </Text>
+              <TextInput
+                label="Name"
+                value={name}
+                onChangeText={t => {
+                  setName(t);
+                  if (t.trim()) setError(null);
+                }}
+                placeholder="e.g., Movie Night"
+                autoCapitalize="sentences"
+              />
+              <TextInput
+                label="Description"
+                value={description}
+                onChangeText={setDescription}
+                placeholder="What is this reward?"
+                autoCapitalize="sentences"
+                multiline
+              />
+
+              <Text variant="caption" color={Colors.textSecondary} style={styles.fieldLabel}>
+                Icon
+              </Text>
               <View style={styles.iconRow}>
                 <Pressable
-                  style={styles.iconButton}
                   onPress={() => setEmojiPickerVisible(true)}
+                  style={styles.iconSelector}
                   accessibilityRole="button"
                   accessibilityLabel="Change icon"
                 >
-                  <Text variant="h2" style={styles.iconText}>
-                    {icon}
+                  {icon ? (
+                    <Text style={styles.iconDisplay}>{icon}</Text>
+                  ) : (
+                    <Ionicons name="add-circle-outline" size={28} color={Colors.textTertiary} />
+                  )}
+                </Pressable>
+                <Pressable onPress={() => setEmojiPickerVisible(true)} style={styles.iconLabelArea}>
+                  <Text variant="body" color={icon ? Colors.primary : Colors.textTertiary}>
+                    {icon ? 'Change Icon' : 'Choose an icon'}
                   </Text>
                 </Pressable>
-                <Text variant="caption" color={Colors.textSecondary}>
-                  Tap to change
-                </Text>
+                {icon ? (
+                  <Pressable onPress={() => setIcon(null)} hitSlop={8}>
+                    <Ionicons name="close-circle" size={20} color={Colors.error} />
+                  </Pressable>
+                ) : null}
               </View>
 
-              <View style={styles.fieldGroup}>
-                <Text variant="caption" color={Colors.textSecondary}>
-                  Name
-                </Text>
-                <TextInput
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="e.g. Movie night"
-                  autoCapitalize="sentences"
+              {/* QA-7 Q2 (image upload) — STUBBED pending Bryson. The in-app
+                  reward editor has a camera/library image picker backed by the
+                  Bucketeer /upload-photo/ endpoint, which requires an
+                  authenticated, entitled household (owner-scoped) and so can't
+                  run in an anonymous setup session. When Q2 is approved, wire
+                  an anonymous-session upload path here and migrate the asset to
+                  Reward.image_url at claim. Intentionally no UI until then. */}
+
+              {/* ---- Point Cost ---- */}
+              <Text variant="h3" style={styles.sectionTitle}>
+                Point Cost
+              </Text>
+              <View style={styles.toggleRow}>
+                <View style={styles.toggleInfo}>
+                  <Text variant="body" weight="semiBold">
+                    All Users
+                  </Text>
+                  <Text variant="caption" color={Colors.textTertiary}>
+                    Apply the same price to everyone
+                  </Text>
+                </View>
+                <ToggleSwitch
+                  value={allUsers}
+                  onValueChange={v => {
+                    setAllUsers(v);
+                    if (v) setSelectedUserNames([]);
+                  }}
                 />
               </View>
 
-              {/* QA-3 Item 7: optional multiline description, matching the
-                  in-app reward editor's Description field. */}
-              <View style={styles.fieldGroup}>
-                <Text variant="caption" color={Colors.textSecondary}>
-                  Description (optional)
-                </Text>
-                <TextInput
-                  value={description}
-                  onChangeText={setDescription}
-                  placeholder="Add details kids will see"
-                  autoCapitalize="sentences"
-                  multiline
-                />
-              </View>
+              {allUsers ? (
+                <>
+                  <PointStepper value={pointCost} onChange={setPointCost} step={10} />
+                  <Text variant="caption" color={Colors.textTertiary} style={styles.helperText}>
+                    10 points = $1.00
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text variant="caption" color={Colors.textSecondary} style={styles.fieldLabel}>
+                    Select members and set their price
+                  </Text>
+                  {pricedMembers.map(member => {
+                    const selected = selectedUserNames.includes(member.name);
+                    return (
+                      <View key={member.name} style={styles.memberRow}>
+                        <Pressable
+                          style={styles.memberCheckRow}
+                          onPress={() => toggleUserSelected(member.name)}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: selected }}
+                        >
+                          <View style={[styles.checkbox, selected && styles.checkboxSelected]}>
+                            {selected ? (
+                              <Ionicons name="checkmark" size={14} color={Colors.white} />
+                            ) : null}
+                          </View>
+                          <Avatar
+                            name={member.name}
+                            size="sm"
+                            backgroundColor={member.avatar_color}
+                          />
+                          <Text variant="body" style={styles.memberName}>
+                            {member.name}
+                          </Text>
+                        </Pressable>
+                        {selected ? (
+                          <View
+                            style={[
+                              styles.memberPriceStepper,
+                              attemptedSave &&
+                                (perUserPrices[member.name] ?? 0) <= 0 &&
+                                styles.memberPriceStepperInvalid,
+                            ]}
+                          >
+                            <PointStepper
+                              value={perUserPrices[member.name] ?? pointCost}
+                              onChange={v => setUserPrice(member.name, v)}
+                              step={10}
+                            />
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                  {pricedMembers.length === 0 ? (
+                    <Text variant="caption" color={Colors.textTertiary} style={styles.helperText}>
+                      No members found in this household.
+                    </Text>
+                  ) : null}
+                </>
+              )}
 
-              <View style={styles.fieldGroup}>
-                <Text variant="caption" color={Colors.textSecondary}>
-                  Cost (points)
-                </Text>
-                <TextInput
-                  value={priceStr}
-                  onChangeText={raw => setPriceStr(raw.replace(/\D/g, '').slice(0, 5))}
-                  placeholder="50"
-                  keyboardType="numeric"
-                />
-              </View>
+              {/* ---- Redemption Limits ---- */}
+              <Text variant="h3" style={styles.sectionTitle}>
+                Redemption Limits
+              </Text>
 
-              <View style={styles.fieldGroup}>
-                <Text variant="caption" color={Colors.textSecondary}>
-                  Redemption limit
-                </Text>
-                <SegmentedToggle
-                  options={LIMIT_OPTIONS}
-                  value={limitPeriod}
-                  onChange={setLimitPeriod}
-                  size="sm"
-                  fullWidth
-                />
-              </View>
+              <Text variant="caption" color={Colors.textSecondary} style={styles.fieldLabel}>
+                Limit Type
+              </Text>
+              <SegmentedToggle
+                options={LIMIT_TYPES}
+                value={limitType}
+                onChange={setLimitType}
+                size="sm"
+                fullWidth
+              />
+
+              <Text variant="caption" color={Colors.textSecondary} style={styles.fieldLabel}>
+                Limit Period
+              </Text>
+              <SegmentedToggle
+                options={LIMIT_PERIODS}
+                value={limitPeriod}
+                onChange={setLimitPeriod}
+                size="sm"
+                fullWidth
+              />
 
               {limitPeriod !== 'unlimited' ? (
-                <View style={styles.fieldGroup}>
-                  <Text variant="caption" color={Colors.textSecondary}>
-                    Times per {PERIOD_UNIT[limitPeriod]}
+                <>
+                  <Text variant="caption" color={Colors.textSecondary} style={styles.fieldLabel}>
+                    Limit Count
                   </Text>
-                  <TextInput
-                    value={limitCountStr}
-                    onChangeText={raw => setLimitCountStr(raw.replace(/\D/g, '').slice(0, 3))}
-                    placeholder="4"
-                    keyboardType="numeric"
-                  />
-                </View>
+                  <View style={styles.stepperRow}>
+                    <Pressable
+                      style={styles.stepperButton}
+                      onPress={() => setLimitCount(Math.max(1, limitCount - 1))}
+                      accessibilityRole="button"
+                      accessibilityLabel="Decrease limit count"
+                    >
+                      <Ionicons name="remove" size={20} color={Colors.textPrimary} />
+                    </Pressable>
+                    <Text variant="h3">{limitCount}</Text>
+                    <Pressable
+                      style={styles.stepperButton}
+                      onPress={() => setLimitCount(limitCount + 1)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Increase limit count"
+                    >
+                      <Ionicons name="add" size={20} color={Colors.textPrimary} />
+                    </Pressable>
+                  </View>
+                  <Text variant="caption" color={Colors.textTertiary} style={styles.helperText}>
+                    Limits reset at the start of each {periodUnit}
+                  </Text>
+                </>
               ) : null}
+
+              {limitPeriod === 'weekly' ? (
+                <>
+                  <Text variant="caption" color={Colors.textSecondary} style={styles.fieldLabel}>
+                    Weekly Reset Day
+                  </Text>
+                  <View style={styles.dayRow}>
+                    {DAYS_OF_WEEK.map((day, index) => {
+                      const active = weeklyResetDay === index;
+                      return (
+                        <Pressable
+                          key={day}
+                          style={[styles.dayChip, active && styles.dayChipActive]}
+                          onPress={() => onChangeWeeklyResetDay?.(index)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                        >
+                          <Text
+                            variant="caption"
+                            weight="semiBold"
+                            color={active ? Colors.white : Colors.textSecondary}
+                          >
+                            {day}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  <Text variant="caption" color={Colors.textTertiary} style={styles.helperText}>
+                    All weekly rewards share this reset day
+                  </Text>
+                </>
+              ) : null}
+
+              {limitPeriod === 'monthly' ? (
+                <>
+                  <Text variant="caption" color={Colors.textSecondary} style={styles.fieldLabel}>
+                    Monthly Reset Day
+                  </Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.monthlyDayContent}
+                  >
+                    {MONTHLY_DAYS.map(day => {
+                      const active = monthlyResetDay === day;
+                      return (
+                        <Pressable
+                          key={day}
+                          style={[styles.monthlyChip, active && styles.dayChipActive]}
+                          onPress={() => onChangeMonthlyResetDay?.(day)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                        >
+                          <Text
+                            variant="caption"
+                            weight="semiBold"
+                            color={active ? Colors.white : Colors.textSecondary}
+                          >
+                            {day}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                  <Text variant="caption" color={Colors.textTertiary} style={styles.helperText}>
+                    All monthly rewards share this reset day
+                  </Text>
+                </>
+              ) : null}
+
+              {/* ---- Options ---- */}
+              <Text variant="h3" style={styles.sectionTitle}>
+                Options
+              </Text>
+              <View style={styles.toggleRow}>
+                <View style={styles.toggleInfo}>
+                  <Text variant="body" weight="semiBold">
+                    Require scheduling
+                  </Text>
+                  <Text variant="caption" color={Colors.textTertiary}>
+                    Users must pick a date/time when redeeming
+                  </Text>
+                </View>
+                <ToggleSwitch
+                  value={requiresScheduling}
+                  onValueChange={val => {
+                    setRequiresScheduling(val);
+                    if (val) setRequiresApproval(true);
+                  }}
+                />
+              </View>
+              <View style={styles.toggleRow}>
+                <View style={styles.toggleInfo}>
+                  <Text variant="body" weight="semiBold">
+                    Require approval
+                  </Text>
+                  <Text variant="caption" color={Colors.textTertiary}>
+                    {requiresScheduling
+                      ? 'Scheduled rewards always require approval'
+                      : 'Redemption requires parent approval'}
+                  </Text>
+                </View>
+                <ToggleSwitch
+                  value={requiresApproval}
+                  onValueChange={setRequiresApproval}
+                  disabled={requiresScheduling}
+                />
+              </View>
+              <Text variant="caption" color={Colors.textTertiary} style={styles.noteText}>
+                All admins are notified on any redemption.
+              </Text>
 
               {error ? (
                 <Text variant="caption" color={Colors.error}>
@@ -312,13 +623,7 @@ export function SetupRewardEditor({
                 <Button title="Save" onPress={handleSave} fullWidth />
               </View>
             </View>
-            {/* Phase 3 hotfix 10 Item 4: explicit Done bar when an iOS
-                numeric keyboard is up. Replaces the
-                KeyboardDoneAccessory + inputAccessoryViewID approach
-                that silently failed across the RNModal native-window
-                boundary. Architecture-independent — works because we
-                listen to Keyboard events directly and render an in-tree
-                Pressable, no native-context resolution involved. */}
+
             {Platform.OS === 'ios' && keyboardOpen ? (
               <Pressable
                 onPress={() => Keyboard.dismiss()}
@@ -333,10 +638,9 @@ export function SetupRewardEditor({
             ) : null}
           </KeyboardAvoidingView>
 
-          {/* QA-6 Issue 3: EmojiPicker + ConfirmDialog must be DESCENDANTS
-              of the editor's PortalSafeModal — on iOS a sibling modal can't
-              present over the open editor, so the icon picker never opened.
-              (Same fix as SetupChoreEditor; broken on iOS everywhere.) */}
+          {/* QA-6 Issue 3: EmojiPicker + ConfirmDialog must be DESCENDANTS of
+              the editor's PortalSafeModal (iOS can't present a sibling modal
+              over the open editor). */}
           <EmojiPicker
             visible={emojiPickerVisible}
             onClose={() => setEmojiPickerVisible(false)}
@@ -346,7 +650,7 @@ export function SetupRewardEditor({
             }}
             categories={REWARD_ICON_CATEGORIES}
             title="Choose a reward icon"
-            selectedEmoji={icon}
+            selectedEmoji={icon ?? undefined}
           />
 
           <ConfirmDialog
@@ -382,34 +686,109 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
-  headerTitle: {
-    flex: 1,
-  },
+  headerTitle: { flex: 1 },
   body: {
     padding: Spacing.md,
-    gap: Spacing.md,
+    gap: Spacing.sm,
   },
-  iconRow: {
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  iconButton: {
-    width: 72,
-    height: 72,
-    borderRadius: BorderRadius.lg,
-    backgroundColor: Colors.surface,
+  sectionTitle: { marginTop: Spacing.sm, marginBottom: 4 },
+  fieldLabel: { marginTop: 4 },
+  helperText: { textAlign: 'center' },
+  noteText: { fontStyle: 'italic' },
+
+  // -- Icon -----------------------------------------------------------------
+  iconRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  iconSelector: {
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+  },
+  iconDisplay: { fontSize: 28, lineHeight: 34 },
+  iconLabelArea: { flex: 1 },
+
+  // -- Toggles --------------------------------------------------------------
+  toggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: Spacing.xs,
+    minHeight: 52,
+  },
+  toggleInfo: { flex: 1, marginRight: Spacing.sm },
+
+  // -- Count stepper --------------------------------------------------------
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.md,
+    marginVertical: Spacing.xs,
+  },
+  stepperButton: {
+    width: 44,
+    height: 44,
+    borderRadius: BorderRadius.circle,
+    backgroundColor: Colors.surfaceSecondary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  // -- Per-user pricing -----------------------------------------------------
+  memberRow: { marginBottom: Spacing.xs },
+  memberCheckRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    minHeight: 44,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 2,
     borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surface,
   },
-  iconText: {
-    fontSize: 36,
-    lineHeight: 40,
+  checkboxSelected: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  memberName: { flex: 1 },
+  memberPriceStepper: { marginLeft: Spacing.xl, marginBottom: Spacing.xs },
+  memberPriceStepperInvalid: {
+    borderWidth: 1,
+    borderColor: Colors.error,
+    borderRadius: BorderRadius.sm,
+    padding: 2,
   },
-  fieldGroup: {
-    gap: Spacing.xs,
+
+  // -- Reset day pickers ----------------------------------------------------
+  dayRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginVertical: Spacing.xs },
+  dayChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: BorderRadius.sm,
+    backgroundColor: Colors.surfaceSecondary,
+    minWidth: 42,
+    alignItems: 'center',
+    minHeight: 36,
+    justifyContent: 'center',
   },
+  dayChipActive: { backgroundColor: Colors.primary },
+  monthlyDayContent: { gap: 6, paddingVertical: 2 },
+  monthlyChip: {
+    width: 38,
+    height: 38,
+    borderRadius: BorderRadius.sm,
+    backgroundColor: Colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // -- Footer ---------------------------------------------------------------
   footer: {
     flexDirection: 'row',
     gap: Spacing.sm,
@@ -417,15 +796,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },
-  // Each footer button takes 50% of the row when both Save+Delete are
-  // rendered; when only Save is rendered (new-reward mode), its flex:1
-  // parent fills the whole row → effectively full-width still. (QA-1 #6)
-  footerButton: {
-    flex: 1,
-  },
-  // Phase 3 hotfix 10 Item 4 — Done bar shown above the keyboard
-  // when an iOS numeric pad is up. Inline-rendered Pressable so it
-  // works regardless of the modal/native-window architecture.
+  footerButton: { flex: 1 },
   keyboardDoneBar: {
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.md,
@@ -433,5 +804,5 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Colors.border,
     alignItems: 'flex-end',
-  },
+  } as ViewStyle,
 });

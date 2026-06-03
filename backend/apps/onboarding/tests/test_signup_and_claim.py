@@ -394,3 +394,55 @@ class TestSignupAndClaimChoreParity:
         assert chore.assignments.count() == 0
         assert chore.recurrence_interval == 1
         assert chore.never_recur is False
+
+
+def _per_user_reward_session_data():
+    """QA-7: a reward exercising per-user pricing + limit type."""
+    data = _valid_session_data()
+    data["rewards"] = [
+        {
+            "name": "Extra screen time",
+            "price": 40,
+            "limit_type": "per_household",
+            "limit_period": "weekly",
+            "limit_count": 2,
+            "requires_scheduling": False,
+            "requires_approval": True,
+            "assigned_users": ["Emma", "Jack"],
+            "user_pricing": {"Emma": 30, "Jack": 45},
+        }
+    ]
+    return data
+
+
+@pytest.mark.django_db
+class TestSignupAndClaimRewardParity:
+    """QA-7 — the claim migration resolves per-user reward pricing from
+    member NAME to Profile UUID and carries limit_type, while All-Users
+    rewards keep the __all__ pricing key (backward-compatible)."""
+
+    def test_per_user_pricing_resolves_and_limit_type_carries(self, client):
+        session = AnonymousSession.objects.create(data=_per_user_reward_session_data())
+        resp = client.post(URL, _valid_payload(session.id), format="json")
+        assert resp.status_code == 201, resp.data
+
+        household = Household.objects.get(owner__email="newparent@example.com")
+        reward = Reward.objects.get(household=household, name="Extra screen time")
+        emma = Profile.objects.get(household=household, name="Emma")
+        jack = Profile.objects.get(household=household, name="Jack")
+
+        assert reward.limit_type == Reward.LimitType.PER_HOUSEHOLD
+        assert set(reward.assigned_users) == {str(emma.id), str(jack.id)}
+        assert reward.user_pricing == {str(emma.id): 30, str(jack.id): 45}
+
+    def test_all_users_reward_still_uses_all_key(self, client):
+        # The default reward has no assigned_users → stays an All-Users reward
+        # priced via the __all__ key (unchanged from pre-QA-7).
+        session = AnonymousSession.objects.create(data=_valid_session_data())
+        resp = client.post(URL, _valid_payload(session.id), format="json")
+        assert resp.status_code == 201, resp.data
+
+        household = Household.objects.get(owner__email="newparent@example.com")
+        reward = Reward.objects.get(household=household, name="Movie Night")
+        assert reward.user_pricing == {"__all__": 50}
+        assert reward.assigned_users == []
