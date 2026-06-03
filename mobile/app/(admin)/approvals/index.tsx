@@ -16,6 +16,7 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
 import { Avatar, PortalSafeModal, Text, Toast, EmptyState } from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
+import { RewardVisual } from '../../../src/components/rewards/RewardVisual';
 import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 
@@ -343,6 +344,10 @@ export default function ApprovalsScreen() {
         ) : (
           pendingRedemptions.map(rd => {
             const profile = getProfile(rd.profileId);
+            // QA-7 hotfix-2: show the reward's custom image in the row too
+            // (was a generic gift / emoji only) — consistent with the lists,
+            // detail, and approval popup.
+            const rwd = rewards.find(r => r.id === rd.rewardId);
             return (
               <Pressable
                 key={rd.id}
@@ -354,11 +359,12 @@ export default function ApprovalsScreen() {
                 }}
               >
                 <View style={styles.listRowIcon}>
-                  {rd.rewardIcon ? (
-                    <Text style={styles.listRowEmoji}>{rd.rewardIcon}</Text>
-                  ) : (
-                    <Ionicons name="gift" size={22} color={Colors.primary} />
-                  )}
+                  <RewardVisual
+                    imageUrl={rwd?.imageUrl}
+                    icon={rd.rewardIcon || rwd?.icon}
+                    size={36}
+                    containerBg={Colors.surfaceSecondary}
+                  />
                 </View>
                 <View style={styles.listRowInfo}>
                   <Text style={styles.listRowTitle} numberOfLines={1}>

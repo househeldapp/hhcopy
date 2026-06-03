@@ -1,4 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
+import * as Sentry from '@sentry/react-native';
 
 import { showAlert } from './apiErrorAlert';
 
@@ -15,6 +16,13 @@ import { showAlert } from './apiErrorAlert';
  * request camera permission), giving a square crop.
  */
 export async function pickRewardImage(source: 'camera' | 'library'): Promise<string | null> {
+  // QA-7 PR-C hotfix-2: breadcrumb the picker so the intermittent
+  // "gallery does nothing" is diagnosable from a device smoke if it recurs.
+  Sentry.addBreadcrumb({
+    category: 'reward.image',
+    message: `pick:${source}:start`,
+    level: 'info',
+  });
   if (source === 'camera') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
@@ -27,7 +35,13 @@ export async function pickRewardImage(source: 'camera' | 'library'): Promise<str
       aspect: [1, 1],
       quality: 0.7,
     });
-    return !result.canceled && result.assets[0] ? result.assets[0].uri : null;
+    const uri = !result.canceled && result.assets[0] ? result.assets[0].uri : null;
+    Sentry.addBreadcrumb({
+      category: 'reward.image',
+      message: `pick:camera:${uri ? 'selected' : 'canceled'}`,
+      level: 'info',
+    });
+    return uri;
   }
 
   // Library: no allowsEditing/aspect → PHPicker (matches PhotoCapture).
@@ -35,5 +49,11 @@ export async function pickRewardImage(source: 'camera' | 'library'): Promise<str
     mediaTypes: ['images'],
     quality: 0.7,
   });
-  return !result.canceled && result.assets[0] ? result.assets[0].uri : null;
+  const uri = !result.canceled && result.assets[0] ? result.assets[0].uri : null;
+  Sentry.addBreadcrumb({
+    category: 'reward.image',
+    message: `pick:library:${uri ? 'selected' : 'canceled'}`,
+    level: 'info',
+  });
+  return uri;
 }

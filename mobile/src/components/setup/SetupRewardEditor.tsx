@@ -43,7 +43,6 @@ import { REWARD_ICON_CATEGORIES } from '../../constants/rewardIcons';
 import { showAlert } from '../../utils/apiErrorAlert';
 import { pickRewardImage } from '../../utils/pickRewardImage';
 import {
-  ActionSheet,
   Avatar,
   Button,
   ConfirmDialog,
@@ -123,7 +122,6 @@ export function SetupRewardEditor({
   // uploaded temp S3 key carried in the draft (migrated at claim).
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [imageKey, setImageKey] = useState<string>('');
-  const [imageSourceVisible, setImageSourceVisible] = useState(false);
   const [imageUploading, setImageUploading] = useState(false);
   const [pointCost, setPointCost] = useState(50);
   const [limitType, setLimitType] = useState<LimitType>('per_user');
@@ -392,16 +390,14 @@ export function SetupRewardEditor({
                 ) : null}
               </View>
 
-              {/* QA-7 PR-C: image picker — matches in-app's dashed box +
-                  camera/library ActionSheet. Uploads to the anonymous setup
-                  endpoint (setup/{session}/…); the key migrates to a
-                  permanent rewards/{household}/… key at claim. */}
-              <Pressable
-                style={styles.imagePicker}
-                onPress={() => setImageSourceVisible(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Add reward image"
-              >
+              {/* QA-7 PR-C image picker — QA-7 hotfix-2: direct buttons, NOT
+                  an ActionSheet. The ActionSheet (a Modal) dismiss raced the
+                  iOS picker presentation and the gallery failed silently —
+                  worse here, nested inside the editor's PortalSafeModal.
+                  Direct buttons match the working chore PhotoCapture. Uploads
+                  to setup/{session}/…; migrated to rewards/{household}/… at
+                  claim. */}
+              <View style={styles.imagePicker}>
                 {imageUploading ? (
                   <Text variant="caption" color={Colors.textTertiary}>
                     Uploading…
@@ -412,18 +408,42 @@ export function SetupRewardEditor({
                   <View style={styles.imageAttached}>
                     <Ionicons name="checkmark-circle" size={28} color={Colors.primary} />
                     <Text variant="caption" color={Colors.textSecondary}>
-                      Image added — tap to replace
+                      Image added
                     </Text>
                   </View>
                 ) : (
                   <>
                     <Ionicons name="camera-outline" size={32} color={Colors.textTertiary} />
                     <Text variant="caption" color={Colors.textTertiary} style={styles.imageHint}>
-                      Add Image
+                      No image
                     </Text>
                   </>
                 )}
-              </Pressable>
+              </View>
+              <View style={styles.imageButtonRow}>
+                <Pressable
+                  style={styles.imageButton}
+                  onPress={pickImage('camera')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Take photo"
+                >
+                  <Ionicons name="camera-outline" size={18} color={Colors.primary} />
+                  <Text variant="caption" weight="semiBold" color={Colors.primary}>
+                    Take Photo
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={styles.imageButton}
+                  onPress={pickImage('library')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Choose from gallery"
+                >
+                  <Ionicons name="images-outline" size={18} color={Colors.primary} />
+                  <Text variant="caption" weight="semiBold" color={Colors.primary}>
+                    Choose from Gallery
+                  </Text>
+                </Pressable>
+              </View>
               {imageUri || imageKey ? (
                 <Pressable
                   style={styles.removeImageRow}
@@ -753,31 +773,6 @@ export function SetupRewardEditor({
             onConfirm={handleDeleteConfirmed}
             onCancel={() => setConfirmDeleteVisible(false)}
           />
-
-          {/* QA-7 PR-C: camera/library ActionSheet — nested inside the
-              editor's PortalSafeModal for the same iOS reason as above. */}
-          <ActionSheet
-            visible={imageSourceVisible}
-            title="Reward Image"
-            message="Choose a source"
-            actions={[
-              {
-                label: 'Take Photo',
-                onPress: async () => {
-                  setImageSourceVisible(false);
-                  await pickImage('camera')();
-                },
-              },
-              {
-                label: 'Choose from Gallery',
-                onPress: async () => {
-                  setImageSourceVisible(false);
-                  await pickImage('library')();
-                },
-              },
-            ]}
-            onCancel={() => setImageSourceVisible(false)}
-          />
         </SafeAreaView>
       </PortalSafeModal>
     </>
@@ -840,6 +835,18 @@ const styles = StyleSheet.create({
   imagePreview: { width: '100%', height: '100%', borderRadius: BorderRadius.md },
   imageAttached: { alignItems: 'center', gap: 4 },
   imageHint: { marginTop: 4 },
+  imageButtonRow: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.xs },
+  imageButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 44,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
   removeImageRow: {
     flexDirection: 'row',
     alignItems: 'center',

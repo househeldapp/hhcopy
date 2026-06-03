@@ -9,7 +9,6 @@ import { useProfileStore, useRewardStore } from '../../../../src/stores';
 import { useUnsavedChangesGuard } from '../../../../src/hooks';
 import { apiErrorAlert, showAlert } from '../../../../src/utils/apiErrorAlert';
 import {
-  ActionSheet,
   Avatar,
   Button,
   EmojiPicker,
@@ -65,7 +64,6 @@ export default function EditReward() {
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [perUserPrices, setPerUserPrices] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
-  const [imageSourceVisible, setImageSourceVisible] = useState(false);
   // Flips true on the first save attempt with a per-user-price gap.
   const [attemptedSave, setAttemptedSave] = useState(false);
 
@@ -155,10 +153,6 @@ export default function EditReward() {
     } catch {
       showAlert('Error', 'Could not open the image picker. Please try again.');
     }
-  };
-
-  const handleImagePress = () => {
-    setImageSourceVisible(true);
   };
 
   const handleRemoveImage = () => {
@@ -268,23 +262,45 @@ export default function EditReward() {
           )}
         </View>
 
-        {/* Image picker */}
-        <Pressable style={styles.imagePicker} onPress={handleImagePress}>
+        {/* Image picker — QA-7 hotfix-2: direct buttons (no ActionSheet);
+            an ActionSheet dismiss races the iOS picker presentation and the
+            gallery launch fails silently. Matches the chore PhotoCapture. */}
+        <View style={styles.imagePicker}>
           {imageUri ? (
             <Image source={{ uri: imageUri }} style={styles.imagePreview} />
           ) : (
             <>
               <Ionicons name="camera-outline" size={32} color={Colors.textTertiary} />
-              <Text style={styles.imagePickerText}>Add Image</Text>
+              <Text style={styles.imagePickerText}>No image</Text>
             </>
           )}
-        </Pressable>
-        {imageUri && (
+        </View>
+        <View style={styles.imageButtonRow}>
+          <Pressable
+            style={styles.imageButton}
+            onPress={pickImage('camera')}
+            accessibilityRole="button"
+            accessibilityLabel="Take photo"
+          >
+            <Ionicons name="camera-outline" size={18} color={Colors.primary} />
+            <Text style={styles.imageButtonText}>Take Photo</Text>
+          </Pressable>
+          <Pressable
+            style={styles.imageButton}
+            onPress={pickImage('library')}
+            accessibilityRole="button"
+            accessibilityLabel="Choose from gallery"
+          >
+            <Ionicons name="images-outline" size={18} color={Colors.primary} />
+            <Text style={styles.imageButtonText}>Choose from Gallery</Text>
+          </Pressable>
+        </View>
+        {imageUri ? (
           <Pressable style={styles.removeImageButton} onPress={handleRemoveImage}>
             <Ionicons name="trash-outline" size={16} color={Colors.error} />
             <Text style={styles.removeImageText}>Remove Image</Text>
           </Pressable>
-        )}
+        ) : null}
 
         {/* Point Cost / Per-User Pricing */}
         <Text style={styles.sectionTitle}>Point Cost</Text>
@@ -495,28 +511,6 @@ export default function EditReward() {
         title="Choose a Reward Icon"
         selectedEmoji={icon ?? undefined}
       />
-      <ActionSheet
-        visible={imageSourceVisible}
-        title="Reward Image"
-        message="Choose a source"
-        actions={[
-          {
-            label: 'Take Photo',
-            onPress: async () => {
-              setImageSourceVisible(false);
-              await pickImage('camera')();
-            },
-          },
-          {
-            label: 'Choose from Gallery',
-            onPress: async () => {
-              setImageSourceVisible(false);
-              await pickImage('library')();
-            },
-          },
-        ]}
-        onCancel={() => setImageSourceVisible(false)}
-      />
     </SafeAreaView>
   );
 }
@@ -654,6 +648,28 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     borderRadius: BorderRadius.md,
+  },
+  imageButtonRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+  },
+  imageButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 44,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  imageButtonText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: 'Nunito_600SemiBold',
+    color: Colors.primary,
   },
   removeImageButton: {
     flexDirection: 'row',
