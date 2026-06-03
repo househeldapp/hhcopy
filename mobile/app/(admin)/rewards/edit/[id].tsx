@@ -18,6 +18,7 @@ import {
   ToggleSwitch,
 } from '../../../../src/components/ui';
 import { LimitPeriod, LimitType } from '../../../../src/mocks/rewards';
+import { uploadRewardImage } from '../../../../src/services/rewards';
 
 const LIMIT_TYPES: { value: LimitType; label: string }[] = [
   { value: 'per_user', label: 'Per User' },
@@ -162,7 +163,7 @@ export default function EditReward() {
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.8,
+        quality: 0.7,
       });
       if (!result.canceled && result.assets[0]) {
         setImageUri(result.assets[0].uri);
@@ -209,13 +210,23 @@ export default function EditReward() {
 
     setSubmitting(true);
     try {
+      // QA-7 PR-C: only touch the image when it actually changed.
+      //   - fresh local pick (not an http URL) → upload → send new key
+      //   - existing image removed → send "" to clear
+      //   - unchanged (still the server-signed URL) → omit image_key
+      let imageKey: string | undefined;
+      if (imageUri && !imageUri.startsWith('http')) {
+        imageKey = await uploadRewardImage(imageUri);
+      } else if (imageUri === null && (reward.imageUrl ?? null) !== null) {
+        imageKey = '';
+      }
       await updateReward(reward.id, {
         name: name.trim(),
         icon,
         description: description.trim(),
         assignedUsers,
         userPricing,
-        imageUrl: imageUri,
+        ...(imageKey !== undefined ? { imageKey } : {}),
         limitType,
         limitPeriod,
         limitCount: limitPeriod === 'unlimited' ? 0 : limitCount,

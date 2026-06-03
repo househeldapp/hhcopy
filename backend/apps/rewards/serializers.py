@@ -4,10 +4,22 @@ from rest_framework import serializers
 
 from apps.users.models import Household
 
+from .image_storage import signed_photo_url
 from .models import Redemption, Reward
 
 
 class RewardSerializer(serializers.ModelSerializer):
+    # QA-7 PR-C: Reward.image_url now holds an S3 KEY (not a URL) — mirrors
+    # the chore-photo pipeline. Reads return a signed URL minted on access;
+    # writes accept the opaque key from /api/rewards/upload-image/ via the
+    # write-only `image_key` field (source=image_url). The model field stays
+    # a URLField at the DB (varchar) — its validators never fire because
+    # .save() doesn't call full_clean and we override the serializer field,
+    # so NO migration is needed. NOTE: the field name `image_url` is a
+    # misnomer (it holds a key); kept as-is for backward compat.
+    image_url = serializers.SerializerMethodField()
+    image_key = serializers.CharField(write_only=True, required=False, allow_blank=True, source="image_url")
+
     class Meta:
         model = Reward
         fields = [
@@ -17,6 +29,7 @@ class RewardSerializer(serializers.ModelSerializer):
             "description",
             "icon",
             "image_url",
+            "image_key",
             "assigned_users",
             "user_pricing",
             "limit_type",
@@ -28,6 +41,10 @@ class RewardSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = ["id", "household", "created_at"]
+
+    def get_image_url(self, obj) -> str | None:
+        """Sign the stored S3 key on read (empty ⇒ null)."""
+        return signed_photo_url(obj.image_url) if obj.image_url else None
 
     def validate_name(self, value):
         # Mirrors ChoreSerializer.validate_name — surface a clean 400 before
