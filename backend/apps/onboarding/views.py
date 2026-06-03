@@ -327,14 +327,35 @@ class SignupAndClaimView(APIView):
         for spec in data.get("rewards") or []:
             spec = dict(spec)
             price = int(spec.get("price", 0) or 0)
+            # QA-7: per-user pricing is stored by member NAME pre-signup
+            # (no Profile UUID yet); resolve to Profiles now, same pattern as
+            # allowance per_user_amounts. No assigned members ⇒ an All-Users
+            # reward priced via the __all__ key (unchanged behaviour).
+            assigned_user_names = spec.get("assigned_users") or []
+            name_keyed_pricing = spec.get("user_pricing") or {}
+            assigned_ids: list[str] = []
+            user_pricing: dict[str, int]
+            if assigned_user_names:
+                user_pricing = {}
+                for member_name in assigned_user_names:
+                    member_profile = profiles_by_name.get(member_name)
+                    if member_profile is None:
+                        continue
+                    pid = str(member_profile.id)
+                    assigned_ids.append(pid)
+                    user_pricing[pid] = int(name_keyed_pricing.get(member_name, price) or 0)
+            else:
+                user_pricing = {"__all__": price}
             reward = Reward.objects.create(
                 household=household,
                 name=spec["name"],
                 icon=spec.get("icon", "")[:16],
                 description=spec.get("description", ""),
-                user_pricing={"__all__": price},
+                assigned_users=assigned_ids,
+                user_pricing=user_pricing,
                 requires_approval=bool(spec.get("requires_approval", True)),
                 requires_scheduling=bool(spec.get("requires_scheduling", False)),
+                limit_type=spec.get("limit_type") or Reward.LimitType.PER_USER,
                 limit_period=spec.get("limit_period") or Reward.LimitPeriod.UNLIMITED,
                 limit_count=int(spec.get("limit_count", 0) or 0),
             )

@@ -44,6 +44,9 @@ function templateToDraft(template: RewardTemplate): SetupRewardDraft {
 export default function SetupRewards() {
   const router = useRouter();
   const rewards = useSetupStore(s => s.rewards);
+  const members = useSetupStore(s => s.members);
+  const weeklyResetDay = useSetupStore(s => s.weeklyResetDay);
+  const monthlyResetDay = useSetupStore(s => s.monthlyResetDay);
   const patch = useSetupStore(s => s.patch);
 
   const [editorVisible, setEditorVisible] = useState(false);
@@ -227,6 +230,11 @@ export default function SetupRewards() {
         visible={editorVisible}
         initial={editorInitial}
         canDelete={editingIndex !== null}
+        members={members}
+        weeklyResetDay={weeklyResetDay}
+        monthlyResetDay={monthlyResetDay}
+        onChangeWeeklyResetDay={day => patch({ weeklyResetDay: day })}
+        onChangeMonthlyResetDay={day => patch({ monthlyResetDay: day })}
         onSave={handleEditorSave}
         onDelete={handleEditorDelete}
         onClose={() => {

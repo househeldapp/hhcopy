@@ -66,11 +66,20 @@ export interface SetupReward {
   name: string;
   icon?: string;
   description?: string;
+  // `price` is the All-Users cost. In per-user mode it stays as the
+  // fallback/default while `assigned_users` + `user_pricing` (both keyed
+  // by member NAME, resolved to Profile UUIDs at claim) drive pricing.
   price: number;
   requires_approval?: boolean;
   requires_scheduling?: boolean;
+  limit_type?: 'per_user' | 'per_household';
   limit_period?: 'unlimited' | 'daily' | 'weekly' | 'monthly' | 'yearly';
   limit_count?: number;
+  // QA-7 per-user pricing — member NAMES + name-keyed prices (resolved to
+  // Profile UUIDs at claim, mirroring SetupAllowance.per_user_amounts).
+  // Empty/absent ⇒ All-Users mode.
+  assigned_users?: string[];
+  user_pricing?: Record<string, number>;
 }
 
 export interface SetupAllowance {
@@ -88,6 +97,12 @@ export interface SetupData {
   chores?: SetupChore[];
   rewards?: SetupReward[];
   allowance?: SetupAllowance;
+  // QA-7 (Q4-A): household-level reward reset days. These have no backend
+  // persistence (in-app keeps them in rewardStore only), so they're carried
+  // in the session blob and rehydrated into rewardStore client-side after
+  // claim — matching in-app's ephemeral behaviour, no new backend field.
+  weekly_reset_day?: number;
+  monthly_reset_day?: number;
 }
 
 export interface AnonymousSessionResponse {
