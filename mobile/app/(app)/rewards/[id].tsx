@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { View, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, StatusBar, Pressable, Image } from 'react-native';
 import { useLocalSearchParams, useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -93,7 +93,14 @@ export default function RewardDetail() {
     <>
       <View style={styles.imageSection}>
         <View style={styles.imagePlaceholder}>
-          {reward.icon ? (
+          {reward.imageUrl ? (
+            <Image
+              source={{ uri: reward.imageUrl }}
+              style={styles.detailImage}
+              resizeMode="cover"
+              accessibilityIgnoresInvertColors
+            />
+          ) : reward.icon ? (
             <Text style={styles.iconLarge}>{reward.icon}</Text>
           ) : (
             <Ionicons name="gift" size={64} color={Colors.primary} />
@@ -327,6 +334,11 @@ const styles = StyleSheet.create({
   iconLarge: {
     fontSize: 64,
     lineHeight: 77,
+  },
+  detailImage: {
+    width: 160,
+    height: 160,
+    borderRadius: BorderRadius.lg,
   },
   detailCard: {
     backgroundColor: Colors.surface,

@@ -37,11 +37,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 
 import { BorderRadius, Colors, Spacing } from '../../constants';
 import { REWARD_ICON_CATEGORIES } from '../../constants/rewardIcons';
 import { showAlert } from '../../utils/apiErrorAlert';
+import { pickRewardImage } from '../../utils/pickRewardImage';
 import {
   ActionSheet,
   Avatar,
@@ -208,39 +208,25 @@ export function SetupRewardEditor({
   }, [visible, initial]);
 
   const pickImage = (source: 'camera' | 'library') => async () => {
+    let localUri: string | null = null;
     try {
-      if (source === 'camera') {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) {
-          showAlert('Permission Needed', 'Camera access is required to take a photo.');
-          return;
-        }
-      }
-      const launch =
-        source === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
-      // A-lite: quality 0.7 compresses at capture; no native manipulator.
-      const result = await launch({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.7,
-      });
-      if (result.canceled || !result.assets[0]) return;
-      const localUri = result.assets[0].uri;
-      setImageUri(localUri); // immediate local preview
-      if (!onUploadImage) return; // standalone (tests) — no upload wired
-      setImageUploading(true);
-      try {
-        const { key } = await onUploadImage(localUri);
-        setImageKey(key);
-      } catch {
-        showAlert('Upload failed', 'Could not upload the image. Please try again.');
-        setImageUri(null);
-      } finally {
-        setImageUploading(false);
-      }
+      localUri = await pickRewardImage(source);
     } catch {
       showAlert('Error', 'Could not open the image picker. Please try again.');
+      return;
+    }
+    if (!localUri) return;
+    setImageUri(localUri); // immediate local preview
+    if (!onUploadImage) return; // standalone (tests) — no upload wired
+    setImageUploading(true);
+    try {
+      const { key } = await onUploadImage(localUri);
+      setImageKey(key);
+    } catch {
+      showAlert('Upload failed', 'Could not upload the image. Please try again.');
+      setImageUri(null);
+    } finally {
+      setImageUploading(false);
     }
   };
 
