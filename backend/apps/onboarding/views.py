@@ -465,6 +465,9 @@ class SignupAndClaimView(APIView):
                     "per_user_amounts": per_user_amounts,
                     "day_of_week": int(allowance.get("day_of_week", 0) or 0),
                     "monthly_days": allowance.get("monthly_days") or [],
+                    # QA-8: carry custom-period rules ({ordinal, dayOfWeek})
+                    # verbatim. Column already exists → no migration.
+                    "custom_rules": allowance.get("custom_rules") or [],
                 },
             )
 
