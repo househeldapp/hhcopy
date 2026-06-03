@@ -141,6 +141,8 @@ class TestSignupAndClaimHappyPath:
             str(emma.id): 200,
             str(profiles.get(name="Jack").id): 150,
         }
+        # QA-8: a non-custom allowance carries no custom rules.
+        assert config.custom_rules == []
 
     def test_session_is_claimed_after_signup(self, client, session):
         client.post(URL, _valid_payload(session.id), format="json")
@@ -497,3 +499,30 @@ class TestSignupAndClaimRewardImageMigration:
         household = Household.objects.get(owner__email="newparent@example.com")
         reward = Reward.objects.get(household=household, name="Ghost img")
         assert reward.image_url == ""  # graceful — claim succeeds imageless
+
+
+@pytest.mark.django_db
+class TestSignupAndClaimAllowanceCustom:
+    """QA-8 — a custom-period allowance carries its ordinal×weekday rules to
+    AllowanceConfig.custom_rules at claim (column exists → no migration)."""
+
+    def test_custom_period_carries_rules(self, client):
+        data = _valid_session_data()
+        data["allowance"] = {
+            "period": "custom",
+            "auto_payout": True,
+            "per_user_amounts": {"Emma": 100},
+            "custom_rules": [{"ordinal": 2, "dayOfWeek": 1}],
+        }
+        session = AnonymousSession.objects.create(data=data)
+
+        resp = client.post(URL, _valid_payload(session.id), format="json")
+        assert resp.status_code == 201, resp.data
+
+        household = Household.objects.get(owner__email="newparent@example.com")
+        config = AllowanceConfig.objects.get(household=household)
+        emma = Profile.objects.get(household=household, name="Emma")
+
+        assert config.period == AllowanceConfig.Period.CUSTOM
+        assert config.custom_rules == [{"ordinal": 2, "dayOfWeek": 1}]
+        assert config.per_user_amounts == {str(emma.id): 100}

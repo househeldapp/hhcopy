@@ -17,10 +17,8 @@ import {
   Text,
   TextInput,
   ToggleSwitch,
-  UnitToggle,
-  type UnitMode,
 } from '../../../src/components/ui';
-import { dollarsToPoints } from '../../../src/utils/conversions';
+import { AllowanceCustomRules } from '../../../src/components/allowance/AllowanceCustomRules';
 
 const PER_USER_ACCESSORY_ID = 'allowance-per-user-amount-done';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
@@ -31,26 +29,6 @@ import {
 import type { MonthlyRule } from '../../../src/types';
 
 const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
-
-const ORDINALS = [
-  { value: 1, label: '1st' },
-  { value: 2, label: '2nd' },
-  { value: 3, label: '3rd' },
-  { value: 4, label: '4th' },
-  { value: 5, label: 'Last' },
-];
-
-const DAY_NAMES_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const DAY_NAMES_FULL = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-];
-const ORDINAL_LABELS = ['1st', '2nd', '3rd', '4th', 'Last'];
 
 function getOrdinalSuffix(n: number): string {
   if (n >= 11 && n <= 13) return `${n}th`;
@@ -188,14 +166,8 @@ export default function AllowanceSettingsScreen() {
   });
   const [customRules, setCustomRules] = useState<MonthlyRule[]>(config.customRules);
   const [submitting, setSubmitting] = useState(false);
-  const [ruleOrdinal, setRuleOrdinal] = useState(1);
-  const [ruleDayOfWeek, setRuleDayOfWeek] = useState(1);
   const [autoPayout, setAutoPayout] = useState(config.autoPayout);
   const [amounts, setAmounts] = useState<Record<string, number>>(config.perUserAmounts);
-  // Phase 3 hotfix 7 (Item 6): unit toggle for the per-user amount
-  // inputs. Storage stays points-canonical; the toggle only changes
-  // input display + onChangeText conversion.
-  const [unitMode, setUnitMode] = useState<UnitMode>('pts');
 
   // Re-seed local form state whenever the store config changes (e.g. async
   // hydration from `loadFromApi` after a hard refresh). useState initializers
@@ -235,18 +207,6 @@ export default function AllowanceSettingsScreen() {
   const members = profiles.filter(p => p.role === 'member');
   const hasPending = pendingPayments.some(p => p.status === 'pending');
 
-  const addCustomRule = () => {
-    const exists = customRules.some(
-      r => r.ordinal === ruleOrdinal && r.dayOfWeek === ruleDayOfWeek
-    );
-    if (exists) return;
-    setCustomRules([...customRules, { ordinal: ruleOrdinal, dayOfWeek: ruleDayOfWeek }]);
-  };
-
-  const removeCustomRule = (index: number) => {
-    setCustomRules(customRules.filter((_, i) => i !== index));
-  };
-
   const handleSave = async () => {
     setSubmitting(true);
     try {
@@ -270,20 +230,13 @@ export default function AllowanceSettingsScreen() {
   };
 
   const setAmount = (profileId: string, raw: string) => {
-    // Tap-to-type input — keep digits only, cap at 6 (matches setup-flow
-    // amount field). Empty input falls through to 0 so the dollar caption
-    // doesn't render NaN; explicit 0 lets a parent zero-out a kid's
-    // allowance temporarily without removing them from the config.
-    if (unitMode === 'pts') {
-      const digits = raw.replace(/\D/g, '').slice(0, 6);
-      const next = digits === '' ? 0 : parseInt(digits, 10);
-      setAmounts(prev => ({ ...prev, [profileId]: next }));
-    } else {
-      // Dollars mode: accept decimals, convert to points internally.
-      const cleaned = raw.replace(/[^0-9.]/g, '').slice(0, 8);
-      const next = cleaned === '' ? 0 : dollarsToPoints(cleaned);
-      setAmounts(prev => ({ ...prev, [profileId]: next }));
-    }
+    // QA-8: points-only entry (the pts/$ UnitToggle was removed per Bryson).
+    // Digits only, cap 6. Empty → 0 so the dollar caption doesn't render NaN;
+    // explicit 0 lets a parent zero-out a kid temporarily without removing
+    // them from the config.
+    const digits = raw.replace(/\D/g, '').slice(0, 6);
+    const next = digits === '' ? 0 : parseInt(digits, 10);
+    setAmounts(prev => ({ ...prev, [profileId]: next }));
   };
 
   return (
@@ -391,102 +344,7 @@ export default function AllowanceSettingsScreen() {
         )}
 
         {period === 'custom' && (
-          <>
-            <Text style={styles.label}>Schedule rules:</Text>
-            {customRules.length > 0 && (
-              <View style={styles.ruleChips}>
-                {customRules.map((rule, idx) => (
-                  <View key={`${rule.ordinal}-${rule.dayOfWeek}`} style={styles.ruleChip}>
-                    <Text style={styles.ruleChipText}>
-                      {ORDINAL_LABELS[rule.ordinal - 1]} {DAY_NAMES_FULL[rule.dayOfWeek]}
-                    </Text>
-                    <Pressable
-                      onPress={() => removeCustomRule(idx)}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Remove rule"
-                    >
-                      <Ionicons name="close-circle" size={18} color={Colors.error} />
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            <View style={styles.addRuleSection}>
-              <Text style={styles.addRuleLabel}>Add rule:</Text>
-              <View style={styles.addRuleRow}>
-                {ORDINALS.map(o => {
-                  const isActive = ruleOrdinal === o.value;
-                  return (
-                    <Pressable
-                      key={o.value}
-                      onPress={() => setRuleOrdinal(o.value)}
-                      style={[styles.ruleSelectChip, isActive && styles.ruleSelectChipActive]}
-                      accessibilityRole="button"
-                    >
-                      <Text
-                        style={[
-                          styles.ruleSelectChipText,
-                          isActive && styles.ruleSelectChipTextActive,
-                        ]}
-                      >
-                        {o.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <View style={styles.addRuleRow}>
-                {DAY_NAMES_SHORT.map((label, index) => {
-                  const isActive = ruleDayOfWeek === index;
-                  return (
-                    <Pressable
-                      key={index}
-                      onPress={() => setRuleDayOfWeek(index)}
-                      style={[styles.ruleSelectChip, isActive && styles.ruleSelectChipActive]}
-                      accessibilityRole="button"
-                    >
-                      <Text
-                        style={[
-                          styles.ruleSelectChipText,
-                          isActive && styles.ruleSelectChipTextActive,
-                        ]}
-                      >
-                        {label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Pressable
-                onPress={addCustomRule}
-                style={styles.addRuleButton}
-                accessibilityRole="button"
-              >
-                <Ionicons name="add-circle" size={20} color={Colors.primary} />
-                <Text style={styles.addRuleButtonText}>Add Rule</Text>
-              </Pressable>
-            </View>
-
-            {customRules.length > 0 && (
-              <Text style={styles.previewText}>
-                {customRules
-                  .map(r => `${ORDINAL_LABELS[r.ordinal - 1]} ${DAY_NAMES_FULL[r.dayOfWeek]}`)
-                  .join(' and ')}{' '}
-                of every month
-              </Text>
-            )}
-
-            {customRules.length === 0 && (
-              <View style={styles.infoBox}>
-                <Ionicons name="information-circle" size={20} color={Colors.info} />
-                <Text style={styles.infoText}>
-                  Add at least one rule (e.g. &quot;2nd Tuesday&quot;) for distribution to fire.
-                </Text>
-              </View>
-            )}
-          </>
+          <AllowanceCustomRules value={customRules} onChange={setCustomRules} />
         )}
 
         {period !== 'disabled' && (
@@ -508,19 +366,13 @@ export default function AllowanceSettingsScreen() {
                 price entry on /(admin)/rewards/create.tsx. Phase 3
                 hotfix 7 (Item 6): unit toggle lets the parent enter in
                 pts OR dollars; storage stays points-canonical. */}
-            <View style={styles.perUserHeaderRow}>
-              <Text style={styles.sectionTitle}>Per-User Amounts</Text>
-              <UnitToggle value={unitMode} onChange={setUnitMode} />
-            </View>
+            <Text style={styles.sectionTitle}>Per-User Amounts</Text>
             {members.map(member => {
               const amount = amounts[member.id] ?? 0;
               const dollarValue = pointsToDollars(amount);
-              const displayed =
-                amount === 0
-                  ? ''
-                  : unitMode === 'dollars'
-                    ? pointsToDollars(amount)
-                    : String(amount);
+              // QA-8: points-only entry (UnitToggle removed); the dynamic
+              // "= $X" caption shows the dollar conversion.
+              const displayed = amount === 0 ? '' : String(amount);
               return (
                 <View key={member.id} style={styles.userRow}>
                   <Avatar
@@ -538,8 +390,8 @@ export default function AllowanceSettingsScreen() {
                     <TextInput
                       value={displayed}
                       onChangeText={raw => setAmount(member.id, raw)}
-                      placeholder={unitMode === 'dollars' ? '0.00' : '0'}
-                      keyboardType={unitMode === 'dollars' ? 'decimal-pad' : 'numeric'}
+                      placeholder="0"
+                      keyboardType="numeric"
                       inputAccessoryViewID={PER_USER_ACCESSORY_ID}
                     />
                     <Text style={styles.amountDollar} numberOfLines={1} ellipsizeMode="tail">
@@ -628,11 +480,6 @@ const styles = StyleSheet.create({
     color: Colors.warning,
 
     flex: 1,
-  },
-  perUserHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
   sectionTitle: {
     fontSize: 18,
@@ -824,84 +671,5 @@ const styles = StyleSheet.create({
     color: Colors.textTertiary,
     fontStyle: 'italic',
     marginTop: Spacing.xs,
-  },
-
-  // Custom rules editor (#8)
-  ruleChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.xs,
-    marginVertical: Spacing.xs,
-  },
-  ruleChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingLeft: Spacing.sm,
-    paddingRight: 6,
-    paddingVertical: 6,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.primary,
-    minHeight: 36,
-  },
-  ruleChipText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: 'Nunito_600SemiBold',
-    color: Colors.white,
-  },
-  addRuleSection: {
-    gap: Spacing.xs,
-    marginTop: Spacing.sm,
-    padding: Spacing.sm,
-    backgroundColor: Colors.surfaceSecondary,
-    borderRadius: BorderRadius.md,
-  },
-  addRuleLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: 'Nunito_600SemiBold',
-    color: Colors.textSecondary,
-  },
-  addRuleRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  ruleSelectChip: {
-    paddingHorizontal: Spacing.sm,
-    height: 36,
-    borderRadius: BorderRadius.sm,
-    backgroundColor: Colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 44,
-  },
-  ruleSelectChipActive: {
-    backgroundColor: Colors.primary,
-  },
-  ruleSelectChipText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: 'Nunito_500Medium',
-    color: Colors.textSecondary,
-  },
-  ruleSelectChipTextActive: {
-    color: Colors.white,
-    fontFamily: 'Nunito_600SemiBold',
-  },
-  addRuleButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: Spacing.sm,
-    minHeight: 44,
-  },
-  addRuleButtonText: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: 'Nunito_600SemiBold',
-    color: Colors.primary,
   },
 });
