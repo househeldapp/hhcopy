@@ -3,7 +3,7 @@ import { View, Text, Image, StyleSheet, ScrollView, StatusBar, Pressable } from 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as ImagePicker from 'expo-image-picker';
+import { pickRewardImage } from '../../../../src/utils/pickRewardImage';
 import { Colors, Spacing, BorderRadius, REWARD_ICON_CATEGORIES } from '../../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../../src/stores';
 import { useUnsavedChangesGuard } from '../../../../src/hooks';
@@ -150,24 +150,8 @@ export default function EditReward() {
 
   const pickImage = (source: 'camera' | 'library') => async () => {
     try {
-      if (source === 'camera') {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) {
-          showAlert('Permission Needed', 'Camera access is required to take a photo.');
-          return;
-        }
-      }
-      const picker =
-        source === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
-      const result = await picker({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.7,
-      });
-      if (!result.canceled && result.assets[0]) {
-        setImageUri(result.assets[0].uri);
-      }
+      const uri = await pickRewardImage(source);
+      if (uri) setImageUri(uri);
     } catch {
       showAlert('Error', 'Could not open the image picker. Please try again.');
     }

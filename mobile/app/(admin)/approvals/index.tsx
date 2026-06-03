@@ -624,9 +624,17 @@ export default function ApprovalsScreen() {
                   </View>
 
                   <ScrollView showsVerticalScrollIndicator={false}>
-                    {/* Large emoji / icon */}
+                    {/* Large image / emoji / icon (QA-7 PR-C: show the
+                        uploaded reward image when present) */}
                     <View style={styles.popupEmojiWrapper}>
-                      {rd.rewardIcon || reward?.icon ? (
+                      {reward?.imageUrl ? (
+                        <Image
+                          source={{ uri: reward.imageUrl }}
+                          style={styles.popupRewardImage}
+                          resizeMode="cover"
+                          accessibilityIgnoresInvertColors
+                        />
+                      ) : rd.rewardIcon || reward?.icon ? (
                         <Text style={styles.popupEmoji}>{rd.rewardIcon || reward?.icon}</Text>
                       ) : (
                         <Ionicons name="gift" size={48} color={Colors.primary} />
@@ -1081,6 +1089,11 @@ const styles = StyleSheet.create({
     fontSize: 48,
     lineHeight: 58,
     textAlign: 'center',
+  },
+  popupRewardImage: {
+    width: 96,
+    height: 96,
+    borderRadius: BorderRadius.md,
   },
   detailRow: {
     flexDirection: 'row',

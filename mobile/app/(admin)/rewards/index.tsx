@@ -7,7 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useRewardStore } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
-import { ConfirmDialog, EmojiIcon, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
+import { ConfirmDialog, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
+import { RewardVisual } from '../../../src/components/rewards/RewardVisual';
 import { Reward } from '../../../src/mocks/rewards';
 
 export default function ManageRewards() {
@@ -89,11 +90,11 @@ export default function ManageRewards() {
               onPress={() => router.push(`/(admin)/rewards/edit/${reward.id}` as Href)}
               accessibilityRole="button"
             >
-              <EmojiIcon
-                emoji={reward.icon || '🎁'}
-                size="sm"
+              <RewardVisual
+                imageUrl={reward.imageUrl}
+                icon={reward.icon}
+                size={36}
                 containerBg={Colors.surfaceSecondary}
-                containerRadius="md"
               />
               <View style={styles.rewardInfo}>
                 <Text variant="body" weight="semiBold" numberOfLines={1}>
