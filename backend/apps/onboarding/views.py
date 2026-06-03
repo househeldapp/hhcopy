@@ -19,13 +19,16 @@ from __future__ import annotations
 import logging
 from datetime import date, time, timedelta
 
+from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.files.storage import default_storage
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -35,6 +38,11 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.allowance.models import AllowanceConfig
 from apps.chores.models import ChecklistItem, Chore, ChoreAssignment
 from apps.chores.services import generate_instances_for_chore
+from apps.rewards.image_storage import (
+    build_reward_image_key,
+    build_setup_image_key,
+    is_setup_image_key,
+)
 from apps.rewards.models import Reward
 from apps.users.models import Household, Profile, User
 from apps.users.serializers import UserSerializer
@@ -87,6 +95,56 @@ class AnonymousSessionViewSet(viewsets.ModelViewSet):
         session.save(update_fields=["data", "updated_at"])
         serializer = self.get_serializer(session)
         return Response(serializer.data)
+
+
+class SetupImageUploadView(APIView):
+    """Anonymous reward-image upload during setup (QA-7 PR-C, Surface 2).
+
+    POST multipart `image` + `anonymous_session_id` → stores under a
+    temporary per-session S3 key `setup/{session_id}/...`, returns
+    {key, url}. The setup editor persists the KEY in the reward draft's
+    image_key; _claim() migrates it to a permanent rewards/{household_id}/
+    key at signup (and deletes the temp object).
+
+    Auth: AllowAny (no user exists yet) — gated on a live, unclaimed
+    session and rate-limited per-IP (setup_image_upload scope) since the
+    only credential is possession of the session UUID. Reuses the
+    chore-photo size/type caps.
+    """
+
+    permission_classes = [AllowAny]
+    parser_classes = [MultiPartParser, FormParser]
+    # Opt into the scoped rate (30/hour/IP) via DEFAULT_THROTTLE_CLASSES,
+    # matching the auth views. Not hardcoded as throttle_classes so test
+    # settings (which empty DEFAULT_THROTTLE_CLASSES) disable it cleanly.
+    throttle_scope = "setup_image_upload"
+
+    def post(self, request: Request) -> Response:
+        session_id = request.data.get("anonymous_session_id")
+        if not session_id:
+            raise ValidationError({"anonymous_session_id": "This field is required."})
+        session = AnonymousSession.objects.filter(pk=session_id).first()
+        if session is None or session.is_expired or session.is_claimed:
+            # Same opaque response as the session viewset — a stale/invalid
+            # UUID shouldn't be able to upload.
+            raise ValidationError({"anonymous_session_id": "Session no longer available."})
+
+        upload = request.FILES.get("image")
+        if upload is None:
+            raise ValidationError({"image": "No image file provided."})
+        content_type = (getattr(upload, "content_type", "") or "").lower()
+        if content_type not in settings.CHORE_PHOTO_ALLOWED_TYPES:
+            raise ValidationError({"image": f"Unsupported file type '{content_type}'. Allowed: images only."})
+        if upload.size > settings.CHORE_PHOTO_MAX_BYTES:
+            max_mb = settings.CHORE_PHOTO_MAX_BYTES // (1024 * 1024)
+            raise ValidationError({"image": f"File too large (max {max_mb} MB)."})
+
+        key = build_setup_image_key(session.id)
+        saved_key = default_storage.save(key, upload)
+        return Response(
+            {"key": saved_key, "url": default_storage.url(saved_key)},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 # Minimum setup state required to claim a session. Shape is enforced
@@ -346,11 +404,38 @@ class SignupAndClaimView(APIView):
                     user_pricing[pid] = int(name_keyed_pricing.get(member_name, price) or 0)
             else:
                 user_pricing = {"__all__": price}
+
+            # QA-7 PR-C: migrate a setup-session image to a permanent
+            # per-household key. The editor uploaded it to setup/{session}/…
+            # via the anonymous endpoint; copy it to rewards/{household}/…,
+            # store that key in image_url (held as a key, signed on read),
+            # and delete the temp object. Best-effort — a failed/missing
+            # image must never block the claim (reward just lands imageless).
+            image_key = (spec.get("image_key") or "").strip()
+            final_image_url = ""
+            if is_setup_image_key(image_key):
+                try:
+                    new_key = build_reward_image_key(household.id)
+                    with default_storage.open(image_key) as src:
+                        default_storage.save(new_key, src)
+                    final_image_url = new_key
+                    try:
+                        default_storage.delete(image_key)
+                    except Exception as exc:  # noqa: BLE001 — temp cleanup is best-effort
+                        logger.warning("Setup image temp-delete failed (%s): %s", image_key, exc)
+                except Exception as exc:  # noqa: BLE001 — never block the claim
+                    logger.warning("Setup reward image migration failed (%s): %s", image_key, exc)
+                    final_image_url = ""
+            elif image_key.startswith(("http://", "https://")):
+                # Legacy/full URL passthrough (shouldn't occur — defensive).
+                final_image_url = image_key
+
             reward = Reward.objects.create(
                 household=household,
                 name=spec["name"],
                 icon=spec.get("icon", "")[:16],
                 description=spec.get("description", ""),
+                image_url=final_image_url,
                 assigned_users=assigned_ids,
                 user_pricing=user_pricing,
                 requires_approval=bool(spec.get("requires_approval", True)),

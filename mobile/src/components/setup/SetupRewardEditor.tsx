@@ -25,6 +25,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -36,10 +37,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 
 import { BorderRadius, Colors, Spacing } from '../../constants';
 import { REWARD_ICON_CATEGORIES } from '../../constants/rewardIcons';
+import { showAlert } from '../../utils/apiErrorAlert';
 import {
+  ActionSheet,
   Avatar,
   Button,
   ConfirmDialog,
@@ -70,6 +74,11 @@ interface SetupRewardEditorProps {
   monthlyResetDay?: number;
   onChangeWeeklyResetDay?: (day: number) => void;
   onChangeMonthlyResetDay?: (day: number) => void;
+  // QA-7 PR-C: uploads a picked image via the anonymous endpoint and
+  // returns its temp S3 key (+ signed url). Host wires it to
+  // ensureSession + uploadSetupRewardImage. Optional so the editor renders
+  // standalone in tests (the picker is shown but upload is a no-op).
+  onUploadImage?: (localUri: string) => Promise<{ key: string; url: string }>;
   onSave: (reward: SetupRewardDraft) => void;
   onDelete?: () => void;
   onClose: () => void;
@@ -100,6 +109,7 @@ export function SetupRewardEditor({
   monthlyResetDay = 1,
   onChangeWeeklyResetDay,
   onChangeMonthlyResetDay,
+  onUploadImage,
   onSave,
   onDelete,
   onClose,
@@ -109,6 +119,12 @@ export function SetupRewardEditor({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [icon, setIcon] = useState<string | null>(null);
+  // QA-7 PR-C: imageUri = local preview of a fresh pick; imageKey = the
+  // uploaded temp S3 key carried in the draft (migrated at claim).
+  const [imageUri, setImageUri] = useState<string | null>(null);
+  const [imageKey, setImageKey] = useState<string>('');
+  const [imageSourceVisible, setImageSourceVisible] = useState(false);
+  const [imageUploading, setImageUploading] = useState(false);
   const [pointCost, setPointCost] = useState(50);
   const [limitType, setLimitType] = useState<LimitType>('per_user');
   const [limitPeriod, setLimitPeriod] = useState<LimitPeriod>('weekly');
@@ -166,6 +182,10 @@ export function SetupRewardEditor({
         setSelectedUserNames([]);
         setPerUserPrices({});
       }
+      // Existing setup image: we hold the key but have no signed URL to
+      // preview on re-open, so show the "attached" state (Replace/Remove).
+      setImageKey(initial.image_key ?? '');
+      setImageUri(null);
     } else {
       setName('');
       setDescription('');
@@ -179,10 +199,55 @@ export function SetupRewardEditor({
       setAllUsers(true);
       setSelectedUserNames([]);
       setPerUserPrices({});
+      setImageKey('');
+      setImageUri(null);
     }
+    setImageUploading(false);
     setAttemptedSave(false);
     setError(null);
   }, [visible, initial]);
+
+  const pickImage = (source: 'camera' | 'library') => async () => {
+    try {
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          showAlert('Permission Needed', 'Camera access is required to take a photo.');
+          return;
+        }
+      }
+      const launch =
+        source === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
+      // A-lite: quality 0.7 compresses at capture; no native manipulator.
+      const result = await launch({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+      });
+      if (result.canceled || !result.assets[0]) return;
+      const localUri = result.assets[0].uri;
+      setImageUri(localUri); // immediate local preview
+      if (!onUploadImage) return; // standalone (tests) — no upload wired
+      setImageUploading(true);
+      try {
+        const { key } = await onUploadImage(localUri);
+        setImageKey(key);
+      } catch {
+        showAlert('Upload failed', 'Could not upload the image. Please try again.');
+        setImageUri(null);
+      } finally {
+        setImageUploading(false);
+      }
+    } catch {
+      showAlert('Error', 'Could not open the image picker. Please try again.');
+    }
+  };
+
+  const removeImage = () => {
+    setImageUri(null);
+    setImageKey('');
+  };
 
   const toggleUserSelected = (memberName: string) => {
     setSelectedUserNames(prev => {
@@ -238,6 +303,8 @@ export function SetupRewardEditor({
       user_pricing: allUsers
         ? {}
         : Object.fromEntries(selectedUserNames.map(n => [n, perUserPrices[n] ?? pointCost])),
+      // QA-7 PR-C: temp setup image key (migrated at claim). Omit when none.
+      image_key: imageKey || undefined,
     };
     onSave(draft);
   };
@@ -339,13 +406,51 @@ export function SetupRewardEditor({
                 ) : null}
               </View>
 
-              {/* QA-7 Q2 (image upload) — STUBBED pending Bryson. The in-app
-                  reward editor has a camera/library image picker backed by the
-                  Bucketeer /upload-photo/ endpoint, which requires an
-                  authenticated, entitled household (owner-scoped) and so can't
-                  run in an anonymous setup session. When Q2 is approved, wire
-                  an anonymous-session upload path here and migrate the asset to
-                  Reward.image_url at claim. Intentionally no UI until then. */}
+              {/* QA-7 PR-C: image picker — matches in-app's dashed box +
+                  camera/library ActionSheet. Uploads to the anonymous setup
+                  endpoint (setup/{session}/…); the key migrates to a
+                  permanent rewards/{household}/… key at claim. */}
+              <Pressable
+                style={styles.imagePicker}
+                onPress={() => setImageSourceVisible(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Add reward image"
+              >
+                {imageUploading ? (
+                  <Text variant="caption" color={Colors.textTertiary}>
+                    Uploading…
+                  </Text>
+                ) : imageUri ? (
+                  <Image source={{ uri: imageUri }} style={styles.imagePreview} />
+                ) : imageKey ? (
+                  <View style={styles.imageAttached}>
+                    <Ionicons name="checkmark-circle" size={28} color={Colors.primary} />
+                    <Text variant="caption" color={Colors.textSecondary}>
+                      Image added — tap to replace
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    <Ionicons name="camera-outline" size={32} color={Colors.textTertiary} />
+                    <Text variant="caption" color={Colors.textTertiary} style={styles.imageHint}>
+                      Add Image
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+              {imageUri || imageKey ? (
+                <Pressable
+                  style={styles.removeImageRow}
+                  onPress={removeImage}
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove image"
+                >
+                  <Ionicons name="trash-outline" size={16} color={Colors.error} />
+                  <Text variant="caption" color={Colors.error}>
+                    Remove Image
+                  </Text>
+                </Pressable>
+              ) : null}
 
               {/* ---- Point Cost ---- */}
               <Text variant="h3" style={styles.sectionTitle}>
@@ -662,6 +767,31 @@ export function SetupRewardEditor({
             onConfirm={handleDeleteConfirmed}
             onCancel={() => setConfirmDeleteVisible(false)}
           />
+
+          {/* QA-7 PR-C: camera/library ActionSheet — nested inside the
+              editor's PortalSafeModal for the same iOS reason as above. */}
+          <ActionSheet
+            visible={imageSourceVisible}
+            title="Reward Image"
+            message="Choose a source"
+            actions={[
+              {
+                label: 'Take Photo',
+                onPress: async () => {
+                  setImageSourceVisible(false);
+                  await pickImage('camera')();
+                },
+              },
+              {
+                label: 'Choose from Gallery',
+                onPress: async () => {
+                  setImageSourceVisible(false);
+                  await pickImage('library')();
+                },
+              },
+            ]}
+            onCancel={() => setImageSourceVisible(false)}
+          />
         </SafeAreaView>
       </PortalSafeModal>
     </>
@@ -708,6 +838,30 @@ const styles = StyleSheet.create({
   },
   iconDisplay: { fontSize: 28, lineHeight: 34 },
   iconLabelArea: { flex: 1 },
+
+  // -- Image picker (matches in-app dashed box) -----------------------------
+  imagePicker: {
+    borderWidth: 2,
+    borderColor: Colors.border,
+    borderStyle: 'dashed',
+    borderRadius: BorderRadius.md,
+    height: 120,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: Spacing.xs,
+    overflow: 'hidden',
+  },
+  imagePreview: { width: '100%', height: '100%', borderRadius: BorderRadius.md },
+  imageAttached: { alignItems: 'center', gap: 4 },
+  imageHint: { marginTop: 4 },
+  removeImageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: Spacing.xs,
+    minHeight: 36,
+  },
 
   // -- Toggles --------------------------------------------------------------
   toggleRow: {

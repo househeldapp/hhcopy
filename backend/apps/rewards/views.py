@@ -2,15 +2,19 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from django.conf import settings
+from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.allowance.models import PointTransaction
 from apps.notifications.models import Notification
@@ -19,6 +23,7 @@ from apps.subscriptions.permissions import IsHouseholdEntitled
 from apps.users.models import Household, Profile
 from apps.users.permissions import IsAdminProfile
 
+from .image_storage import build_reward_image_key
 from .models import Redemption, Reward
 from .serializers import (
     DenyRedemptionSerializer,
@@ -30,6 +35,45 @@ from .serializers import (
 
 def _household(request):
     return get_object_or_404(Household, owner=request.user)
+
+
+class RewardImageUploadView(APIView):
+    """Server-mediated reward-image upload (QA-7 PR-C, Surface 1).
+
+    Mirrors chores.UploadPhotoView: POST multipart `image` → stores under a
+    private per-household S3 key `rewards/{household_id}/...`, returns
+    {key, url}. The mobile editor persists the KEY in Reward.image_url;
+    RewardSerializer signs it on read. Replaces the old broken flow that
+    sent a local file:// URI into the URLField (400).
+
+    Auth: authenticated, entitled household owner (same gate as managing
+    rewards). Reuses the chore-photo size/type caps.
+    """
+
+    permission_classes = [IsAuthenticated, IsHouseholdEntitled]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request: Request) -> Response:
+        upload = request.FILES.get("image")
+        if upload is None:
+            raise ValidationError({"image": "No image file provided."})
+        content_type = (getattr(upload, "content_type", "") or "").lower()
+        if content_type not in settings.CHORE_PHOTO_ALLOWED_TYPES:
+            raise ValidationError({"image": f"Unsupported file type '{content_type}'. Allowed: images only."})
+        if upload.size > settings.CHORE_PHOTO_MAX_BYTES:
+            max_mb = settings.CHORE_PHOTO_MAX_BYTES // (1024 * 1024)
+            raise ValidationError({"image": f"File too large (max {max_mb} MB)."})
+
+        household = Household.objects.filter(owner=request.user).first()
+        if household is None:
+            raise ValidationError("User has no household.")
+
+        key = build_reward_image_key(household.id)
+        saved_key = default_storage.save(key, upload)
+        return Response(
+            {"key": saved_key, "url": default_storage.url(saved_key)},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class RewardViewSet(viewsets.ModelViewSet):

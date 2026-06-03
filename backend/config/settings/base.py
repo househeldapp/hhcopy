@@ -168,6 +168,9 @@ REST_FRAMEWORK = {
         "master_pin_recovery": "3/hour",
         "master_pin_confirm": "10/hour",
         "demo_reset": "1/hour",
+        # QA-7 PR-C: anonymous reward-image upload during setup. AllowAny +
+        # session-UUID, so throttle per-IP to bound the abuse surface.
+        "setup_image_upload": "30/hour",
     },
 }
 

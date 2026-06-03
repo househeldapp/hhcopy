@@ -20,6 +20,8 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -446,3 +448,52 @@ class TestSignupAndClaimRewardParity:
         reward = Reward.objects.get(household=household, name="Movie Night")
         assert reward.user_pricing == {"__all__": 50}
         assert reward.assigned_users == []
+
+
+@pytest.mark.django_db
+class TestSignupAndClaimRewardImageMigration:
+    """QA-7 PR-C — a reward uploaded during setup (setup/{session}/ key) is
+    migrated to a permanent rewards/{household}/ key at claim, the temp
+    object is deleted, and a missing key degrades gracefully (no image, no
+    failure). Uses real FileSystemStorage with explicit cleanup."""
+
+    def test_setup_image_migrates_to_household_key(self, client):
+        session = AnonymousSession.objects.create()
+        data = _valid_session_data()
+        setup_key = f"setup/{session.id}/test.jpg"
+        data["rewards"] = [{"name": "Ice cream", "price": 30, "limit_period": "unlimited", "image_key": setup_key}]
+        session.data = data
+        session.save()
+        default_storage.save(setup_key, ContentFile(b"img-bytes"))
+
+        new_key = None
+        try:
+            resp = client.post(URL, _valid_payload(session.id), format="json")
+            assert resp.status_code == 201, resp.data
+
+            household = Household.objects.get(owner__email="newparent@example.com")
+            reward = Reward.objects.get(household=household, name="Ice cream")
+            new_key = reward.image_url
+            assert new_key.startswith(f"rewards/{household.id}/")
+            assert default_storage.exists(new_key)
+            # Temp setup object cleaned up after the copy.
+            assert not default_storage.exists(setup_key)
+        finally:
+            for k in (new_key, setup_key):
+                if k and default_storage.exists(k):
+                    default_storage.delete(k)
+
+    def test_missing_setup_image_claims_without_image(self, client):
+        session = AnonymousSession.objects.create()
+        data = _valid_session_data()
+        # image_key points at a file that was never actually uploaded.
+        data["rewards"] = [{"name": "Ghost img", "price": 10, "image_key": f"setup/{session.id}/missing.jpg"}]
+        session.data = data
+        session.save()
+
+        resp = client.post(URL, _valid_payload(session.id), format="json")
+        assert resp.status_code == 201, resp.data
+
+        household = Household.objects.get(owner__email="newparent@example.com")
+        reward = Reward.objects.get(household=household, name="Ghost img")
+        assert reward.image_url == ""  # graceful — claim succeeds imageless
