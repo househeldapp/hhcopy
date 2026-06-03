@@ -80,6 +80,10 @@ export interface SetupReward {
   // Empty/absent ⇒ All-Users mode.
   assigned_users?: string[];
   user_pricing?: Record<string, number>;
+  // QA-7 PR-C: temp S3 key from POST /anonymous-session/upload-image/
+  // (setup/{session_id}/…). Migrated to a permanent rewards/{household}/…
+  // key at claim. Absent ⇒ no image.
+  image_key?: string;
 }
 
 export interface SetupAllowance {
@@ -119,6 +123,32 @@ export interface AnonymousSessionResponse {
 
 export async function createSession(): Promise<AnonymousSessionResponse> {
   const resp = await api.post<AnonymousSessionResponse>('/anonymous-session/', {});
+  return resp.data;
+}
+
+/**
+ * QA-7 PR-C: upload a locally-picked reward image during setup. Anonymous —
+ * authorised by the session UUID. Stores under setup/{session_id}/… and
+ * returns the temp KEY (+ a signed URL for preview). The key rides the
+ * reward draft (SetupReward.image_key) and is migrated to a permanent
+ * rewards/{household}/… key at claim. A-lite (picker quality only) → OTA-safe.
+ */
+export async function uploadSetupRewardImage(
+  localUri: string,
+  sessionId: string
+): Promise<{ key: string; url: string }> {
+  const form = new FormData();
+  form.append('image', {
+    uri: localUri,
+    name: 'reward-image.jpg',
+    type: 'image/jpeg',
+  } as unknown as Blob);
+  form.append('anonymous_session_id', sessionId);
+  const resp = await api.post<{ key: string; url: string }>(
+    '/anonymous-session/upload-image/',
+    form,
+    { headers: { 'Content-Type': 'multipart/form-data' } }
+  );
   return resp.data;
 }
 

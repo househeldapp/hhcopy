@@ -18,6 +18,7 @@ import {
   ToggleSwitch,
 } from '../../../src/components/ui';
 import { RewardSuggestionPicker } from '../../../src/components/rewards/RewardSuggestionPicker';
+import { uploadRewardImage } from '../../../src/services/rewards';
 import { LimitPeriod, LimitType } from '../../../src/mocks/rewards';
 
 const LIMIT_TYPES: { value: LimitType; label: string }[] = [
@@ -117,7 +118,7 @@ export default function CreateReward() {
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.8,
+        quality: 0.7,
       });
       if (!result.canceled && result.assets[0]) {
         setImageUri(result.assets[0].uri);
@@ -161,13 +162,21 @@ export default function CreateReward() {
 
     setSubmitting(true);
     try {
+      // QA-7 PR-C: upload the picked image to Bucketeer first and send the
+      // returned S3 KEY (fixes the old 400 from posting a local file:// URI
+      // into a URLField). imageUrl is display-only (server-signed on read).
+      let imageKey: string | undefined;
+      if (imageUri) {
+        imageKey = await uploadRewardImage(imageUri);
+      }
       await createReward({
         name: name.trim(),
         icon,
         description: description.trim(),
         assignedUsers,
         userPricing,
-        imageUrl: imageUri,
+        imageUrl: null,
+        imageKey,
         limitType,
         limitPeriod,
         limitCount: limitPeriod === 'unlimited' ? 0 : limitCount,

@@ -22,7 +22,7 @@ import {
   type SetupRewardDraft,
 } from '../../src/components/setup/SetupRewardEditor';
 import { rewardTemplates, type RewardTemplate } from '../../src/constants/rewardTemplates';
-import type { SetupReward } from '../../src/services/setup';
+import { uploadSetupRewardImage, type SetupReward } from '../../src/services/setup';
 import { useSetupStore } from '../../src/stores';
 
 const ALL_TEMPLATES: { category: string; template: RewardTemplate }[] = Object.entries(
@@ -47,6 +47,7 @@ export default function SetupRewards() {
   const members = useSetupStore(s => s.members);
   const weeklyResetDay = useSetupStore(s => s.weeklyResetDay);
   const monthlyResetDay = useSetupStore(s => s.monthlyResetDay);
+  const ensureSession = useSetupStore(s => s.ensureSession);
   const patch = useSetupStore(s => s.patch);
 
   const [editorVisible, setEditorVisible] = useState(false);
@@ -235,6 +236,12 @@ export default function SetupRewards() {
         monthlyResetDay={monthlyResetDay}
         onChangeWeeklyResetDay={day => patch({ weeklyResetDay: day })}
         onChangeMonthlyResetDay={day => patch({ monthlyResetDay: day })}
+        onUploadImage={async localUri => {
+          // Lazily mint the session if needed, then upload to the anon
+          // endpoint (returns the temp key migrated at claim).
+          const sessionId = await ensureSession();
+          return uploadSetupRewardImage(localUri, sessionId);
+        }}
         onSave={handleEditorSave}
         onDelete={handleEditorDelete}
         onClose={() => {

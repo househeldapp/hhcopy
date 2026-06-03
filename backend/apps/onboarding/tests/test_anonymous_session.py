@@ -11,13 +11,20 @@ from __future__ import annotations
 
 from datetime import timedelta
 from io import StringIO
+from unittest.mock import patch
 
 import pytest
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from apps.onboarding.models import SESSION_TTL, AnonymousSession
 from apps.users.models import User
+
+UPLOAD_URL = "/api/anonymous-session/upload-image/"
 
 
 @pytest.mark.django_db
@@ -169,3 +176,79 @@ class TestExpireAnonymousSessionsCommand:
 
         assert AnonymousSession.objects.count() == 3
         assert "Deleted 2 expired" in output
+
+    def test_purges_orphaned_setup_images(self):
+        """QA-7 PR-C: an expired unclaimed session's temp reward images
+        (setup/{id}/…) are deleted when its row is reaped."""
+        session = AnonymousSession.objects.create(expires_at=timezone.now() - timedelta(hours=1))
+        setup_key = f"setup/{session.id}/orphan.jpg"
+        default_storage.save(setup_key, ContentFile(b"x"))
+        try:
+            output = self._run()
+            assert not default_storage.exists(setup_key)
+            assert AnonymousSession.objects.count() == 0
+            assert "purged 1 orphaned setup image" in output
+        finally:
+            if default_storage.exists(setup_key):
+                default_storage.delete(setup_key)
+
+
+@pytest.mark.django_db
+class TestSetupImageUpload:
+    """QA-7 PR-C — anonymous reward-image upload during setup."""
+
+    def _img(self, name="r.jpg", size=512, content_type="image/jpeg"):
+        return SimpleUploadedFile(name, b"x" * size, content_type=content_type)
+
+    @patch("apps.onboarding.views.default_storage")
+    def test_valid_upload_returns_setup_key(self, mock_storage):
+        mock_storage.save.side_effect = lambda k, _f: k
+        mock_storage.url.return_value = "https://signed/x"
+        session = AnonymousSession.objects.create()
+        resp = APIClient().post(
+            UPLOAD_URL,
+            {"image": self._img(), "anonymous_session_id": str(session.id)},
+            format="multipart",
+        )
+        assert resp.status_code == 201, resp.data
+        assert resp.json()["key"].startswith(f"setup/{session.id}/")
+
+    def test_missing_session_id_400(self):
+        resp = APIClient().post(UPLOAD_URL, {"image": self._img()}, format="multipart")
+        assert resp.status_code == 400
+        assert "anonymous_session_id" in resp.data
+
+    def test_expired_session_rejected(self):
+        session = AnonymousSession.objects.create(expires_at=timezone.now() - timedelta(seconds=1))
+        resp = APIClient().post(
+            UPLOAD_URL,
+            {"image": self._img(), "anonymous_session_id": str(session.id)},
+            format="multipart",
+        )
+        assert resp.status_code == 400
+        assert "anonymous_session_id" in resp.data
+
+    def test_claimed_session_rejected(self):
+        user = User.objects.create_user(email="claimed@example.com", password="pw")
+        session = AnonymousSession.objects.create()
+        session.mark_claimed(user)
+        resp = APIClient().post(
+            UPLOAD_URL,
+            {"image": self._img(), "anonymous_session_id": str(session.id)},
+            format="multipart",
+        )
+        assert resp.status_code == 400
+
+    @patch("apps.onboarding.views.default_storage")
+    def test_invalid_file_type_400(self, _mock_storage):
+        session = AnonymousSession.objects.create()
+        resp = APIClient().post(
+            UPLOAD_URL,
+            {
+                "image": self._img(name="x.pdf", content_type="application/pdf"),
+                "anonymous_session_id": str(session.id),
+            },
+            format="multipart",
+        )
+        assert resp.status_code == 400
+        assert "image" in resp.json()

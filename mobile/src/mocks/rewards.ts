@@ -9,7 +9,8 @@ export interface Reward {
   description: string;
   assignedUsers: string[]; // profile IDs; empty = everyone
   userPricing: Record<string, number>; // profileId → price, or '__all__' → price
-  imageUrl: string | null;
+  imageUrl: string | null; // QA-7 PR-C: signed URL for display (read-only)
+  imageKey?: string | null; // QA-7 PR-C: S3 key to send on write (from uploadRewardImage)
   limitType: LimitType;
   limitPeriod: LimitPeriod;
   limitCount: number; // 0 = unlimited

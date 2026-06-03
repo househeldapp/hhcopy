@@ -7,7 +7,8 @@ interface ApiReward {
   name: string;
   description: string;
   icon: string;
-  image_url: string;
+  // QA-7 PR-C: signed URL minted on read from the stored S3 key (or null).
+  image_url: string | null;
   assigned_users: string[];
   user_pricing: Record<string, number>;
   limit_type: 'per_user' | 'per_household';
@@ -43,7 +44,11 @@ export interface Reward {
   description: string;
   assignedUsers: string[];
   userPricing: Record<string, number>;
+  // imageUrl = signed URL for display (read). imageKey = the S3 key to
+  // send on write (from uploadRewardImage); only set when the image was
+  // just picked/changed, so PATCH leaves it untouched otherwise.
   imageUrl: string | null;
+  imageKey?: string | null;
   limitType: ApiReward['limit_type'];
   limitPeriod: ApiReward['limit_period'];
   limitCount: number;
@@ -114,6 +119,27 @@ async function getAll<T>(path: string, params?: Record<string, string>): Promise
   return resp.data.results;
 }
 
+/**
+ * QA-7 PR-C: upload a locally-picked reward image to the backend, which
+ * stores it in private Bucketeer S3 and returns an opaque KEY. Mirrors
+ * services/photos.ts uploadPhoto (chore-completion photos). Callers persist
+ * the KEY in Reward.imageKey; the serializer signs it on read. A-lite: no
+ * native image-processing module — expo-image-picker's quality param
+ * compresses at capture (already in the binary), so this is OTA-safe.
+ */
+export async function uploadRewardImage(localUri: string): Promise<string> {
+  const form = new FormData();
+  form.append('image', {
+    uri: localUri,
+    name: 'reward-image.jpg',
+    type: 'image/jpeg',
+  } as unknown as Blob);
+  const resp = await api.post<{ key: string; url: string }>('/rewards/upload-image/', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return resp.data.key;
+}
+
 // ---------- Rewards ----------
 
 export async function listRewards(): Promise<Reward[]> {
@@ -125,7 +151,7 @@ interface RewardPayload {
   name: string;
   description?: string;
   icon?: string;
-  image_url?: string;
+  image_key?: string;
   assigned_users?: string[];
   user_pricing?: Record<string, number>;
   limit_type?: string;
@@ -141,7 +167,10 @@ function toPayload(r: Partial<Reward>): RewardPayload {
     name: r.name ?? '',
     description: r.description,
     icon: r.icon ?? undefined,
-    image_url: r.imageUrl ?? undefined,
+    // QA-7 PR-C: send the uploaded S3 key, not a URL. Only included when
+    // set (fresh pick / change / "" to remove) so an unchanged image is
+    // left as-is on PATCH.
+    image_key: r.imageKey ?? undefined,
     assigned_users: r.assignedUsers,
     user_pricing: r.userPricing,
     limit_type: r.limitType,
