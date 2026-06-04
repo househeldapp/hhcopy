@@ -16,6 +16,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from apps.users.models import Household, User
+from config.feedback import FeedbackView
 
 URL = "/api/feedback/"
 
@@ -101,3 +102,16 @@ class TestFeedbackAnonymous:
         assert resp.status_code == 201, resp.data
         sent_payload = mock_post.call_args.kwargs["json"]
         assert sent_payload["visitor_name"] == "anonymous"
+
+
+# S1b #16: feedback is AllowAny and relays to the QA webhook with a
+# server-side token — a scoped per-IP throttle bounds the spam-relay surface.
+# DRF binds throttle classes at import and test settings disable throttling,
+# so we assert the opt-in wiring (the realistic regression is dropping the
+# scope or rate); the throttle engine is DRF's, upstream-tested.
+class TestFeedbackThrottleWiring:
+    def test_view_opts_into_feedback_scope(self):
+        # base.py defines the `feedback` rate + enables ScopedRateThrottle;
+        # test settings empty the rate dict, so we assert the view opt-in
+        # (the real regression target). The throttle engine is DRF's.
+        assert FeedbackView.throttle_scope == "feedback"

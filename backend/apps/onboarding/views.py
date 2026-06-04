@@ -16,6 +16,7 @@ IsHouseholdEntitled gate; that's the trial-pending state.
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import date, time, timedelta
 
@@ -91,6 +92,14 @@ class AnonymousSessionViewSet(viewsets.ModelViewSet):
         # screens want — e.g. removing a member means the screen
         # PATCHes the full new members list).
         merged = {**(session.data or {}), **new_data}
+        # S1b #14: cap the stored payload — this is unauthenticated free-form
+        # JSON, so an attacker mustn't be able to stash arbitrarily large blobs.
+        serialized_size = len(json.dumps(merged, separators=(",", ":")).encode("utf-8"))
+        if serialized_size > settings.ANON_SESSION_MAX_DATA_BYTES:
+            return Response(
+                {"data": "Payload too large."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         session.data = merged
         session.save(update_fields=["data", "updated_at"])
         serializer = self.get_serializer(session)
@@ -189,6 +198,9 @@ class SignupAndClaimView(APIView):
     """
 
     permission_classes = [AllowAny]
+    # S1b #15: per-IP scoped throttle (opt-in via DEFAULT_THROTTLE_CLASSES so
+    # test settings disable it cleanly) to bound mass account creation.
+    throttle_scope = "signup_claim"
 
     def post(self, request: Request) -> Response:
         serializer = SignupAndClaimSerializer(data=request.data)

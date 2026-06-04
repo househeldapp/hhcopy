@@ -171,8 +171,22 @@ REST_FRAMEWORK = {
         # QA-7 PR-C: anonymous reward-image upload during setup. AllowAny +
         # session-UUID, so throttle per-IP to bound the abuse surface.
         "setup_image_upload": "30/hour",
+        # S1b #15: signup-and-claim is the heaviest unauthenticated write
+        # path (creates User + Household + profiles + chores + rewards in one
+        # transaction). Per-IP cap bounds mass account creation; generous
+        # enough for a real visitor to fix-and-retry a failed signup.
+        "signup_claim": "10/hour",
+        # S1b #16: AllowAny feedback relay to the QA webhook (carries a
+        # server-side token). Per-IP cap bounds the spam-relay surface.
+        "feedback": "20/hour",
     },
 }
+
+# S1b #14: AnonymousSession.data is free-form JSON written by an
+# unauthenticated visitor during setup. Cap the serialized payload so it
+# can't be abused to store arbitrarily large blobs. The real setup state
+# (household name, members, chores, rewards) is a few KB; 256 KB is ample.
+ANON_SESSION_MAX_DATA_BYTES = env.int("ANON_SESSION_MAX_DATA_BYTES", default=256 * 1024)
 
 # Demo reset gate (Area 3 of PR α-1). Explicit env flag — never trust DEBUG
 # alone to gate destructive operations. prod.py hard-overrides this to False.
@@ -187,7 +201,12 @@ SIMPLE_JWT = {
     "BLACKLIST_AFTER_ROTATION": True,
     "UPDATE_LAST_LOGIN": True,
     "ALGORITHM": "HS256",
-    "SIGNING_KEY": SECRET_KEY,
+    # S1b #17: allow a JWT signing key distinct from SECRET_KEY. Defaults to
+    # SECRET_KEY (no behavior change) until JWT_SIGNING_KEY is set in the
+    # environment — at which point a SECRET_KEY leak no longer lets an
+    # attacker forge JWTs. Setting/rotating it invalidates existing tokens,
+    # so it's a deliberate Heroku-config action (see S1_SECURITY_AUDIT #17).
+    "SIGNING_KEY": env("JWT_SIGNING_KEY", default=SECRET_KEY),
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
