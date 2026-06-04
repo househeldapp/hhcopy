@@ -12,6 +12,7 @@ import { SubscriptionLapsedBanner } from '../../src/components/subscription/Subs
 import * as auth from '../../src/services/auth';
 import { getAdminToken } from '../../src/services/adminToken';
 import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
+import { PinLockoutError, formatLockoutMessage } from '../../src/utils/pinLockout';
 
 // True network failure (no `response` on the axios error) — the request
 // never reached the server. Falling back to local cache is correct in
@@ -115,6 +116,11 @@ export default function AdminLayout() {
     } catch (err) {
       if (isNetworkError(err)) {
         ok = validateMasterPin(pin); // offline fallback
+      } else if (err instanceof PinLockoutError) {
+        // Server brute-force lockout — show the wait, never fall back.
+        errorCounter.current += 1;
+        setError(formatLockoutMessage(err.retryAfterSeconds));
+        return;
       } else {
         apiErrorAlert(err, 'Could not verify PIN');
         errorCounter.current += 1;
@@ -134,6 +140,10 @@ export default function AdminLayout() {
       } catch (err) {
         if (isNetworkError(err)) {
           profileOk = validateProfilePin(activeProfile.id, pin);
+        } else if (err instanceof PinLockoutError) {
+          errorCounter.current += 1;
+          setError(formatLockoutMessage(err.retryAfterSeconds));
+          return;
         } else {
           apiErrorAlert(err, 'Could not verify PIN');
           errorCounter.current += 1;

@@ -13,6 +13,7 @@ import {
 } from '../../src/stores';
 import { Button, PinInput, ScreenHero, Text, Toast } from '../../src/components/ui';
 import * as auth from '../../src/services/auth';
+import { PinLockoutError, formatLockoutMessage } from '../../src/utils/pinLockout';
 
 import type { Href } from 'expo-router';
 
@@ -168,7 +169,11 @@ export default function AdminHome() {
                   try {
                     const result = await auth.verifyMasterPin(pin);
                     ok = result.valid;
-                  } catch {
+                  } catch (e) {
+                    if (e instanceof PinLockoutError) {
+                      setPinError(formatLockoutMessage(e.retryAfterSeconds));
+                      return;
+                    }
                     ok = validateMasterPin(pin);
                   }
                   if (ok) {

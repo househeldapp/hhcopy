@@ -1,6 +1,7 @@
 import { api, setTokens, clearTokens, getRefreshToken } from './api';
 import { setAdminToken, clearAdminToken } from './adminToken';
 import type { Profile, Household } from '../types';
+import { parsePinLockout } from '../utils/pinLockout';
 
 // Backend user payload shape
 export interface ApiHousehold {
@@ -174,9 +175,18 @@ export interface VerifyMasterPinResult {
 }
 
 export async function verifyMasterPin(masterPin: string): Promise<VerifyMasterPinResult> {
-  const resp = await api.post<VerifyMasterPinResult>('/household/verify-master-pin/', {
-    master_pin: masterPin,
-  });
+  let resp;
+  try {
+    resp = await api.post<VerifyMasterPinResult>('/household/verify-master-pin/', {
+      master_pin: masterPin,
+    });
+  } catch (error) {
+    // Backend failure-lockout (S1b): surface as a typed error so the PIN
+    // screen shows "try again in {X}" rather than a generic failure.
+    const lockout = parsePinLockout(error);
+    if (lockout) throw lockout;
+    throw error;
+  }
   if (resp.data.valid && resp.data.admin_token && resp.data.admin_token_expires_at) {
     await setAdminToken(resp.data.admin_token, resp.data.admin_token_expires_at);
   }
@@ -291,6 +301,12 @@ export async function confirmMasterPinRecovery(
 }
 
 export async function verifyProfilePin(profileId: string, pin: string): Promise<boolean> {
-  const resp = await api.post<{ valid: boolean }>(`/profiles/${profileId}/verify_pin/`, { pin });
-  return resp.data.valid;
+  try {
+    const resp = await api.post<{ valid: boolean }>(`/profiles/${profileId}/verify_pin/`, { pin });
+    return resp.data.valid;
+  } catch (error) {
+    const lockout = parsePinLockout(error);
+    if (lockout) throw lockout;
+    throw error;
+  }
 }
