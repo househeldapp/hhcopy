@@ -19,6 +19,7 @@ from typing import Any
 
 import stripe
 from django.conf import settings
+from django.core.files.storage import default_storage
 from django.db import transaction
 
 from apps.users.models import Profile
@@ -569,6 +570,41 @@ def export_profile_data(
     return request
 
 
+def _delete_profile_photos(subject_profile: Profile) -> dict[str, Any]:
+    """Best-effort removal of a child's chore-completion photos from S3.
+
+    Collects every key under our chore-photo prefix from the profile's
+    ChoreInstances (legacy full URLs / foreign strings are skipped) and
+    deletes each from the configured storage. Returns a log dict
+    ``{"step", "deleted", "failed"}``.
+
+    Never raises: a storage failure must not block the DB erasure (CCPA/GDPR
+    right-to-erasure still completes), but every key we could not remove is
+    recorded so an orphaned object is auditable, never silent.
+    """
+    from apps.chores.models import ChoreInstance
+    from apps.chores.photo_storage import is_our_photo_key
+
+    keys = [
+        value
+        for inst in ChoreInstance.objects.filter(assigned_to=subject_profile).only("photos")
+        for value in (inst.photos or [])
+        if is_our_photo_key(value)
+    ]
+
+    deleted: list[str] = []
+    failed: list[dict[str, str]] = []
+    for key in keys:
+        try:
+            default_storage.delete(key)
+            deleted.append(key)
+        except Exception as exc:  # noqa: BLE001 — storage backends raise varied errors
+            logger.warning("S3 photo delete failed during erasure for key %s: %s", key, exc)
+            failed.append({"key": key, "error": str(exc)})
+
+    return {"step": "s3_photo_cleanup", "deleted": deleted, "failed": failed}
+
+
 @transaction.atomic
 def delete_profile_data(
     *, actor, subject_profile: Profile, ip: str | None = None, user_agent: str = ""
@@ -622,11 +658,10 @@ def delete_profile_data(
         "notifications": Notification.objects.filter(profile=subject_profile).count(),
     }
 
-    # TODO(photo retention): ChoreInstance.photos now holds Bucketeer S3
-    # object keys (see apps/chores/photo_storage.py). On profile deletion,
-    # iterate those keys and call default_storage.delete(key) before the FK
-    # cascade so kids' photos don't linger in the bucket. Deferred to the
-    # post-launch CCPA/GDPR retention work per the Photo Upload Sprint.
+    # Purge the child's chore-completion photos (images of minors) from S3
+    # BEFORE the FK cascade drops the rows that hold the keys. Best-effort:
+    # a storage failure is recorded, not raised, so erasure still completes.
+    photo_cleanup = _delete_profile_photos(subject_profile)
 
     subject_profile_id = subject_profile.id
     subject_profile.delete()
@@ -635,6 +670,7 @@ def delete_profile_data(
     request.refresh_from_db()
     request.deletion_log = [
         {"step": "django_cascade_delete", "counts": counts, "profile_id": str(subject_profile_id)},
+        photo_cleanup,
     ]
     request.status = DataDeletionRequest.Status.COMPLETED
     request.completed_at = datetime.now(UTC)
@@ -644,7 +680,15 @@ def delete_profile_data(
         action=ConsentAuditEntry.Action.DELETION_COMPLETED,
         actor=actor,
         subject_profile=None,  # profile is gone now
-        scope={"deletion_request_id": str(request.id), "profile_id": str(subject_profile_id), "counts": counts},
+        scope={
+            "deletion_request_id": str(request.id),
+            "profile_id": str(subject_profile_id),
+            "counts": counts,
+            "photo_cleanup": {
+                "deleted": len(photo_cleanup["deleted"]),
+                "failed": photo_cleanup["failed"],
+            },
+        },
         ip=ip,
         user_agent=user_agent,
     )
