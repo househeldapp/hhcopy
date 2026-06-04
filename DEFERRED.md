@@ -28,13 +28,19 @@ Live-mode keys (`sk_live_*`, `pk_live_*`) are intentionally deferred until produ
 - Risk if not fixed: low operational — every release shipped correctly so far via the manual fallback. Cost is the ~30-60s subtree-push step on every backend release. The bigger risk is **forgetting** to run the manual push on a future release that contains a critical migration. The fail-safe is the canonical-flow runbook itself; a future-Leke-or-Claude session that follows `DEPLOY.md § 11` will not miss the deploy step.
 - Out of scope while crunch-mode work is active. Revisit when the QA Wave 3 cycle closes.
 
-## Dependabot vulnerability sweep — deferred (May 2026)
+## Dependency vulnerability sweep — triaged in S1 security audit (2026-06-04)
 
-22 open Dependabot alerts, all in `mobile/package-lock.json`. Attempted via npm `overrides` block in May 2026 but the dev environment hit an unrelated `npm install` crash mid-attempt. None of the alerts represent active runtime risk to the deployed app.
+**Count correction:** the old "22 open Dependabot alerts" was a stale point-in-time count. Fresh audits during the S1 security audit:
+- **Mobile** (`npm audit`): 32 findings — 1 low / 24 moderate / 7 high.
+- **Backend** (`pip-audit`): 11 findings across 4 packages.
 
-Resolution path: when Expo SDK 55 lands and we do the corresponding upgrade, parent packages will pull patched transitives organically and most alerts will close without explicit action. At that point, re-evaluate any remaining alerts.
+**Fixed in S1c (2026-06-04):**
+- `axios` 1.15.0 → **1.17.0** (mobile) — closes the direct, runtime, high-sev advisories (prototype pollution / SSRF / CRLF / NO_PROXY bypass) and the `follow-redirects` moderate that rode with it. Pure-JS, shipped via EAS OTA.
+- `Django` 5.2.13 → **5.2.15** (backend) — closes PYSEC-2026-50/54/55 (latest 5.2.x patch, supersedes the audit's 5.2.14 target; same minor, non-breaking). Shipped via Heroku release.
 
-Known unresolved transitives: @xmldom/xmldom, lodash, picomatch, node-forge, yaml, brace-expansion, follow-redirects, uuid.
+**Still deferred — mobile Expo-tree transitives (the bulk of the 24 moderate + remaining high):** `@xmldom/xmldom`, `node-forge`, `lodash`, `flatted`, `fast-uri`, `picomatch`, `ws`, `yaml`, `brace-expansion`, `postcss`, `uuid`. All are **build-time / dev-tooling / test-only — none ship in the runtime JS bundle**, so they are not active runtime risk to the deployed app. Their `fixAvailable` is the **Expo SDK 54 → 56** major upgrade, which requires a new native binary build (cannot ship via OTA — see CLAUDE.md SDK policy). Resolution path: close them organically at the next SDK upgrade, then re-evaluate any remainder.
+
+**Still open — backend P2, deliberately out of S1c scope (audit #19):** `pyjwt` 2.12.0 → 2.13.0, `urllib3` 2.6.3 → 2.7.0, `idna` 3.11 → 3.15. All pure-Python bumps; transitive / partially-reachable (pyjwt risk is reduced by the explicit `algorithms=["HS256"]` pin in `admin_token.py`). S1c was scoped to axios + Django only; these are queued as a cheap backend follow-up bump.
 
 ## kid_request profile context (PR α-1 A4 NOTE)
 
