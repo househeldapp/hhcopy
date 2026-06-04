@@ -30,6 +30,7 @@ import { Role } from '../../../src/types';
 import { AVATAR_PALETTE } from '../../../src/constants/avatarPalette';
 import { useUnsavedChangesGuard } from '../../../src/hooks';
 import * as auth from '../../../src/services/auth';
+import { PinLockoutError, formatLockoutMessage } from '../../../src/utils/pinLockout';
 
 const AVATAR_COLORS = AVATAR_PALETTE;
 
@@ -378,7 +379,11 @@ export default function EditProfile() {
                       let ok = false;
                       try {
                         ok = await auth.verifyProfilePin(profile.id, pin);
-                      } catch {
+                      } catch (e) {
+                        if (e instanceof PinLockoutError) {
+                          setPinError(formatLockoutMessage(e.retryAfterSeconds));
+                          return;
+                        }
                         // Offline / dev fallback only — local validators have no
                         // master_pin / pin in production (backend never returns them).
                         ok =

@@ -5,6 +5,7 @@ import { Colors, Spacing } from '../constants';
 import { Button, Modal, PinInput, Text } from './ui';
 import * as auth from '../services/auth';
 import { useAdminPinPromptStore } from '../stores/adminPinPromptStore';
+import { PinLockoutError, formatLockoutMessage } from '../utils/pinLockout';
 
 // Renders once at the app root. Subscribes to adminPinPromptStore.visible
 // and pops a modal when the axios interceptor needs a fresh admin token.
@@ -39,8 +40,12 @@ export function AdminPinPrompt() {
       setError('Wrong PIN');
       setSubmitting(false);
       setAttemptKey(k => k + 1);
-    } catch {
-      setError('Could not verify PIN. Try again.');
+    } catch (e) {
+      setError(
+        e instanceof PinLockoutError
+          ? formatLockoutMessage(e.retryAfterSeconds)
+          : 'Could not verify PIN. Try again.'
+      );
       setSubmitting(false);
       setAttemptKey(k => k + 1);
     }

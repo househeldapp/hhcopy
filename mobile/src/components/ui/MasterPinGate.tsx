@@ -9,6 +9,7 @@ import { Button } from './Button';
 import { Modal } from './Modal';
 import { PinInput } from './PinInput';
 import { Text } from './Text';
+import { PinLockoutError, formatLockoutMessage } from '../../utils/pinLockout';
 
 interface MasterPinGateProps {
   visible: boolean;
@@ -55,7 +56,14 @@ export const MasterPinGate: React.FC<MasterPinGateProps> = ({
       try {
         const result = await auth.verifyMasterPin(pin);
         ok = result.valid;
-      } catch {
+      } catch (e) {
+        // A server lockout (429) must NOT fall back to local validation —
+        // that would bypass the backend brute-force protection (S1b).
+        if (e instanceof PinLockoutError) {
+          setAttempt(prev => prev + 1);
+          setError(formatLockoutMessage(e.retryAfterSeconds));
+          return;
+        }
         ok = validateMasterPin(pin);
       }
       if (ok) {
