@@ -27,7 +27,7 @@
     "@react-navigation/native": "^7.0.14",
     "@sentry/react-native": "^8.6.0",
     "@stripe/stripe-react-native": "^0.64.0",
-    "axios": "^1.15.0",
+    "axios": "^1.17.0",
     "date-fns": "^3.6.0",
     "expo": "~54.0.0",
     "expo-constants": "~18.0.13",
