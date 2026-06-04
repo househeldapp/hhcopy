@@ -1,11 +1,24 @@
 from __future__ import annotations
 
+import math
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
+from django.utils import timezone
+
+# S1b — failure-based PIN-verify lockout (S1 audit #3/#4). The control keys
+# on FAILED attempts per household, never on raw request volume: a family
+# rapidly switching profiles with the correct PINs is never throttled. After
+# PIN_FAILURE_THRESHOLD consecutive failures an escalating backoff applies,
+# and a single correct verify clears the counter. The master-PIN and
+# profile-PIN verify endpoints share this counter because profile-verify
+# also accepts the master PIN, so it would otherwise be a brute-force bypass.
+PIN_FAILURE_THRESHOLD = 5
+PIN_LOCKOUT_BASE_SECONDS = 30
+PIN_LOCKOUT_MAX_SECONDS = 900
 
 
 class UserManager(BaseUserManager["User"]):
@@ -65,6 +78,12 @@ class Household(models.Model):
     # 6-digit code non-brute-forceable inside its 15-minute window.
     pin_reset_attempts = models.PositiveIntegerField(default=0)
 
+    # S1b PIN-verify lockout state. `pin_failed_attempts` counts consecutive
+    # failed master/profile PIN verifies; `pin_locked_until` is set once the
+    # threshold is crossed. A correct verify resets both.
+    pin_failed_attempts = models.PositiveIntegerField(default=0)
+    pin_locked_until = models.DateTimeField(null=True, blank=True)
+
     # Bumped on master PIN change/recovery. Admin context tokens embed this
     # in their `atv` claim; the IsAdminProfile permission rejects tokens
     # whose atv doesn't match the current value, invalidating old sessions
@@ -98,6 +117,30 @@ class Household(models.Model):
 
     def check_master_pin(self, raw_pin: str) -> bool:
         return check_password(raw_pin, self.master_pin)
+
+    def pin_lock_remaining(self) -> int:
+        """Seconds until PIN verification unlocks; 0 when not locked."""
+        if self.pin_locked_until is None:
+            return 0
+        remaining = (self.pin_locked_until - timezone.now()).total_seconds()
+        return max(0, math.ceil(remaining))
+
+    def register_pin_failure(self) -> None:
+        """Record a failed PIN verify and apply an escalating lockout once the
+        threshold is crossed. Shared by master-PIN + profile-PIN verify."""
+        self.pin_failed_attempts += 1
+        if self.pin_failed_attempts >= PIN_FAILURE_THRESHOLD:
+            over = self.pin_failed_attempts - PIN_FAILURE_THRESHOLD
+            seconds = min(PIN_LOCKOUT_BASE_SECONDS * (2**over), PIN_LOCKOUT_MAX_SECONDS)
+            self.pin_locked_until = timezone.now() + timedelta(seconds=seconds)
+        self.save(update_fields=["pin_failed_attempts", "pin_locked_until"])
+
+    def register_pin_success(self) -> None:
+        """Clear the failure counter + lockout after a correct PIN."""
+        if self.pin_failed_attempts or self.pin_locked_until is not None:
+            self.pin_failed_attempts = 0
+            self.pin_locked_until = None
+            self.save(update_fields=["pin_failed_attempts", "pin_locked_until"])
 
 
 class Profile(models.Model):
