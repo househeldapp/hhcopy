@@ -39,6 +39,9 @@ class FeedbackView(APIView):
     # with whichever identifier we have (authenticated user email +
     # household name, or just anon_session_id from the request body).
     permission_classes = [AllowAny]
+    # S1b #16: per-IP scoped throttle (opt-in via DEFAULT_THROTTLE_CLASSES so
+    # test settings disable it cleanly) to bound the spam-relay surface.
+    throttle_scope = "feedback"
 
     def post(self, request: Request) -> Response:
         serializer = FeedbackSerializer(data=request.data)

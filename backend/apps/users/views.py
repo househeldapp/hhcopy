@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import PermissionDenied, Throttled, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -187,12 +187,25 @@ class CompleteOnboardingView(APIView):
         return Response(HouseholdSerializer(household).data)
 
 
+def _enforce_pin_lockout(household: Household) -> None:
+    """Reject PIN verification while the household is in failure backoff.
+
+    Raises 429 (Throttled) with a Retry-After hint. Shared by the master-PIN
+    and profile-PIN verify endpoints (S1b #3/#4) — the control is keyed on
+    failed attempts per household, so correct verifies are never throttled.
+    """
+    remaining = household.pin_lock_remaining()
+    if remaining > 0:
+        raise Throttled(wait=remaining, detail="Too many failed PIN attempts. Try again shortly.")
+
+
 class VerifyMasterPinView(APIView):
     """Verify the master PIN and issue an admin context token.
 
     Response shape:
         200 { valid: true, admin_token, admin_token_expires_at }
         200 { valid: false }
+        429 when the household is in failure-backoff (too many wrong PINs)
     """
 
     permission_classes = [IsAuthenticated]
@@ -203,9 +216,12 @@ class VerifyMasterPinView(APIView):
         serializer = VerifyMasterPinSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         household = get_object_or_404(Household, owner=request.user)
+        _enforce_pin_lockout(household)
         valid = household.check_master_pin(serializer.validated_data["master_pin"])
         if not valid:
+            household.register_pin_failure()
             return Response({"valid": False})
+        household.register_pin_success()
         admin_token, expires_at = issue_admin_token(household)
         return Response(
             {
@@ -386,12 +402,21 @@ class ProfileViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def verify_pin(self, request: Request, pk=None) -> Response:
         profile = self.get_object()
+        household = profile.household
+        _enforce_pin_lockout(household)
         serializer = VerifyProfilePinSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         pin = serializer.validated_data["pin"]
         # Master PIN is a universal override per product spec — accept it
-        # anywhere a profile PIN is requested.
-        valid = profile.check_pin(pin) or profile.household.check_master_pin(pin)
+        # anywhere a profile PIN is requested. Because of that override, a
+        # failed profile-verify counts toward the SAME household lockout as
+        # the master-PIN endpoint (S1b) — otherwise this is a brute-force
+        # bypass of the master-PIN lock.
+        valid = profile.check_pin(pin) or household.check_master_pin(pin)
+        if valid:
+            household.register_pin_success()
+        else:
+            household.register_pin_failure()
         return Response({"valid": valid})
 
 

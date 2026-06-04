@@ -128,30 +128,42 @@ heroku config:set \
 
 ---
 
-## 4. First deploy
+## 4. Deploy
 
-This is a monorepo with Django in `backend/`. The `heroku/python`
-buildpack expects `requirements.txt` / `pyproject.toml` at repo root,
-so a plain `git push heroku main` fails with "No default language
-could be detected for this app". Use `git subtree push` to ship only
-the `backend/` subtree as Heroku's `main`:
+This is a monorepo with Django in `backend/`. The prod app
+(`househeld-prod-api`) is configured with **two buildpacks** and a
+`PROJECT_PATH` config var so the FULL repo is pushed and Heroku builds
+the `backend/` subdirectory itself:
 
-```bash
-# Push backend/ as Heroku's main via git subtree
-git subtree push --prefix=backend \
-  "https://heroku:$(heroku auth:token)@git.heroku.com/$APP.git" \
-  main
+```
+# heroku buildpacks (in order):
+1. https://github.com/timanovsky/subdir-heroku-buildpack
+2. heroku/python
+# heroku config:
+PROJECT_PATH=backend
 ```
 
-The subtree command splits `backend/` into a synthetic commit chain
-and force-pushes that to Heroku. Adds ~30-60s per deploy compared to
-a normal `git push`, but the alternative (heroku-buildpack-monorepo)
-is tracked separately in `DEFERRED.md`.
+The subdir buildpack `cd`s into `$PROJECT_PATH` before the Python
+buildpack runs, so the deploy is a plain full-repo push from the
+post-merge `main`:
 
-> **Gotcha:** if you forget `--prefix=backend` and just `git push`,
-> the deploy will fail with an empty-buildpack error. We've shipped
-> the wrong command twice — the subtree form above is the canonical
-> one.
+```bash
+git checkout main && git pull --ff-only origin main
+git push heroku main          # `heroku` remote → git.heroku.com/househeld-prod-api.git
+```
+
+> **Do NOT use `git subtree push --prefix=backend`.** That was an older
+> setup and now **fails** against this app: the split is rejected
+> non-fast-forward, and force-pushing the split breaks the subdir
+> buildpack (`PROJECT_PATH is undefined / failed to compile Subdir
+> buildpack app`) because it strips the `backend/` prefix the buildpack
+> expects. A doc-following subtree deploy wastes a release cycle.
+
+> **Note:** Heroku's `main` git ref can sit far behind the running slug
+> (recent deploys didn't all go through it). `git push heroku main` is
+> still a clean fast-forward — confirm with
+> `git merge-base --is-ancestor $(git ls-remote heroku main | awk '{print $1}') main`
+> before pushing.
 
 The release phase (from `backend/Procfile`) automatically runs:
 ```
@@ -175,8 +187,8 @@ heroku logs --tail --app "$APP"  # Ctrl-C when you see "started bound to port"
 `backend/app.json` declares a `postdeploy` script that runs
 `seed_demo` automatically, but Heroku only fires that script on
 Deploy-button installs, Heroku Pipelines, and Review Apps — **NOT on
-`git push`**. Our deploy flow is the subtree push above, so the demo
-data must be seeded manually after the first deploy:
+`git push`**. Our deploy flow is the `git push heroku main` above, so the
+demo data must be seeded manually after the first deploy:
 
 ```bash
 heroku run --app "$APP" python manage.py seed_demo --reset
@@ -297,13 +309,13 @@ what `git log main` shows and what's running on phones.
 ```
 1. Feature/hotfix PR → develop          (Claude opens, Leke merges)
 2. Release PR develop → main            (Claude opens, Leke merges)
-3. heroku subtree push                  (only if backend changed)
+3. git push heroku main                 (only if backend changed)
 4. eas update --branch production       (Node 22+; from main's code)
 5. Verify + tell tester to force-quit
 ```
 
-**Why `main` is the only deploy source:** Heroku reads from the
-`backend/` subtree of `main` via `git subtree push`, and the
+**Why `main` is the only deploy source:** Heroku builds the `backend/`
+subdir of `main` (subdir buildpack + `PROJECT_PATH`, see §4), and the
 TestFlight build (#155 onward) compiles from `main`. Publishing an
 EAS update from `develop` while the TestFlight build came from `main`
 leaves the running JS bundle on phones with no matching commit on any
@@ -321,19 +333,21 @@ reverting to a known-good state all break.
    PR with a one-line summary. Note any backend migrations that will
    auto-apply via `Procfile`. Leke merges via squash.
 
-3. **Heroku deploy (backend only).** From the post-merge `main`:
+3. **Heroku deploy (backend only).** From the post-merge `main` — plain
+   full-repo push; the subdir buildpack builds `backend/` (see §4). **Not**
+   `git subtree push` (that now fails against this app):
 
    ```bash
    git checkout main && git pull --ff-only origin main
-   APP=househeld-api-benmore
-   git subtree push --prefix=backend \
-     "https://heroku:$(heroku auth:token)@git.heroku.com/$APP.git" \
-     main
+   git push heroku main          # `heroku` remote → househeld-prod-api
    ```
 
    The `Procfile` release phase runs `python manage.py migrate --noinput`
-   automatically — no separate `heroku run migrate` call needed unless
-   the release phase fails. Verify with `heroku releases --app $APP`.
+   then `sync_subscription_plans` automatically — no separate
+   `heroku run migrate` call needed unless the release phase fails. Verify
+   with `heroku releases -a househeld-prod-api`. (`sync_subscription_plans`
+   logs a 404 for a stale test-mode price id but still succeeds — a known
+   item folded into the live-flip checklist, S1 audit #13.)
 
 4. **EAS Update (frontend OTA).** Node 22+ required (default shell may
    resolve to Node 19, which fails the export with
