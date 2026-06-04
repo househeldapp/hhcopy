@@ -17,6 +17,7 @@ import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/sto
 import { Avatar, PortalSafeModal, Text, Toast, EmptyState } from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
 import { RewardVisual } from '../../../src/components/rewards/RewardVisual';
+import { CachedImage } from '../../../src/components/ui/CachedImage';
 import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 
@@ -488,7 +489,11 @@ export default function ApprovalsScreen() {
                             }}
                           >
                             <View style={styles.photoThumbContainer}>
-                              <Image
+                              {/* Sprint B 1.0.5: expo-image disk cache (guarded)
+                                  so the per-read signed-URL churn stops forcing
+                                  a re-download on every remount. Falls back to
+                                  RN Image on the 1.0.4 binary. */}
+                              <CachedImage
                                 source={{ uri }}
                                 style={styles.photoThumb}
                                 onLoadStart={() =>
