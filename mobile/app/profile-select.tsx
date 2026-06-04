@@ -29,6 +29,7 @@ import * as auth from '../src/services/auth';
 import { shouldShowNotificationPrompt } from '../src/services/push';
 import type { Profile } from '../src/types';
 import { sortProfilesParentsFirst } from '../src/utils/sortProfiles';
+import { PinLockoutError, formatLockoutMessage } from '../src/utils/pinLockout';
 
 const CARD_GAP = Spacing.sm;
 
@@ -294,7 +295,12 @@ export default function ProfileSelect() {
       let valid = false;
       try {
         valid = await auth.verifyProfilePin(pinProfile.id, pin);
-      } catch {
+      } catch (e) {
+        if (e instanceof PinLockoutError) {
+          pinErrorCounter.current += 1;
+          setPinError(formatLockoutMessage(e.retryAfterSeconds));
+          return;
+        }
         valid = false;
       }
       if (valid) {
@@ -319,7 +325,13 @@ export default function ProfileSelect() {
       try {
         const result = await auth.verifyMasterPin(pin);
         valid = result.valid;
-      } catch {
+      } catch (e) {
+        // 429 lockout must not fall back to local validation (S1b).
+        if (e instanceof PinLockoutError) {
+          pinErrorCounter.current += 1;
+          setPinError(formatLockoutMessage(e.retryAfterSeconds));
+          return;
+        }
         valid = profileStore.validateMasterPin(pin);
       }
       if (valid) {
