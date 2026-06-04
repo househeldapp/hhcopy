@@ -364,16 +364,24 @@ class ProfileViewSet(viewsets.ModelViewSet):
             )
 
     def perform_destroy(self, instance):
-        # Can't delete the last admin.
-        if instance.role == Profile.Role.ADMIN:
-            remaining_admins = (
-                Profile.objects.filter(household=instance.household, role=Profile.Role.ADMIN)
-                .exclude(pk=instance.pk)
-                .count()
+        # Route the plain REST DELETE through the compliance pipeline so it
+        # can no longer bypass erasure (S1 audit #2): this guarantees an
+        # immutable audit + DataDeletionRequest record AND removes the
+        # child's photos from S3, identical to the dedicated deletion
+        # endpoint. The last-admin / ownership guards live in the service.
+        from apps.compliance.services import VPCError, delete_profile_data
+        from apps.compliance.views import _ip, _ua
+
+        try:
+            delete_profile_data(
+                actor=self.request.user,
+                subject_profile=instance,
+                ip=_ip(self.request),
+                user_agent=_ua(self.request),
             )
-            if remaining_admins == 0:
-                raise PermissionDenied("Cannot delete the last admin profile.")
-        instance.delete()
+        except VPCError as exc:
+            # Preserve the 403 the viewset previously returned (e.g. last admin).
+            raise PermissionDenied(str(exc)) from exc
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def verify_pin(self, request: Request, pk=None) -> Response:

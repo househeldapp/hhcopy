@@ -7,7 +7,7 @@ from django.contrib.auth.hashers import make_password
 
 from apps.users.admin_token import issue_admin_token
 from apps.users.models import Profile
-from factories import ProfileFactory
+from factories import ChoreInstanceFactory, ProfileFactory
 
 
 def _rows(resp):
@@ -77,3 +77,35 @@ class TestProfileWritesAdminGated:
         resp = client.delete(f"/api/profiles/{admin.id}/")
         assert resp.status_code == 403  # PermissionDenied — last admin guard
         assert Profile.objects.filter(pk=admin.id).exists()
+
+
+class TestProfileDeleteRoutesThroughCompliance:
+    """The plain REST DELETE must NOT bypass the compliance pipeline (S1
+    audit finding #2): deleting a profile has to produce an audit + deletion
+    record and clean up the child's S3 photos, exactly like the dedicated
+    compliance deletion endpoint."""
+
+    def test_delete_creates_compliance_records_and_cleans_s3(self, api_client, household):
+        from unittest.mock import patch
+
+        from apps.compliance.models import ConsentAuditEntry, DataDeletionRequest
+
+        # Need an admin so the deleted member is not the last admin.
+        ProfileFactory(household=household, admin=True)
+        child = ProfileFactory(household=household)
+        inst = ChoreInstanceFactory(assigned_to=child)
+        key = f"chores/{household.id}/20260101000001_abc.jpg"
+        inst.photos = [key]
+        inst.save(update_fields=["photos"])
+
+        client = _admin_client(api_client, household)
+        with patch("apps.compliance.services.default_storage") as storage:
+            resp = client.delete(f"/api/profiles/{child.id}/")
+
+        assert resp.status_code == 204
+        assert not Profile.objects.filter(pk=child.id).exists()
+        # Bypass is closed: a deletion record + audit trail now exist.
+        assert DataDeletionRequest.objects.filter(subject_profile_name=child.name).exists()
+        assert ConsentAuditEntry.objects.filter(action=ConsentAuditEntry.Action.DELETION_COMPLETED).exists()
+        # And the child's photo was removed from S3.
+        storage.delete.assert_called_once_with(key)
