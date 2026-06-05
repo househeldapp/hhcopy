@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useCallback, useState } from 'react';
+import React, { useMemo, useCallback, useState } from 'react';
 import { View, Pressable, SectionList, LayoutAnimation, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, Href } from 'expo-router';
+import { useRouter, useFocusEffect, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useNotificationStore, useProfileStore } from '../../src/stores';
@@ -167,11 +167,15 @@ export default function Notifications() {
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
-  useEffect(() => {
-    if (activeProfile?.id) {
-      useNotificationStore.getState().loadFromApi(activeProfile.id);
-    }
-  }, [activeProfile?.id]);
+  // QA-9 #4: reload on every focus (not just mount) so the bell badge's
+  // unread count is fresh when returning to this screen — mirrors Home.
+  useFocusEffect(
+    useCallback(() => {
+      if (activeProfile?.id) {
+        useNotificationStore.getState().loadFromApi(activeProfile.id);
+      }
+    }, [activeProfile?.id])
+  );
 
   const handleNotificationPress = useCallback(
     (notification: AppNotification) => {
