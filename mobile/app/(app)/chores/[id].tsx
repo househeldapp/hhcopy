@@ -390,32 +390,52 @@ export default function ChoreDetailScreen() {
       />
 
       {isAdmin && overflowOpen && (
-        <View style={styles.overflowMenu}>
+        <>
+          {/* QA-9 #8a: tap outside the menu dismisses it. */}
           <Pressable
-            onPress={handleApprove}
-            style={[styles.overflowItem, !!id && inFlight.has(id) && styles.overflowItemDisabled]}
-            disabled={!!id && inFlight.has(id)}
+            style={StyleSheet.absoluteFill}
+            onPress={() => setOverflowOpen(false)}
             accessibilityRole="button"
-          >
-            <Ionicons name="checkmark-circle-outline" size={20} color={Colors.success} />
-            <Text variant="body" weight="medium" color={Colors.success}>
-              Approve
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setRejectModalVisible(true);
-              setOverflowOpen(false);
-            }}
-            style={styles.overflowItem}
-            accessibilityRole="button"
-          >
-            <Ionicons name="close-circle-outline" size={20} color={Colors.error} />
-            <Text variant="body" weight="medium" color={Colors.error}>
-              Reject
-            </Text>
-          </Pressable>
-        </View>
+            accessibilityLabel="Dismiss menu"
+          />
+          <View style={styles.overflowMenu}>
+            <Pressable
+              onPress={handleApprove}
+              style={[styles.overflowItem, !!id && inFlight.has(id) && styles.overflowItemDisabled]}
+              disabled={!!id && inFlight.has(id)}
+              accessibilityRole="button"
+            >
+              <Ionicons name="checkmark-circle-outline" size={20} color={Colors.success} />
+              <Text variant="body" weight="medium" color={Colors.success}>
+                Approve
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setRejectModalVisible(true);
+                setOverflowOpen(false);
+              }}
+              style={styles.overflowItem}
+              accessibilityRole="button"
+            >
+              <Ionicons name="close-circle-outline" size={20} color={Colors.error} />
+              <Text variant="body" weight="medium" color={Colors.error}>
+                Reject
+              </Text>
+            </Pressable>
+            {/* QA-9 #8a: explicit Cancel to dismiss the approve/reject menu. */}
+            <Pressable
+              onPress={() => setOverflowOpen(false)}
+              style={styles.overflowItem}
+              accessibilityRole="button"
+            >
+              <Ionicons name="close-outline" size={20} color={Colors.textSecondary} />
+              <Text variant="body" weight="medium" color={Colors.textSecondary}>
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        </>
       )}
 
       <ScrollView
