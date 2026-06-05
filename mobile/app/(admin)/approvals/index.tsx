@@ -200,7 +200,9 @@ export default function ApprovalsScreen() {
 
   const formatDateTime = (dateStr: string, timeStr: string) => {
     try {
-      return format(parseISO(`${dateStr}T${timeStr || '23:59'}:00`), 'MMM d, h:mm a');
+      // QA-9 #2: include the year so "scheduled for" matches the "purchase"
+      // format ('MMM d, yyyy h:mm a').
+      return format(parseISO(`${dateStr}T${timeStr || '23:59'}:00`), 'MMM d, yyyy h:mm a');
     } catch {
       return `${dateStr} ${timeStr}`;
     }
