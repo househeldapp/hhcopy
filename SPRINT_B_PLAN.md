@@ -180,6 +180,55 @@ eas submit -p ios --profile production --latest
 
 **Sequence:** A1+A2 (done) → B1 → B2/B3 → B4/B5 → install+smoke → A4 (OTA cutover + merge #256) → 7-day B-8 window → retire ben-147.
 
+## B-9 — First-launch push verification (migration artifact)
+
+Push registration (#260, merged `72d0505`, released #261 `6f2a93d` on 2026-06-05
+12:57 BST) is JS that runs on authenticated entry to the `(app)` shell
+(`app/(app)/_layout.tsx:17` → `registerActiveProfileForPush`), decoupled from
+`notifications_enabled`. "Working push" for the kid-request banner needs the whole
+chain: **register on `(app)` entry → token POSTed (`push.ts:82`) → backend
+`notify_admins` on `kid_request` (`chores/views.py:280`) → APNs deliver.** The OS
+prompt fires **only when permission is `undetermined`** (`push.ts:65`) — a
+previously-*denied* device gets silent no-push and no re-nag (settings-toggle is the
+re-entry path); a previously-*granted* device registers with no visible prompt.
+
+**Verify without watching a phone** (the telemetry #260 added makes this deterministic):
+
+```bash
+# 1. Prod device_tokens — who registered, when (token value NOT printed)
+heroku run --app househeld-prod-api --no-tty "python manage.py shell -c \
+  \"from apps.notifications.models import DeviceToken as D; q=D.objects.select_related('profile').order_by('created_at'); print('TOTAL',q.count()); [print(t.profile_id,t.profile.name,t.profile.role,t.platform,t.created_at.isoformat()) for t in q]\""
+
+# 2. Sentry — registration ran / failed (needs SENTRY_AUTH_TOKEN or the dashboard)
+#    look for breadcrumb 'push-register attempt' and captures
+#    'push: token fetch returned empty' / tag area=push-registration
+
+# 3. EAS OTA — MUST query the project the binary polls (1.0.4=ben-147, 1.0.5=ORG dded0aa9).
+#    From a checkout whose app.json points at the org project (feature/sprint-b-org-cutover, #256):
+eas update:list --branch production --limit 6   # Node 20+; EAS_PROJECT_ID env is IGNORED — app.json wins
+```
+
+**Interpretation:** Bryson token present → past registration, push will fire → ok to
+proceed. Absent but ASC shows him on 1.0.5 → he hasn't double-launched (OTA not
+applied) **or** prior-denied (→ "Settings → Notifications") **or** the OTA isn't on
+the org channel his binary polls. Rule out the publish gap (step 3) **before**
+messaging him.
+
+> ### Verification log — 2026-06-05 (pre-A4, ben-147 checkout)
+> - **device_tokens (prod):** **3 rows — Dad(admin)/Jack/Lily, all iOS active,
+>   created 12:11–12:12 BST.** All **predate** #260's merge (12:43) → registered via
+>   the *old manual toggle* path, **not** the #260 fix. **No Bryson token.** One test
+>   household (almost certainly Leke's seed). → **Cannot "go A4 on data alone."**
+> - **Sentry:** **NOT CHECKED** — no `sentry-cli` / `SENTRY_AUTH_TOKEN` in the session.
+> - **EAS:** queried **ben-147** (`a89563ed`, the 1.0.4 project — all this checkout can
+>   reach). Production latest = **#258 (Sprint B A2)**; **#260/#261 is NOT published
+>   there**, nor on preview (1 month stale). `cc2d6da2` is **not a valid EAS group
+>   UUID** and not a git SHA in-repo — it resolves to nothing. The **org project
+>   `dded0aa9`** (what 1.0.5 polls) is **unreachable from here** and, per the A4 row
+>   above, doesn't receive OTAs until the cutover. **Open:** is #260 *embedded* in the
+>   1.0.5 build (built after 06-05 12:43?) or pending an org-project OTA? Decisive
+>   facts live on `dded0aa9` — check from the org checkout.
+
 ## Top risks
 
 1. **Team ID / app-record drift** on org conversion → verify B1 first (prevents a failed submit).
