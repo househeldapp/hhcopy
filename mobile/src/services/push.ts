@@ -45,10 +45,24 @@ export async function registerForPushNotificationsAsync(
     return { granted: false, token: null };
   }
 
+  // Breadcrumb on every attempt. Push died silently for the whole life of
+  // the app because nothing measured registration — this makes the next
+  // silent break visible in Sentry instead of via a confused smoke test.
+  Sentry.addBreadcrumb({
+    category: 'push',
+    level: 'info',
+    message: 'push-register attempt',
+    data: { platform },
+  });
+
   try {
     const existing = await Notifications.getPermissionsAsync();
     let status = existing.status;
-    if (status !== 'granted') {
+    // Only "undetermined" should trigger the OS prompt. If the user already
+    // denied, re-requesting is pointless (iOS won't re-show it) and just
+    // nags every launch — the in-app notification-settings toggle is their
+    // re-entry path.
+    if (status === 'undetermined') {
       const requested = await Notifications.requestPermissionsAsync();
       status = requested.status;
     }
@@ -59,6 +73,9 @@ export async function registerForPushNotificationsAsync(
     const tokenResp = await Notifications.getExpoPushTokenAsync();
     const token = tokenResp.data;
     if (!token) {
+      // Permission granted but no token came back — a silent-failure surface.
+      // Capture so it's visible rather than swallowed.
+      Sentry.captureMessage('push: token fetch returned empty', 'warning');
       return { granted: false, token: null };
     }
 
@@ -71,6 +88,28 @@ export async function registerForPushNotificationsAsync(
     });
     return { granted: false, token: null };
   }
+}
+
+/**
+ * Session-scoped registration entry point for the authenticated app shell.
+ *
+ * Registration is a DEVICE CAPABILITY, not a user preference — it must run
+ * for every authenticated session regardless of `notifications_enabled`
+ * (which stays a server-side SEND gate, default-true, and is unchanged).
+ * The (app) layout calls this on mount / active-profile change.
+ *
+ * The session set dedupes so re-renders and profile re-selects don't re-run
+ * the permission/token round-trip; it resets on cold start, so a denied user
+ * is re-checked at most once per app session ("once per session is plenty").
+ */
+const attemptedThisSession = new Set<string>();
+
+export async function registerActiveProfileForPush(profileId: string): Promise<void> {
+  if (!profileId || attemptedThisSession.has(profileId)) {
+    return;
+  }
+  attemptedThisSession.add(profileId);
+  await registerForPushNotificationsAsync(profileId);
 }
 
 /**
