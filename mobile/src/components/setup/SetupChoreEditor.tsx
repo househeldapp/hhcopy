@@ -54,6 +54,7 @@ import {
   SegmentedToggle,
   Text,
   TextInput,
+  Toast,
   ToggleSwitch,
 } from '../ui';
 import { FeedbackButton } from '../FeedbackButton';
@@ -177,6 +178,15 @@ export function SetupChoreEditor({
   const [rotationMode, setRotationMode] = useState<RotationMode>('same');
 
   const [error, setError] = useState<string | null>(null);
+  // QA-9 #10: surface validation errors as a visible Toast (popup), not just
+  // the easily-scrolled-off inline caption — mirrors the in-app editor. The
+  // Toast renders inside this editor's PortalSafeModal so it shows over the
+  // modal on iOS (a root/global toast can't present over it).
+  const [errorToastVisible, setErrorToastVisible] = useState(false);
+  const showError = (message: string) => {
+    setError(message);
+    setErrorToastVisible(true);
+  };
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
   const [explainerVisible, setExplainerVisible] = useState(false);
@@ -348,17 +358,17 @@ export function SetupChoreEditor({
   const handleSave = () => {
     const trimmed = name.trim();
     if (!trimmed) {
-      setError('Chore name is required');
+      showError('Chore name is required');
       return;
     }
     // Recurring-only assignee gate (QA-7): on-request is assigned later
     // from the Requests page, mirroring the in-app editor's visible UX.
     if (scheduleType === 'recurring' && assigneeNames.length === 0) {
-      setError('Please assign this chore to at least one person.');
+      showError('Please assign this chore to at least one person.');
       return;
     }
     if (scheduleType === 'recurring' && neverRecur) {
-      setError('Recurring chores must have a recurrence pattern selected.');
+      showError('Recurring chores must have a recurrence pattern selected.');
       return;
     }
     if (
@@ -367,15 +377,15 @@ export function SetupChoreEditor({
       recurrencePattern === 'weekly' &&
       recurrenceDays.length === 0
     ) {
-      setError('Please select at least one day for this schedule.');
+      showError('Please select at least one day for this schedule.');
       return;
     }
     if (recurrencePattern === 'custom' && !neverRecur && monthlyRules.length === 0) {
-      setError('Please configure the custom recurrence rule.');
+      showError('Please configure the custom recurrence rule.');
       return;
     }
     if (checklist.some(c => c.description.trim() === '')) {
-      setError('You have an empty checklist step. Fill it in or remove it before saving.');
+      showError('You have an empty checklist step. Fill it in or remove it before saving.');
       return;
     }
 
@@ -974,6 +984,14 @@ export function SetupChoreEditor({
               root-mounted FAB's modal can't stack over the editor modal).
               Anon-session relay already supported. */}
           <FeedbackButton />
+
+          {/* QA-9 #10: validation errors as a visible popup (over the editor). */}
+          <Toast
+            message={error ?? ''}
+            type="error"
+            visible={errorToastVisible}
+            onHide={() => setErrorToastVisible(false)}
+          />
         </SafeAreaView>
       </PortalSafeModal>
     </>

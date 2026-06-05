@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AVATAR_PALETTE } from '../../constants/avatarPalette';
 import { BorderRadius, Colors, Spacing } from '../../constants';
 import type { SetupMember } from '../../services/setup';
+import { formatDobWithAge } from '../../utils/formatDob';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { DateWheelPicker } from '../ui/DateWheelPicker';
@@ -120,7 +121,7 @@ export function MemberPicker({ members, onChange }: MemberPickerProps) {
                 </Text>
                 <Text variant="caption" color={Colors.textSecondary}>
                   {member.role === 'admin' ? 'Parent' : 'Kid'}
-                  {member.date_of_birth ? ` · DOB ${member.date_of_birth}` : ''}
+                  {member.date_of_birth ? ` · ${formatDobWithAge(member.date_of_birth)}` : ''}
                 </Text>
               </View>
               <Pressable
