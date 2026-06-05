@@ -48,7 +48,7 @@ type Period = NonNullable<SetupAllowance['period']>;
 // exactly — including Disabled (replaces the old "Enable allowance" toggle)
 // and Custom (the ordinal×weekday rule builder).
 const PERIOD_OPTIONS: { value: Period; label: string }[] = [
-  { value: 'disabled', label: 'Disabled' },
+  { value: 'disabled', label: 'None' }, // QA-9 #14: relabel (value stays 'disabled')
   { value: 'daily', label: 'Daily' },
   { value: 'weekly', label: 'Weekly' },
   { value: 'monthly', label: 'Monthly' },
@@ -107,7 +107,8 @@ export default function SetupAllowanceScreen() {
     }
     return seed;
   });
-  const [autoPayout, setAutoPayout] = useState(allowance.auto_payout ?? false);
+  // QA-9 #16: auto-payout defaults ON for new setups (existing value wins if set).
+  const [autoPayout, setAutoPayout] = useState(allowance.auto_payout ?? true);
   // QA-3 Item 8: payout-day state. day_of_week defaults to Monday (0);
   // monthly days seed from saved config or default to the 1st (mirrors
   // the in-app editor's [1] default + min-1 invariant below).
