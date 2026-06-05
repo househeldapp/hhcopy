@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useId } from 'react';
 import { View, Pressable, TextInput as RNTextInput, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius } from '../../constants';
 import { DateWheelPicker } from '../ui/DateWheelPicker';
-import { Text, SegmentedToggle } from '../ui';
+import { Text, SegmentedToggle, KeyboardDoneAccessory } from '../ui';
 import type { MonthlyRule } from '../../types';
 
 interface RecurrenceConfigProps {
@@ -99,6 +99,10 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
   // configured" and silently committed a phantom rule on Add.
   const [ruleOrdinal, setRuleOrdinal] = useState(0);
   const [ruleDayOfWeek, setRuleDayOfWeek] = useState(-1);
+  // Shared Done accessory for the number-pad interval inputs (no native
+  // return key on iOS number pads). Per-instance id; declared before the
+  // early return below to satisfy the Rules of Hooks.
+  const accessoryId = useId();
 
   // δ-3 #11: render even for on_request schedule. Bryson asked for the
   // schedule section to be visible across both chore types so the start
@@ -134,315 +138,166 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
   const startDateValue = startDate ? new Date(`${startDate}T00:00:00`) : today;
 
   return (
-    <View style={styles.container}>
-      {/* δ-3 #11: start date — available for both recurring + on_request */}
-      <View style={styles.section}>
-        <DateWheelPicker
-          label="Start Date"
-          value={startDateValue}
-          onChange={(date: Date) => {
-            // Clamp to today if user picks a past date. Backend doesn't
-            // enforce this — UI does so create flow can't author an
-            // already-stale start date.
-            const picked = new Date(date);
-            picked.setHours(0, 0, 0, 0);
-            const clamped = picked < today ? today : picked;
-            const yyyy = clamped.getFullYear();
-            const mm = String(clamped.getMonth() + 1).padStart(2, '0');
-            const dd = String(clamped.getDate()).padStart(2, '0');
-            onChangeStartDate(`${yyyy}-${mm}-${dd}`);
-          }}
-          mode="date"
-        />
-      </View>
+    <>
+      <View style={styles.container}>
+        {/* δ-3 #11: start date — available for both recurring + on_request */}
+        <View style={styles.section}>
+          <DateWheelPicker
+            label="Start Date"
+            value={startDateValue}
+            onChange={(date: Date) => {
+              // Clamp to today if user picks a past date. Backend doesn't
+              // enforce this — UI does so create flow can't author an
+              // already-stale start date.
+              const picked = new Date(date);
+              picked.setHours(0, 0, 0, 0);
+              const clamped = picked < today ? today : picked;
+              const yyyy = clamped.getFullYear();
+              const mm = String(clamped.getMonth() + 1).padStart(2, '0');
+              const dd = String(clamped.getDate()).padStart(2, '0');
+              onChangeStartDate(`${yyyy}-${mm}-${dd}`);
+            }}
+            mode="date"
+          />
+        </View>
 
-      {/* δ-3 #11: Never pill — when checked, hides pattern/interval inputs
+        {/* δ-3 #11: Never pill — when checked, hides pattern/interval inputs
           and tells backend not to generate instances. On-request chores
           default to checked from the parent. */}
-      <View style={styles.section}>
-        <Pressable
-          onPress={() => onChangeNeverRecur(!neverRecur)}
-          style={[styles.neverPill, neverRecur && styles.neverPillActive]}
-          accessibilityRole="button"
-          accessibilityState={{ selected: neverRecur }}
-          accessibilityLabel="Never recur"
-        >
-          <Ionicons
-            name={neverRecur ? 'checkbox' : 'square-outline'}
-            size={18}
-            color={neverRecur ? Colors.white : Colors.textSecondary}
-          />
-          <Text
-            variant="bodySmall"
-            weight="semiBold"
-            color={neverRecur ? Colors.white : Colors.textSecondary}
+        <View style={styles.section}>
+          <Pressable
+            onPress={() => onChangeNeverRecur(!neverRecur)}
+            style={[styles.neverPill, neverRecur && styles.neverPillActive]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: neverRecur }}
+            accessibilityLabel="Never recur"
           >
-            Never
-          </Text>
-        </Pressable>
-      </View>
-
-      {!neverRecur && (
-        <View style={styles.section}>
-          <Text variant="bodySmall" color={Colors.textSecondary}>
-            Recurrence Pattern
-          </Text>
-          <SegmentedToggle
-            options={PATTERN_OPTIONS}
-            value={recurrencePattern}
-            onChange={v => onChangePattern(v)}
-            size="sm"
-          />
-        </View>
-      )}
-
-      {!neverRecur && recurrencePattern === 'daily' && (
-        <View style={styles.section}>
-          <Text variant="bodySmall" color={Colors.textSecondary}>
-            Repeat every
-          </Text>
-          <View style={styles.intervalRow}>
-            <Pressable
-              onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
-              style={styles.stepperButton}
-              accessibilityRole="button"
-              accessibilityLabel="Decrease interval"
-            >
-              <Ionicons name="remove" size={20} color={Colors.primary} />
-            </Pressable>
-            <RNTextInput
-              style={styles.intervalInput}
-              value={String(recurrenceInterval)}
-              onChangeText={(t: string) => {
-                const n = parseInt(t, 10);
-                if (!isNaN(n) && n > 0) onChangeInterval(n);
-              }}
-              keyboardType="number-pad"
-              returnKeyType="done"
-              selectTextOnFocus
+            <Ionicons
+              name={neverRecur ? 'checkbox' : 'square-outline'}
+              size={18}
+              color={neverRecur ? Colors.white : Colors.textSecondary}
             />
-            <Pressable
-              onPress={() => onChangeInterval(recurrenceInterval + 1)}
-              style={styles.stepperButton}
-              accessibilityRole="button"
-              accessibilityLabel="Increase interval"
+            <Text
+              variant="bodySmall"
+              weight="semiBold"
+              color={neverRecur ? Colors.white : Colors.textSecondary}
             >
-              <Ionicons name="add" size={20} color={Colors.primary} />
-            </Pressable>
-            <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
-              {recurrenceInterval === 1 ? 'day' : 'days'}
+              Never
             </Text>
-          </View>
+          </Pressable>
         </View>
-      )}
 
-      {!neverRecur && recurrencePattern === 'weekly' && (
-        <View style={styles.section}>
-          <Text variant="bodySmall" color={Colors.textSecondary}>
-            Repeat every
-          </Text>
-          <View style={styles.intervalRow}>
-            <Pressable
-              onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
-              style={styles.stepperButton}
-              accessibilityRole="button"
-              accessibilityLabel="Decrease interval"
-            >
-              <Ionicons name="remove" size={20} color={Colors.primary} />
-            </Pressable>
-            <RNTextInput
-              style={styles.intervalInput}
-              value={String(recurrenceInterval)}
-              onChangeText={(t: string) => {
-                const n = parseInt(t, 10);
-                if (!isNaN(n) && n > 0) onChangeInterval(n);
-              }}
-              keyboardType="number-pad"
-              returnKeyType="done"
-              selectTextOnFocus
+        {!neverRecur && (
+          <View style={styles.section}>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              Recurrence Pattern
+            </Text>
+            <SegmentedToggle
+              options={PATTERN_OPTIONS}
+              value={recurrencePattern}
+              onChange={v => onChangePattern(v)}
+              size="sm"
             />
-            <Pressable
-              onPress={() => onChangeInterval(recurrenceInterval + 1)}
-              style={styles.stepperButton}
-              accessibilityRole="button"
-              accessibilityLabel="Increase interval"
-            >
-              <Ionicons name="add" size={20} color={Colors.primary} />
-            </Pressable>
-            <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
-              {recurrenceInterval === 1 ? 'week' : 'weeks'}
+          </View>
+        )}
+
+        {!neverRecur && recurrencePattern === 'daily' && (
+          <View style={styles.section}>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              Repeat every
             </Text>
-          </View>
-
-          <Text variant="bodySmall" color={Colors.textSecondary} style={styles.labelMarginTop}>
-            On days
-          </Text>
-          <View style={styles.weekdayRow}>
-            {WEEKDAY_LABELS.map((label, index) => {
-              const isSelected = recurrenceDays.includes(index);
-              return (
-                <Pressable
-                  key={index}
-                  onPress={() => toggleWeekday(index)}
-                  style={[styles.weekdayButton, isSelected && styles.weekdayButtonSelected]}
-                  accessibilityRole="button"
-                >
-                  <Text
-                    variant="caption"
-                    weight={isSelected ? 'semiBold' : 'regular'}
-                    color={isSelected ? Colors.white : Colors.textSecondary}
-                  >
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      )}
-
-      {!neverRecur && recurrencePattern === 'monthly' && (
-        <View style={styles.section}>
-          <Text variant="bodySmall" color={Colors.textSecondary}>
-            Repeat every
-          </Text>
-          <View style={styles.intervalRow}>
-            <Pressable
-              onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
-              style={styles.stepperButton}
-              accessibilityRole="button"
-              accessibilityLabel="Decrease interval"
-            >
-              <Ionicons name="remove" size={20} color={Colors.primary} />
-            </Pressable>
-            <RNTextInput
-              style={styles.intervalInput}
-              value={String(recurrenceInterval)}
-              onChangeText={(t: string) => {
-                const n = parseInt(t, 10);
-                if (!isNaN(n) && n > 0) onChangeInterval(n);
-              }}
-              keyboardType="number-pad"
-              returnKeyType="done"
-              selectTextOnFocus
-            />
-            <Pressable
-              onPress={() => onChangeInterval(recurrenceInterval + 1)}
-              style={styles.stepperButton}
-              accessibilityRole="button"
-              accessibilityLabel="Increase interval"
-            >
-              <Ionicons name="add" size={20} color={Colors.primary} />
-            </Pressable>
-            <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
-              {recurrenceInterval === 1 ? 'month' : 'months'}
-            </Text>
-          </View>
-
-          <Text variant="bodySmall" color={Colors.textSecondary} style={styles.labelMarginTop}>
-            Days of Month
-          </Text>
-          <View style={styles.monthGrid}>
-            {MONTH_DAYS.map(day => {
-              const isActive = monthlyDays.includes(day);
-              return (
-                <Pressable
-                  key={day}
-                  onPress={() => {
-                    if (isActive) {
-                      if (monthlyDays.length > 1) {
-                        onChangeMonthlyDays(monthlyDays.filter(d => d !== day));
-                      }
-                    } else {
-                      onChangeMonthlyDays([...monthlyDays, day].sort((a, b) => a - b));
-                    }
-                  }}
-                  style={[styles.monthDayCell, isActive && styles.monthDayCellActive]}
-                  accessibilityRole="button"
-                >
-                  <Text
-                    variant="bodySmall"
-                    weight={isActive ? 'semiBold' : 'medium'}
-                    color={isActive ? Colors.white : Colors.textSecondary}
-                  >
-                    {day}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text variant="bodySmall" color={Colors.textTertiary} style={styles.previewText}>
-            {monthlyDays.length === 1
-              ? `${getOrdinalSuffix(monthlyDays[0])} of every month`
-              : monthlyDays.length === 2
-                ? `${getOrdinalSuffix(monthlyDays[0])} and ${getOrdinalSuffix(monthlyDays[1])} of every month`
-                : `${monthlyDays.slice(0, -1).map(getOrdinalSuffix).join(', ')}, and ${getOrdinalSuffix(monthlyDays[monthlyDays.length - 1])} of every month`}
-          </Text>
-        </View>
-      )}
-
-      {!neverRecur && recurrencePattern === 'custom' && (
-        <View style={styles.section}>
-          <Text variant="bodySmall" color={Colors.textSecondary}>
-            Schedule Rules
-          </Text>
-
-          <View style={styles.ruleChips}>
-            {monthlyRules.map((rule, idx) => (
-              <View key={`${rule.ordinal}-${rule.dayOfWeek}`} style={styles.ruleChip}>
-                <Text variant="bodySmall" weight="medium" color={Colors.white}>
-                  {ORDINAL_LABELS[rule.ordinal - 1]} {DAY_NAMES_FULL[rule.dayOfWeek]}
-                </Text>
-                <Pressable
-                  onPress={() => removeCustomRule(idx)}
-                  hitSlop={8}
-                  disabled={monthlyRules.length <= 1}
-                  style={monthlyRules.length <= 1 ? styles.disabledRemove : undefined}
-                  accessibilityRole="button"
-                  accessibilityLabel="Remove rule"
-                >
-                  <Ionicons name="close-circle" size={18} color={Colors.error} />
-                </Pressable>
-              </View>
-            ))}
-          </View>
-
-          <View style={styles.addRuleSection}>
-            <View style={styles.addRuleRow}>
-              {ORDINALS.map(o => {
-                const isActive = ruleOrdinal === o.value;
-                return (
-                  <Pressable
-                    key={o.value}
-                    onPress={() => setRuleOrdinal(o.value)}
-                    style={[styles.ruleSelectChip, isActive && styles.ruleSelectChipActive]}
-                    accessibilityRole="button"
-                  >
-                    <Text
-                      variant="caption"
-                      weight={isActive ? 'semiBold' : 'regular'}
-                      color={isActive ? Colors.white : Colors.textSecondary}
-                    >
-                      {o.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+            <View style={styles.intervalRow}>
+              <Pressable
+                onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
+                style={styles.stepperButton}
+                accessibilityRole="button"
+                accessibilityLabel="Decrease interval"
+              >
+                <Ionicons name="remove" size={20} color={Colors.primary} />
+              </Pressable>
+              <RNTextInput
+                style={styles.intervalInput}
+                value={String(recurrenceInterval)}
+                onChangeText={(t: string) => {
+                  const n = parseInt(t, 10);
+                  if (!isNaN(n) && n > 0) onChangeInterval(n);
+                }}
+                keyboardType="number-pad"
+                returnKeyType="done"
+                inputAccessoryViewID={accessoryId}
+                selectTextOnFocus
+              />
+              <Pressable
+                onPress={() => onChangeInterval(recurrenceInterval + 1)}
+                style={styles.stepperButton}
+                accessibilityRole="button"
+                accessibilityLabel="Increase interval"
+              >
+                <Ionicons name="add" size={20} color={Colors.primary} />
+              </Pressable>
+              <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
+                {recurrenceInterval === 1 ? 'day' : 'days'}
+              </Text>
             </View>
-            <View style={styles.addRuleRow}>
-              {DAY_NAMES_SHORT.map((label, index) => {
-                const isActive = ruleDayOfWeek === index;
+          </View>
+        )}
+
+        {!neverRecur && recurrencePattern === 'weekly' && (
+          <View style={styles.section}>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              Repeat every
+            </Text>
+            <View style={styles.intervalRow}>
+              <Pressable
+                onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
+                style={styles.stepperButton}
+                accessibilityRole="button"
+                accessibilityLabel="Decrease interval"
+              >
+                <Ionicons name="remove" size={20} color={Colors.primary} />
+              </Pressable>
+              <RNTextInput
+                style={styles.intervalInput}
+                value={String(recurrenceInterval)}
+                onChangeText={(t: string) => {
+                  const n = parseInt(t, 10);
+                  if (!isNaN(n) && n > 0) onChangeInterval(n);
+                }}
+                keyboardType="number-pad"
+                returnKeyType="done"
+                inputAccessoryViewID={accessoryId}
+                selectTextOnFocus
+              />
+              <Pressable
+                onPress={() => onChangeInterval(recurrenceInterval + 1)}
+                style={styles.stepperButton}
+                accessibilityRole="button"
+                accessibilityLabel="Increase interval"
+              >
+                <Ionicons name="add" size={20} color={Colors.primary} />
+              </Pressable>
+              <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
+                {recurrenceInterval === 1 ? 'week' : 'weeks'}
+              </Text>
+            </View>
+
+            <Text variant="bodySmall" color={Colors.textSecondary} style={styles.labelMarginTop}>
+              On days
+            </Text>
+            <View style={styles.weekdayRow}>
+              {WEEKDAY_LABELS.map((label, index) => {
+                const isSelected = recurrenceDays.includes(index);
                 return (
                   <Pressable
                     key={index}
-                    onPress={() => setRuleDayOfWeek(index)}
-                    style={[styles.ruleSelectChip, isActive && styles.ruleSelectChipActive]}
+                    onPress={() => toggleWeekday(index)}
+                    style={[styles.weekdayButton, isSelected && styles.weekdayButtonSelected]}
                     accessibilityRole="button"
                   >
                     <Text
                       variant="caption"
-                      weight={isActive ? 'semiBold' : 'regular'}
-                      color={isActive ? Colors.white : Colors.textSecondary}
+                      weight={isSelected ? 'semiBold' : 'regular'}
+                      color={isSelected ? Colors.white : Colors.textSecondary}
                     >
                       {label}
                     </Text>
@@ -450,57 +305,212 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
                 );
               })}
             </View>
-            <Pressable
-              onPress={addCustomRule}
-              style={[styles.addRuleButton, !canAddCustomRule && styles.addRuleButtonDisabled]}
-              disabled={!canAddCustomRule}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !canAddCustomRule }}
-            >
-              <Ionicons
-                name="add-circle"
-                size={20}
-                color={canAddCustomRule ? Colors.primary : Colors.textTertiary}
-              />
-              <Text
-                variant="body"
-                weight="semiBold"
-                color={canAddCustomRule ? Colors.primary : Colors.textTertiary}
-              >
-                Add Rule
-              </Text>
-            </Pressable>
           </View>
+        )}
 
-          {monthlyRules.length > 0 && (
-            <Text variant="bodySmall" color={Colors.textTertiary} style={styles.previewText}>
-              {monthlyRules
-                .map(r => `${ORDINAL_LABELS[r.ordinal - 1]} ${DAY_NAMES_FULL[r.dayOfWeek]}`)
-                .join(' and ')}{' '}
-              of every month
+        {!neverRecur && recurrencePattern === 'monthly' && (
+          <View style={styles.section}>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              Repeat every
             </Text>
-          )}
-        </View>
-      )}
+            <View style={styles.intervalRow}>
+              <Pressable
+                onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
+                style={styles.stepperButton}
+                accessibilityRole="button"
+                accessibilityLabel="Decrease interval"
+              >
+                <Ionicons name="remove" size={20} color={Colors.primary} />
+              </Pressable>
+              <RNTextInput
+                style={styles.intervalInput}
+                value={String(recurrenceInterval)}
+                onChangeText={(t: string) => {
+                  const n = parseInt(t, 10);
+                  if (!isNaN(n) && n > 0) onChangeInterval(n);
+                }}
+                keyboardType="number-pad"
+                returnKeyType="done"
+                inputAccessoryViewID={accessoryId}
+                selectTextOnFocus
+              />
+              <Pressable
+                onPress={() => onChangeInterval(recurrenceInterval + 1)}
+                style={styles.stepperButton}
+                accessibilityRole="button"
+                accessibilityLabel="Increase interval"
+              >
+                <Ionicons name="add" size={20} color={Colors.primary} />
+              </Pressable>
+              <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
+                {recurrenceInterval === 1 ? 'month' : 'months'}
+              </Text>
+            </View>
 
-      <View style={styles.section}>
-        <DateWheelPicker
-          label="Complete By Time"
-          value={(() => {
-            const [h, m] = completeByTime.split(':').map(Number);
-            const d = new Date();
-            d.setHours(h || 18, m || 0, 0, 0);
-            return d;
-          })()}
-          onChange={(date: Date) => {
-            const h = String(date.getHours()).padStart(2, '0');
-            const m = String(date.getMinutes()).padStart(2, '0');
-            onChangeTime(`${h}:${m}`);
-          }}
-          mode="time"
-        />
+            <Text variant="bodySmall" color={Colors.textSecondary} style={styles.labelMarginTop}>
+              Days of Month
+            </Text>
+            <View style={styles.monthGrid}>
+              {MONTH_DAYS.map(day => {
+                const isActive = monthlyDays.includes(day);
+                return (
+                  <Pressable
+                    key={day}
+                    onPress={() => {
+                      if (isActive) {
+                        if (monthlyDays.length > 1) {
+                          onChangeMonthlyDays(monthlyDays.filter(d => d !== day));
+                        }
+                      } else {
+                        onChangeMonthlyDays([...monthlyDays, day].sort((a, b) => a - b));
+                      }
+                    }}
+                    style={[styles.monthDayCell, isActive && styles.monthDayCellActive]}
+                    accessibilityRole="button"
+                  >
+                    <Text
+                      variant="bodySmall"
+                      weight={isActive ? 'semiBold' : 'medium'}
+                      color={isActive ? Colors.white : Colors.textSecondary}
+                    >
+                      {day}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text variant="bodySmall" color={Colors.textTertiary} style={styles.previewText}>
+              {monthlyDays.length === 1
+                ? `${getOrdinalSuffix(monthlyDays[0])} of every month`
+                : monthlyDays.length === 2
+                  ? `${getOrdinalSuffix(monthlyDays[0])} and ${getOrdinalSuffix(monthlyDays[1])} of every month`
+                  : `${monthlyDays.slice(0, -1).map(getOrdinalSuffix).join(', ')}, and ${getOrdinalSuffix(monthlyDays[monthlyDays.length - 1])} of every month`}
+            </Text>
+          </View>
+        )}
+
+        {!neverRecur && recurrencePattern === 'custom' && (
+          <View style={styles.section}>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              Schedule Rules
+            </Text>
+
+            <View style={styles.ruleChips}>
+              {monthlyRules.map((rule, idx) => (
+                <View key={`${rule.ordinal}-${rule.dayOfWeek}`} style={styles.ruleChip}>
+                  <Text variant="bodySmall" weight="medium" color={Colors.white}>
+                    {ORDINAL_LABELS[rule.ordinal - 1]} {DAY_NAMES_FULL[rule.dayOfWeek]}
+                  </Text>
+                  <Pressable
+                    onPress={() => removeCustomRule(idx)}
+                    hitSlop={8}
+                    disabled={monthlyRules.length <= 1}
+                    style={monthlyRules.length <= 1 ? styles.disabledRemove : undefined}
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove rule"
+                  >
+                    <Ionicons name="close-circle" size={18} color={Colors.error} />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+
+            <View style={styles.addRuleSection}>
+              <View style={styles.addRuleRow}>
+                {ORDINALS.map(o => {
+                  const isActive = ruleOrdinal === o.value;
+                  return (
+                    <Pressable
+                      key={o.value}
+                      onPress={() => setRuleOrdinal(o.value)}
+                      style={[styles.ruleSelectChip, isActive && styles.ruleSelectChipActive]}
+                      accessibilityRole="button"
+                    >
+                      <Text
+                        variant="caption"
+                        weight={isActive ? 'semiBold' : 'regular'}
+                        color={isActive ? Colors.white : Colors.textSecondary}
+                      >
+                        {o.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <View style={styles.addRuleRow}>
+                {DAY_NAMES_SHORT.map((label, index) => {
+                  const isActive = ruleDayOfWeek === index;
+                  return (
+                    <Pressable
+                      key={index}
+                      onPress={() => setRuleDayOfWeek(index)}
+                      style={[styles.ruleSelectChip, isActive && styles.ruleSelectChipActive]}
+                      accessibilityRole="button"
+                    >
+                      <Text
+                        variant="caption"
+                        weight={isActive ? 'semiBold' : 'regular'}
+                        color={isActive ? Colors.white : Colors.textSecondary}
+                      >
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Pressable
+                onPress={addCustomRule}
+                style={[styles.addRuleButton, !canAddCustomRule && styles.addRuleButtonDisabled]}
+                disabled={!canAddCustomRule}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !canAddCustomRule }}
+              >
+                <Ionicons
+                  name="add-circle"
+                  size={20}
+                  color={canAddCustomRule ? Colors.primary : Colors.textTertiary}
+                />
+                <Text
+                  variant="body"
+                  weight="semiBold"
+                  color={canAddCustomRule ? Colors.primary : Colors.textTertiary}
+                >
+                  Add Rule
+                </Text>
+              </Pressable>
+            </View>
+
+            {monthlyRules.length > 0 && (
+              <Text variant="bodySmall" color={Colors.textTertiary} style={styles.previewText}>
+                {monthlyRules
+                  .map(r => `${ORDINAL_LABELS[r.ordinal - 1]} ${DAY_NAMES_FULL[r.dayOfWeek]}`)
+                  .join(' and ')}{' '}
+                of every month
+              </Text>
+            )}
+          </View>
+        )}
+
+        <View style={styles.section}>
+          <DateWheelPicker
+            label="Complete By Time"
+            value={(() => {
+              const [h, m] = completeByTime.split(':').map(Number);
+              const d = new Date();
+              d.setHours(h || 18, m || 0, 0, 0);
+              return d;
+            })()}
+            onChange={(date: Date) => {
+              const h = String(date.getHours()).padStart(2, '0');
+              const m = String(date.getMinutes()).padStart(2, '0');
+              onChangeTime(`${h}:${m}`);
+            }}
+            mode="time"
+          />
+        </View>
       </View>
-    </View>
+      <KeyboardDoneAccessory nativeID={accessoryId} />
+    </>
   );
 };
 
