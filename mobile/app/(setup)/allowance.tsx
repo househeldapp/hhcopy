@@ -97,7 +97,9 @@ export default function SetupAllowanceScreen() {
   // QA-8: period drives everything (Disabled = off), mirroring in-app —
   // the separate "Enable allowance" toggle is gone. Fresh setup defaults to
   // Disabled (allowance is opt-in).
-  const [period, setPeriod] = useState<Period>((allowance.period ?? 'disabled') as Period);
+  // QA-9 #15 (HELD — pending Bryson confirm): default the period selector to
+  // Custom. Reverses the shipped opt-in default-disabled.
+  const [period, setPeriod] = useState<Period>((allowance.period ?? 'custom') as Period);
   const [customRules, setCustomRules] = useState<MonthlyRule[]>(allowance.custom_rules ?? []);
   const [amounts, setAmounts] = useState<Record<string, string>>(() => {
     const seed: Record<string, string> = {};
