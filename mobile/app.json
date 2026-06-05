@@ -2,8 +2,8 @@
   "expo": {
     "name": "HouseHeld",
     "slug": "househeld",
-    "owner": "househeld-ben-147",
-    "version": "1.0.0",
+    "owner": "househeld",
+    "version": "1.0.5",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "househeld",
@@ -63,7 +63,7 @@
       ]
     ],
     "updates": {
-      "url": "https://u.expo.dev/a89563ed-3280-4c68-8a68-02bd31854b7f"
+      "url": "https://u.expo.dev/dded0aa9-7cc6-4474-b360-de762e3eed8e"
     },
     "runtimeVersion": "exposdk:54.0.0",
     "experiments": {
@@ -75,7 +75,7 @@
         "origin": false
       },
       "eas": {
-        "projectId": "a89563ed-3280-4c68-8a68-02bd31854b7f"
+        "projectId": "dded0aa9-7cc6-4474-b360-de762e3eed8e"
       }
     }
   }

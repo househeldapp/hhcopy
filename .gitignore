@@ -75,6 +75,8 @@ venv.bak/
 *.pem
 *.key
 *.p12
+*.p8
+AuthKey_*.p8
 *.mobileprovision
 CLAUDE_CODE_SETUP.md
 HOUSEHELD_BENMORE_REFACTOR.md

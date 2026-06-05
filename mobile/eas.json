@@ -29,8 +29,11 @@
   "submit": {
     "production": {
       "ios": {
-        "appleId": "House-Held@outlook.com",
+        "ascApiKeyPath": "../AuthKey_ZYS87CN7P3.p8",
+        "ascApiKeyId": "ZYS87CN7P3",
+        "ascApiKeyIssuerId": "0f8748ef-5a5b-45c8-a47e-514ef2fbe6fb",
         "ascAppId": "6769126579",
+        "appleId": "House-Held@outlook.com",
         "appleTeamId": "A47HC88C6D"
       }
     }
