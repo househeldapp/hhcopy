@@ -144,6 +144,9 @@ export function MemberPicker({ members, onChange }: MemberPickerProps) {
         <SegmentedToggle options={ROLE_OPTIONS} value={role} onChange={setRole} fullWidth />
         {role === 'member' ? (
           <DateWheelPicker
+            // QA-9 #9: remount per add so the picker's internal opened/touched
+            // state doesn't carry over to the next child (stale DOB on child 2+).
+            key={members.length}
             value={dobDate}
             onChange={d => {
               setDobDate(d);
