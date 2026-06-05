@@ -1,7 +1,8 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useId } from 'react';
 import { View, Text, Pressable, TextInput as RNTextInput, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
+import { KeyboardDoneAccessory } from './KeyboardDoneAccessory';
 
 interface PointStepperProps {
   value: number;
@@ -22,6 +23,10 @@ export function PointStepper({
 }: PointStepperProps) {
   const [editing, setEditing] = useState<'points' | 'dollars' | null>(null);
   const [editText, setEditText] = useState('');
+  // Per-instance accessory id so multiple steppers on one screen don't
+  // collide on a shared nativeID. number-pad/decimal-pad have no native
+  // return key → this Done bar is the only keypad-dismiss affordance (iOS).
+  const accessoryId = useId();
 
   const clamp = useCallback((v: number) => Math.min(max, Math.max(min, Math.round(v))), [min, max]);
 
@@ -57,80 +62,85 @@ export function PointStepper({
   }, [editing, editText, clamp, onChange]);
 
   return (
-    <View style={styles.container}>
-      <View style={styles.row}>
-        <Pressable
-          onPress={handleDecrement}
-          style={[styles.button, value <= min && styles.buttonDisabled]}
-          disabled={value <= min}
-          hitSlop={8}
-        >
-          <Ionicons
-            name="remove"
-            size={20}
-            color={value <= min ? Colors.textTertiary : Colors.primary}
-          />
-        </Pressable>
-
-        <View style={styles.valueArea}>
-          {editing === 'points' ? (
-            <RNTextInput
-              style={styles.editInput}
-              value={editText}
-              onChangeText={setEditText}
-              keyboardType="number-pad"
-              returnKeyType="done"
-              autoFocus
-              selectTextOnFocus
-              onBlur={handleSubmitEdit}
-              onSubmitEditing={handleSubmitEdit}
+    <>
+      <View style={styles.container}>
+        <View style={styles.row}>
+          <Pressable
+            onPress={handleDecrement}
+            style={[styles.button, value <= min && styles.buttonDisabled]}
+            disabled={value <= min}
+            hitSlop={8}
+          >
+            <Ionicons
+              name="remove"
+              size={20}
+              color={value <= min ? Colors.textTertiary : Colors.primary}
             />
-          ) : (
-            <Pressable onPress={startEditPoints}>
-              <Text style={styles.valueText}>{value}</Text>
-            </Pressable>
-          )}
+          </Pressable>
 
-          {showConversion && (
-            <>
-              {editing === 'dollars' ? (
-                <View style={styles.dollarEditRow}>
-                  <Text style={styles.dollarPrefix}>$</Text>
-                  <RNTextInput
-                    style={styles.dollarEditInput}
-                    value={editText}
-                    onChangeText={setEditText}
-                    keyboardType="decimal-pad"
-                    returnKeyType="done"
-                    autoFocus
-                    selectTextOnFocus
-                    onBlur={handleSubmitEdit}
-                    onSubmitEditing={handleSubmitEdit}
-                  />
-                </View>
-              ) : (
-                <Pressable onPress={startEditDollars}>
-                  <Text style={styles.dollarText}>${dollarValue}</Text>
-                </Pressable>
-              )}
-            </>
-          )}
+          <View style={styles.valueArea}>
+            {editing === 'points' ? (
+              <RNTextInput
+                style={styles.editInput}
+                value={editText}
+                onChangeText={setEditText}
+                keyboardType="number-pad"
+                returnKeyType="done"
+                inputAccessoryViewID={accessoryId}
+                autoFocus
+                selectTextOnFocus
+                onBlur={handleSubmitEdit}
+                onSubmitEditing={handleSubmitEdit}
+              />
+            ) : (
+              <Pressable onPress={startEditPoints}>
+                <Text style={styles.valueText}>{value}</Text>
+              </Pressable>
+            )}
+
+            {showConversion && (
+              <>
+                {editing === 'dollars' ? (
+                  <View style={styles.dollarEditRow}>
+                    <Text style={styles.dollarPrefix}>$</Text>
+                    <RNTextInput
+                      style={styles.dollarEditInput}
+                      value={editText}
+                      onChangeText={setEditText}
+                      keyboardType="decimal-pad"
+                      returnKeyType="done"
+                      inputAccessoryViewID={accessoryId}
+                      autoFocus
+                      selectTextOnFocus
+                      onBlur={handleSubmitEdit}
+                      onSubmitEditing={handleSubmitEdit}
+                    />
+                  </View>
+                ) : (
+                  <Pressable onPress={startEditDollars}>
+                    <Text style={styles.dollarText}>${dollarValue}</Text>
+                  </Pressable>
+                )}
+              </>
+            )}
+          </View>
+
+          <Pressable
+            onPress={handleIncrement}
+            style={[styles.button, value >= max && styles.buttonDisabled]}
+            disabled={value >= max}
+            hitSlop={8}
+          >
+            <Ionicons
+              name="add"
+              size={20}
+              color={value >= max ? Colors.textTertiary : Colors.primary}
+            />
+          </Pressable>
         </View>
-
-        <Pressable
-          onPress={handleIncrement}
-          style={[styles.button, value >= max && styles.buttonDisabled]}
-          disabled={value >= max}
-          hitSlop={8}
-        >
-          <Ionicons
-            name="add"
-            size={20}
-            color={value >= max ? Colors.textTertiary : Colors.primary}
-          />
-        </Pressable>
       </View>
-    </View>
+      <KeyboardDoneAccessory nativeID={accessoryId} />
+    </>
   );
 }
 
