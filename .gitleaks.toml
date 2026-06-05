@@ -1,0 +1,25 @@
+title = "HouseHeld gitleaks config"
+
+# Extends gitleaks' default ruleset — this file only ADDS a narrow allowlist,
+# it does not replace or weaken any default secret-detection rule.
+[extend]
+useDefault = true
+
+# Allowlist the two EAS-submit App Store Connect API key IDENTIFIERS that live
+# in mobile/eas.json (submit.production.ios.ascApiKeyId / ascApiKeyIssuerId).
+#
+# WHY THIS IS SAFE: these are identifiers, not secrets. They cannot authenticate
+# without the .p8 private key, which IS the secret and stays gitignored
+# (AuthKey_*.p8). The committed eas.json fields document where the .p8 must live
+# on a submitting machine.
+#
+# SCOPE DISCIPLINE: paths is pinned to mobile/eas.json only, and each allowed
+# value is an EXACT literal string — never a pattern. Grow this allowlist one
+# documented entry at a time; do not add blanket patterns or widen paths.
+[allowlist]
+description = "EAS submit ASC API key identifiers in mobile/eas.json (not secrets; the .p8 stays gitignored)"
+paths = ['''mobile/eas\.json''']
+regexes = [
+  '''ZYS87CN7P3''',
+  '''0f8748ef-5a5b-45c8-a47e-514ef2fbe6fb''',
+]

@@ -236,3 +236,41 @@ messaging him.
 3. **Version collision** → org project starts empty; `eas build:version:set` 1.0.5 (don't rely on autoIncrement).
 4. **APNs entitlement** → fixed in A2 (native `aps-environment: production`); verify push works in 1.0.5 smoke.
 5. **Native-module OTA crash** → mitigated by the Lock 2 guards; verify resize/expo-image actually engage in 1.0.5 smoke (a wrong native-module name would silently fall back to A-lite, not crash).
+
+## Execution log (B2–B5, 2026-06-04)
+
+Driven from `feature/sprint-b-org-cutover`. Project `@househeld/househeld` (`dded0aa9-7cc6-4474-b360-de762e3eed8e`), Team `A47HC88C6D` (House Held LLC), bundle `com.benmore.househeld`.
+
+- **A2 OTA (ben-147, prior step)** — `eas update --branch production` to the OLD project `househeld-ben-147` / `a89563ed`; update group `cd3260e8-d171-48f1-9e3c-479a59996822`, runtime `exposdk:54.0.0`. Audience = 1.0.4 devices.
+- **B2 credentials** (all freshly minted on `dded0aa9`, nothing reused from ben-147):
+  - Distribution Certificate — serial `4CD91640B72AACFB25C2526222D98852`, exp 2027-06-04.
+  - Provisioning Profile — Developer Portal ID `4QF6AHN5CM`, exp 2027-06-04.
+  - APNs Auth Key (Sprint E push) — Key ID `S3MGMUS865`.
+- **B3 ASC key** — App Manager key, Key ID `ZYS87CN7P3`, Issuer ID `0f8748ef-5a5b-45c8-a47e-514ef2fbe6fb`. `.p8` lives at repo root (`AuthKey_ZYS87CN7P3.p8`, gitignored). Old key `A2VSWNL5PA` left untouched (retire only after B5 verifies).
+- **B4 version + build:**
+  - **Step 12 superseded:** `build:version:set` was _not_ run. The remote build-number store already held `1.0.4` (NOT empty as risk #3 assumed), and the `production` profile has `autoIncrement: true`, so autoIncrement bumped `1.0.4 → 1.0.5` at build time. Manual set would have double-bumped to 1.0.6. Result: build number `1.0.5`, exactly as intended, zero interactive steps.
+  - **Marketing version** set to `1.0.5` in all three sources (`app.json` `version`, pbxproj `MARKETING_VERSION`, Info.plist `CFBundleShortVersionString`) — bare-workflow ambiguity over which EAS reads, so they're made to agree. This was the real ASC gate (native was `1.0.0`, would have been rejected vs live 1.0.4). Commit `dab7926`.
+  - **Build** `494d9da1-65ca-4dc3-83d3-b6b962633988` — iOS, production, **finished first try** (16 min), version `1.0.5` / build `1.0.5`, runtime `exposdk:54.0.0`, fingerprint `1eb59ff45c7c8ef765218c635aeae96eb6c729a2`. IPA `https://expo.dev/artifacts/eas/a41dR56yXqdYAMJg55j5Ts.ipa`.
+- **B5 submit** — first attempt failed: `eas submit --non-interactive` cannot set up an ASC API key, and **there is no env-var or CLI path for the submit ASC key** (the `EXPO_ASC_*` vars only feed the build's remote-version step). Fix: added `ascApiKeyPath` / `ascApiKeyId` / `ascApiKeyIssuerId` to `submit.production.ios` in `eas.json` (committed — IDs aren't secrets; the `.p8` is and stays gitignored; the committed path documents where the `.p8` must live on any submitting machine). Submission ID `30244a5e-29cc-465c-ab6a-34fb8085cad6` — uploaded + accepted, Apple processing (~5-10 min). Export compliance pre-answered via `Info.plist` `ITSAppUsesNonExemptEncryption = false`, so no TestFlight prompt expected.
+  - **gitleaks:** committing the Issuer ID UUID tripped the gitleaks pre-commit hook (generic high-entropy rule). Resolved with a scoped `.gitleaks.toml` (`[extend] useDefault = true` + an allowlist of the two exact identifier literals, paths-pinned to `mobile/eas.json`). **Asymmetry worth fixing (T-1 era):** the *local* pre-commit gitleaks scans all staged files incl. mobile, but *CI* gitleaks (`backend-checks.yml`) only triggers on `backend/**` — so mobile secrets are caught only locally, and local hooks can be bypassed (`--no-verify`) while CI can't. CI gitleaks should scan the whole repo.
+- **Expo.plist OTA URL:** the EAS build's local config sync surfaced a stale committed OTA URL — `EXUpdatesURL` still pointed at the old ben-147 project (`a89563ed`). The shipped 1.0.5 binary already uses the new org project (`dded0aa9`, EAS injects it at build), but the committed source lagged. Corrected on the cutover branch so the cutover is fully expressed in source; #256's hold still gates merge timing.
+- **Push-registration fix (#260) — first org-era OTA:** the push fix landed on develop (#260) and rides into `main` via release #261, but the OTA publishes to the **org project (`dded0aa9`)** from the **cutover branch**, not from `main` (which still targets ben-147 `a89563ed`). Runtime confirmed `exposdk:54.0.0` (matches the 1.0.5 binary) before publish. Published to `househeld`/`dded0aa9` `production` (runtime `exposdk:54.0.0`) — update group `cc2d6da2-aa05-49a1-a58c-a7d565fe846b`, from cutover commit `7305d89`.
+
+> **Interim publish rule (~~until #256 merges at A4~~ — ✅ CLOSED 2026-06-05):** OTAs to **ben-147 (`a89563ed`)** publish from **`main`**; OTAs to the **org project (`dded0aa9`)** publish from **`feature/sprint-b-org-cutover`** (the only branch carrying the org `app.json`/`Expo.plist`). Always run `eas project:info` and confirm the target project before `eas update` — the check inverts depending on which devices you're updating. A4 (merging #256 to main) collapses this back to main-only. **This rule is now DEAD — see A4 below; publishing is main-only again.**
+
+## A4 — cutover executed ✅ (2026-06-05)
+
+Trigger condition met (Bryson installed 1.0.5). Sequence run:
+
+1. **Release #264** (`develop`→`main`) merged — PR-1 (#19 disclosure links) + Phase A docs landed on `main`.
+2. **#256 cutover** merged to `main` (squash) — `app.json` owner/url/projectId + iOS `Expo.plist` `EXUpdatesURL` now **`househeld`/`dded0aa9`**; marketing version `1.0.5`; org ASC key wired. Verified post-merge on `main`.
+3. **First canonical org-era OTA — published FROM `main`** (`eas project:info` confirmed `@househeld/househeld`/`dded0aa9` first): QA-9 PR-1, branch `production`, runtime `exposdk:54.0.0` → **update group `2c498df3-0b38-445a-af68-648c0430f9bc`** (iOS `019e980c-240b-7b04-b6cf-7a5f1ee9d88f`). Supersedes the push-fix group `cc2d6da2-…` (which it includes). Bryson's 1.0.5 pulls it on next launch.
+4. **Leaked-key scrub:** `docs/testflight-submit-v2-2026-05-18.log` key-ID lines redacted; stale old-key exports removed from local `.claude/settings.local.json`. Old key `A2VSWNL5PA` revoked in ASC by Leke in parallel (new org key `ZYS87CN7P3` already in use). Plan/audit references to the ID retained as rotation record (identifier only; `.p8` never committed).
+5. **Cutover propagated to `develop`** (back-merge `main`→`develop`, branch `chore/a4-closeout`) so `develop` is org-pointed too — **PR-2…PR-6 release through the canonical flow with zero special handling**; no risk of a future release reverting the cutover.
+6. **Cutover branch `feature/sprint-b-org-cutover` deleted** (remote + local) — its job is done.
+
+> **B-8 rollback window:** `ben-147` (`a89563ed`) retention **start 2026-06-05 → retire 2026-06-12** (7 days). From now it **publishes NOTHING** — it exists solely as rollback. After 2026-06-12, retire the project.
+
+**Publishing model now: main-only, single org target (`dded0aa9`). Interim dual-publish rule is closed.**
+
+> **Tech debt (do not action now — migrate at the 1.0.6 cut):** the build number uses a dotted scheme mirroring the marketing version (CFBundleVersion `1.0.5` == CFBundleShortVersionString `1.0.5`). With `autoIncrement` on, future builds will walk the build number `1.0.6`, `1.0.7`… while marketing stays `1.0.5`, which will eventually confuse someone. Move to integer build numbers (CFBundleVersion `1`, `2`, …) decoupled from the marketing version at the 1.0.6 cut.
