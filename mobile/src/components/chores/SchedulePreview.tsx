@@ -14,7 +14,8 @@ interface SchedulePreviewProps {
   monthlyRules?: MonthlyRule[];
 }
 
-const PREVIEW_DAYS = 14;
+// QA-9 #3: preview window widened from 14 → 60 days (Bryson).
+const PREVIEW_DAYS = 60;
 
 function isNthDayOfWeekInMonth(date: Date, ordinal: number, dow: number): boolean {
   if (getDay(date) !== dow) return false;
@@ -105,7 +106,7 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
           </Text>
         )}
         <Text variant="caption" color={Colors.textTertiary}>
-          {scheduledCount} occurrence{scheduledCount !== 1 ? 's' : ''} in next 14 days
+          {scheduledCount} occurrence{scheduledCount !== 1 ? 's' : ''} in next {PREVIEW_DAYS} days
         </Text>
       </View>
       <ScrollView
