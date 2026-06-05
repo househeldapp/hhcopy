@@ -13,9 +13,14 @@ on:
     types: [submitted]
 
 jobs:
-  # Auto-review every PR on open/push
+  # Auto-review every PR on open/push.
+  # CI-1 PARKED 2026-06-05 — disabled: ANTHROPIC_API_KEY credit exhausted (every
+  # PR was failing red on "Credit balance is too low"). Value is fine, billing
+  # isn't — re-enable by restoring `if: github.event_name == 'pull_request'`
+  # once credit is topped up (tracked with Richard). The `respond` job below is
+  # left active (only fires on explicit @claude mentions, so no per-PR red).
   review:
-    if: github.event_name == 'pull_request'
+    if: false
     runs-on: ubuntu-latest
     permissions:
       contents: read

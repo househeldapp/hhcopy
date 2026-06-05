@@ -42,6 +42,16 @@ jobs:
       - name: Run Prettier check
         run: npm run format:check
 
+      # CI-1: advisory only (continue-on-error) — adds signal, never blocks.
+      # --audit-level=high allowlists the known-deferred Expo-tree moderates.
+      - name: Dependency audit (advisory)
+        continue-on-error: true
+        run: npm audit --audit-level=high
+
+      - name: Expo Doctor (advisory)
+        continue-on-error: true
+        run: npx --yes expo-doctor
+
   test:
     runs-on: ubuntu-latest
 

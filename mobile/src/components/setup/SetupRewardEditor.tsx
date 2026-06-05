@@ -54,6 +54,7 @@ import {
   TextInput,
   ToggleSwitch,
 } from '../ui';
+import { FeedbackButton } from '../FeedbackButton';
 import type { SetupMember, SetupReward } from '../../services/setup';
 
 export type SetupRewardDraft = SetupReward;
@@ -773,6 +774,12 @@ export function SetupRewardEditor({
             onConfirm={handleDeleteConfirmed}
             onCancel={() => setConfirmDeleteVisible(false)}
           />
+
+          {/* QA-10 Item 2: feedback FAB rendered INSIDE the editor's
+              PortalSafeModal so its feedback modal presents over the open
+              editor on iOS (the QA-6 Issue 1/3 sibling-nesting fix). Anon-
+              session relay already supported. Parity with SetupChoreEditor. */}
+          <FeedbackButton />
         </SafeAreaView>
       </PortalSafeModal>
     </>

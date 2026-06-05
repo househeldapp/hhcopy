@@ -55,12 +55,12 @@ jobs:
           DJANGO_SETTINGS_MODULE: config.settings.test
         run: uv run mypy .
 
-      - name: Scan for secrets with Gitleaks
-        if: github.actor != 'dependabot[bot]'
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+      # CI-1: Gitleaks moved to the repo-wide secrets-scan.yml workflow (was
+      # gated to backend/** here, missing mobile). Replaced with an advisory
+      # dependency audit — non-blocking signal, never fails the job.
+      - name: Dependency audit (advisory — pip-audit)
+        continue-on-error: true
+        run: uvx pip-audit --desc || true
 
   test:
     runs-on: ubuntu-latest
