@@ -137,7 +137,7 @@ const scheduleStyles = StyleSheet.create({
 });
 
 const PERIODS: { value: AllowancePeriod; label: string }[] = [
-  { value: 'disabled', label: 'Disabled' },
+  { value: 'disabled', label: 'None' }, // QA-9 #14: relabel (value stays 'disabled')
   { value: 'daily', label: 'Daily' },
   { value: 'weekly', label: 'Weekly' },
   { value: 'monthly', label: 'Monthly' },
