@@ -26,6 +26,44 @@ export function getDisplayStatus(instance: ChoreInstance): DisplayStatus {
   return 'incomplete';
 }
 
+export interface OverdueGroup {
+  choreId: string;
+  choreName: string;
+  instances: ChoreInstance[];
+}
+
+/**
+ * QA-9 #6+#7 (Option A — display-only). Collapse overdue instances of the same
+ * recurring chore into one group keyed by choreId, so the kid's list shows one
+ * expandable row per chore instead of a wall of duplicate rows. Purely a
+ * display grouping — each instance stays a distinct row when expanded, and
+ * completion/approval/points are unchanged. Group order follows first
+ * appearance; each group's instances are sorted oldest-miss-first.
+ */
+export function groupOverdueByChore(instances: ChoreInstance[]): OverdueGroup[] {
+  const map = new Map<string, OverdueGroup>();
+  for (const inst of instances) {
+    const existing = map.get(inst.choreId);
+    if (existing) {
+      existing.instances.push(inst);
+    } else {
+      map.set(inst.choreId, {
+        choreId: inst.choreId,
+        choreName: inst.choreName,
+        instances: [inst],
+      });
+    }
+  }
+  return Array.from(map.values()).map(group => ({
+    ...group,
+    instances: group.instances
+      .slice()
+      .sort((a, b) =>
+        `${a.dueDate}T${a.dueTime ?? ''}`.localeCompare(`${b.dueDate}T${b.dueTime ?? ''}`)
+      ),
+  }));
+}
+
 // ---------------------------------------------------------------------------
 // Store
 // ---------------------------------------------------------------------------
