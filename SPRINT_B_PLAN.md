@@ -256,6 +256,21 @@ Driven from `feature/sprint-b-org-cutover`. Project `@househeld/househeld` (`dde
 - **Expo.plist OTA URL:** the EAS build's local config sync surfaced a stale committed OTA URL — `EXUpdatesURL` still pointed at the old ben-147 project (`a89563ed`). The shipped 1.0.5 binary already uses the new org project (`dded0aa9`, EAS injects it at build), but the committed source lagged. Corrected on the cutover branch so the cutover is fully expressed in source; #256's hold still gates merge timing.
 - **Push-registration fix (#260) — first org-era OTA:** the push fix landed on develop (#260) and rides into `main` via release #261, but the OTA publishes to the **org project (`dded0aa9`)** from the **cutover branch**, not from `main` (which still targets ben-147 `a89563ed`). Runtime confirmed `exposdk:54.0.0` (matches the 1.0.5 binary) before publish. Published to `househeld`/`dded0aa9` `production` (runtime `exposdk:54.0.0`) — update group `cc2d6da2-aa05-49a1-a58c-a7d565fe846b`, from cutover commit `7305d89`.
 
-> **Interim publish rule (until #256 merges at A4):** OTAs to **ben-147 (`a89563ed`)** publish from **`main`**; OTAs to the **org project (`dded0aa9`)** publish from **`feature/sprint-b-org-cutover`** (the only branch carrying the org `app.json`/`Expo.plist`). Always run `eas project:info` and confirm the target project before `eas update` — the check inverts depending on which devices you're updating. A4 (merging #256 to main) collapses this back to main-only.
+> **Interim publish rule (~~until #256 merges at A4~~ — ✅ CLOSED 2026-06-05):** OTAs to **ben-147 (`a89563ed`)** publish from **`main`**; OTAs to the **org project (`dded0aa9`)** publish from **`feature/sprint-b-org-cutover`** (the only branch carrying the org `app.json`/`Expo.plist`). Always run `eas project:info` and confirm the target project before `eas update` — the check inverts depending on which devices you're updating. A4 (merging #256 to main) collapses this back to main-only. **This rule is now DEAD — see A4 below; publishing is main-only again.**
+
+## A4 — cutover executed ✅ (2026-06-05)
+
+Trigger condition met (Bryson installed 1.0.5). Sequence run:
+
+1. **Release #264** (`develop`→`main`) merged — PR-1 (#19 disclosure links) + Phase A docs landed on `main`.
+2. **#256 cutover** merged to `main` (squash) — `app.json` owner/url/projectId + iOS `Expo.plist` `EXUpdatesURL` now **`househeld`/`dded0aa9`**; marketing version `1.0.5`; org ASC key wired. Verified post-merge on `main`.
+3. **First canonical org-era OTA — published FROM `main`** (`eas project:info` confirmed `@househeld/househeld`/`dded0aa9` first): QA-9 PR-1, branch `production`, runtime `exposdk:54.0.0` → **update group `2c498df3-0b38-445a-af68-648c0430f9bc`** (iOS `019e980c-240b-7b04-b6cf-7a5f1ee9d88f`). Supersedes the push-fix group `cc2d6da2-…` (which it includes). Bryson's 1.0.5 pulls it on next launch.
+4. **Leaked-key scrub:** `docs/testflight-submit-v2-2026-05-18.log` key-ID lines redacted; stale old-key exports removed from local `.claude/settings.local.json`. Old key `A2VSWNL5PA` revoked in ASC by Leke in parallel (new org key `ZYS87CN7P3` already in use). Plan/audit references to the ID retained as rotation record (identifier only; `.p8` never committed).
+5. **Cutover propagated to `develop`** (back-merge `main`→`develop`, branch `chore/a4-closeout`) so `develop` is org-pointed too — **PR-2…PR-6 release through the canonical flow with zero special handling**; no risk of a future release reverting the cutover.
+6. **Cutover branch `feature/sprint-b-org-cutover` deleted** (remote + local) — its job is done.
+
+> **B-8 rollback window:** `ben-147` (`a89563ed`) retention **start 2026-06-05 → retire 2026-06-12** (7 days). From now it **publishes NOTHING** — it exists solely as rollback. After 2026-06-12, retire the project.
+
+**Publishing model now: main-only, single org target (`dded0aa9`). Interim dual-publish rule is closed.**
 
 > **Tech debt (do not action now — migrate at the 1.0.6 cut):** the build number uses a dotted scheme mirroring the marketing version (CFBundleVersion `1.0.5` == CFBundleShortVersionString `1.0.5`). With `autoIncrement` on, future builds will walk the build number `1.0.6`, `1.0.7`… while marketing stays `1.0.5`, which will eventually confuse someone. Move to integer build numbers (CFBundleVersion `1`, `2`, …) decoupled from the marketing version at the 1.0.6 cut.
