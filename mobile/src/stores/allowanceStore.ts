@@ -60,7 +60,9 @@ const EMPTY_CONFIG: AllowanceConfig = {
   dayOfMonth: 1,
   monthlyDays: [],
   customRules: [],
-  autoPayout: false,
+  // QA-9 #16: auto-payout defaults ON for new/unconfigured households (a saved
+  // config loaded from the API keeps its own value, so live households unaffected).
+  autoPayout: true,
   perUserAmounts: {},
   lastPaymentDate: null,
 };
