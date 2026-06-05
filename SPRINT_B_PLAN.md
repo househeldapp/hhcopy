@@ -182,6 +182,8 @@ eas submit -p ios --profile production --latest
 
 ## B-9 — First-launch push verification (migration artifact)
 
+> **STANDING CHECK (OTA era) — `Podfile.lock` is ground truth, `package.json` lies.** For ANY OTA-shipped work that introduces a new component/native-module usage (animation libs, SVG, gradients, image/camera, etc.), confirm the module is actually linked in the **1.0.5 binary** via `grep -i <Pod> mobile/ios/Podfile.lock` **before** relying on it. A dep can sit in `package.json` yet be absent from the shipped binary → using it crashes via OTA (the `expo-image-manipulator` class). Verified-linked as of 1.0.5: `RNReanimated`, `ExpoLinearGradient`, `RNGestureHandler`, core RN (`Animated`/`View`/`Image`), Ionicons. **Absent: `react-native-svg`.**
+
 Push registration (#260, merged `72d0505`, released #261 `6f2a93d` on 2026-06-05
 12:57 BST) is JS that runs on authenticated entry to the `(app)` shell
 (`app/(app)/_layout.tsx:17` → `registerActiveProfileForPush`), decoupled from
