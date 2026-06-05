@@ -2,6 +2,7 @@ export { EffortDots } from './EffortDots';
 export { ChoreStatusBadge, CHORE_STATUS_MAP, getChoreStatusColor } from './ChoreStatusBadge';
 export { ChoreStatusText } from './ChoreStatusText';
 export { ChoreCard } from './ChoreCard';
+export { OverdueGroupCard } from './OverdueGroupCard';
 export { ChecklistView } from './ChecklistView';
 export { PhotoCapture } from './PhotoCapture';
 export { SuggestionPicker } from './SuggestionPicker';
