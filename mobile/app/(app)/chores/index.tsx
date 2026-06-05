@@ -19,9 +19,13 @@ import {
   TabHeader,
   Text,
 } from '../../../src/components/ui';
-import { ChoreCard } from '../../../src/components/chores';
+import { ChoreCard, OverdueGroupCard } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
-import { getDisplayStatus, type DisplayStatus } from '../../../src/stores/choreStore';
+import {
+  getDisplayStatus,
+  groupOverdueByChore,
+  type DisplayStatus,
+} from '../../../src/stores/choreStore';
 
 import type { ChoreInstance } from '../../../src/types';
 
@@ -88,7 +92,7 @@ function groupByStatus(instances: ChoreInstance[]) {
       const db = `${b.dueDate}T${b.dueTime}`;
       return da.localeCompare(db);
     });
-    return { title: `${STATUS_LABELS[s]} (${data.length})`, data };
+    return { title: `${STATUS_LABELS[s]} (${data.length})`, data, isOverdue: s === 'overdue' };
   });
 }
 
@@ -204,7 +208,9 @@ export default function MyChoresScreen() {
 
   const dateLabel = format(new Date(), 'EEEE, MMMM d');
 
-  const renderSections = (sections: { title: string; data: ChoreInstance[] }[]) => (
+  const renderSections = (
+    sections: { title: string; data: ChoreInstance[]; isOverdue?: boolean }[]
+  ) => (
     <View style={styles.sectionStack}>
       {sections.map(section => (
         <View key={section.title}>
@@ -212,14 +218,25 @@ export default function MyChoresScreen() {
             {section.title}
           </Text>
           <View style={styles.cardList}>
-            {section.data.map(instance => (
-              <ChoreCard
-                key={instance.id}
-                instance={instance}
-                onPress={() => handleCardPress(instance)}
-                showAssignee={isAdmin}
-              />
-            ))}
+            {section.isOverdue
+              ? // QA-9 #6+#7: collapse same-chore overdue instances into one
+                // expandable row instead of a wall of duplicates.
+                groupOverdueByChore(section.data).map(group => (
+                  <OverdueGroupCard
+                    key={group.choreId}
+                    group={group}
+                    onCardPress={handleCardPress}
+                    showAssignee={isAdmin}
+                  />
+                ))
+              : section.data.map(instance => (
+                  <ChoreCard
+                    key={instance.id}
+                    instance={instance}
+                    onPress={() => handleCardPress(instance)}
+                    showAssignee={isAdmin}
+                  />
+                ))}
           </View>
         </View>
       ))}
