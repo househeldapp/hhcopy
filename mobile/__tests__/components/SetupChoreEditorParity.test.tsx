@@ -48,7 +48,10 @@ describe('SetupChoreEditor — assignee gate (QA-7)', () => {
     fireEvent.press(screen.getByText('Save'));
 
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByText('Please assign this chore to at least one person.')).toBeTruthy();
+    // QA-9 #10: the message now shows in both the inline caption and the Toast.
+    expect(
+      screen.getAllByText('Please assign this chore to at least one person.').length
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it('saves once an assignee is selected, storing assignments by name', () => {
@@ -100,8 +103,11 @@ describe('SetupChoreEditor — checklist (QA-7)', () => {
     fireEvent.press(screen.getByText('Save'));
 
     expect(onSave).not.toHaveBeenCalled();
+    // QA-9 #10: shown in both the inline caption and the Toast popup.
     expect(
-      screen.getByText('You have an empty checklist step. Fill it in or remove it before saving.')
-    ).toBeTruthy();
+      screen.getAllByText(
+        'You have an empty checklist step. Fill it in or remove it before saving.'
+      ).length
+    ).toBeGreaterThanOrEqual(1);
   });
 });
