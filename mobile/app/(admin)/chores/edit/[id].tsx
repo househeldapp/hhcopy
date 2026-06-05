@@ -28,6 +28,7 @@ import {
   ChoreStatusText,
   RotationOrderList,
   ChoreSchedulingExplainer,
+  ChecklistReorderList,
 } from '../../../../src/components/chores';
 import {
   Avatar,
@@ -247,16 +248,6 @@ export default function EditChoreScreen() {
     setChecklist(prev =>
       prev.filter(item => item.id !== itemId).map((item, i) => ({ ...item, order: i }))
     );
-  }, []);
-
-  const moveChecklistItem = useCallback((index: number, direction: 'up' | 'down') => {
-    setChecklist(prev => {
-      const arr = [...prev];
-      const targetIndex = direction === 'up' ? index - 1 : index + 1;
-      if (targetIndex < 0 || targetIndex >= arr.length) return prev;
-      [arr[index], arr[targetIndex]] = [arr[targetIndex], arr[index]];
-      return arr.map((item, i) => ({ ...item, order: i }));
-    });
   }, []);
 
   // ---- Assignee toggle handler --------------------------------------------
@@ -660,43 +651,13 @@ export default function EditChoreScreen() {
           {/* Checklist */}
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Checklist Steps</Text>
-            {checklist.map((item, index) => (
-              <View key={item.id} style={styles.checklistItemRow}>
-                <Text style={styles.checklistNumber}>{index + 1}</Text>
-                <RNTextInput
-                  style={styles.checklistInput}
-                  value={item.description}
-                  onChangeText={t => updateChecklistItem(item.id, t)}
-                  placeholder={`Step ${index + 1}`}
-                  placeholderTextColor={Colors.textTertiary}
-                />
-                {index > 0 && (
-                  <Pressable
-                    onPress={() => moveChecklistItem(index, 'up')}
-                    style={styles.checklistReorderButton}
-                    hitSlop={4}
-                  >
-                    <Ionicons name="arrow-up" size={18} color={Colors.textSecondary} />
-                  </Pressable>
-                )}
-                {index < checklist.length - 1 && (
-                  <Pressable
-                    onPress={() => moveChecklistItem(index, 'down')}
-                    style={styles.checklistReorderButton}
-                    hitSlop={4}
-                  >
-                    <Ionicons name="arrow-down" size={18} color={Colors.textSecondary} />
-                  </Pressable>
-                )}
-                <Pressable
-                  onPress={() => removeChecklistItem(item.id)}
-                  style={styles.checklistDeleteButton}
-                  hitSlop={8}
-                >
-                  <Ionicons name="close-circle" size={20} color={Colors.error} />
-                </Pressable>
-              </View>
-            ))}
+            {/* QA-9 #13: drag-to-reorder (≡) replaces the up/down arrows. */}
+            <ChecklistReorderList
+              items={checklist}
+              onChangeText={updateChecklistItem}
+              onRemove={removeChecklistItem}
+              onReorder={next => setChecklist(next.map((it, i) => ({ ...it, order: i })))}
+            />
             <Pressable onPress={addChecklistItem} style={styles.addStepButton}>
               <Ionicons name="add-circle-outline" size={20} color={Colors.primary} />
               <Text style={styles.addStepText}>Add Step</Text>
