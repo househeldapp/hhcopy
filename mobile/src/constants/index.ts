@@ -8,3 +8,4 @@ export { REWARD_ICON_CATEGORIES } from './rewardIcons';
 export type { IconCategory } from './choreIcons';
 export { rewardTemplates } from './rewardTemplates';
 export type { RewardTemplate } from './rewardTemplates';
+export { PRIVACY_URL, TERMS_URL } from './urls';

@@ -3,14 +3,12 @@ import { View, ScrollView, StyleSheet, Pressable, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, BorderRadius } from '../../src/constants';
+import { Colors, Spacing, BorderRadius, PRIVACY_URL, TERMS_URL } from '../../src/constants';
 import { Button, Text } from '../../src/components/ui';
 
 // FTC 2025 amended rule requires direct notice BEFORE collecting PI from a
 // child. This screen satisfies the notice requirement. The checkboxes below
 // are the UX mechanism to record that the parent saw each required section.
-
-const PRIVACY_POLICY_URL = 'https://househeld.app/privacy';
 
 function formatNameList(names: string[]): string {
   if (names.length === 0) return 'your child';
@@ -106,9 +104,14 @@ export default function DirectNotice() {
           <Bullet text="Data is retained only as long as needed, then automatically purged." />
         </Section>
 
-        <Pressable onPress={() => Linking.openURL(PRIVACY_POLICY_URL)} accessibilityRole="link">
+        <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} accessibilityRole="link">
           <Text variant="body" weight="medium" color={Colors.primary} style={styles.policyLink}>
             Read the full Privacy Policy →
+          </Text>
+        </Pressable>
+        <Pressable onPress={() => Linking.openURL(TERMS_URL)} accessibilityRole="link">
+          <Text variant="body" weight="medium" color={Colors.primary} style={styles.policyLink}>
+            Read the full Terms of Service →
           </Text>
         </Pressable>
 
