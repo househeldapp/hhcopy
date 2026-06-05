@@ -1,12 +1,24 @@
+import { useEffect } from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { View, StyleSheet } from 'react-native';
 import { Colors } from '../../src/constants';
 import { Avatar, CustomTabBar } from '../../src/components/ui';
 import { useProfileStore } from '../../src/stores';
+import { registerActiveProfileForPush } from '../../src/services/push';
 
 export default function AppLayout() {
   const activeProfile = useProfileStore(s => s.activeProfile);
+
+  // Register this device for push on every authenticated entry — decoupled
+  // from the notifications_enabled preference (registration is a device
+  // capability, not a preference). Session-deduped inside the helper, so this
+  // effect re-running on profile switch / re-render is safe.
+  useEffect(() => {
+    if (activeProfile?.id) {
+      void registerActiveProfileForPush(activeProfile.id);
+    }
+  }, [activeProfile?.id]);
 
   return (
     <Tabs
