@@ -55,7 +55,8 @@ async function refreshProfile(profileId: string): Promise<void> {
 }
 
 const EMPTY_CONFIG: AllowanceConfig = {
-  period: 'disabled',
+  // QA-9 #15 (HELD — pending Bryson confirm): new households default to Custom.
+  period: 'custom',
   dayOfWeek: 0,
   dayOfMonth: 1,
   monthlyDays: [],
