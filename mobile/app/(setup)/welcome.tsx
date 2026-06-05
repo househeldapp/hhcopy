@@ -19,12 +19,15 @@ import { Href, useRouter } from 'expo-router';
 
 import { Colors, Spacing } from '../../src/constants';
 import { Button, Text } from '../../src/components/ui';
+import { WelcomeDecor } from '../../src/components/setup/WelcomeDecor';
 
 export default function SetupWelcome() {
   const router = useRouter();
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      {/* QA-10 #1: decorative background (behind content, non-interactive). */}
+      <WelcomeDecor />
       <View style={styles.content}>
         <View style={styles.hero}>
           <Image
