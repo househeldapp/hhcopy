@@ -1,10 +1,17 @@
 import { useEffect, useState, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Linking } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import {
+  Colors,
+  Spacing,
+  BorderRadius,
+  Shadows,
+  PRIVACY_URL,
+  TERMS_URL,
+} from '../../../src/constants';
 import { useProfileStore, useGamificationStore, useToastStore } from '../../../src/stores';
 import { Avatar, Button, Chip, EmojiIcon, Modal, PinInput, Text } from '../../../src/components/ui';
 import { LevelProgress } from '../../../src/components/gamification/LevelProgress';
@@ -277,6 +284,43 @@ export default function ProfileTab() {
               Switch Profile
             </Text>
             <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
+          </Pressable>
+
+          {/* Legal — Privacy Policy + Terms of Service (QA-9 #19). Open the
+              public policy pages in the browser. */}
+          <Pressable
+            style={({ pressed }) => [styles.navCard, pressed && styles.navCardPressed]}
+            onPress={() => Linking.openURL(PRIVACY_URL)}
+            accessibilityRole="link"
+            accessibilityLabel="Privacy Policy"
+          >
+            <EmojiIcon
+              emoji="🔏"
+              size="sm"
+              containerBg={Colors.surfaceSecondary}
+              containerRadius="md"
+            />
+            <Text variant="body" weight="semiBold" style={styles.navLabel}>
+              Privacy Policy
+            </Text>
+            <Ionicons name="open-outline" size={18} color={Colors.textTertiary} />
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.navCard, pressed && styles.navCardPressed]}
+            onPress={() => Linking.openURL(TERMS_URL)}
+            accessibilityRole="link"
+            accessibilityLabel="Terms of Service"
+          >
+            <EmojiIcon
+              emoji="📄"
+              size="sm"
+              containerBg={Colors.surfaceSecondary}
+              containerRadius="md"
+            />
+            <Text variant="body" weight="semiBold" style={styles.navLabel}>
+              Terms of Service
+            </Text>
+            <Ionicons name="open-outline" size={18} color={Colors.textTertiary} />
           </Pressable>
         </View>
       </ScrollView>

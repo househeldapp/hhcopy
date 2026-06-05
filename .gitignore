@@ -23,6 +23,10 @@ Thumbs.db
 .env.*.local
 *.env
 
+# Secrets — Apple / ASC / APNs keys (never commit)
+*.p8
+AuthKey_*.p8
+
 # Logs
 logs/
 *.log
