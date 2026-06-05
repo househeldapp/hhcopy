@@ -51,7 +51,7 @@ The two **real launch blockers (P0)** are both in the **data-erasure lifecycle**
 | 22 | **DSAR export omits photo bytes** — export returns S3 key strings, not the images (`compliance/services.py:443`). Arguably incomplete data-portability. | P2 | S | CODE | 5 |
 | 23 | **Webhook endpoints no dedicated throttle** — Stripe webhooks fall under 100/hr/Ip AnonRateThrottle; legitimate retry bursts could be dropped. Signature check is cheap & first, so no DoS-before-auth. | P2 | Low | CODE | 6 |
 | 24 | **No explicit live/test mode guard** — app trusts whatever `STRIPE_SECRET_KEY` env provides; no assertion that key prefix matches the environment. | P2 | Low | INFRA/CODE | 6 |
-| 25 | **ASC API Key ID in committed log** — `docs/testflight-submit-v2-2026-05-18.log` commits Apple `Api Key ID: A2VSWNL5PA`. Identifier only; `.p8` private key held by EAS, not committed. Optional revoke. | P2 | Low | INFRA | 3 |
+| 25 | ~~**ASC API Key ID in committed log**~~ — **FALSE POSITIVE (resolved A4, 2026-06-05):** `docs/testflight-submit-v2-2026-05-18.log` is gitignored (`*.log`) and untracked on every ref (HEAD/develop/main) — it was never committed. The only real exposure was the key id in **local `.claude/settings.local.json`** (gitignored, never in the repo), now scrubbed. Key `A2VSWNL5PA` identifier only (`.p8` held by EAS, never committed); revoked by Leke at A4, rotated to `ZYS87CN7P3`. | P2 | ~~Low~~ Resolved | INFRA | 3 |
 | 26 | **`gitleaks.toml` allowlists `docs/`** — future secrets committed under `docs/` won't be caught by the project config (default ruleset still would). This is why #25 sat unflagged. | P2 | Low | CODE | 3 |
 | 27 | **`seed_demo` weak public creds** — `demoPassword123` / PIN `1234` (S105-ignored, demo-only, prod-disabled). Risk only if `seed_demo` is ever run against prod DB — deployment discipline. | P2 | None | CODE/process | 3 |
 | 28 | **Expo SDK-54 dependency tree (~24 moderate + several high transitives)** — `@xmldom/xmldom`, `node-forge`, `lodash`, `ws`, `yaml`, `postcss`, etc. All build-time / dev / test-only, NOT in the shipped runtime bundle. `fixAvailable` = SDK-54→56 major upgrade (needs native rebuild). Defer per DEFERRED.md plan. | P2 | (defer) | CODE | 4 |
@@ -165,7 +165,7 @@ Suggested as **2–3 focused PRs** into `develop` (per CLAUDE.md flow), security
 | 29 | **Confirm Heroku `SECRET_KEY`** on `househeld-prod-api` is ≥50 chars / random | Feeds Django security + JWT signing; W009 fires if weak | 5 min |
 | 30 | **Confirm Heroku `CORS_ALLOWED_ORIGINS`** is set to real frontend origins | Empty = all cross-origin browser calls blocked (fail-closed) | 5 min |
 | 18 | **Pin Heroku `ALLOWED_HOSTS`** to exact prod domain(s) | Drop trust in shared `.herokuapp.com`/`.vercel.app` suffixes | Before launch |
-| 25 | _(Optional)_ Revoke Apple ASC API Key ID `A2VSWNL5PA`; stop committing raw deploy logs under `docs/` | Identifier exposure (key material safe in EAS) | Post-launch OK |
+| 25 | ✅ **DONE (A4, 2026-06-05)** — key `A2VSWNL5PA` revoked + rotated to `ZYS87CN7P3`; local `.claude` exports scrubbed. (The "committed log" was a false positive — gitignored/untracked all along.) | Identifier exposure (key material safe in EAS) | ~~Post-launch OK~~ Resolved |
 | 13 | **Run the Stripe live-mode flip checklist** (below) | Test↔live price IDs differ; webhook secret regenerated per endpoint | At live flip |
 | 7/10 | **Legal/product decision on COPPA** consent enforcement + pre-signup data collection | Compliance posture for under-13 data; not purely a code call | Before launch |
 
