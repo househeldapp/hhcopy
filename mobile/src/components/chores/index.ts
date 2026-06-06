@@ -3,6 +3,7 @@ export { ChoreStatusBadge, CHORE_STATUS_MAP, getChoreStatusColor } from './Chore
 export { ChoreStatusText } from './ChoreStatusText';
 export { ChoreCard } from './ChoreCard';
 export { OverdueGroupCard } from './OverdueGroupCard';
+export { ChecklistReorderList } from './ChecklistReorderList';
 export { ChecklistView } from './ChecklistView';
 export { PhotoCapture } from './PhotoCapture';
 export { SuggestionPicker } from './SuggestionPicker';

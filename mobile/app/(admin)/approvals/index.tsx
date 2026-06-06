@@ -18,6 +18,7 @@ import { Avatar, PortalSafeModal, Text, Toast, EmptyState } from '../../../src/c
 import { TextInput } from '../../../src/components/ui/TextInput';
 import { RewardVisual } from '../../../src/components/rewards/RewardVisual';
 import { CachedImage } from '../../../src/components/ui/CachedImage';
+import { ProofPhotoViewer } from '../../../src/components/approvals/ProofPhotoViewer';
 import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 
@@ -40,7 +41,10 @@ export default function ApprovalsScreen() {
   const [activeTab, setActiveTab] = useState<Tab>('chores');
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
-  const [photoModalUri, setPhotoModalUri] = useState<string | null>(null);
+  // QA-9 #5a/#5b: proof-photo viewer state. Opened in-place over the chore
+  // popup (not a separate modal), so the chore detail stays mounted.
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const [photoIndex, setPhotoIndex] = useState(0);
   // Per-URL loading state for chore-proof photos. Backend mints fresh
   // signed URLs on every read (per-second X-Amz-Date), so the URL-keyed
   // <Image> cache misses on each Approvals remount and the user sees a
@@ -196,7 +200,9 @@ export default function ApprovalsScreen() {
 
   const formatDateTime = (dateStr: string, timeStr: string) => {
     try {
-      return format(parseISO(`${dateStr}T${timeStr || '23:59'}:00`), 'MMM d, h:mm a');
+      // QA-9 #2: include the year so "scheduled for" matches the "purchase"
+      // format ('MMM d, yyyy h:mm a').
+      return format(parseISO(`${dateStr}T${timeStr || '23:59'}:00`), 'MMM d, yyyy h:mm a');
     } catch {
       return `${dateStr} ${timeStr}`;
     }
@@ -484,8 +490,10 @@ export default function ApprovalsScreen() {
                           <Pressable
                             key={idx}
                             onPress={() => {
-                              closeChorePopup();
-                              setPhotoModalUri(uri);
+                              // QA-9 #5a: keep the chore popup open; the viewer
+                              // overlays it (closing it returns to the detail).
+                              setPhotoIndex(idx);
+                              setViewerOpen(true);
                             }}
                           >
                             <View style={styles.photoThumbContainer}>
@@ -582,6 +590,16 @@ export default function ApprovalsScreen() {
                   )}
                 </View>
               </View>
+              {/* QA-9 #5a/#5b: proof-photo viewer overlays the popup (inside
+                  this modal) so the chore detail is never closed; multi-photo
+                  prev/next. */}
+              {viewerOpen && (
+                <ProofPhotoViewer
+                  photos={ci.photos ?? []}
+                  initialIndex={photoIndex}
+                  onClose={() => setViewerOpen(false)}
+                />
+              )}
             </PortalSafeModal>
           );
         })()}
@@ -754,37 +772,9 @@ export default function ApprovalsScreen() {
           );
         })()}
 
-      {/* Photo Full-Screen Modal */}
-      <PortalSafeModal
-        visible={photoModalUri !== null}
-        onRequestClose={() => setPhotoModalUri(null)}
-        animationType="fade"
-      >
-        <View style={styles.photoOverlay}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setPhotoModalUri(null)} />
-          <Pressable style={styles.photoCloseButton} onPress={() => setPhotoModalUri(null)}>
-            <View style={styles.photoCloseCircle}>
-              <Ionicons name="close" size={24} color={Colors.white} />
-            </View>
-          </Pressable>
-          {photoModalUri && (
-            <View style={styles.photoModalImageContainer}>
-              <Image
-                source={{ uri: photoModalUri }}
-                style={styles.photoFull}
-                resizeMode="contain"
-                onLoadStart={() => setImageLoading(prev => ({ ...prev, [photoModalUri]: true }))}
-                onLoadEnd={() => setImageLoading(prev => ({ ...prev, [photoModalUri]: false }))}
-              />
-              {imageLoading[photoModalUri] && (
-                <View style={styles.photoModalLoadingOverlay} testID="photo-modal-loading">
-                  <ActivityIndicator size="large" color={Colors.white} />
-                </View>
-              )}
-            </View>
-          )}
-        </View>
-      </PortalSafeModal>
+      {/* QA-9 #5: the full-screen proof-photo viewer moved INSIDE the chore
+          popup modal (ProofPhotoViewer overlay) so the chore detail isn't
+          closed and multi-photo nav works. The old root-level modal is gone. */}
 
       <Toast
         message={toastMessage}
@@ -1015,41 +1005,7 @@ const styles = StyleSheet.create({
   },
 
   // Photo full-screen modal
-  photoOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.9)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  photoCloseButton: {
-    position: 'absolute',
-    top: 60,
-    right: Spacing.md,
-    zIndex: 10,
-  },
-  photoCloseCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  photoModalImageContainer: {
-    width: '90%',
-    height: '70%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  photoFull: {
-    width: '100%',
-    height: '100%',
-  },
-  photoModalLoadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  // (QA-9 #5: the full-screen photo-modal styles moved into ProofPhotoViewer.)
 
   // Chore detail popup
   popupOverlay: {
