@@ -32,6 +32,7 @@ import {
   SegmentedToggle,
   Text,
   TextInput,
+  Toast,
   ToggleSwitch,
 } from '../../src/components/ui';
 import { AllowanceCustomRules } from '../../src/components/allowance/AllowanceCustomRules';
@@ -101,6 +102,8 @@ export default function SetupAllowanceScreen() {
   // Custom. Reverses the shipped opt-in default-disabled.
   const [period, setPeriod] = useState<Period>((allowance.period ?? 'custom') as Period);
   const [customRules, setCustomRules] = useState<MonthlyRule[]>(allowance.custom_rules ?? []);
+  // QA-9 #15: error popup when Continue is tapped on Custom with no rules.
+  const [customError, setCustomError] = useState(false);
   const [amounts, setAmounts] = useState<Record<string, string>>(() => {
     const seed: Record<string, string> = {};
     for (const kid of kids) {
@@ -142,6 +145,12 @@ export default function SetupAllowanceScreen() {
     if (period === 'disabled') {
       patch({ allowance: { period: 'disabled', auto_payout: false, per_user_amounts: {} } });
       router.push('/(setup)/review' as Href);
+      return;
+    }
+    // QA-9 #15: Custom requires at least one rule — prompt rather than proceed
+    // with an empty custom schedule (no auto-seed, no silent fallback to None).
+    if (period === 'custom' && customRules.length === 0) {
+      setCustomError(true);
       return;
     }
     const per_user_amounts: Record<string, number> = {};
@@ -384,6 +393,13 @@ export default function SetupAllowanceScreen() {
           <Button title="Set up later" variant="ghost" fullWidth onPress={handleSkip} />
         </View>
       </KeyboardAvoidingView>
+      {/* QA-9 #15: Custom-with-no-rules prompt (same voice as editor errors). */}
+      <Toast
+        message="Add at least one custom rule, or choose a different period."
+        type="error"
+        visible={customError}
+        onHide={() => setCustomError(false)}
+      />
       <KeyboardDoneAccessory nativeID={AMOUNT_ACCESSORY_ID} />
     </SafeAreaView>
   );
