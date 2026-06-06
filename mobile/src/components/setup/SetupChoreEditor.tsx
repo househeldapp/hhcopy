@@ -59,6 +59,7 @@ import {
 } from '../ui';
 import { FeedbackButton } from '../FeedbackButton';
 import {
+  ChecklistReorderList,
   ChoreSchedulingExplainer,
   RecurrenceConfig,
   RotationOrderList,
@@ -339,16 +340,6 @@ export function SetupChoreEditor({
       prev.filter(item => item.id !== id).map((item, i) => ({ ...item, order: i }))
     );
   };
-  const moveChecklistItem = (index: number, direction: 'up' | 'down') => {
-    setChecklist(prev => {
-      const arr = [...prev];
-      const target = direction === 'up' ? index - 1 : index + 1;
-      if (target < 0 || target >= arr.length) return prev;
-      [arr[index], arr[target]] = [arr[target], arr[index]];
-      return arr.map((item, i) => ({ ...item, order: i }));
-    });
-  };
-
   const toggleAssignee = (memberName: string) => {
     setAssigneeNames(prev =>
       prev.includes(memberName) ? prev.filter(n => n !== memberName) : [...prev, memberName]
@@ -670,52 +661,13 @@ export function SetupChoreEditor({
                   <Text variant="caption" color={Colors.textSecondary}>
                     Checklist Steps
                   </Text>
-                  {checklist.map((item, index) => (
-                    <View key={item.id} style={styles.checklistItemRow}>
-                      <Text variant="caption" weight="semiBold" style={styles.checklistNumber}>
-                        {index + 1}
-                      </Text>
-                      <View style={styles.checklistInput}>
-                        <TextInput
-                          value={item.description}
-                          onChangeText={t => updateChecklistItem(item.id, t)}
-                          placeholder={`Step ${index + 1}`}
-                          autoCapitalize="sentences"
-                        />
-                      </View>
-                      {index > 0 ? (
-                        <Pressable
-                          onPress={() => moveChecklistItem(index, 'up')}
-                          style={styles.checklistIconBtn}
-                          hitSlop={4}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Move step ${index + 1} up`}
-                        >
-                          <Ionicons name="arrow-up" size={18} color={Colors.textSecondary} />
-                        </Pressable>
-                      ) : null}
-                      {index < checklist.length - 1 ? (
-                        <Pressable
-                          onPress={() => moveChecklistItem(index, 'down')}
-                          style={styles.checklistIconBtn}
-                          hitSlop={4}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Move step ${index + 1} down`}
-                        >
-                          <Ionicons name="arrow-down" size={18} color={Colors.textSecondary} />
-                        </Pressable>
-                      ) : null}
-                      <Pressable
-                        onPress={() => removeChecklistItem(item.id)}
-                        style={styles.checklistIconBtn}
-                        hitSlop={8}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Remove step ${index + 1}`}
-                      >
-                        <Ionicons name="close-circle" size={20} color={Colors.error} />
-                      </Pressable>
-                    </View>
-                  ))}
+                  {/* QA-9 #13: drag-to-reorder (≡) replaces the up/down arrows. */}
+                  <ChecklistReorderList
+                    items={checklist}
+                    onChangeText={updateChecklistItem}
+                    onRemove={removeChecklistItem}
+                    onReorder={next => setChecklist(next.map((it, i) => ({ ...it, order: i })))}
+                  />
                   <Pressable onPress={addChecklistItem} style={styles.addStepButton}>
                     <Ionicons name="add-circle-outline" size={20} color={Colors.primary} />
                     <Text variant="body" weight="medium" color={Colors.primary}>
