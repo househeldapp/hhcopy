@@ -18,9 +18,11 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.chores.models import Chore, ChoreInstance
-from apps.scheduling.recurrence import matches_custom_rules, matches_monthly_days
+from apps.scheduling.recurrence import js_weekday, matches_custom_rules, matches_monthly_days
 
-# Python weekday(): Monday=0 ... Sunday=6 — matches mobile's recurrence_days convention
+# recurrence_days use the JS getDay() convention (Sun=0 … Sat=6) — the mobile
+# pickers store Sun-first indices. Compare via js_weekday(), NOT Python's
+# date.weekday() (Mon=0), or every weekday rule fires one day late.
 
 
 def should_generate_for_date(chore: Chore, target: date) -> bool:
@@ -48,7 +50,7 @@ def should_generate_for_date(chore: Chore, target: date) -> bool:
         return True
     if pattern == Chore.RecurrencePattern.WEEKLY:
         days = chore.recurrence_days or []
-        if target.weekday() not in days:
+        if js_weekday(target) not in days:
             return False
         interval = max(1, chore.recurrence_interval or 1)
         if interval == 1:
