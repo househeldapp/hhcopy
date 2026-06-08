@@ -108,7 +108,7 @@ export interface ChecklistItem {
 }
 
 export interface MonthlyRule {
-  ordinal: number; // 1=1st, 2=2nd, 3=3rd, 4=4th
+  ordinal: number; // 1=1st, 2=2nd, 3=3rd, 4=4th, -1=Last
   dayOfWeek: number; // 0=Sun, 1=Mon, ..., 6=Sat
 }
 
