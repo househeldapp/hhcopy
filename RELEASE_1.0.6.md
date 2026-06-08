@@ -33,16 +33,13 @@ The cartoon welcome is blocked on a **design ASSET**, not just code:
 
 ## Candidates to coordinate with the cut (not binary-blocked)
 
-| #   | Item                                                                          | Type | Ship vector                                                     | Detail                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| --- | ----------------------------------------------------------------------------- | ---- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| C1  | **Compliance failure-audit writes roll back with their transaction** (T-1 P1) | code | **backend / OTA-able (Heroku)** — does _not_ require the binary | `confirm_stripe_vpc` / `export_profile_data` write their failure record _inside_ the `@transaction.atomic` block, so a failed VPC charge / data export rolls back with no persisted audit trail (COPPA/FTC defensibility gap). Fix = write the failure record outside the atomic block (+ invert the flagged regression assertions). Full detail + resolution options in `DEFERRED.md` § "Compliance failure-audit writes…". **Listed here as a candidate to bundle with the 1.0.6 release for coordination — it can also ship independently via a Heroku release at any time and need not wait for the binary.** |
+_None outstanding._
+
+- ~~C1 — Compliance failure-audit writes roll back with their transaction (T-1 P1)~~ → **✅ shipped independently 2026-06-08 (PR #308, Heroku v63).** It was backend/OTA-able and never needed the binary; cleared off this manifest so the 1.0.6 scope stays accurate. See `DEFERRED.md` § "✅ RESOLVED — Compliance failure-audit…".
 
 ## Notes
 
 - Items 1–5 are a single binary; ship them in one cut to amortize the build +
   review + TestFlight cycle.
-- C1 is backend and OTA-deployable on its own — bundling it is a coordination
-  choice, not a technical dependency. If it becomes urgent before the cut, ship
-  it via a standalone Heroku release and check it off here.
 - When 1.0.6 ships, retire this file (or archive it) and fold any survivors back
   into `DEFERRED.md`.
