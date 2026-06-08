@@ -262,12 +262,10 @@ class TestConfirmVPC:
             confirm_stripe_vpc(actor=user, subject_profile=profile, payment_intent_id="pi_x")
         profile.refresh_from_db()
         assert profile.coppa_consent_given is False
-        # NOTE (finding, not fixed here): confirm_stripe_vpc is @transaction.atomic,
-        # so the VPC_FAILED audit it writes before raising is rolled back with the
-        # transaction — a failed confirm leaves NO audit row. Flagged for a
-        # follow-up (log the failure outside the atomic / via a nested durable
-        # write); out of scope for this coverage PR.
-        assert not _audit(ConsentAuditEntry.Action.VPC_FAILED, profile).exists()
+        # COPPA audit-trail durability (P1 fix): the VPC_FAILED record is written
+        # OUTSIDE the success-path atomic block, so it survives the business-
+        # transaction rollback — a failed confirm leaves a PERSISTED audit row.
+        assert _audit(ConsentAuditEntry.Action.VPC_FAILED, profile).exists()
 
     @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
     @patch(f"{SERVICES}.stripe.PaymentIntent.retrieve")

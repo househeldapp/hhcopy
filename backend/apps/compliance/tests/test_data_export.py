@@ -110,19 +110,20 @@ class TestExportProfileData:
             export_profile_data(actor=user, subject_profile=other)
         assert not DataExportRequest.objects.filter(subject_profile=other).exists()
 
-    def test_build_failure_rolls_back_and_raises(self, household, user):
-        # NOTE: export_profile_data is @transaction.atomic, so the intended
-        # status=FAILED write is rolled back along with the request row when
-        # build raises — the caller sees only the VPCError, no FAILED record
-        # survives. Same rolled-back-failure-audit finding as confirm_stripe_vpc;
-        # flagged as out-of-scope for this coverage PR.
+    def test_build_failure_persists_failed_record_and_raises(self, household, user):
+        # COPPA audit-trail durability (P1 fix): the DataExportRequest is created
+        # and its status=FAILED written OUTSIDE the success-path atomic block, so
+        # a build failure leaves a PERSISTED FAILED record (not rolled away). The
+        # DATA_EXPORTED audit is NOT written — the export never completed.
         profile = ProfileFactory(household=household)
         with (
             patch(f"{SERVICES}.build_profile_export", side_effect=RuntimeError("boom")),
             pytest.raises(VPCError, match="Export failed"),
         ):
             export_profile_data(actor=user, subject_profile=profile)
-        assert not DataExportRequest.objects.filter(subject_profile=profile).exists()
+        req = DataExportRequest.objects.filter(subject_profile=profile).first()
+        assert req is not None
+        assert req.status == DataExportRequest.Status.FAILED
         assert not _audit(ConsentAuditEntry.Action.DATA_EXPORTED, profile).exists()
 
 
