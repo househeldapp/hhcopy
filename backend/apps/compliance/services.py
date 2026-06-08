@@ -236,7 +236,6 @@ def initiate_stripe_checkout_vpc(
     }
 
 
-@transaction.atomic
 def confirm_stripe_vpc(
     *,
     actor,
@@ -246,7 +245,18 @@ def confirm_stripe_vpc(
     ip: str | None = None,
     user_agent: str = "",
 ) -> Profile:
-    """Verify the Stripe PaymentIntent succeeded, issue a refund, stamp consent."""
+    """Verify the Stripe PaymentIntent succeeded, issue a refund, stamp consent.
+
+    COPPA audit-trail durability (P1): this function is intentionally NOT
+    decorated `@transaction.atomic`. The VPC_FAILED audit on the failure path
+    must SURVIVE — if the whole function were one transaction, the failure log
+    written just before `raise` would roll back with it, leaving no record that
+    a verification was attempted and failed (FTC defensibility gap). Instead the
+    success-path mutations (profile + household consent stamp + the consent
+    audits) are wrapped in their own `with transaction.atomic()` so they stay
+    all-or-nothing, while the failure audit — written outside any atomic block,
+    in autocommit — is durable.
+    """
     if subject_profile.household.owner_id != actor.id:
         raise VPCError("You can only confirm VPC for your own household's profiles.")
 
@@ -256,27 +266,29 @@ def confirm_stripe_vpc(
         if payment_intent_id != expected:
             raise VPCError("Dev VPC payment intent mismatch.")
         now = datetime.now(UTC)
-        subject_profile.coppa_consent_given = True
-        subject_profile.coppa_consent_date = now
-        subject_profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
-        subject_profile.coppa_verification_ref = payment_intent_id
-        subject_profile.consent_third_party_disclosure = bool(consent_third_party_disclosure)
-        subject_profile.save()
-        # Stamp the household so subsequent under-13 profiles inherit consent.
-        household = subject_profile.household
-        if not household.coppa_consent_at:
-            household.coppa_consent_at = now
-            household.coppa_consent_method = "stripe_charge"
-            household.save(update_fields=["coppa_consent_at", "coppa_consent_method"])
-        log_audit(
-            action=ConsentAuditEntry.Action.VPC_VERIFIED,
-            actor=actor,
-            subject_profile=subject_profile,
-            scope={"method": "dev_bypass"},
-            ip=ip,
-            user_agent=user_agent,
-            metadata={"payment_intent_id": payment_intent_id, "note": "Dev bypass — no charge"},
-        )
+        # Success-path mutations are atomic together (consent stamp + audit).
+        with transaction.atomic():
+            subject_profile.coppa_consent_given = True
+            subject_profile.coppa_consent_date = now
+            subject_profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
+            subject_profile.coppa_verification_ref = payment_intent_id
+            subject_profile.consent_third_party_disclosure = bool(consent_third_party_disclosure)
+            subject_profile.save()
+            # Stamp the household so subsequent under-13 profiles inherit consent.
+            household = subject_profile.household
+            if not household.coppa_consent_at:
+                household.coppa_consent_at = now
+                household.coppa_consent_method = "stripe_charge"
+                household.save(update_fields=["coppa_consent_at", "coppa_consent_method"])
+            log_audit(
+                action=ConsentAuditEntry.Action.VPC_VERIFIED,
+                actor=actor,
+                subject_profile=subject_profile,
+                scope={"method": "dev_bypass"},
+                ip=ip,
+                user_agent=user_agent,
+                metadata={"payment_intent_id": payment_intent_id, "note": "Dev bypass — no charge"},
+            )
         return subject_profile
 
     try:
@@ -312,63 +324,67 @@ def confirm_stripe_vpc(
         refund_error = str(e)
         logger.error("Refund failed for VPC PaymentIntent %s: %s", payment_intent_id, e)
 
-    # Stamp the profile
+    # Success-path mutations are atomic together (consent stamp + the consent
+    # audits). This block is reached only AFTER the failure paths above (which
+    # write their VPC_FAILED audit outside any transaction, so it persists).
     now = datetime.now(UTC)
-    subject_profile.coppa_consent_given = True
-    subject_profile.coppa_consent_date = now
-    subject_profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
-    subject_profile.coppa_verification_ref = payment_intent_id
-    subject_profile.consent_third_party_disclosure = bool(consent_third_party_disclosure)
-    subject_profile.save(
-        update_fields=[
-            "coppa_consent_given",
-            "coppa_consent_date",
-            "coppa_verification_method",
-            "coppa_verification_ref",
-            "consent_third_party_disclosure",
-        ]
-    )
-    # Stamp the household so subsequent under-13 profiles inherit consent.
-    household = subject_profile.household
-    if not household.coppa_consent_at:
-        household.coppa_consent_at = now
-        household.coppa_consent_method = "stripe_charge"
-        household.save(update_fields=["coppa_consent_at", "coppa_consent_method"])
+    with transaction.atomic():
+        # Stamp the profile
+        subject_profile.coppa_consent_given = True
+        subject_profile.coppa_consent_date = now
+        subject_profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
+        subject_profile.coppa_verification_ref = payment_intent_id
+        subject_profile.consent_third_party_disclosure = bool(consent_third_party_disclosure)
+        subject_profile.save(
+            update_fields=[
+                "coppa_consent_given",
+                "coppa_consent_date",
+                "coppa_verification_method",
+                "coppa_verification_ref",
+                "consent_third_party_disclosure",
+            ]
+        )
+        # Stamp the household so subsequent under-13 profiles inherit consent.
+        household = subject_profile.household
+        if not household.coppa_consent_at:
+            household.coppa_consent_at = now
+            household.coppa_consent_method = "stripe_charge"
+            household.save(update_fields=["coppa_consent_at", "coppa_consent_method"])
 
-    # Audit
-    log_audit(
-        action=ConsentAuditEntry.Action.VPC_VERIFIED,
-        actor=actor,
-        subject_profile=subject_profile,
-        scope={
-            "method": "stripe_charge",
-            "payment_intent_id": payment_intent_id,
-            "refund_id": refund_id,
-            "refund_error": refund_error,
-            "consent_third_party_disclosure": bool(consent_third_party_disclosure),
-        },
-        ip=ip,
-        user_agent=user_agent,
-    )
-    log_audit(
-        action=ConsentAuditEntry.Action.CONSENT_GRANTED,
-        actor=actor,
-        subject_profile=subject_profile,
-        scope={
-            "method": "stripe_charge",
-            "privacy_policy_version": getattr(settings, "PRIVACY_POLICY_VERSION", "1.0.0"),
-        },
-        ip=ip,
-        user_agent=user_agent,
-    )
-    if consent_third_party_disclosure:
+        # Audit
         log_audit(
-            action=ConsentAuditEntry.Action.THIRD_PARTY_DISCLOSURE_CONSENT,
+            action=ConsentAuditEntry.Action.VPC_VERIFIED,
             actor=actor,
             subject_profile=subject_profile,
+            scope={
+                "method": "stripe_charge",
+                "payment_intent_id": payment_intent_id,
+                "refund_id": refund_id,
+                "refund_error": refund_error,
+                "consent_third_party_disclosure": bool(consent_third_party_disclosure),
+            },
             ip=ip,
             user_agent=user_agent,
         )
+        log_audit(
+            action=ConsentAuditEntry.Action.CONSENT_GRANTED,
+            actor=actor,
+            subject_profile=subject_profile,
+            scope={
+                "method": "stripe_charge",
+                "privacy_policy_version": getattr(settings, "PRIVACY_POLICY_VERSION", "1.0.0"),
+            },
+            ip=ip,
+            user_agent=user_agent,
+        )
+        if consent_third_party_disclosure:
+            log_audit(
+                action=ConsentAuditEntry.Action.THIRD_PARTY_DISCLOSURE_CONSENT,
+                actor=actor,
+                subject_profile=subject_profile,
+                ip=ip,
+                user_agent=user_agent,
+            )
 
     return subject_profile
 
@@ -535,13 +551,22 @@ def build_profile_export(profile: Profile) -> dict[str, Any]:
     return export
 
 
-@transaction.atomic
 def export_profile_data(
     *, actor, subject_profile: Profile, ip: str | None = None, user_agent: str = ""
 ) -> DataExportRequest:
+    """Build a parent-data-rights export of a profile.
+
+    COPPA audit-trail durability (P1): intentionally NOT `@transaction.atomic`.
+    The request row is created (PROCESSING) and, on a build failure, flipped to
+    FAILED in autocommit, so the FAILED record SURVIVES — a failed export must
+    leave server-side evidence it was attempted. Only the success finalization
+    (COMPLETED + payload + DATA_EXPORTED audit) is wrapped in its own atomic
+    block so those land all-or-nothing.
+    """
     if subject_profile.household.owner_id != actor.id:
         raise VPCError("You can only export your own household's profiles.")
 
+    # Autocommit — persists immediately, independent of the build outcome.
     request = DataExportRequest.objects.create(
         actor=actor,
         subject_profile=subject_profile,
@@ -549,24 +574,26 @@ def export_profile_data(
     )
     try:
         payload = build_profile_export(subject_profile)
+    except Exception as e:
+        logger.exception("Export failed for profile %s", subject_profile.id)
+        # Autocommit (outside any atomic) — the FAILED record is durable.
+        request.status = DataExportRequest.Status.FAILED
+        request.save(update_fields=["status"])
+        raise VPCError(f"Export failed: {e}") from e
+
+    with transaction.atomic():
         request.payload = payload
         request.status = DataExportRequest.Status.COMPLETED
         request.completed_at = datetime.now(UTC)
         request.save()
-    except Exception as e:
-        logger.exception("Export failed for profile %s", subject_profile.id)
-        request.status = DataExportRequest.Status.FAILED
-        request.save()
-        raise VPCError(f"Export failed: {e}") from e
-
-    log_audit(
-        action=ConsentAuditEntry.Action.DATA_EXPORTED,
-        actor=actor,
-        subject_profile=subject_profile,
-        scope={"export_request_id": str(request.id)},
-        ip=ip,
-        user_agent=user_agent,
-    )
+        log_audit(
+            action=ConsentAuditEntry.Action.DATA_EXPORTED,
+            actor=actor,
+            subject_profile=subject_profile,
+            scope={"export_request_id": str(request.id)},
+            ip=ip,
+            user_agent=user_agent,
+        )
     return request
 
 
