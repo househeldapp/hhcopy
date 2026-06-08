@@ -1,7 +1,7 @@
 import React from 'react';
-import { View, Image, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
 import { Colors, BorderRadius } from '../../constants';
-import { Text } from '../ui';
+import { CachedImage, Text } from '../ui';
 
 /**
  * Compact day cell for the month-view calendar.
@@ -109,7 +109,7 @@ export const DateCell: React.FC<DateCellProps> = ({
                 ]}
               >
                 {a.avatarUrl ? (
-                  <Image source={{ uri: a.avatarUrl }} style={styles.miniAvatarImage} />
+                  <CachedImage source={{ uri: a.avatarUrl }} style={styles.miniAvatarImage} />
                 ) : (
                   <Text style={styles.miniAvatarInitial}>{initial(a.name)}</Text>
                 )}

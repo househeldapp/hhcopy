@@ -6,8 +6,9 @@ from datetime import UTC, date, datetime, timedelta
 from django.conf import settings
 from django.core.files.storage import default_storage
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, Max, Min, Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -140,8 +141,28 @@ class ChoreViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         if not self.request.user.is_authenticated:
             return Chore.objects.none()
-        return Chore.objects.filter(household__owner=self.request.user).prefetch_related(
-            "checklist_items", "assignments"
+        # status_summary needs two per-chore signals (earliest upcoming due
+        # date, latest active due date). Annotate them as conditional
+        # aggregates so the property reads them off the row instead of firing
+        # 2-3 queries per chore (the audited N+1). assignments__profile is
+        # prefetched (ordered by ChoreAssignment.Meta.ordering) so the
+        # assignee-names branch hits no DB either. See status_summary.
+        today = timezone.now().date()
+        active = ~Q(instances__status=ChoreInstance.Status.APPROVED)
+        return (
+            Chore.objects.filter(household__owner=self.request.user)
+            .prefetch_related("checklist_items", "assignments__profile")
+            .annotate(
+                _next_upcoming_due=Min(
+                    "instances__due_date",
+                    filter=active & Q(instances__due_date__gte=today),
+                ),
+                _latest_active_due=Max("instances__due_date", filter=active),
+            )
+            # Explicit ordering: the aggregate annotation sets group_by, which
+            # makes QuerySet.ordered False (so DRF warns about unstable
+            # pagination) even though Meta.ordering still applies. Restate it.
+            .order_by("name")
         )
 
     def perform_create(self, serializer):
@@ -401,8 +422,12 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         if not self.request.user.is_authenticated:
             return ChoreInstance.objects.none()
-        qs = ChoreInstance.objects.filter(chore__household__owner=self.request.user).select_related(
-            "chore", "assigned_to", "approved_by"
+        qs = (
+            ChoreInstance.objects.filter(chore__household__owner=self.request.user)
+            .select_related("chore", "assigned_to", "approved_by")
+            # Serializer reads chore.checklist_items per row — prefetch it so the
+            # list doesn't fire 1 query per instance (audited N+1).
+            .prefetch_related("chore__checklist_items")
         )
 
         params = self.request.query_params

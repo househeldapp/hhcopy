@@ -2,6 +2,7 @@ export { Button } from './Button';
 export { TextInput } from './TextInput';
 export { Card } from './Card';
 export { Avatar } from './Avatar';
+export { CachedImage } from './CachedImage';
 export { Badge } from './Badge';
 export { IconButton } from './IconButton';
 export { ProgressRing } from './ProgressRing';

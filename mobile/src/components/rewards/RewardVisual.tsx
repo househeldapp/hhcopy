@@ -1,9 +1,9 @@
 import React from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { BorderRadius, Colors } from '../../constants';
-import { Text } from '../ui';
+import { CachedImage, Text } from '../ui';
 
 /**
  * QA-7 PR-C hotfix (Bug 1): a reward's visual — the custom uploaded image
@@ -30,7 +30,7 @@ export function RewardVisual({
 
   if (imageUrl) {
     return (
-      <Image
+      <CachedImage
         testID="reward-visual-image"
         source={{ uri: imageUrl }}
         style={[box, styles.image]}
