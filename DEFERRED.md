@@ -3,17 +3,20 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
-## 1.0.6 / next native-binary cut — consolidated manifest
+## Next-binary scope → see `RELEASE_1.0.6.md`
 
-Everything blocked on a **new native binary build** (cannot ship via OTA — see CLAUDE.md SDK policy). These lift together at the next TestFlight cut. The first three are pre-existing parks pulled into one list; the last two are new (added with the 1.0.5 welcome-decoration OTA crank).
+The next native-binary cut (SDK 54→56, Lottie native module, `expo-image`
+resize, integer build numbers, the flagship cartoon welcome + its art-asset
+dependency) is the **committed next-binary scope**, tracked in its own manifest:
+**`RELEASE_1.0.6.md`**. This file (`DEFERRED.md`) keeps the genuine
+someday-parks below; `RELEASE_1.0.6.md` is the shopping list for 1.0.6.
 
-| Item | Type | Needs | Detail |
-|---|---|---|---|
-| Expo SDK 54 → 56 upgrade | code | binary rebuild | Closes the bulk of the deferred mobile Expo-tree transitives (`@xmldom/xmldom`, `node-forge`, `lodash`, `ws`, `yaml`, `postcss`, …). See the dep-sweep section below. |
-| `expo-image` + `expo-image-manipulator` resize | code | binary rebuild | Photo-approvals cache stability + reward-image size. See "Photo Approvals cache stability" below. |
-| Integer build numbers (decouple from marketing version) | chore | binary rebuild | CFBundleVersion `1`, `2`, … instead of the dotted `1.0.x` scheme. See SPRINT_B_PLAN.md tech-debt note. |
-| **Lottie native module** (`lottie-react-native` + `lottie-ios`) | code | binary rebuild | Prerequisite for the real cartoon welcome below. Not currently in the dep graph — adding it is a native module, so it can only land in a binary build, never OTA. |
-| **Real cartoon welcome — FLAGSHIP** | code **+ ASSET** | binary rebuild **+ art** | Replace the OTA emoji-and-gradient `WelcomeDecor` (cranked to its playful ceiling in the 1.0.5 OTA) with a genuine cartoon illustration — a Lottie animation or an SVG illustration set on `/(setup)/welcome`. **⚠ Content dependency, not just code:** needs a design ASSET sourced first — either a LottieFiles pick (license-checked) or commissioned art. **Flag for Bryson / Richard to source the asset** before this can be built. If SVG (static) is chosen instead of Lottie, the Lottie row above is not required; if Lottie (animated) is chosen, both rows ship together. |
+Two of the parks below are referenced from that manifest because they're
+candidates to ride (or coordinate with) the cut: the **dependency sweep**
+(SDK 54→56 closes most of it) and the **Photo Approvals cache stability**
+(`expo-image` resize). The **compliance failure-audit** P1 is listed there as a
+coordination candidate — though it's backend/OTA-able and need not wait for the
+binary.
 
 ## Stripe live-mode keys (deferred until production launch)
 
