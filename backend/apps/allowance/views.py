@@ -170,7 +170,9 @@ class PointAdjustmentViewSet(viewsets.ModelViewSet):
         return super().get_permissions()
 
     def get_queryset(self):
-        qs = PointAdjustment.objects.filter(profile__household__owner=self.request.user)
+        # Serializer reads profile.name per row — select_related the profile FK
+        # so the list doesn't fire 1 query per adjustment (N+1).
+        qs = PointAdjustment.objects.filter(profile__household__owner=self.request.user).select_related("profile")
         if profile_id := self.request.query_params.get("profile"):
             qs = qs.filter(profile_id=profile_id)
         return qs

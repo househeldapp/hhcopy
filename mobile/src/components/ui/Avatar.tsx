@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Image, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { Colors, Typography, BorderRadius } from '../../constants';
+import { CachedImage } from './CachedImage';
 
 type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
@@ -48,7 +49,7 @@ export const Avatar: React.FC<AvatarProps> = ({ name, imageUrl, size = 'md', bac
 
   if (imageUrl) {
     return (
-      <Image
+      <CachedImage
         source={{ uri: imageUrl }}
         style={[
           styles.base,

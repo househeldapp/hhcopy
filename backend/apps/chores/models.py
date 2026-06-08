@@ -1,12 +1,21 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
+from typing import TYPE_CHECKING
 
 from django.db import models
 from django.utils import timezone
 
 
 class Chore(models.Model):
+    if TYPE_CHECKING:
+        # Optional per-chore signals annotated by ChoreViewSet.get_queryset and
+        # consumed by status_summary (the N+1 fix). Absent on un-annotated
+        # instances — status_summary guards with hasattr before reading them.
+        _next_upcoming_due: date | None
+        _latest_active_due: date | None
+
     class ScheduleType(models.TextChoices):
         RECURRING = "recurring", "Recurring"
         ON_REQUEST = "on_request", "On Request"
@@ -127,30 +136,51 @@ class Chore(models.Model):
             return None
 
         today = timezone.now().date()
-        # Cheapest first: find the next upcoming instance.
-        next_upcoming = (
-            self.instances.filter(due_date__gte=today)
-            .exclude(status=ChoreInstance.Status.APPROVED)
-            .order_by("due_date")
-            .first()
-        )
-        if next_upcoming:
+
+        # Prefer the queryset-annotated date signals (set by
+        # ChoreViewSet.get_queryset) to avoid per-chore queries on the list
+        # endpoint. Fall back to live queries when the property is accessed on
+        # a non-annotated instance (retrieve, admin, shell) so it stays correct
+        # standalone.
+        # hasattr distinguishes "annotated" from a legitimately-None annotated
+        # value (a chore with no instances).
+        if hasattr(self, "_next_upcoming_due"):
+            next_upcoming_due = self._next_upcoming_due
+            latest_active_due = self._latest_active_due
+        else:
+            next_upcoming_due = (
+                self.instances.filter(due_date__gte=today)
+                .exclude(status=ChoreInstance.Status.APPROVED)
+                .order_by("due_date")
+                .values_list("due_date", flat=True)
+                .first()
+            )
+            latest_active_due = (
+                self.instances.exclude(status=ChoreInstance.Status.APPROVED)
+                .order_by("-due_date")
+                .values_list("due_date", flat=True)
+                .first()
+            )
+
+        if next_upcoming_due:
             return {
                 "state": "upcoming",
-                "days_to_due": (next_upcoming.due_date - today).days,
+                "days_to_due": (next_upcoming_due - today).days,
             }
 
         # No future instance. If assignees exist, the chore is healthy
         # (Bryson State A) — they'll get the next cron-generated instance.
-        assignee_names = [a.profile.name for a in self.assignments.all().order_by("rotation_order")]
+        # `assignments.all()` is already rotation_order-ordered by
+        # ChoreAssignment.Meta.ordering; do NOT re-.order_by() here — that
+        # discards the prefetched cache and re-queries per chore.
+        assignee_names = [a.profile.name for a in self.assignments.all()]
         if assignee_names:
             return {"state": "assigned", "assignee_names": assignee_names}
 
         # No future instance + no assignees → overdue with no plan.
         # Count from the latest past active instance's due_date, falling
         # back to the chore's own created_at for never-fired chores.
-        latest_active = self.instances.exclude(status=ChoreInstance.Status.APPROVED).order_by("-due_date").first()
-        anchor = latest_active.due_date if latest_active else self.created_at.date()
+        anchor = latest_active_due if latest_active_due else self.created_at.date()
         return {
             "state": "needs_assignment",
             "days_overdue": max(0, (today - anchor).days),

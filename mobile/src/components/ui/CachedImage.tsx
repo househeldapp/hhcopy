@@ -31,7 +31,9 @@ export function CachedImage({ source, ...rest }: Props) {
         ? (source as { uri?: string }).uri
         : undefined;
     const expoSource = uri ? { uri, cacheKey: uri.split('?')[0] } : source;
-    return <ExpoImage source={expoSource} cachePolicy="disk" {...(rest as object)} />;
+    // memory-disk: high-churn surfaces (avatars re-rendering on every list
+    // scroll) hit the in-memory tier instead of re-decoding from disk.
+    return <ExpoImage source={expoSource} cachePolicy="memory-disk" {...(rest as object)} />;
   }
   return <RNImage source={source} {...rest} />;
 }

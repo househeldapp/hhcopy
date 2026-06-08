@@ -33,7 +33,10 @@ if (sentryDsn && !sentryDsn.includes('...')) {
     // dev doesn't fill the production Sentry project.
     environment: process.env.EXPO_PUBLIC_ENV ?? 'development',
     release: Constants.expoConfig?.version,
-    tracesSampleRate: 1.0,
+    // PR-PERF-1: 100% tracing in production burns quota + per-transaction
+    // instrumentation overhead on every session. Sample prod at 10%; keep
+    // full tracing in dev/preview where volume is low and traces are useful.
+    tracesSampleRate: process.env.EXPO_PUBLIC_ENV === 'production' ? 0.1 : 1.0,
     sendDefaultPii: false,
     // PII redaction — keep in sync with backend/config/sentry_scrub.py.
     beforeSend: scrubSentryEvent,

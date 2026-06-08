@@ -3,6 +3,21 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## Next-binary scope → see `RELEASE_1.0.6.md`
+
+The next native-binary cut (SDK 54→56, Lottie native module, `expo-image`
+resize, integer build numbers, the flagship cartoon welcome + its art-asset
+dependency) is the **committed next-binary scope**, tracked in its own manifest:
+**`RELEASE_1.0.6.md`**. This file (`DEFERRED.md`) keeps the genuine
+someday-parks below; `RELEASE_1.0.6.md` is the shopping list for 1.0.6.
+
+Two of the parks below are referenced from that manifest because they're
+candidates to ride (or coordinate with) the cut: the **dependency sweep**
+(SDK 54→56 closes most of it) and the **Photo Approvals cache stability**
+(`expo-image` resize). The **compliance failure-audit** P1 is listed there as a
+coordination candidate — though it's backend/OTA-able and need not wait for the
+binary.
+
 ## Stripe live-mode keys (deferred until production launch)
 
 Test-mode keys were configured on 2026-05-22 across all three runtime surfaces in preparation for the Phase 3 setup-first onboarding sprint:

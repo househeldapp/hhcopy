@@ -1,4 +1,5 @@
 import { api } from './api';
+import { resizeForUpload } from './photos';
 
 // Backend DTOs
 interface ApiReward {
@@ -123,14 +124,19 @@ async function getAll<T>(path: string, params?: Record<string, string>): Promise
  * QA-7 PR-C: upload a locally-picked reward image to the backend, which
  * stores it in private Bucketeer S3 and returns an opaque KEY. Mirrors
  * services/photos.ts uploadPhoto (chore-completion photos). Callers persist
- * the KEY in Reward.imageKey; the serializer signs it on read. A-lite: no
- * native image-processing module — expo-image-picker's quality param
- * compresses at capture (already in the binary), so this is OTA-safe.
+ * the KEY in Reward.imageKey; the serializer signs it on read.
+ *
+ * PR-PERF-1: downscale to 1080px/0.8 before upload via resizeForUpload —
+ * GUARDED, so it runs the native resize on 1.0.5+ and passes the original
+ * through on the 1.0.4 binary (OTA-safe). Previously the picker's capture-time
+ * `quality` compressed but never downscaled, so library photos uploaded at
+ * full sensor resolution for a <=160px display.
  */
 export async function uploadRewardImage(localUri: string): Promise<string> {
+  const uploadUri = await resizeForUpload(localUri);
   const form = new FormData();
   form.append('image', {
-    uri: localUri,
+    uri: uploadUri,
     name: 'reward-image.jpg',
     type: 'image/jpeg',
   } as unknown as Blob);
