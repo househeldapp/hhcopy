@@ -35,27 +35,29 @@ import { choreTemplates, type ChoreTemplate } from '../../src/mocks/choreTemplat
 import type { SetupChore } from '../../src/services/setup';
 import { useSetupStore } from '../../src/stores';
 
-const ALL_TEMPLATES: { category: string; template: ChoreTemplate }[] = Object.entries(
-  choreTemplates
-).flatMap(([category, presets]) => presets.map(template => ({ category, template })));
-
 function templateToDraft(template: ChoreTemplate): SetupChoreDraft {
+  const isOnRequest = template.defaultScheduleType === 'on_request';
   return {
     name: template.name,
     icon: template.icon,
+    description: template.description,
     effort_level: template.suggestedEffort,
-    // QA-3 Item 3: carry the template's suggested points through instead
-    // of a hardcoded 5; the editor's PointStepper lets the parent adjust.
-    // requires_approval follows points > 0 (mirrors the in-app editor),
-    // finalized in SetupChoreEditor.handleSave on save.
+    // QA-3 Item 3: carry the template's suggested points through; the editor's
+    // PointStepper lets the parent adjust. requires_approval follows points > 0
+    // (mirrors the in-app editor), finalized in SetupChoreEditor.handleSave.
     reward_points: template.suggestedPoints,
     requires_photo: false,
     requires_approval: template.suggestedPoints > 0,
-    schedule_type: template.defaultScheduleType ?? 'recurring',
-    // Blank schedule by default per spec Item 2(e). User must pick
-    // pattern + days in the editor before Save accepts.
-    recurrence_pattern: template.defaultScheduleType === 'on_request' ? '' : 'weekly',
-    recurrence_days: [],
+    schedule_type: isOnRequest ? 'on_request' : 'recurring',
+    // Bryson catalog: the preset now carries its FULL default schedule, so the
+    // editor opens pre-filled (no blank pick required). recurrenceDays use the
+    // JS Sun=0 convention — see choreTemplates.ts.
+    recurrence_pattern: isOnRequest ? '' : (template.recurrencePattern ?? 'weekly'),
+    recurrence_days: template.recurrenceDays ?? [],
+    monthly_days: template.monthlyDays ?? [],
+    monthly_rules: template.monthlyRules ?? [],
+    recurrence_interval: template.recurrenceInterval ?? 1,
+    reminder_interval: isOnRequest ? (template.reminderInterval ?? 'weekly') : undefined,
     room: template.room,
     category: template.category,
   };
@@ -72,11 +74,17 @@ export default function SetupChores() {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
 
-  // Suggested = templates that aren't already in setupStore.chores
-  // (matched by name).
-  const suggested = useMemo(() => {
+  // Suggestions grouped by Bryson's category titles. Each category renders as
+  // its own titled section; categories whose presets are all already added are
+  // skipped (no empty headers). Dedupe is by name (matches setupStore.chores).
+  const suggestedByCategory = useMemo(() => {
     const addedNames = new Set(chores.map(c => c.name));
-    return ALL_TEMPLATES.filter(({ template }) => !addedNames.has(template.name));
+    return Object.entries(choreTemplates)
+      .map(([category, templates]) => ({
+        category,
+        templates: templates.filter(t => !addedNames.has(t.name)),
+      }))
+      .filter(group => group.templates.length > 0);
   }, [chores]);
 
   const openEditorForExisting = useCallback(
@@ -220,14 +228,13 @@ export default function SetupChores() {
           </View>
         ) : null}
 
+        {/* QA-3 Item 2: blank-slate entry — its own row above the category
+            sections. Dashed outline + primary "+" so it reads as "create". */}
         <View style={styles.section}>
           <Text variant="caption" color={Colors.textSecondary} style={styles.sectionLabel}>
-            Suggested
+            Add a chore
           </Text>
           <View style={styles.grid}>
-            {/* QA-3 Item 2: blank-slate entry. Dashed outline + primary
-                "+" so it reads as "create", visually distinct from the
-                solid preset cards beside it. Always first in the grid. */}
             <Pressable
               style={styles.createCard}
               onPress={openEditorForBlank}
@@ -245,27 +252,38 @@ export default function SetupChores() {
                 Create your own
               </Text>
             </Pressable>
-            {suggested.map(({ template }) => (
-              <Pressable
-                key={template.name}
-                style={styles.presetCard}
-                onPress={() => openEditorForPreset(template)}
-                accessibilityRole="button"
-                accessibilityLabel={`Add ${template.name}`}
-              >
-                <EmojiIcon
-                  emoji={template.icon || '📋'}
-                  size="md"
-                  containerBg={Colors.emojiTintNeutral}
-                  containerRadius="md"
-                />
-                <Text variant="caption" numberOfLines={2} style={styles.cardLabel}>
-                  {template.name}
-                </Text>
-              </Pressable>
-            ))}
           </View>
         </View>
+
+        {/* Suggestions grouped by category — one titled section per category. */}
+        {suggestedByCategory.map(({ category, templates }) => (
+          <View key={category} style={styles.section}>
+            <Text variant="caption" color={Colors.textSecondary} style={styles.sectionLabel}>
+              {category}
+            </Text>
+            <View style={styles.grid}>
+              {templates.map(template => (
+                <Pressable
+                  key={template.name}
+                  style={styles.presetCard}
+                  onPress={() => openEditorForPreset(template)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Add ${template.name}`}
+                >
+                  <EmojiIcon
+                    emoji={template.icon || '📋'}
+                    size="md"
+                    containerBg={Colors.emojiTintNeutral}
+                    containerRadius="md"
+                  />
+                  <Text variant="caption" numberOfLines={2} style={styles.cardLabel}>
+                    {template.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ))}
       </ScrollView>
 
       <View style={styles.cta}>

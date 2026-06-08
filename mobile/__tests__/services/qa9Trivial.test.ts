@@ -10,14 +10,17 @@ describe('QA-9 #12 — preset catalog', () => {
     .flat()
     .map(t => t.name);
 
-  it('splits Walk Dog / Feed Pet into AM/PM and adds Change Kitty Litter', () => {
+  // Bryson catalog overhaul: the AM/PM splits persist; "Change Kitty Litter"
+  // was superseded by Bryson's "Scoop Litter Box" / "Empty Litter Box".
+  it('splits Walk Dog / Feed Pet into AM/PM and has litter-box chores', () => {
     expect(names).toEqual(
       expect.arrayContaining([
         'Walk Dog (AM)',
         'Walk Dog (PM)',
         'Feed Pet (AM)',
         'Feed Pet (PM)',
-        'Change Kitty Litter',
+        'Scoop Litter Box',
+        'Empty Litter Box',
       ])
     );
   });
