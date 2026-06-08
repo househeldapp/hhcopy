@@ -38,6 +38,7 @@ from apps.chores.models import ChecklistItem, Chore, ChoreAssignment, ChoreInsta
 from apps.gamification.models import BadgeAward, ChoreProgress, XPTransaction
 from apps.notifications.models import Notification
 from apps.rewards.models import Redemption, Reward
+from apps.scheduling.recurrence import js_weekday, matches_custom_rules
 from apps.subscriptions.models import HouseholdSubscription
 from apps.users.models import Household, Profile, User
 
@@ -435,7 +436,8 @@ def _chore_applies_on(chore: Chore, d: date) -> bool:
     if pat == Chore.RecurrencePattern.DAILY:
         return True
     if pat == Chore.RecurrencePattern.WEEKLY:
-        if d.weekday() not in (chore.recurrence_days or []):
+        # js_weekday: recurrence_days are JS (Sun=0), not Python (Mon=0).
+        if js_weekday(d) not in (chore.recurrence_days or []):
             return False
         interval = max(1, chore.recurrence_interval or 1)
         if interval == 1:
@@ -453,13 +455,8 @@ def _chore_applies_on(chore: Chore, d: date) -> bool:
         months_since = (d.year - anchor.year) * 12 + (d.month - anchor.month)
         return months_since % interval == 0
     if pat == Chore.RecurrencePattern.CUSTOM:
-        for rule in chore.monthly_rules or []:
-            if d.weekday() != rule["dayOfWeek"]:
-                continue
-            nth = (d.day - 1) // 7 + 1
-            if nth == rule["ordinal"]:
-                return True
-        return False
+        # Shared evaluator — JS weekday convention + ordinal -1 ("Last") support.
+        return matches_custom_rules(d, chore.monthly_rules)
     return False
 
 

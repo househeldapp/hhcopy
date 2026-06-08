@@ -18,6 +18,25 @@ from datetime import date
 from typing import Any
 
 
+def js_weekday(target: date) -> int:
+    """Day-of-week in the **JS `getDay()` convention: Sun=0 … Sat=6**.
+
+    This is the convention the mobile UI stores in chores' `recurrence_days`
+    and in chores'/allowance's custom-rule `dayOfWeek` — the pickers index
+    Sun-first arrays (`['Sun','Mon',…]`) and send the index verbatim, and the
+    mobile schedule preview reads it back with date-fns `getDay()`. The
+    evaluator MUST match that, so weekday comparisons go through here.
+
+    Python's `date.weekday()` is Mon=0…Sun=6; `isoweekday() % 7` remaps to
+    Sun=0…Sat=6.
+
+    NOTE: `AllowanceConfig.day_of_week` (the WEEKLY-payment field) is a
+    SEPARATE mechanism on the **Python Mon=0** convention (its mobile picker is
+    Monday-first) and is NOT evaluated here — do not route it through this.
+    """
+    return target.isoweekday() % 7
+
+
 def is_last_weekday_of_month(target: date) -> bool:
     """True if `target` is the LAST occurrence of its weekday in its month —
     i.e. adding 7 days would roll into the next month.
@@ -55,12 +74,14 @@ def matches_monthly_days(target: date, monthly_days: list[int] | None) -> bool:
 
 def matches_custom_rules(target: date, rules: list[dict[str, Any]] | None) -> bool:
     """True if `target` satisfies any rule of the form
-    `{"ordinal": 1..5 | -1, "dayOfWeek": 0..6}` — e.g. {"ordinal": 2, "dayOfWeek": 1}
-    means the 2nd Tuesday of the month. `ordinal: -1` means the LAST occurrence
+    `{"ordinal": 1..5 | -1, "dayOfWeek": 0..6}` — e.g. {"ordinal": 1, "dayOfWeek": 2}
+    means the 1st Tuesday of the month. `ordinal: -1` means the LAST occurrence
     of that weekday (resolves to the 4th or 5th depending on the month).
 
-    Used by chores' `monthly_rules` and allowance's `custom_rules`. Rules
-    missing either key are skipped silently. Empty/missing list → False.
+    `dayOfWeek` is the **JS convention (Sun=0 … Sat=6)** — see `js_weekday()`.
+    Used by chores' `monthly_rules` and allowance's `custom_rules` (one shared
+    evaluator → this fix corrects both). Rules missing either key are skipped
+    silently. Empty/missing list → False.
     """
     if not rules:
         return False
@@ -69,7 +90,7 @@ def matches_custom_rules(target: date, rules: list[dict[str, Any]] | None) -> bo
         dow = rule.get("dayOfWeek")
         if dow is None or ordinal is None:
             continue
-        if target.weekday() != dow:
+        if js_weekday(target) != dow:
             continue
         if ordinal == -1:
             if is_last_weekday_of_month(target):
