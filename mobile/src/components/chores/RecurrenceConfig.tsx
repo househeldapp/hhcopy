@@ -46,7 +46,9 @@ const ORDINALS = [
   { value: 2, label: '2nd' },
   { value: 3, label: '3rd' },
   { value: 4, label: '4th' },
-  { value: 5, label: 'Last' },
+  // "Last" is ordinal -1 — a true last-occurrence (resolves to the 4th or 5th
+  // per month). Was 5, which silently never fired in a 4-occurrence month.
+  { value: -1, label: 'Last' },
 ];
 const DAY_NAMES_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_NAMES_FULL = [
@@ -58,7 +60,13 @@ const DAY_NAMES_FULL = [
   'Friday',
   'Saturday',
 ];
-const ORDINAL_LABELS = ['1st', '2nd', '3rd', '4th', 'Last'];
+const ORDINAL_LABELS = ['1st', '2nd', '3rd', '4th'];
+
+// Map a stored ordinal to its chip label. -1 = "Last"; 5 is treated as "Last"
+// too for any legacy/in-flight data not yet remapped by the migration.
+function ordinalLabel(ordinal: number): string {
+  return ordinal === -1 || ordinal === 5 ? 'Last' : (ORDINAL_LABELS[ordinal - 1] ?? '');
+}
 
 function getOrdinalSuffix(n: number): string {
   if (n >= 11 && n <= 13) return `${n}th`;
@@ -399,7 +407,7 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
               {monthlyRules.map((rule, idx) => (
                 <View key={`${rule.ordinal}-${rule.dayOfWeek}`} style={styles.ruleChip}>
                   <Text variant="bodySmall" weight="medium" color={Colors.white}>
-                    {ORDINAL_LABELS[rule.ordinal - 1]} {DAY_NAMES_FULL[rule.dayOfWeek]}
+                    {ordinalLabel(rule.ordinal)} {DAY_NAMES_FULL[rule.dayOfWeek]}
                   </Text>
                   <Pressable
                     onPress={() => removeCustomRule(idx)}
@@ -483,7 +491,7 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
             {monthlyRules.length > 0 && (
               <Text variant="bodySmall" color={Colors.textTertiary} style={styles.previewText}>
                 {monthlyRules
-                  .map(r => `${ORDINAL_LABELS[r.ordinal - 1]} ${DAY_NAMES_FULL[r.dayOfWeek]}`)
+                  .map(r => `${ordinalLabel(r.ordinal)} ${DAY_NAMES_FULL[r.dayOfWeek]}`)
                   .join(' and ')}{' '}
                 of every month
               </Text>

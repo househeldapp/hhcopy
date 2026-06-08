@@ -22,9 +22,16 @@ const ORDINALS = [
   { value: 2, label: '2nd' },
   { value: 3, label: '3rd' },
   { value: 4, label: '4th' },
-  { value: 5, label: 'Last' },
+  // "Last" is ordinal -1 — a true last-occurrence (resolves to the 4th or 5th
+  // per month). Was 5, which silently never fired in a 4-occurrence month.
+  { value: -1, label: 'Last' },
 ];
-const ORDINAL_LABELS = ['1st', '2nd', '3rd', '4th', 'Last'];
+const ORDINAL_LABELS = ['1st', '2nd', '3rd', '4th'];
+
+// -1 = "Last"; 5 treated as "Last" too for legacy/in-flight data.
+function ordinalLabel(ordinal: number): string {
+  return ordinal === -1 || ordinal === 5 ? 'Last' : (ORDINAL_LABELS[ordinal - 1] ?? '');
+}
 const DAY_NAMES_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_NAMES_FULL = [
   'Sunday',
@@ -63,7 +70,7 @@ export function AllowanceCustomRules({ value, onChange }: AllowanceCustomRulesPr
           {value.map((rule, idx) => (
             <View key={`${rule.ordinal}-${rule.dayOfWeek}`} style={styles.ruleChip}>
               <Text style={styles.ruleChipText}>
-                {ORDINAL_LABELS[rule.ordinal - 1]} {DAY_NAMES_FULL[rule.dayOfWeek]}
+                {ordinalLabel(rule.ordinal)} {DAY_NAMES_FULL[rule.dayOfWeek]}
               </Text>
               <Pressable
                 onPress={() => removeCustomRule(idx)}
@@ -127,7 +134,7 @@ export function AllowanceCustomRules({ value, onChange }: AllowanceCustomRulesPr
       {value.length > 0 && (
         <Text style={styles.previewText}>
           {value
-            .map(r => `${ORDINAL_LABELS[r.ordinal - 1]} ${DAY_NAMES_FULL[r.dayOfWeek]}`)
+            .map(r => `${ordinalLabel(r.ordinal)} ${DAY_NAMES_FULL[r.dayOfWeek]}`)
             .join(' and ')}{' '}
           of every month
         </Text>

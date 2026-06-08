@@ -13,8 +13,22 @@ This module is **not** a Django app — it's a plain Python package under
 
 from __future__ import annotations
 
+import calendar
 from datetime import date
 from typing import Any
+
+
+def is_last_weekday_of_month(target: date) -> bool:
+    """True if `target` is the LAST occurrence of its weekday in its month —
+    i.e. adding 7 days would roll into the next month.
+
+    This is what `ordinal: -1` ("Last") means. It correctly resolves to the
+    4th occurrence in a 4-occurrence month and the 5th in a 5-occurrence month,
+    fixing the old behaviour where a fixed `ordinal: 5` silently never fired in
+    a 4-occurrence month.
+    """
+    days_in_month = calendar.monthrange(target.year, target.month)[1]
+    return target.day + 7 > days_in_month
 
 
 def ordinal_of_weekday(target: date) -> int:
@@ -41,8 +55,9 @@ def matches_monthly_days(target: date, monthly_days: list[int] | None) -> bool:
 
 def matches_custom_rules(target: date, rules: list[dict[str, Any]] | None) -> bool:
     """True if `target` satisfies any rule of the form
-    `{"ordinal": 1..5, "dayOfWeek": 0..6}` — e.g. {"ordinal": 2, "dayOfWeek": 1}
-    means the 2nd Tuesday of the month.
+    `{"ordinal": 1..5 | -1, "dayOfWeek": 0..6}` — e.g. {"ordinal": 2, "dayOfWeek": 1}
+    means the 2nd Tuesday of the month. `ordinal: -1` means the LAST occurrence
+    of that weekday (resolves to the 4th or 5th depending on the month).
 
     Used by chores' `monthly_rules` and allowance's `custom_rules`. Rules
     missing either key are skipped silently. Empty/missing list → False.
@@ -54,6 +69,11 @@ def matches_custom_rules(target: date, rules: list[dict[str, Any]] | None) -> bo
         dow = rule.get("dayOfWeek")
         if dow is None or ordinal is None:
             continue
-        if target.weekday() == dow and ordinal_of_weekday(target) == ordinal:
+        if target.weekday() != dow:
+            continue
+        if ordinal == -1:
+            if is_last_weekday_of_month(target):
+                return True
+        elif ordinal_of_weekday(target) == ordinal:
             return True
     return False
