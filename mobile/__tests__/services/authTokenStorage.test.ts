@@ -1,0 +1,68 @@
+/**
+ * T-1 Phase B (Mobile P1) — auth service token storage (login/logout).
+ *
+ * login persists the token pair; logout posts the refresh for server-side
+ * blacklist (best-effort) and ALWAYS clears both the JWT pair and the admin
+ * context token locally — even when the server call fails or there is no
+ * refresh token. 0% covered.
+ */
+jest.mock('../../src/services/api', () => ({
+  api: { post: jest.fn(), get: jest.fn() },
+  setTokens: jest.fn(() => Promise.resolve()),
+  clearTokens: jest.fn(() => Promise.resolve()),
+  getRefreshToken: jest.fn(() => Promise.resolve(null)),
+}));
+
+jest.mock('../../src/services/adminToken', () => ({
+  setAdminToken: jest.fn(() => Promise.resolve()),
+  clearAdminToken: jest.fn(() => Promise.resolve()),
+}));
+
+import { login, logout } from '../../src/services/auth';
+import { api, setTokens, clearTokens, getRefreshToken } from '../../src/services/api';
+import { clearAdminToken } from '../../src/services/adminToken';
+
+const mockedPost = api.post as jest.Mock;
+const mockedGetRefresh = getRefreshToken as jest.Mock;
+
+beforeEach(() => jest.clearAllMocks());
+
+describe('auth.login', () => {
+  it('posts credentials and persists the returned token pair', async () => {
+    mockedPost.mockResolvedValue({ data: { access: 'acc', refresh: 'ref', user: { id: 'u1' } } });
+    const result = await login('p@example.com', 'pw');
+    expect(mockedPost).toHaveBeenCalledWith('/auth/login/', {
+      email: 'p@example.com',
+      password: 'pw',
+    });
+    expect(setTokens).toHaveBeenCalledWith('acc', 'ref');
+    expect(result.user.id).toBe('u1');
+  });
+});
+
+describe('auth.logout', () => {
+  it('blacklists the refresh server-side then clears JWT + admin tokens', async () => {
+    mockedGetRefresh.mockResolvedValue('ref');
+    mockedPost.mockResolvedValue({ data: {} });
+    await logout();
+    expect(mockedPost).toHaveBeenCalledWith('/auth/logout/', { refresh: 'ref' });
+    expect(clearTokens).toHaveBeenCalled();
+    expect(clearAdminToken).toHaveBeenCalled();
+  });
+
+  it('still clears local tokens when the server logout call fails (best-effort)', async () => {
+    mockedGetRefresh.mockResolvedValue('ref');
+    mockedPost.mockRejectedValue(new Error('network'));
+    await expect(logout()).resolves.toBeUndefined();
+    expect(clearTokens).toHaveBeenCalled();
+    expect(clearAdminToken).toHaveBeenCalled();
+  });
+
+  it('skips the server call when there is no refresh token but still clears locally', async () => {
+    mockedGetRefresh.mockResolvedValue(null);
+    await logout();
+    expect(mockedPost).not.toHaveBeenCalled();
+    expect(clearTokens).toHaveBeenCalled();
+    expect(clearAdminToken).toHaveBeenCalled();
+  });
+});
