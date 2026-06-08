@@ -1,7 +1,8 @@
 /**
- * QA-10 #1 — decorative-only welcome background (hybrid concept B: soft
- * gradient + geometric accents + low-opacity playful emoji). Must not block
- * the CTAs (pointerEvents none) and must not disturb the existing copy.
+ * QA-10 #1 — decorative-only welcome background. Playful crank (1.0.5 OTA):
+ * full-size/full-opacity emoji characters + springy motion + bolder warm
+ * gradient. Must not block the CTAs (pointerEvents none) and must not disturb
+ * the existing copy.
  */
 import { render, screen } from '@testing-library/react-native';
 
@@ -13,9 +14,9 @@ describe('WelcomeDecor (QA-10 #1)', () => {
     render(<WelcomeDecor />);
     // Emoji are accessibilityElementsHidden (decorative), so include hidden.
     const opts = { includeHiddenElements: true };
-    expect(screen.getByText('🏠', opts)).toBeTruthy();
-    expect(screen.getByText('⭐', opts)).toBeTruthy();
-    expect(screen.getByText('🎁', opts)).toBeTruthy();
+    for (const emoji of ['🏠', '⭐', '🎁', '🎉', '🚀', '✨']) {
+      expect(screen.getByText(emoji, opts)).toBeTruthy();
+    }
   });
 
   it('is a non-interactive decorative layer (cannot block the CTAs)', () => {

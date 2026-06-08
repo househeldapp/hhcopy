@@ -3,6 +3,18 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## 1.0.6 / next native-binary cut — consolidated manifest
+
+Everything blocked on a **new native binary build** (cannot ship via OTA — see CLAUDE.md SDK policy). These lift together at the next TestFlight cut. The first three are pre-existing parks pulled into one list; the last two are new (added with the 1.0.5 welcome-decoration OTA crank).
+
+| Item | Type | Needs | Detail |
+|---|---|---|---|
+| Expo SDK 54 → 56 upgrade | code | binary rebuild | Closes the bulk of the deferred mobile Expo-tree transitives (`@xmldom/xmldom`, `node-forge`, `lodash`, `ws`, `yaml`, `postcss`, …). See the dep-sweep section below. |
+| `expo-image` + `expo-image-manipulator` resize | code | binary rebuild | Photo-approvals cache stability + reward-image size. See "Photo Approvals cache stability" below. |
+| Integer build numbers (decouple from marketing version) | chore | binary rebuild | CFBundleVersion `1`, `2`, … instead of the dotted `1.0.x` scheme. See SPRINT_B_PLAN.md tech-debt note. |
+| **Lottie native module** (`lottie-react-native` + `lottie-ios`) | code | binary rebuild | Prerequisite for the real cartoon welcome below. Not currently in the dep graph — adding it is a native module, so it can only land in a binary build, never OTA. |
+| **Real cartoon welcome — FLAGSHIP** | code **+ ASSET** | binary rebuild **+ art** | Replace the OTA emoji-and-gradient `WelcomeDecor` (cranked to its playful ceiling in the 1.0.5 OTA) with a genuine cartoon illustration — a Lottie animation or an SVG illustration set on `/(setup)/welcome`. **⚠ Content dependency, not just code:** needs a design ASSET sourced first — either a LottieFiles pick (license-checked) or commissioned art. **Flag for Bryson / Richard to source the asset** before this can be built. If SVG (static) is chosen instead of Lottie, the Lottie row above is not required; if Lottie (animated) is chosen, both rows ship together. |
+
 ## Stripe live-mode keys (deferred until production launch)
 
 Test-mode keys were configured on 2026-05-22 across all three runtime surfaces in preparation for the Phase 3 setup-first onboarding sprint:
