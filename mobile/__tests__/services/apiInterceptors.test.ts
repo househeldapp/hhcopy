@@ -1,0 +1,268 @@
+/**
+ * T-1 Phase B (Mobile P0) — api.ts response/request interceptor coverage.
+ *
+ * These three response interceptors are the app's auth/entitlement
+ * gatekeepers and had 0% coverage:
+ *   - 401 → single-flight access-token refresh + one retry
+ *   - 403 `admin_token_required` → PIN re-prompt + retry (vs generic 403)
+ *   - 402 `subscription_lapsed` → flip the global entitlement flag
+ *
+ * axios is mocked so the interceptor handler functions registered at module
+ * load are captured and driven directly with synthetic Axios errors — the
+ * real network adapter never runs (and crashes under jest anyway).
+ */
+import * as SecureStore from 'expo-secure-store';
+
+// Capture every handler api.ts registers at import. The captured state lives
+// INSIDE the factory (jest.mock is hoisted above the import-requires, so any
+// outer `const` would still be in the TDZ when the factory first runs) and is
+// retrieved in the test body via jest.requireMock.
+jest.mock('axios', () => {
+  const responseHandlers: {
+    onFulfilled?: (r: unknown) => unknown;
+    onRejected?: (e: unknown) => unknown;
+  }[] = [];
+  const requestHandlers: ((c: unknown) => unknown)[] = [];
+  const instanceRequest = jest.fn(() => Promise.resolve({ data: 'retried' }));
+  const topPost = jest.fn();
+  const instance = {
+    interceptors: {
+      request: { use: (f: (c: unknown) => unknown) => requestHandlers.push(f) },
+      response: {
+        use: (onFulfilled: (r: unknown) => unknown, onRejected: (e: unknown) => unknown) =>
+          responseHandlers.push({ onFulfilled, onRejected }),
+      },
+    },
+    request: instanceRequest,
+    get: jest.fn(),
+    post: jest.fn(),
+    put: jest.fn(),
+    patch: jest.fn(),
+    delete: jest.fn(),
+    defaults: { headers: { common: {} } },
+  };
+  const isAxiosError = (e: unknown) => !!(e as { isAxiosError?: boolean })?.isAxiosError;
+  return {
+    __esModule: true,
+    default: { create: () => instance, post: topPost, isAxiosError },
+    create: () => instance,
+    post: topPost,
+    isAxiosError,
+    __responseHandlers: responseHandlers,
+    __requestHandlers: requestHandlers,
+    __instanceRequest: instanceRequest,
+    __topPost: topPost,
+  };
+});
+
+// adminToken touches SecureStore + clock; stub it so we assert the calls.
+const mockGetAdminToken = jest.fn();
+const mockClearAdminToken = jest.fn(() => Promise.resolve());
+jest.mock('../../src/services/adminToken', () => ({
+  getAdminToken: () => mockGetAdminToken(),
+  clearAdminToken: () => mockClearAdminToken(),
+}));
+
+import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY } from '../../src/services/api';
+import { useAdminPinPromptStore } from '../../src/stores/adminPinPromptStore';
+import { useEntitlementStore } from '../../src/stores/entitlementStore';
+
+const getItem = SecureStore.getItemAsync as jest.Mock;
+const deleteItem = SecureStore.deleteItemAsync as jest.Mock;
+
+const axiosMock = jest.requireMock('axios') as {
+  __responseHandlers: { onRejected: (e: unknown) => Promise<unknown> }[];
+  __requestHandlers: ((c: unknown) => Promise<{ headers: Record<string, string> }>)[];
+  __instanceRequest: jest.Mock;
+  __topPost: jest.Mock;
+};
+const mockInstanceRequest = axiosMock.__instanceRequest;
+const mockTopLevelPost = axiosMock.__topPost;
+
+// Registration order in api.ts: [0] breadcrumb, [1] 401-refresh,
+// [2] 403-admin, [3] 402-lapsed.
+const reject401 = () => axiosMock.__responseHandlers[1].onRejected;
+const reject403 = () => axiosMock.__responseHandlers[2].onRejected;
+const reject402 = () => axiosMock.__responseHandlers[3].onRejected;
+const requestInterceptor = () => axiosMock.__requestHandlers[0];
+
+const axiosErr = (over: Record<string, unknown>) => ({
+  isAxiosError: true,
+  config: { headers: {} },
+  ...over,
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  getItem.mockResolvedValue(null);
+  mockGetAdminToken.mockResolvedValue(null);
+  useAdminPinPromptStore.setState({ prompt: jest.fn() });
+  useEntitlementStore.setState({ setLapsed: jest.fn() });
+});
+
+describe('api.ts — handlers registered at module load', () => {
+  it('registers the request interceptor + the breadcrumb/401/403/402 response chain', () => {
+    expect(axiosMock.__requestHandlers.length).toBeGreaterThanOrEqual(1);
+    expect(axiosMock.__responseHandlers.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('request interceptor — token attachment', () => {
+  it('attaches Bearer access token and X-Admin-Token when both are present', async () => {
+    getItem.mockImplementation((k: string) =>
+      Promise.resolve(k === ACCESS_TOKEN_KEY ? 'access-tok' : null)
+    );
+    mockGetAdminToken.mockResolvedValue('admin-tok');
+    const config = await requestInterceptor()({ headers: {} });
+    expect(config.headers.Authorization).toBe('Bearer access-tok');
+    expect(config.headers['X-Admin-Token']).toBe('admin-tok');
+  });
+
+  it('attaches nothing when there is no access token and no admin token', async () => {
+    const config = await requestInterceptor()({ headers: {} });
+    expect(config.headers.Authorization).toBeUndefined();
+    expect(config.headers['X-Admin-Token']).toBeUndefined();
+  });
+});
+
+describe('401 interceptor — single-flight refresh + retry', () => {
+  it('dedupes concurrent 401s into ONE refresh call (single-flight)', async () => {
+    getItem.mockImplementation((k: string) =>
+      Promise.resolve(k === REFRESH_TOKEN_KEY ? 'refresh-tok' : null)
+    );
+    mockTopLevelPost.mockResolvedValue({ data: { access: 'new-access' } });
+
+    await Promise.all([
+      reject401()(axiosErr({ response: { status: 401 }, config: { headers: {}, url: '/a' } })),
+      reject401()(axiosErr({ response: { status: 401 }, config: { headers: {}, url: '/b' } })),
+    ]);
+
+    expect(mockTopLevelPost).toHaveBeenCalledTimes(1);
+    expect(mockTopLevelPost.mock.calls[0][0]).toContain('/api/auth/refresh/');
+    // Each original request is retried once with the refreshed token.
+    expect(mockInstanceRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries the original request with the refreshed Bearer token', async () => {
+    getItem.mockImplementation((k: string) =>
+      Promise.resolve(k === REFRESH_TOKEN_KEY ? 'refresh-tok' : null)
+    );
+    mockTopLevelPost.mockResolvedValue({ data: { access: 'fresh' } });
+    const config = { headers: {} as Record<string, string>, url: '/x' };
+
+    await reject401()(axiosErr({ response: { status: 401 }, config }));
+
+    expect(config.headers.Authorization).toBe('Bearer fresh');
+    expect(mockInstanceRequest).toHaveBeenCalledWith(config);
+  });
+
+  it('clears tokens and rejects when the refresh call itself fails', async () => {
+    getItem.mockImplementation((k: string) =>
+      Promise.resolve(k === REFRESH_TOKEN_KEY ? 'refresh-tok' : null)
+    );
+    mockTopLevelPost.mockRejectedValue(new Error('refresh 401'));
+    const error = axiosErr({ response: { status: 401 }, config: { headers: {}, url: '/x' } });
+
+    await expect(reject401()(error)).rejects.toBe(error);
+    expect(deleteItem).toHaveBeenCalledWith(REFRESH_TOKEN_KEY);
+    expect(mockInstanceRequest).not.toHaveBeenCalled();
+  });
+
+  it('does not retry a request that was already retried (_retried guard)', async () => {
+    const error = axiosErr({ response: { status: 401 }, config: { headers: {}, _retried: true } });
+    await expect(reject401()(error)).rejects.toBe(error);
+    expect(mockTopLevelPost).not.toHaveBeenCalled();
+  });
+
+  it('passes non-401 errors straight through', async () => {
+    const error = axiosErr({ response: { status: 500 }, config: { headers: {} } });
+    await expect(reject401()(error)).rejects.toBe(error);
+    expect(mockTopLevelPost).not.toHaveBeenCalled();
+  });
+});
+
+describe('403 interceptor — admin_token_required re-prompt vs generic 403', () => {
+  it('clears the stale admin token, prompts, and retries with the new token', async () => {
+    useAdminPinPromptStore.setState({ prompt: jest.fn(() => Promise.resolve('new-admin-tok')) });
+    const config = { headers: {} as Record<string, string> };
+    const error = axiosErr({
+      response: { status: 403, data: { code: 'admin_token_required' } },
+      config,
+    });
+
+    await reject403()(error);
+
+    expect(mockClearAdminToken).toHaveBeenCalled();
+    expect(useAdminPinPromptStore.getState().prompt).toHaveBeenCalled();
+    expect(config.headers['X-Admin-Token']).toBe('new-admin-tok');
+    expect(mockInstanceRequest).toHaveBeenCalledWith(config);
+  });
+
+  it('rejects a generic 403 (no admin_token_required code) without prompting', async () => {
+    const prompt = jest.fn();
+    useAdminPinPromptStore.setState({ prompt });
+    const error = axiosErr({ response: { status: 403, data: {} }, config: { headers: {} } });
+
+    await expect(reject403()(error)).rejects.toBe(error);
+    expect(prompt).not.toHaveBeenCalled();
+    expect(mockClearAdminToken).not.toHaveBeenCalled();
+  });
+
+  it('does not prompt when the caller opted out via silentOnAdminRequired', async () => {
+    const prompt = jest.fn();
+    useAdminPinPromptStore.setState({ prompt });
+    const error = axiosErr({
+      response: { status: 403, data: { code: 'admin_token_required' } },
+      config: { headers: {}, silentOnAdminRequired: true },
+    });
+
+    await expect(reject403()(error)).rejects.toBe(error);
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it('does not re-prompt a request already in admin-retry (_adminRetry guard)', async () => {
+    const prompt = jest.fn();
+    useAdminPinPromptStore.setState({ prompt });
+    const error = axiosErr({
+      response: { status: 403, data: { code: 'admin_token_required' } },
+      config: { headers: {}, _adminRetry: true },
+    });
+
+    await expect(reject403()(error)).rejects.toBe(error);
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it('rejects (no retry) when the user cancels the PIN prompt', async () => {
+    useAdminPinPromptStore.setState({ prompt: jest.fn(() => Promise.resolve(null)) });
+    const error = axiosErr({
+      response: { status: 403, data: { code: 'admin_token_required' } },
+      config: { headers: {} },
+    });
+
+    await expect(reject403()(error)).rejects.toBe(error);
+    expect(mockInstanceRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe('402 interceptor — subscription_lapsed entitlement flag', () => {
+  it('flips the entitlement flag with the detail and still rejects on subscription_lapsed', async () => {
+    const setLapsed = jest.fn();
+    useEntitlementStore.setState({ setLapsed });
+    const error = axiosErr({
+      response: { status: 402, data: { code: 'subscription_lapsed', detail: 'Trial ended' } },
+      config: { headers: {} },
+    });
+
+    await expect(reject402()(error)).rejects.toBe(error);
+    expect(setLapsed).toHaveBeenCalledWith('Trial ended');
+  });
+
+  it('does not flip the flag for a 402 without the subscription_lapsed code', async () => {
+    const setLapsed = jest.fn();
+    useEntitlementStore.setState({ setLapsed });
+    const error = axiosErr({ response: { status: 402, data: {} }, config: { headers: {} } });
+
+    await expect(reject402()(error)).rejects.toBe(error);
+    expect(setLapsed).not.toHaveBeenCalled();
+  });
+});
