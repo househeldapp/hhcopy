@@ -3,6 +3,46 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## Scheduler-driven features — two unwired commands on a proven scheduler (2026-06-08)
+
+**Architecture decision is settled.** The auto-trigger mechanism question (Heroku
+Scheduler vs cron vs Celery beat — historically "Richard's call") is effectively
+answered: **Heroku Scheduler is the mechanism and is already running** — the addon
+`scheduler-dimensional-87815` runs `python manage.py generate_chore_instances`
+daily at 00:00 UTC (verified in 3 days of prod logs + live data: 61 instances
+created in 48h). So the items below are **no longer architecturally blocked** —
+they're just two unwired management commands to add to that same running scheduler.
+
+**1. On-request reminders — DEFERRED post-launch (conscious choice).**
+`apps/notifications/services.py::create_on_request_reminders()` is fully defined
+but **never invoked** (no command wraps it, no scheduled job). Per-chore
+`reminder_interval` values (incl. the 1.0.x catalog cadences) are stored but never
+fire. **Low-stakes:** on-request chores still work — a parent triggers them
+manually via the request-assignment flow; the reminder is only an optional nudge.
+Resolution: a small management command wrapping `create_on_request_reminders()`,
+added to Heroku Scheduler. Ruled post-launch (Leke, 2026-06-08).
+
+**2. Allowance auto-payout — DORMANT, never built; pending Bryson + Richard.**
+There is **no payout command, no payout service function, and no scheduled reader**
+of `AllowanceConfig.auto_payout`. The flag is dormant data; the only thing that
+creates a payout is the **manual admin `pay` action** (`allowance/views.py:83`).
+Live ground truth: 10 configs (2 with `auto_payout=ON`), 12 `AllowancePayment`
+rows **all stamped 2026-05-18, none since** — confirming no automatic payouts ever
+fire. **Higher-stakes than reminders:** 2 live households opted into automatic
+payout and silently aren't getting it (manual payout still works).
+- **Default note:** backend model defaults `auto_payout=False`, but the mobile
+  store/setup default ON (`allowanceStore.ts:66`, `(setup)/allowance.tsx:116`) —
+  that's the source of the 2 ON configs. Flipping a default to OFF affects only
+  NEW configs; it does NOT rewrite existing rows (the 2 ON households keep ON).
+  Turning those 2 OFF needs an explicit, messaged data update — never silent.
+- **Resolution:** a payout management command (read `auto_payout` configs; cadence
+  via the shared `apps.scheduling.recurrence` evaluator) added to Heroku Scheduler.
+  **HELD pending Bryson** (is auto-payout a launch feature?) **+ Richard** (go).
+- **⚠ Implementation trap:** allowance cadence mixes conventions —
+  `AllowanceConfig.day_of_week` is **Python Mon=0** (its own Monday-first picker),
+  while `custom_rules` are **JS Sun=0** (through `matches_custom_rules`). The payout
+  command must NOT route `day_of_week` through `js_weekday()`.
+
 ## Next-binary scope → see `RELEASE_1.0.6.md`
 
 The next native-binary cut (SDK 54→56, Lottie native module, `expo-image`
