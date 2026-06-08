@@ -112,7 +112,9 @@ class RedemptionViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         if not self.request.user.is_authenticated:
             return Redemption.objects.none()
-        qs = Redemption.objects.filter(reward__household__owner=self.request.user)
+        # Serializer reads reward.name/reward.icon per row — select_related the
+        # reward FK so the list doesn't fire 1 query per redemption (N+1).
+        qs = Redemption.objects.filter(reward__household__owner=self.request.user).select_related("reward")
         if profile_id := self.request.query_params.get("profile"):
             qs = qs.filter(profile_id=profile_id)
         if status_f := self.request.query_params.get("status"):

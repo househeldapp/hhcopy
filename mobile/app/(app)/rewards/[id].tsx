@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { View, StyleSheet, ScrollView, StatusBar, Pressable, Image } from 'react-native';
+import { View, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { getRewardPrice } from '../../../src/stores/rewardStore';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import {
   Button,
+  CachedImage,
   DateWheelPicker,
   CalendarDatePicker,
   Text,
@@ -94,7 +95,7 @@ export default function RewardDetail() {
       <View style={styles.imageSection}>
         <View style={styles.imagePlaceholder}>
           {reward.imageUrl ? (
-            <Image
+            <CachedImage
               source={{ uri: reward.imageUrl }}
               style={styles.detailImage}
               resizeMode="cover"

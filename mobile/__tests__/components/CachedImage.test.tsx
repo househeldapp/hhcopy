@@ -30,12 +30,12 @@ describe('CachedImage — Lock 2 guard', () => {
     expect(mockExpoImageRender).not.toHaveBeenCalled(); // expo-image never touched
   });
 
-  it('1.0.5 binary (expo-image present): disk cache keyed on the stable S3 path, not the signed URL', () => {
+  it('1.0.5 binary (expo-image present): memory-disk cache keyed on the stable S3 path, not the signed URL', () => {
     available.mockReturnValue(true);
     render(<CachedImage source={{ uri: 'https://s3/photo.jpg?X-Amz-Date=123&sig=abc' }} />);
     expect(mockExpoImageRender).toHaveBeenCalledWith(
       expect.objectContaining({
-        cachePolicy: 'disk',
+        cachePolicy: 'memory-disk',
         source: {
           uri: 'https://s3/photo.jpg?X-Amz-Date=123&sig=abc',
           cacheKey: 'https://s3/photo.jpg',

@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius } from '../src/constants';
+import { CachedImage } from '../src/components/ui';
 import { showAlert } from '../src/utils/apiErrorAlert';
 import {
   useAuthStore,
@@ -83,7 +84,7 @@ function ProfileCard({
         {/* Avatar */}
         <View style={styles.avatarWrapper}>
           {profile.avatarUrl ? (
-            <Image
+            <CachedImage
               source={{ uri: profile.avatarUrl }}
               style={[styles.avatar, needsContrast && styles.avatarContrast]}
             />
