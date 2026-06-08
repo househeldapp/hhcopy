@@ -344,6 +344,7 @@ class SignupAndClaimView(APIView):
                 monthly_days=spec.get("monthly_days") or [],
                 monthly_rules=spec.get("monthly_rules") or [],
                 recurrence_interval=int(spec.get("recurrence_interval", 1) or 1),
+                reminder_interval=spec.get("reminder_interval") or Chore.ReminderInterval.WEEKLY,
                 start_date=start_date_val,
                 never_recur=bool(spec.get("never_recur", False)),
                 complete_by_time=complete_by_val,
