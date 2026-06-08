@@ -50,6 +50,40 @@ Live-mode keys (`sk_live_*`, `pk_live_*`) are intentionally deferred until produ
   IsActiveKidProfile permission, separate frontend token storage)
 - Risk if not fixed: low — chore requests pending parent approval before any state change
 
+## Compliance failure-audit writes roll back with their transaction (T-1 P0, 2026-06-08)
+
+- **Symptom:** `confirm_stripe_vpc` and `export_profile_data` are both wrapped in
+  `@transaction.atomic`. On the failure paths they attempt to write a failure
+  record — a `VPC_FAILED` audit entry / a `FAILED`-status `DataExportRequest` —
+  and then re-raise. Because the write happens *inside* the same atomic block
+  that the exception unwinds, the failure record **rolls back with the
+  transaction**. The result: a failed VPC charge or a failed data export leaves
+  **no persisted record** — the audit trail shows the attempt never happened.
+- **Code:** `backend/apps/compliance/services.py` — `confirm_stripe_vpc`
+  (the `VPC_FAILED` `log_audit` before `raise VPCError(...)`) and
+  `export_profile_data` (the `status = FAILED; request.save()` in the `except`).
+- **Surfaced by:** T-1 Phase B Backend P0 coverage (`test_vpc.py` /
+  `test_data_export.py`, PR #293). The tests assert the **current** rolled-back
+  behavior (`assert not _audit(VPC_FAILED, ...).exists()` etc.) and flag it in
+  comments, so the gap is pinned but not masked.
+- **Why P1, not someday:** this is a **COPPA audit-trail gap** — FTC
+  defensibility depends on the immutable log capturing consent/charge/erasure
+  *failures*, not just successes. A silent failure is the exact case the audit
+  log exists to prove.
+- **Resolution path (separate PR — production code, not a test PR):** write the
+  failure record *outside* the atomic block so it survives the rollback. Options:
+  1. `transaction.on_commit(...)` won't fire on rollback — instead catch, roll
+     back the work, then write the failure audit in a fresh transaction; or
+  2. open a separate `transaction.atomic()` (or a separate DB connection /
+     `durable=True` boundary) for the failure write; or
+  3. move the failure-audit write into the view layer, after the service raises,
+     where no outer atomic block is in scope.
+  Add regression tests that assert the failure record **does** persist after the
+  raise (inverting the current flagged assertions).
+- **Risk if not fixed:** medium — happy paths are unaffected and fully covered;
+  the exposure is forensic/legal (a disputed failed charge or a failed erasure
+  request with no server-side evidence it occurred).
+
 ## QA_WEBHOOK_TOKEN configuration on Benmore Heroku deploy
 
 - Status: Not configured on new app
