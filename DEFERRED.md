@@ -65,7 +65,11 @@ Live-mode keys (`sk_live_*`, `pk_live_*`) are intentionally deferred until produ
   IsActiveKidProfile permission, separate frontend token storage)
 - Risk if not fixed: low — chore requests pending parent approval before any state change
 
-## Compliance failure-audit writes roll back with their transaction (T-1 P0, 2026-06-08)
+## ✅ RESOLVED — Compliance failure-audit writes roll back with their transaction (T-1 P1)
+
+**Resolved 2026-06-08 — PR #308, shipped to prod in Heroku release v63 (no migration).** The two services dropped their function-level `@transaction.atomic`; the failure record (`VPC_FAILED` audit / `FAILED`-status `DataExportRequest`) is now written **outside any atomic block (autocommit)**, so it survives the business-transaction rollback, while the success-path mutations keep all-or-nothing via a narrow `with transaction.atomic()`. Chosen over `transaction.on_commit` (doesn't fire on rollback — exactly the case we must record), a second DB connection (needs a `DATABASES` alias), and view-layer logging (would make audit durability call-path-dependent). The two flagged regression tests were inverted to assert the failure record **persists**. Verified: `ATOMIC_REQUESTS` is off and the views catch `VPCError`/return a Response, so the service `atomic()` is the only transaction. Backend/Heroku — did **not** need the 1.0.6 binary.
+
+<details><summary>Original finding (for history)</summary>
 
 - **Symptom:** `confirm_stripe_vpc` and `export_profile_data` are both wrapped in
   `@transaction.atomic`. On the failure paths they attempt to write a failure
@@ -98,6 +102,8 @@ Live-mode keys (`sk_live_*`, `pk_live_*`) are intentionally deferred until produ
 - **Risk if not fixed:** medium — happy paths are unaffected and fully covered;
   the exposure is forensic/legal (a disputed failed charge or a failed erasure
   request with no server-side evidence it occurred).
+
+</details>
 
 ## QA_WEBHOOK_TOKEN configuration on Benmore Heroku deploy
 
