@@ -122,3 +122,75 @@ matrix); Kids-Category posture (with Richard).
 the **privacy/COPPA cluster (§4–§6) is the critical path and is Richard's** — and
 the Kids-Category answer should be settled first because it cascades into SDK
 choices and the parental-gate requirement.
+
+---
+
+## 8. Kids-Category engineering-impact map (escalation reference)
+
+The Kids-Category decision is the top strategic unknown because it _can_ force
+non-OTA work. Mapped against the actual codebase, the impact is small — **because
+the expensive part, COPPA verifiable parental consent (VPC), is already shipped**
+(`(auth)/vpc-verification.tsx`, `(auth)/direct-notice.tsx`, the $1 Stripe charge).
+
+### Headline
+
+**Worst case (forced Kids Category) ≈ 2 OTA-able engineering days, no forced
+binary. General/4+ ≈ ~0 (just privacy labels + policy, Richard's).** This
+de-asterisks "engineering is essentially done except PERF-2."
+
+### If FORCED into Kids Category — exact code delta
+
+**(a) Sentry (the only restricted SDK — no ads/other trackers).** Single guarded
+`init` in `app/_layout.tsx`; 22 call sites, all safe no-ops when uninitialized.
+
+- Disable init via a runtime flag → **OTA**, ~0.5 day. Stops all data flow.
+- Fully remove the dependency (only if a reviewer flags SDK _presence_) →
+  **binary**, ~1 day, and loses prod crash telemetry on that build.
+- Realistic: disable-via-flag (OTA) satisfies review; removal is optional.
+
+**(b) Parental gate — smaller than first estimated.** Apple wants an adult gate
+before **purchases / external links**. Trigger-point audit:
+
+| Trigger                                                                  | Gated today?                                                                                                                                            |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `(setup)/payment.tsx` → Stripe Checkout ($1 trial = the VPC card charge) | **Already adult-gated** — requires a real credit card AND _is_ the COPPA verifiable-parental-consent step, in parent onboarding before any kid profile. |
+| `(admin)/subscription/subscribe.tsx` → Stripe Checkout (sub mgmt)        | **Admin-area + card-requiring** — effectively gated.                                                                                                    |
+| `(app)/profile/index.tsx` → `Linking.openURL(PRIVACY/TERMS)`             | **Genuinely open** — plain web links, potentially kid-reachable.                                                                                        |
+| `(auth)/direct-notice.tsx` → `Linking.openURL(PRIVACY/TERMS)`            | Parent consent flow (pre-account) — low concern.                                                                                                        |
+
+→ The **payment/checkout paths need no net-new gate** (the card requirement +
+VPC consent are the adult gate). The only genuinely-open actions are the
+**privacy/terms `Linking.openURL` web links**. A single `openGatedURL` helper
+(adult challenge → then `Linking.openURL`) wrapping those few call sites covers
+it. **Pure RN → OTA. ~0.5–1 day** (down from 1–2). If a strict reviewer also
+wants the gate before checkout, the same helper drops in there cheaply (+~0.25d).
+
+**(c) COPPA consent / data-collection gating — already done** (VPC + direct
+notice). ~0 new eng. ✅ **(d) Behavioral ads — none.** ✅
+
+### Net
+
+| Path              | Engineering                                                        | OTA vs binary                                                       |
+| ----------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| General / 4+      | **~0 days** (labels + policy are Richard's)                        | n/a                                                                 |
+| **Kids Category** | **~1.5–2 days**: external-link gate ~0.5–1d + Sentry-disable ~0.5d | **All OTA.** Binary only if _optionally_ stripping Sentry entirely. |
+
+**No forced binary** — the gate + Sentry-off ship OTA, and the Kids-Category
+selection itself is an App Store Connect setting, not a build change. Only
+operational cost: losing crash telemetry on a Sentry-disabled build.
+
+### Also worth asking first
+
+Does HouseHeld even _have_ to be Kids Category? It's a **parent-managed**
+setup/admin app (parents create the account, pay, configure; kids participate via
+PIN'd profiles). Many comparable family/chore apps ship **4+ general**. If
+Richard/legal can justify 4+ general, the cost is ~0. The numbers above are the
+_ceiling_, not the expectation.
+
+### Escalation one-liner
+
+> "Kids Category ≈ ~2 OTA engineering days — a small adult gate on a few
+> privacy/terms web links (the payment path is already card-gated by VPC) plus
+> disabling Sentry (lose crash telemetry). No forced binary, no rework — COPPA
+> VPC is already shipped. General/4+ ≈ just the privacy labels + policy. Which
+> posture, and must we even be Kids Category?"
