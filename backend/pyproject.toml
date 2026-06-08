@@ -190,7 +190,7 @@ addopts = [
     "--cov=apps",
     "--cov-report=html",
     "--cov-report=term-missing:skip-covered",
-    "--cov-fail-under=60",  # Test Sprint PR2: raised from 0; ratchet toward 70 in PR4
+    "--cov-fail-under=75",  # T-1 Phase B P1: raised 60→75; repo at 78% (compliance/auth/reward/allowance coverage)
     "--reuse-db",
     "--nomigrations",
     "-n", "auto",
@@ -208,7 +208,7 @@ omit = [
 ]
 
 [tool.coverage.report]
-fail_under = 60  # Test Sprint PR2: raised from 0; ratchet toward 70 in PR4
+fail_under = 75  # T-1 Phase B P1: raised 60→75; repo at 78% (compliance/auth/reward/allowance coverage)
 show_missing = true
 skip_covered = true
 exclude_lines = [

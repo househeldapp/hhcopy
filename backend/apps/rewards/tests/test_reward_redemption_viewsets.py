@@ -1,0 +1,189 @@
+"""T-1 Phase B (Backend P1) — Reward + Redemption viewsets.
+
+Reward CRUD (open reads, admin+entitlement-gated writes) and the redemption
+money path: purchase (point deduction, eligibility, auto-approve vs pending),
+approve, deny (point refund), fulfill.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from apps.allowance.models import PointTransaction
+from apps.notifications.models import Notification
+from apps.rewards.models import Redemption, Reward
+from apps.users.admin_token import issue_admin_token
+from factories import (
+    HouseholdSubscriptionFactory,
+    ProfileFactory,
+    RedemptionFactory,
+    RewardFactory,
+)
+
+pytestmark = pytest.mark.django_db
+
+REWARDS_URL = "/api/rewards/"
+REDEMPTIONS_URL = "/api/rewards/redemptions/"
+
+
+@pytest.fixture()
+def owner_client(api_client, household):
+    api_client.force_authenticate(user=household.owner)
+    return api_client
+
+
+@pytest.fixture()
+def admin_client(api_client, household):
+    """Owner JWT + valid admin token + active subscription (admin writes)."""
+    HouseholdSubscriptionFactory(household=household, active=True)
+    api_client.force_authenticate(user=household.owner)
+    token, _ = issue_admin_token(household)
+    api_client.credentials(HTTP_X_ADMIN_TOKEN=token)
+    return api_client
+
+
+def _rows(resp):
+    return resp.data["results"] if isinstance(resp.data, dict) and "results" in resp.data else resp.data
+
+
+class TestRewardViewSet:
+    def test_list_returns_only_own_household_rewards(self, owner_client, household):
+        RewardFactory(household=household, name="Mine")
+        RewardFactory(name="Theirs")
+        resp = owner_client.get(REWARDS_URL)
+        assert resp.status_code == 200
+        names = {r["name"] for r in _rows(resp)}
+        assert "Mine" in names and "Theirs" not in names
+
+    def test_create_requires_admin_token(self, owner_client):
+        # Authenticated but no admin token → 403 admin_token_required.
+        resp = owner_client.post(REWARDS_URL, {"name": "X", "icon": "🎁"}, format="json")
+        assert resp.status_code == 403
+        assert resp.data.get("code") == "admin_token_required"
+
+    def test_admin_creates_reward(self, admin_client, household):
+        resp = admin_client.post(
+            REWARDS_URL, {"name": "Movie", "icon": "🎬", "user_pricing": {"__all__": 10}}, format="json"
+        )
+        assert resp.status_code == 201
+        assert Reward.objects.filter(household=household, name="Movie").exists()
+
+    def test_admin_updates_reward(self, admin_client, household):
+        reward = RewardFactory(household=household, name="Old")
+        resp = admin_client.patch(f"{REWARDS_URL}{reward.id}/", {"name": "New"}, format="json")
+        assert resp.status_code == 200
+        reward.refresh_from_db()
+        assert reward.name == "New"
+
+    def test_admin_deletes_reward(self, admin_client, household):
+        reward = RewardFactory(household=household)
+        resp = admin_client.delete(f"{REWARDS_URL}{reward.id}/")
+        assert resp.status_code == 204
+        assert not Reward.objects.filter(pk=reward.pk).exists()
+
+
+class TestRedemptionPurchase:
+    def test_purchase_deducts_points_and_auto_approves(self, owner_client, household):
+        kid = ProfileFactory(household=household, points_balance=100)
+        reward = RewardFactory(household=household, user_pricing={"__all__": 30}, requires_approval=False)
+        resp = owner_client.post(
+            REDEMPTIONS_URL, {"reward_id": str(reward.id), "profile_id": str(kid.id)}, format="json"
+        )
+        assert resp.status_code == 201
+        assert resp.data["status"] == Redemption.Status.APPROVED
+        kid.refresh_from_db()
+        assert kid.points_balance == 70
+        assert PointTransaction.objects.filter(
+            profile=kid, type=PointTransaction.Type.REWARD_REDEEMED, amount=-30
+        ).exists()
+
+    def test_purchase_requiring_approval_is_pending_and_notifies_admins(self, owner_client, household):
+        admin = ProfileFactory(household=household, admin=True)
+        kid = ProfileFactory(household=household, points_balance=100)
+        reward = RewardFactory(household=household, user_pricing={"__all__": 25}, requires_approval=True)
+        resp = owner_client.post(
+            REDEMPTIONS_URL, {"reward_id": str(reward.id), "profile_id": str(kid.id)}, format="json"
+        )
+        assert resp.status_code == 201
+        assert resp.data["status"] == Redemption.Status.PENDING
+        assert Notification.objects.filter(profile=admin, type=Notification.Type.REWARD_PENDING_APPROVAL).exists()
+
+    def test_insufficient_points_rejected(self, owner_client, household):
+        kid = ProfileFactory(household=household, points_balance=5)
+        reward = RewardFactory(household=household, user_pricing={"__all__": 50})
+        resp = owner_client.post(
+            REDEMPTIONS_URL, {"reward_id": str(reward.id), "profile_id": str(kid.id)}, format="json"
+        )
+        assert resp.status_code == 400
+        kid.refresh_from_db()
+        assert kid.points_balance == 5  # unchanged
+
+    def test_ineligible_profile_rejected(self, owner_client, household):
+        kid = ProfileFactory(household=household, points_balance=100)
+        other = ProfileFactory(household=household)
+        reward = RewardFactory(household=household, user_pricing={"__all__": 10}, assigned_users=[str(other.id)])
+        resp = owner_client.post(
+            REDEMPTIONS_URL, {"reward_id": str(reward.id), "profile_id": str(kid.id)}, format="json"
+        )
+        assert resp.status_code == 400
+
+    def test_reward_with_no_price_for_profile_rejected(self, owner_client, household):
+        kid = ProfileFactory(household=household, points_balance=100)
+        reward = RewardFactory(household=household, user_pricing={})  # no price
+        resp = owner_client.post(
+            REDEMPTIONS_URL, {"reward_id": str(reward.id), "profile_id": str(kid.id)}, format="json"
+        )
+        assert resp.status_code == 400
+
+
+class TestRedemptionAdminActions:
+    def test_approve_pending_sets_approved_and_notifies(self, admin_client, household):
+        kid = ProfileFactory(household=household, points_balance=0)
+        redemption = RedemptionFactory(reward__household=household, profile=kid, status=Redemption.Status.PENDING)
+        resp = admin_client.post(f"{REDEMPTIONS_URL}{redemption.id}/approve/", {}, format="json")
+        assert resp.status_code == 200
+        redemption.refresh_from_db()
+        assert redemption.status == Redemption.Status.APPROVED
+        assert redemption.processed_at is not None
+        assert Notification.objects.filter(profile=kid, type=Notification.Type.REWARD_APPROVED).exists()
+
+    def test_approve_non_pending_rejected(self, admin_client, household):
+        redemption = RedemptionFactory(reward__household=household, status=Redemption.Status.APPROVED)
+        resp = admin_client.post(f"{REDEMPTIONS_URL}{redemption.id}/approve/", {}, format="json")
+        assert resp.status_code == 400
+
+    def test_deny_refunds_points_and_records_transaction(self, admin_client, household):
+        kid = ProfileFactory(household=household, points_balance=20)
+        redemption = RedemptionFactory(
+            reward__household=household,
+            profile=kid,
+            status=Redemption.Status.PENDING,
+            points_spent=30,
+        )
+        resp = admin_client.post(f"{REDEMPTIONS_URL}{redemption.id}/deny/", {"reason": "Not today"}, format="json")
+        assert resp.status_code == 200
+        redemption.refresh_from_db()
+        assert redemption.status == Redemption.Status.DENIED
+        kid.refresh_from_db()
+        assert kid.points_balance == 50  # 20 + 30 refunded
+        assert PointTransaction.objects.filter(
+            profile=kid, type=PointTransaction.Type.REWARD_REFUNDED, amount=30
+        ).exists()
+
+    def test_fulfill_approved_redemption(self, admin_client, household):
+        redemption = RedemptionFactory(reward__household=household, status=Redemption.Status.APPROVED)
+        resp = admin_client.post(f"{REDEMPTIONS_URL}{redemption.id}/fulfill/", {}, format="json")
+        assert resp.status_code == 200
+        redemption.refresh_from_db()
+        assert redemption.status == Redemption.Status.FULFILLED
+
+    def test_fulfill_non_approved_rejected(self, admin_client, household):
+        redemption = RedemptionFactory(reward__household=household, status=Redemption.Status.PENDING)
+        resp = admin_client.post(f"{REDEMPTIONS_URL}{redemption.id}/fulfill/", {}, format="json")
+        assert resp.status_code == 400
+
+    def test_approve_requires_admin_token(self, owner_client, household):
+        redemption = RedemptionFactory(reward__household=household, status=Redemption.Status.PENDING)
+        resp = owner_client.post(f"{REDEMPTIONS_URL}{redemption.id}/approve/", {}, format="json")
+        assert resp.status_code == 403
+        assert resp.data.get("code") == "admin_token_required"
