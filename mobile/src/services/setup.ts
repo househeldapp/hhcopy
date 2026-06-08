@@ -50,6 +50,9 @@ export interface SetupChore {
   start_date?: string | null;
   never_recur?: boolean;
   complete_by_time?: string;
+  // On-request nudge cadence (carried from the preset; default WEEKLY at claim
+  // if absent). Recurring chores ignore it.
+  reminder_interval?: 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'never';
   monthly_rules?: { ordinal: number; dayOfWeek: number }[];
   // Checklist steps carried into ChecklistItem rows at claim.
   checklist?: { description: string; order: number }[];

@@ -175,6 +175,12 @@ export function SetupChoreEditor({
   const [startDate, setStartDate] = useState<string>(todayIso);
   const [neverRecur, setNeverRecur] = useState(false);
   const [completeByTime, setCompleteByTime] = useState('23:59');
+  // On-request nudge cadence — carried from the preset and preserved on save.
+  // Not editable in the setup editor (no picker); the in-app admin editor
+  // refines it. Defaults to 'weekly' to match the backend model default.
+  const [reminderInterval, setReminderInterval] = useState<
+    'daily' | 'weekly' | 'biweekly' | 'monthly' | 'never'
+  >('weekly');
   const [assigneeNames, setAssigneeNames] = useState<string[]>([]);
   const [rotationMode, setRotationMode] = useState<RotationMode>('same');
 
@@ -242,6 +248,7 @@ export function SetupChoreEditor({
       setRecurrenceDays(initial.recurrence_days ?? []);
       setMonthlyDays(initial.monthly_days?.length ? initial.monthly_days : [1]);
       setMonthlyRules(initial.monthly_rules ?? []);
+      setReminderInterval(initial.reminder_interval ?? 'weekly');
       setStartDate(initial.start_date || todayIso());
       setNeverRecur(
         typeof initial.never_recur === 'boolean' ? initial.never_recur : sched === 'on_request'
@@ -396,6 +403,9 @@ export function SetupChoreEditor({
       monthly_days: isRecurring && recurrencePattern === 'monthly' ? monthlyDays : [],
       monthly_rules: isRecurring && recurrencePattern === 'custom' ? monthlyRules : [],
       recurrence_interval: isRecurring ? recurrenceInterval : 1,
+      // On-request chores carry their nudge cadence (preserved from the preset);
+      // recurring chores don't use it.
+      reminder_interval: isRecurring ? undefined : reminderInterval,
       start_date: startDate,
       never_recur: neverRecur,
       complete_by_time: completeByTime,
