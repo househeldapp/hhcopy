@@ -112,8 +112,10 @@ export default function SetupAllowanceScreen() {
     }
     return seed;
   });
-  // QA-9 #16: auto-payout defaults ON for new setups (existing value wins if set).
-  const [autoPayout, setAutoPayout] = useState(allowance.auto_payout ?? true);
+  // QA-9 #16: auto-payout default lives in the store seed (EMPTY_ALLOWANCE,
+  // ON) — read it directly so a deliberate OFF persists and fresh setups
+  // default ON. (Previously `?? true` here was dead: the store seeded false.)
+  const [autoPayout, setAutoPayout] = useState(allowance.auto_payout);
   // QA-3 Item 8: payout-day state. day_of_week defaults to Monday (0);
   // monthly days seed from saved config or default to the 1st (mirrors
   // the in-app editor's [1] default + min-1 invariant below).
