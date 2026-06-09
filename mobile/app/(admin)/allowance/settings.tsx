@@ -1,5 +1,13 @@
 import { useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
+import {
+  Keyboard,
+  Platform,
+  View,
+  StyleSheet,
+  ScrollView,
+  StatusBar,
+  Pressable,
+} from 'react-native';
 import { addDays, addMonths, parseISO } from 'date-fns';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,15 +20,12 @@ import { pointsToDollars } from '../../../src/utils/conversions';
 import {
   Avatar,
   Button,
-  KeyboardDoneAccessory,
   SegmentedToggle,
   Text,
   TextInput,
   ToggleSwitch,
 } from '../../../src/components/ui';
 import { AllowanceCustomRules } from '../../../src/components/allowance/AllowanceCustomRules';
-
-const PER_USER_ACCESSORY_ID = 'allowance-per-user-amount-done';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import {
   AllowancePeriod,
@@ -166,6 +171,23 @@ export default function AllowanceSettingsScreen() {
   });
   const [customRules, setCustomRules] = useState<MonthlyRule[]>(config.customRules);
   const [submitting, setSubmitting] = useState(false);
+  // PR-FIX-6: keyboard-listener Done bar (the PR-FIX-5/#198 pattern). Do NOT
+  // switch back to InputAccessoryView: the per-kid amount inputs would share
+  // one inputAccessoryViewID, which hits the RN >=0.76 regression
+  // (facebook/react-native#47865 — the native bar vanishes when focus moves
+  // between inputs sharing an ID). No KeyboardAvoidingView on this screen,
+  // so the bar positions itself above the keyboard by tracked height.
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', e =>
+      setKeyboardHeight(e.endCoordinates.height)
+    );
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
   const [autoPayout, setAutoPayout] = useState(config.autoPayout);
   const [amounts, setAmounts] = useState<Record<string, number>>(config.perUserAmounts);
 
@@ -392,7 +414,6 @@ export default function AllowanceSettingsScreen() {
                       onChangeText={raw => setAmount(member.id, raw)}
                       placeholder="0"
                       keyboardType="numeric"
-                      inputAccessoryViewID={PER_USER_ACCESSORY_ID}
                     />
                     <Text style={styles.amountDollar} numberOfLines={1} ellipsizeMode="tail">
                       = ${dollarValue}
@@ -441,13 +462,37 @@ export default function AllowanceSettingsScreen() {
         />
       </ScrollView>
       <TutorialPopup tutorialId="allowance_view" />
-      <KeyboardDoneAccessory nativeID={PER_USER_ACCESSORY_ID} />
+      {Platform.OS === 'ios' && keyboardHeight > 0 ? (
+        <Pressable
+          onPress={() => Keyboard.dismiss()}
+          style={[styles.keyboardDoneBar, { bottom: keyboardHeight }]}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss keyboard"
+        >
+          <Text variant="button" color={Colors.primary}>
+            Done
+          </Text>
+        </Pressable>
+      ) : null}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
+  // PR-FIX-6: mirrors the setup-allowance / SetupRewardEditor Done bar,
+  // absolutely positioned above the tracked keyboard height (no KAV here).
+  keyboardDoneBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'flex-end',
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
