@@ -289,3 +289,139 @@ class TestCreditRowLock:
             resp = owner_client.post(f"/api/chores/instances/{inst.id}/approve/", {}, format="json")
         assert resp.status_code == 200
         assert any("FOR UPDATE" in q["sql"] for q in ctx.captured_queries)
+
+
+class TestApprovedIsFinal:
+    """PR-INTEGRITY — approved-is-final (Leke re-lock, 2026-06-09).
+
+    APPROVED instances are terminal: unmark and reject are blocked (the
+    correction valve is a MANUAL_ADJUSTMENT), which makes "credit once per
+    instance, ever" a true invariant and lets the DB unique constraint be
+    the race-proof backstop. reject() also gains the status guard it never
+    had (AWAITING_APPROVAL only, mirroring approve()).
+    """
+
+    def _approved(self, owner_client, household, points=10):
+        inst = _instance(household, requires_approval=False, reward_points=points)
+        resp = owner_client.post(
+            f"/api/chores/instances/{inst.id}/complete/",
+            {"checklist_completed": {}, "photos": []},
+            format="json",
+        )
+        assert resp.status_code == 200
+        inst.refresh_from_db()
+        assert inst.status == ChoreInstance.Status.APPROVED
+        return inst
+
+    def test_unmark_blocked_on_approved(self, owner_client, household):
+        inst = self._approved(owner_client, household)
+        resp = owner_client.post(f"/api/chores/instances/{inst.id}/mark-incomplete/", {}, format="json")
+        assert resp.status_code == 400
+        inst.refresh_from_db()
+        assert inst.status == ChoreInstance.Status.APPROVED
+        assert Profile.objects.get(pk=inst.assigned_to_id).points_balance == 10
+
+    def _admin(self, client, household):
+        from factories import HouseholdSubscriptionFactory
+
+        HouseholdSubscriptionFactory(household=household, active=True)
+        token, _ = issue_admin_token(household)
+        client.credentials(HTTP_X_ADMIN_TOKEN=token)
+
+    def test_reject_blocked_on_approved(self, owner_client, household):
+        inst = self._approved(owner_client, household)
+        self._admin(owner_client, household)
+        resp = owner_client.post(f"/api/chores/instances/{inst.id}/reject/", {"feedback": "redo"}, format="json")
+        assert resp.status_code == 400
+        inst.refresh_from_db()
+        assert inst.status == ChoreInstance.Status.APPROVED
+
+    def test_reject_blocked_on_incomplete(self, owner_client, household):
+        inst = _instance(household, requires_approval=True)  # default incomplete
+        self._admin(owner_client, household)
+        resp = owner_client.post(f"/api/chores/instances/{inst.id}/reject/", {"feedback": "x"}, format="json")
+        assert resp.status_code == 400
+
+    def test_unmark_still_works_on_awaiting(self, owner_client, household):
+        """PR-FIX-2 photo-resubmit flow regression (unmarks AWAITING only)."""
+        inst = _instance(household, requires_approval=True)
+        owner_client.post(
+            f"/api/chores/instances/{inst.id}/complete/",
+            {"checklist_completed": {}, "photos": []},
+            format="json",
+        )
+        resp = owner_client.post(f"/api/chores/instances/{inst.id}/unmark/", {}, format="json")
+        assert resp.status_code == 200
+        inst.refresh_from_db()
+        assert inst.status == ChoreInstance.Status.INCOMPLETE
+
+
+class TestCreditUniqueConstraint:
+    """PR-INTEGRITY — DB backstop: at most one chore credit per instance,
+    enforced declaratively (race-proof regardless of the code path)."""
+
+    def test_duplicate_point_credit_blocked_at_db(self, household):
+        from django.db import IntegrityError
+        from django.db import transaction as txn
+
+        from apps.allowance.models import PointTransaction
+
+        inst = _instance(household, requires_approval=False)
+        PointTransaction.objects.create(
+            profile=inst.assigned_to,
+            type=PointTransaction.Type.CHORE_REWARD,
+            description="x",
+            amount=10,
+            reference_id=inst.id,
+        )
+        with pytest.raises(IntegrityError), txn.atomic():
+            PointTransaction.objects.create(
+                profile=inst.assigned_to,
+                type=PointTransaction.Type.CHORE_REWARD,
+                description="x",
+                amount=10,
+                reference_id=inst.id,
+            )
+
+    def test_duplicate_xp_credit_blocked_at_db(self, household):
+        from django.db import IntegrityError
+        from django.db import transaction as txn
+
+        from apps.gamification.models import XPTransaction
+
+        inst = _instance(household, requires_approval=False)
+        XPTransaction.objects.create(
+            profile=inst.assigned_to, amount=10, source=XPTransaction.Source.CHORE, reference_id=inst.id
+        )
+        with pytest.raises(IntegrityError), txn.atomic():
+            XPTransaction.objects.create(
+                profile=inst.assigned_to, amount=10, source=XPTransaction.Source.CHORE, reference_id=inst.id
+            )
+
+    def test_backstop_returns_400_and_no_double_balance(self, owner_client, household):
+        """If a future code path re-enters crediting despite the guards, the
+        constraint fires and the request rolls back to a clean 400."""
+        from apps.allowance.models import PointTransaction
+
+        inst = _instance(household, requires_approval=True)
+        inst.status = ChoreInstance.Status.AWAITING_APPROVAL
+        inst.save(update_fields=["status"])
+        # Simulate an already-booked credit for this instance.
+        PointTransaction.objects.create(
+            profile=inst.assigned_to,
+            type=PointTransaction.Type.CHORE_REWARD,
+            description="x",
+            amount=10,
+            reference_id=inst.id,
+        )
+        from factories import HouseholdSubscriptionFactory
+
+        HouseholdSubscriptionFactory(household=household, active=True)
+        token, _ = issue_admin_token(household)
+        owner_client.credentials(HTTP_X_ADMIN_TOKEN=token)
+        before = Profile.objects.get(pk=inst.assigned_to_id).points_balance
+        resp = owner_client.post(f"/api/chores/instances/{inst.id}/approve/", {}, format="json")
+        assert resp.status_code == 400
+        inst.refresh_from_db()
+        assert inst.status == ChoreInstance.Status.AWAITING_APPROVAL
+        assert Profile.objects.get(pk=inst.assigned_to_id).points_balance == before

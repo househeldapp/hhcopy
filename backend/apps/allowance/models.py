@@ -130,4 +130,14 @@ class PointTransaction(models.Model):
                 condition=models.Q(idempotency_key__gt=""),
                 name="unique_point_transaction_idempotency_key",
             ),
+            # PR-INTEGRITY backstop: at most ONE chore-reward credit per
+            # instance, ever (approved-is-final makes this a true invariant —
+            # unmark/reject are blocked on APPROVED, so no legitimate path
+            # credits the same instance twice). Race-proof regardless of
+            # which code path tries.
+            models.UniqueConstraint(
+                fields=["reference_id"],
+                condition=models.Q(type="chore_reward", reference_id__isnull=False),
+                name="unique_chore_reward_credit_per_instance",
+            ),
         ]
