@@ -1,5 +1,6 @@
 export const Spacing = {
   xxs: 4,
+  xxsPlus: 6,
   xs: 8,
   sm: 12,
   smPlus: 16,
