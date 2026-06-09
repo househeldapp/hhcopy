@@ -91,7 +91,9 @@ export interface SetupReward {
 
 export interface SetupAllowance {
   period?: 'disabled' | 'daily' | 'weekly' | 'monthly' | 'custom';
-  auto_payout?: boolean;
+  // Required: always set by EMPTY_ALLOWANCE + every allowance write, so the
+  // setup screen reads it directly as a boolean (PR-FIX-3 — no `?? true`).
+  auto_payout: boolean;
   per_user_amounts?: Record<string, number>; // keyed by member NAME (resolved to Profile UUID at claim)
   day_of_week?: number;
   monthly_days?: number[];
