@@ -3,6 +3,25 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## PR-INTEGRITY (queued, ⚠ LIVE DOUBLE-CREDIT): unmark-of-approved has no clawback (2026-06-09)
+
+`mark_incomplete`/`unmark` (`apps/chores/views.py`) has no status check and
+performs **no clawback**: unmarking an APPROVED (already-credited) instance
+resets `xp_awarded`/`completed_at` but leaves `points_balance`/`total_xp` and
+the Point/XP transactions in place — the subsequent legitimate re-complete →
+approve **credits a second time**. PR-GUARD closed the complete()-re-entry
+double-credit path; this is the second, independent path and it remains open.
+**Blocked on a Bryson product call:** unmark-of-approved should either
+(a) claw back the credited points/XP (negative transactions + balance
+decrement), or (b) be blocked entirely (forcing reject/redo semantics).
+Not folded into PR-GUARD because it changes admin-visible behavior and
+PR-FIX-2's photo-resubmit flow leans on unmark semantics (that flow unmarks
+AWAITING_APPROVAL instances — never credited — so it is unaffected by either
+answer). Design note: the chosen answer also decides the shape of the
+idempotency backstop (see catch-up audit, 2026-06-09) — (b) permits a
+DB-level once-per-instance unique constraint; (a) requires net-sum/row-lock
+semantics instead. Should not sit indefinitely (Leke, 2026-06-09).
+
 ## PR-FIX-6 (queued): Admin → Allowance → Settings broken Done bar (2026-06-09)
 
 `app/(admin)/allowance/settings.tsx` has the **identical defect** PR-FIX-5 fixed

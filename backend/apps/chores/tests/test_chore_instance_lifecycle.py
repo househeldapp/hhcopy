@@ -151,3 +151,97 @@ class TestApproveRejectRedo:
         inst.refresh_from_db()
         assert inst.status == ChoreInstance.Status.INCOMPLETE
         assert inst.completed_at is None
+
+
+class TestCompleteStatusGuard:
+    """PR-GUARD — complete() rejects non-completable statuses.
+
+    The credit pipeline has no idempotency (PointTransaction/XPTransaction
+    are created unconditionally; balances are unconditional F() increments),
+    so re-entering complete() on an already-credited instance double-credits.
+    The guard mirrors approve()'s status validation: only upcoming /
+    incomplete / rejected instances can be completed.
+    """
+
+    def test_recomplete_approved_rejected_and_balance_unchanged(self, owner_client, household):
+        inst = _instance(household, requires_approval=False, reward_points=10)
+        first = owner_client.post(
+            f"/api/chores/instances/{inst.id}/complete/",
+            {"checklist_completed": {}, "photos": []},
+            format="json",
+        )
+        assert first.status_code == 200
+        second = owner_client.post(
+            f"/api/chores/instances/{inst.id}/complete/",
+            {"checklist_completed": {}, "photos": []},
+            format="json",
+        )
+        assert second.status_code == 400
+        assignee = Profile.objects.get(pk=inst.assigned_to_id)
+        assert assignee.points_balance == 10  # credited exactly once
+
+    def test_complete_on_awaiting_approval_rejected(self, owner_client, household):
+        inst = _instance(household, requires_approval=True)
+        inst.status = ChoreInstance.Status.AWAITING_APPROVAL
+        inst.save(update_fields=["status"])
+        resp = owner_client.post(
+            f"/api/chores/instances/{inst.id}/complete/",
+            {"checklist_completed": {}, "photos": []},
+            format="json",
+        )
+        assert resp.status_code == 400
+
+    def test_complete_on_pending_request_rejected(self, owner_client, household):
+        inst = _instance(household, requires_approval=True)
+        inst.status = ChoreInstance.Status.PENDING_REQUEST
+        inst.save(update_fields=["status"])
+        resp = owner_client.post(
+            f"/api/chores/instances/{inst.id}/complete/",
+            {"checklist_completed": {}, "photos": []},
+            format="json",
+        )
+        assert resp.status_code == 400
+
+    def test_complete_from_rejected_still_allowed(self, owner_client, household):
+        inst = _instance(household, requires_approval=True)
+        inst.status = ChoreInstance.Status.REJECTED
+        inst.save(update_fields=["status"])
+        resp = owner_client.post(
+            f"/api/chores/instances/{inst.id}/complete/",
+            {"checklist_completed": {}, "photos": []},
+            format="json",
+        )
+        assert resp.status_code == 200
+        inst.refresh_from_db()
+        assert inst.status == ChoreInstance.Status.AWAITING_APPROVAL
+
+    def test_complete_from_upcoming_still_allowed(self, owner_client, household):
+        inst = _instance(household, requires_approval=True)
+        inst.status = ChoreInstance.Status.UPCOMING
+        inst.save(update_fields=["status"])
+        resp = owner_client.post(
+            f"/api/chores/instances/{inst.id}/complete/",
+            {"checklist_completed": {}, "photos": []},
+            format="json",
+        )
+        assert resp.status_code == 200
+
+    def test_unmark_then_recomplete_still_works(self, owner_client, household):
+        """PR-FIX-2 regression: unmark resets to INCOMPLETE, so the
+        photo-resubmit flow (complete -> unmark -> re-complete) must survive
+        the guard."""
+        inst = _instance(household, requires_approval=True)
+        owner_client.post(
+            f"/api/chores/instances/{inst.id}/complete/",
+            {"checklist_completed": {}, "photos": []},
+            format="json",
+        )
+        owner_client.post(f"/api/chores/instances/{inst.id}/unmark/", {}, format="json")
+        resp = owner_client.post(
+            f"/api/chores/instances/{inst.id}/complete/",
+            {"checklist_completed": {}, "photos": []},
+            format="json",
+        )
+        assert resp.status_code == 200
+        inst.refresh_from_db()
+        assert inst.status == ChoreInstance.Status.AWAITING_APPROVAL
