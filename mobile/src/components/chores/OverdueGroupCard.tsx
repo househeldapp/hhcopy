@@ -20,6 +20,10 @@ interface OverdueGroupCardProps {
   group: OverdueGroup;
   onCardPress: (instance: ChoreInstance) => void;
   showAssignee?: boolean;
+  // PR-CATCHUP: admin-only catch-up affordance — the screen passes a STABLE
+  // handler (PERF-2 memo discipline) and owns the confirm dialog + the
+  // bulk-complete call. Undefined hides the affordance (kid view).
+  onCatchUp?: (group: OverdueGroup) => void;
 }
 
 // PERF-2: memoized — re-renders only when its group (stable identity from
@@ -30,6 +34,7 @@ function OverdueGroupCardInner({
   group,
   onCardPress,
   showAssignee = false,
+  onCatchUp,
 }: OverdueGroupCardProps) {
   const [expanded, setExpanded] = useState(false);
   const count = group.instances.length;
@@ -63,6 +68,20 @@ function OverdueGroupCardInner({
           color={Colors.textTertiary}
         />
       </Pressable>
+
+      {onCatchUp && (
+        <Pressable
+          onPress={() => onCatchUp(group)}
+          style={({ pressed }) => [styles.catchUpButton, pressed && styles.summaryPressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`Mark all ${count} missed ${group.choreName} done`}
+        >
+          <Ionicons name="checkmark-done" size={16} color={Colors.primary} />
+          <Text variant="caption" weight="semiBold" color={Colors.primary}>
+            {`Caught up? Mark all ${count} done`}
+          </Text>
+        </Pressable>
+      )}
 
       {expanded && (
         <View style={styles.children}>
@@ -106,5 +125,15 @@ const styles = StyleSheet.create({
   children: {
     gap: Spacing.xs,
     paddingLeft: Spacing.sm,
+  },
+  catchUpButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.primary,
   },
 });
