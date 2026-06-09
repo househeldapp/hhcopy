@@ -120,7 +120,10 @@ export type PartialSetupPatch = Partial<{
 
 const EMPTY_ALLOWANCE: SetupAllowance = {
   period: 'disabled',
-  auto_payout: false,
+  // QA-9 #16: auto-payout defaults ON for new setups. This seed is the single
+  // source of truth — the screen reads it directly (no `?? true` band-aid). The
+  // 'disabled'/skip paths still force it false when there's no allowance.
+  auto_payout: true,
   per_user_amounts: {},
 };
 

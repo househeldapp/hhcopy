@@ -20,7 +20,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
@@ -89,6 +89,7 @@ const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
 
 export default function SetupAllowanceScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const members = useSetupStore(s => s.members);
   const allowance = useSetupStore(s => s.allowance);
   const patch = useSetupStore(s => s.patch);
@@ -112,8 +113,10 @@ export default function SetupAllowanceScreen() {
     }
     return seed;
   });
-  // QA-9 #16: auto-payout defaults ON for new setups (existing value wins if set).
-  const [autoPayout, setAutoPayout] = useState(allowance.auto_payout ?? true);
+  // QA-9 #16: auto-payout default lives in the store seed (EMPTY_ALLOWANCE,
+  // ON) — read it directly so a deliberate OFF persists and fresh setups
+  // default ON. (Previously `?? true` here was dead: the store seeded false.)
+  const [autoPayout, setAutoPayout] = useState(allowance.auto_payout);
   // QA-3 Item 8: payout-day state. day_of_week defaults to Monday (0);
   // monthly days seed from saved config or default to the 1st (mirrors
   // the in-app editor's [1] default + min-1 invariant below).
@@ -184,7 +187,7 @@ export default function SetupAllowanceScreen() {
   }, [patch, router]);
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable
           onPress={() => router.back()}
@@ -388,7 +391,11 @@ export default function SetupAllowanceScreen() {
           </View>
         </ScrollView>
 
-        <View style={styles.cta}>
+        {/* PR-FIX-4: single bottom-inset owner. SafeAreaView no longer adds a
+            bottom edge; the CTA pads itself by the device inset (+ a small base)
+            so notched devices clear the home indicator without the old
+            inset+paddingBottom double-stack, and non-notched stay snug. */}
+        <View style={[styles.cta, { paddingBottom: insets.bottom + Spacing.xs }]}>
           <Button title="Continue" fullWidth onPress={handleContinue} />
           <Button title="Set up later" variant="ghost" fullWidth onPress={handleSkip} />
         </View>
@@ -512,7 +519,9 @@ const styles = StyleSheet.create({
   },
   cta: {
     paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.md,
+    paddingTop: Spacing.xs,
+    // paddingBottom is applied dynamically from the safe-area inset (PR-FIX-4)
+    // so it isn't double-counted with a SafeAreaView bottom edge.
     gap: Spacing.xs,
   },
 });

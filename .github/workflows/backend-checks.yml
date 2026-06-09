@@ -6,10 +6,20 @@ on:
     paths:
       - 'backend/**'
       - '.github/workflows/backend-checks.yml'
+  # Only `main` on push: PRs into develop are already covered by the
+  # pull_request trigger, so a `push: develop` re-ran every check a second
+  # time on merge (the duplicate batch that collided with release PRs and
+  # doubled runner minutes).
   push:
-    branches: [main, develop]
+    branches: [main]
     paths:
       - 'backend/**'
+
+# One in-flight run per workflow per PR (or per branch on push); a newer
+# commit cancels the superseded run instead of queueing a duplicate.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
