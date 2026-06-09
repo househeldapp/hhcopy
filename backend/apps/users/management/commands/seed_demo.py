@@ -934,13 +934,48 @@ class Command(BaseCommand):
             (laundry, emma, time(17, 0)),
         ]
         for chore, profile, due in approval_specs:
-            ChoreInstance.objects.create(
+            # update_or_create, not create: when one of these chores recurs on
+            # today's weekday the day_offset==0 loop above already made the
+            # (chore, profile, today) row, and a blind create() collides with
+            # the unique_chore_instance_per_day constraint (seed crashed on
+            # those weekdays). Upsert into awaiting_approval instead.
+            ChoreInstance.objects.update_or_create(
                 chore=chore,
                 assigned_to=profile,
                 due_date=today,
-                due_time=due,
-                status=ChoreInstance.Status.AWAITING_APPROVAL,
-                completed_at=djtz.now() - timedelta(hours=1),
+                defaults={
+                    "due_time": due,
+                    "status": ChoreInstance.Status.AWAITING_APPROVAL,
+                    "completed_at": djtz.now() - timedelta(hours=1),
+                    "approved_at": None,
+                    "approved_by": None,
+                },
+            )
+
+        # --- Overdue staging: several past-due instances of ONE chore ---
+        # So the overdue-grouping UI (groupOverdueByChore) can be smoke-
+        # tested deterministically. The -14..-1 loop leaves these mostly
+        # APPROVED; force the last few days INCOMPLETE so they render as
+        # overdue (status incomplete + due date in the past) and collapse
+        # under a single chore group for Emma. update_or_create (not create)
+        # because the loop already made these rows for the daily
+        # Walk the Dog / Emma pair — respects the
+        # (chore, assigned_to, due_date) uniqueness constraint.
+        walk_dog = chores_by_name["Walk the Dog"]
+        for n in (1, 2, 3, 4):
+            ChoreInstance.objects.update_or_create(
+                chore=walk_dog,
+                assigned_to=emma,
+                due_date=today - timedelta(days=n),
+                defaults={
+                    "due_time": time(9, 0),
+                    "status": ChoreInstance.Status.INCOMPLETE,
+                    "completed_at": None,
+                    "approved_at": None,
+                    "approved_by": None,
+                    "xp_awarded": 0,
+                    "rejection_feedback": "",
+                },
             )
 
         # --- One more kid-initiated chore request -----------------------

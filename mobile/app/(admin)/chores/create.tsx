@@ -44,10 +44,12 @@ import type {
   Chore,
   ScheduleType,
   RecurrencePattern,
+  ReminderInterval,
   ChecklistItem,
   ChoreAssignment,
   MonthlyRule,
 } from '../../../src/types';
+import { suggestionScheduleDraft } from '../../../src/utils/suggestionSchedule';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -204,7 +206,13 @@ export default function CreateChoreScreen() {
       points: number;
       room: string;
       category: string;
-      defaultScheduleType?: 'recurring' | 'on_request';
+      defaultScheduleType?: ScheduleType;
+      recurrencePattern?: RecurrencePattern;
+      recurrenceDays?: number[];
+      recurrenceInterval?: number;
+      monthlyDays?: number[];
+      monthlyRules?: MonthlyRule[];
+      reminderInterval?: ReminderInterval;
     }) => {
       setName(template.name);
       setIcon(template.icon);
@@ -212,17 +220,21 @@ export default function CreateChoreScreen() {
       setRewardPoints(template.points);
       setRoom(template.room);
       setCategory(template.category);
-      // Phase 3 hotfix 6 (Item 9): preset overhaul. When a template
-      // declares it's on-request by default (e.g. Wash Dishes, Take
-      // Out Trash, Fold Laundry), seed scheduleType + reset the
-      // recurrence picker so the parent doesn't have to flip the
-      // segment manually + clear the day grid.
-      if (template.defaultScheduleType === 'on_request') {
-        setScheduleType('on_request');
-        setNeverRecur(true);
-        setRecurrencePattern('weekly');
-        setRecurrenceDays([]);
-      }
+      // PR-FIX-1: seed the preset's FULL schedule (daily/weekly/monthly/custom)
+      // the way the setup wizard's templateToDraft does — previously only
+      // on-request was handled and recurring presets kept the editor's WEEKLY
+      // default, so e.g. a daily preset displayed Weekly. Seed all fields so
+      // each pick is deterministic regardless of a prior pick. reminderInterval
+      // is intentionally not applied (no per-chore reminder in this form —
+      // hotfix-6 Item 4; reminder cadence is a global household setting).
+      const draft = suggestionScheduleDraft(template);
+      setScheduleType(draft.scheduleType);
+      setNeverRecur(draft.neverRecur);
+      setRecurrencePattern(draft.recurrencePattern);
+      setRecurrenceDays(draft.recurrenceDays);
+      setRecurrenceInterval(draft.recurrenceInterval);
+      setMonthlyDays(draft.monthlyDays);
+      setMonthlyRules(draft.monthlyRules);
     },
     []
   );
