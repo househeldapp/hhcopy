@@ -92,6 +92,41 @@ def _log_chore_reward(profile, chore, instance) -> None:
     )
 
 
+def _credit_completion(instance, now) -> None:
+    """Direct-credit path (no-approval chores): approve the instance and
+    award points/XP/streak. Shared by complete() and bulk_complete().
+
+    The caller wraps this in a savepoint and translates IntegrityError to a
+    400 — the PR-INTEGRITY unique constraints (one chore credit per
+    instance, ever) are the declarative backstop behind the status guard +
+    row lock.
+    """
+    points = _instance_reward_points(instance)
+    instance.status = ChoreInstance.Status.APPROVED
+    instance.approved_at = now
+    instance.xp_awarded = points
+    instance.save()
+    # Atomic SQL UPDATE on profile balances. Read-modify-write would lose
+    # increments under concurrent completes for the same profile.
+    Profile.objects.filter(pk=instance.assigned_to_id).update(
+        points_balance=F("points_balance") + points,
+        total_xp=F("total_xp") + points,
+    )
+    # Refetch so award_for_chore_completion sees the updated total_xp when
+    # computing level-up.
+    profile = Profile.objects.get(pk=instance.assigned_to_id)
+    summary = award_for_chore_completion(
+        profile,
+        instance.chore,
+        points,
+        completion_date=now.date(),
+        reference_id=instance.id,
+    )
+    instance.current_streak = summary["current_streak"]
+    instance.save(update_fields=["current_streak"])
+    _log_chore_reward(profile, instance.chore, instance)
+
+
 # Flat XP bonus credited to the admin profile that approves a kid's chore
 # completion. Pairs with the "+5 XP for review" toast shown on the Approvals
 # screen. Skipped when the approver is the assignee (admin completing their
@@ -101,6 +136,7 @@ APPROVER_XP_BONUS = 5
 
 
 from .serializers import (
+    BulkCompleteSerializer,
     ChoreInstanceSerializer,
     ChoreSerializer,
     CompleteInstanceSerializer,
@@ -412,6 +448,10 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         "cancel",
         "accept_request",
         "decline_request",
+        # PR-CATCHUP: bulk completion bypasses photo/checklist proof — the
+        # parent's authority is the substitute, so the parent's token is
+        # required.
+        "bulk_complete",
     }
 
     def get_permissions(self):
@@ -467,6 +507,17 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             raise ValidationError("Only upcoming/incomplete/rejected instances can be completed.")
         serializer = CompleteInstanceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        # PR-CATCHUP (photo option (b) flip side): proof requirements are now
+        # enforced server-side, not just by the client gate. The bulk catch-up
+        # endpoint is exempt by construction — it runs under admin authz and
+        # the parent's catch-up + approval substitutes for proof.
+        if instance.chore.requires_photo and not serializer.validated_data["photos"]:
+            raise ValidationError("This chore requires photo proof to complete.")
+        required_items = {str(i) for i in instance.chore.checklist_items.values_list("id", flat=True)}
+        if required_items:
+            done = {str(k) for k, v in serializer.validated_data["checklist_completed"].items() if v}
+            if not required_items <= done:
+                raise ValidationError("All checklist items must be completed.")
         now = datetime.now(UTC)
         instance.checklist_completed = serializer.validated_data["checklist_completed"]
         instance.photos = serializer.validated_data["photos"]
@@ -491,34 +542,80 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             # future re-entry path.
             try:
                 with transaction.atomic():
-                    points = _instance_reward_points(instance)
-                    instance.status = ChoreInstance.Status.APPROVED
-                    instance.approved_at = now
-                    instance.xp_awarded = points
-                    instance.save()
-                    # Atomic SQL UPDATE on profile balances. Read-modify-write
-                    # would lose increments under concurrent completes for the
-                    # same profile.
-                    Profile.objects.filter(pk=instance.assigned_to_id).update(
-                        points_balance=F("points_balance") + points,
-                        total_xp=F("total_xp") + points,
-                    )
-                    # Refetch so award_for_chore_completion sees the updated
-                    # total_xp when computing level-up.
-                    profile = Profile.objects.get(pk=instance.assigned_to_id)
-                    summary = award_for_chore_completion(
-                        profile,
-                        instance.chore,
-                        points,
-                        completion_date=now.date(),
-                        reference_id=instance.id,
-                    )
-                    instance.current_streak = summary["current_streak"]
-                    instance.save(update_fields=["current_streak"])
-                    _log_chore_reward(profile, instance.chore, instance)
+                    _credit_completion(instance, now)
             except IntegrityError:
                 raise ValidationError("This chore has already been credited.") from None
         return Response(ChoreInstanceSerializer(instance).data)
+
+    @action(detail=False, methods=["post"], url_path="bulk-complete")
+    @transaction.atomic
+    def bulk_complete(self, request: Request) -> Response:
+        """PR-CATCHUP: mark a batch of missed instances complete in one
+        atomic, admin-authorized request (the OverdueGroupCard catch-up).
+
+        Per-instance approval routing mirrors complete(): requires_approval
+        -> parent queue, else direct credit (on the approved-is-final +
+        one-credit-per-instance floor). Photo/checklist-required instances
+        are INCLUDED with no proof — photo option (b): the parent's catch-up
+        + approval substitutes for it. ONE summary notification fires per
+        catch-up; the per-instance CHORE_PENDING fan-out is deliberately
+        suppressed (N pushes per catch-up was the spam this endpoint exists
+        to avoid).
+        """
+        serializer = BulkCompleteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ids = serializer.validated_data["instance_ids"]
+        instances = list(
+            ChoreInstance.objects.select_for_update(of=("self",))
+            .select_related("chore", "assigned_to")
+            .filter(id__in=ids, chore__household__owner=request.user)
+        )
+        if len(instances) != len(set(ids)):
+            raise ValidationError("One or more instances were not found in your household.")
+        completable = (
+            ChoreInstance.Status.UPCOMING,
+            ChoreInstance.Status.INCOMPLETE,
+            ChoreInstance.Status.REJECTED,
+        )
+        blocked = [str(i.id) for i in instances if i.status not in completable]
+        if blocked:
+            # All-or-nothing: a stale popup (e.g. an instance approved from
+            # another device) fails the whole batch rather than silently
+            # completing a subset.
+            raise ValidationError(f"Not completable (already finished or pending): {', '.join(blocked)}")
+        now = datetime.now(UTC)
+        credited = 0
+        queued = 0
+        try:
+            with transaction.atomic():
+                for instance in instances:
+                    instance.completed_at = now
+                    if instance.chore.requires_approval:
+                        instance.status = ChoreInstance.Status.AWAITING_APPROVAL
+                        instance.save()
+                        queued += 1
+                    else:
+                        _credit_completion(instance, now)
+                        credited += 1
+        except IntegrityError:
+            raise ValidationError("One of these chores has already been credited.") from None
+
+        kid_names = sorted({i.assigned_to.name for i in instances})
+        chore_names = sorted({i.chore.name for i in instances})
+        notify_admins(
+            instances[0].chore.household,
+            type=Notification.Type.CHORE_PENDING,
+            title="Missed Chores Caught Up",
+            body=f"{', '.join(kid_names)} caught up {len(instances)} missed: {', '.join(chore_names)}",
+            data={"catch_up": True, "credited": credited, "queued": queued},
+        )
+        return Response(
+            {
+                "credited": credited,
+                "queued": queued,
+                "instances": ChoreInstanceSerializer(instances, many=True).data,
+            }
+        )
 
     @action(detail=True, methods=["post"], url_path="mark-incomplete")
     def mark_incomplete(self, request: Request, pk=None) -> Response:
