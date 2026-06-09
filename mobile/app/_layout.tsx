@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Sentry from '@sentry/react-native';
+import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -45,6 +46,21 @@ if (sentryDsn && !sentryDsn.includes('...')) {
 }
 
 SplashScreen.preventAutoHideAsync();
+
+// PR-FIX-PUSH: foreground presentation policy. Without a handler,
+// expo-notifications shows NOTHING for a push that arrives while the app is
+// open — push "looked broken" whenever the app was foregrounded at delivery
+// time, even though the server → Expo → APNs pipe was healthy. Banner + list
+// + sound matches the backgrounded behavior; no badge (the app doesn't
+// manage badge counts anywhere).
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
 
 function RootLayout() {
   const [fontsLoaded] = useFonts({
