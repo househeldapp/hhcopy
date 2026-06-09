@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from urllib.parse import unquote, urlparse
 
 from django.conf import settings
 from django.core.files.storage import default_storage
@@ -25,6 +26,35 @@ def is_our_photo_key(value: object) -> bool:
     """True if `value` is a key under our chore-photo prefix. Used to reject
     arbitrary/cross-bucket strings on the completion payload."""
     return isinstance(value, str) and value.startswith(f"{settings.CHORE_PHOTO_KEY_PREFIX}/")
+
+
+def normalize_photo_ref(value: object) -> str | None:
+    """Resolve a submitted photo reference to its canonical storage key.
+
+    The completion payload should carry S3 keys, but the serializer hands the
+    client back *signed URLs* (sign-on-read), so re-submitting a previously
+    served `instance.photos` array (e.g. after unmark → re-complete) would
+    otherwise arrive as URLs and be rejected. Accepts:
+      - one of our keys (`chores/...`) → returned as-is, or
+      - a signed URL whose path contains one of our keys → the key is recovered
+        (works for both S3 `https://host/chores/...?sig` and dev/test
+        FileSystemStorage `/media/chores/...` URLs).
+    Returns None for anything that doesn't resolve under our prefix, so the
+    caller can reject it (preserves the cross-bucket / arbitrary-ref guard).
+    """
+    if not isinstance(value, str):
+        return None
+    if is_our_photo_key(value):
+        return value
+    if value.startswith(("http://", "https://", "/")):
+        path = unquote(urlparse(value).path)
+        marker = f"{settings.CHORE_PHOTO_KEY_PREFIX}/"
+        idx = path.find(marker)
+        if idx != -1:
+            candidate = path[idx:]
+            if is_our_photo_key(candidate):
+                return candidate
+    return None
 
 
 def signed_photo_url(key: str) -> str:
