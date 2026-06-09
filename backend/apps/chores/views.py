@@ -483,35 +483,54 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 dedupe_key=f"chore_instance:{instance.id}:pending",
             )
         else:
-            points = _instance_reward_points(instance)
-            instance.status = ChoreInstance.Status.APPROVED
-            instance.approved_at = now
-            instance.xp_awarded = points
-            instance.save()
-            # Atomic SQL UPDATE on profile balances. Read-modify-write would
-            # lose increments under concurrent completes for the same profile.
-            Profile.objects.filter(pk=instance.assigned_to_id).update(
-                points_balance=F("points_balance") + points,
-                total_xp=F("total_xp") + points,
-            )
-            # Refetch so award_for_chore_completion sees the updated total_xp
-            # when computing level-up.
-            profile = Profile.objects.get(pk=instance.assigned_to_id)
-            summary = award_for_chore_completion(
-                profile,
-                instance.chore,
-                points,
-                completion_date=now.date(),
-                reference_id=instance.id,
-            )
-            instance.current_streak = summary["current_streak"]
-            instance.save(update_fields=["current_streak"])
-            _log_chore_reward(profile, instance.chore, instance)
+            # PR-INTEGRITY: the credit block runs in a savepoint so the DB
+            # unique constraints (one chore credit per instance, ever) can be
+            # translated to a clean 400 — the outer atomic then rolls the
+            # whole request back. With the status guard + row lock this
+            # should never fire; it is the declarative backstop for any
+            # future re-entry path.
+            try:
+                with transaction.atomic():
+                    points = _instance_reward_points(instance)
+                    instance.status = ChoreInstance.Status.APPROVED
+                    instance.approved_at = now
+                    instance.xp_awarded = points
+                    instance.save()
+                    # Atomic SQL UPDATE on profile balances. Read-modify-write
+                    # would lose increments under concurrent completes for the
+                    # same profile.
+                    Profile.objects.filter(pk=instance.assigned_to_id).update(
+                        points_balance=F("points_balance") + points,
+                        total_xp=F("total_xp") + points,
+                    )
+                    # Refetch so award_for_chore_completion sees the updated
+                    # total_xp when computing level-up.
+                    profile = Profile.objects.get(pk=instance.assigned_to_id)
+                    summary = award_for_chore_completion(
+                        profile,
+                        instance.chore,
+                        points,
+                        completion_date=now.date(),
+                        reference_id=instance.id,
+                    )
+                    instance.current_streak = summary["current_streak"]
+                    instance.save(update_fields=["current_streak"])
+                    _log_chore_reward(profile, instance.chore, instance)
+            except IntegrityError:
+                raise ValidationError("This chore has already been credited.") from None
         return Response(ChoreInstanceSerializer(instance).data)
 
     @action(detail=True, methods=["post"], url_path="mark-incomplete")
     def mark_incomplete(self, request: Request, pk=None) -> Response:
         instance = self.get_object()
+        # PR-INTEGRITY: approved-is-final. Unmark performs no clawback, so
+        # unmarking a credited instance re-armed a second credit cycle.
+        # Corrections to an approved chore go through a manual points
+        # adjustment, never by reopening the instance.
+        if instance.status == ChoreInstance.Status.APPROVED:
+            raise ValidationError(
+                "Approved chores are final. Use a manual points adjustment to correct a mistaken approval."
+            )
         instance.status = ChoreInstance.Status.INCOMPLETE
         instance.completed_at = None
         instance.approved_at = None
@@ -553,39 +572,46 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             if not approver.is_admin:
                 raise PermissionDenied("Only admin profiles can approve chores.")
         now = datetime.now(UTC)
-        points = _instance_reward_points(instance)
-        instance.status = ChoreInstance.Status.APPROVED
-        instance.approved_at = now
-        instance.approved_by = approver
-        instance.xp_awarded = points
-        instance.save()
-        # Atomic SQL UPDATE — see complete() for rationale.
-        Profile.objects.filter(pk=instance.assigned_to_id).update(
-            points_balance=F("points_balance") + points,
-            total_xp=F("total_xp") + points,
-        )
-        if approver and approver.id != instance.assigned_to_id:
-            Profile.objects.filter(pk=approver.id).update(
-                total_xp=F("total_xp") + APPROVER_XP_BONUS,
-            )
-            XPTransaction.objects.create(
-                profile=approver,
-                amount=APPROVER_XP_BONUS,
-                source=XPTransaction.Source.BONUS,
-                description="Approved a chore",
-            )
-        # Refetch for award_for_chore_completion's level computation.
-        profile = Profile.objects.get(pk=instance.assigned_to_id)
-        summary = award_for_chore_completion(
-            profile,
-            instance.chore,
-            points,
-            completion_date=now.date(),
-            reference_id=instance.id,
-        )
-        instance.current_streak = summary["current_streak"]
-        instance.save(update_fields=["current_streak"])
-        _log_chore_reward(profile, instance.chore, instance)
+        # PR-INTEGRITY: savepoint + IntegrityError -> 400, mirroring
+        # complete(). The unique constraints are the race-proof backstop;
+        # see complete() for the full rationale.
+        try:
+            with transaction.atomic():
+                points = _instance_reward_points(instance)
+                instance.status = ChoreInstance.Status.APPROVED
+                instance.approved_at = now
+                instance.approved_by = approver
+                instance.xp_awarded = points
+                instance.save()
+                # Atomic SQL UPDATE — see complete() for rationale.
+                Profile.objects.filter(pk=instance.assigned_to_id).update(
+                    points_balance=F("points_balance") + points,
+                    total_xp=F("total_xp") + points,
+                )
+                if approver and approver.id != instance.assigned_to_id:
+                    Profile.objects.filter(pk=approver.id).update(
+                        total_xp=F("total_xp") + APPROVER_XP_BONUS,
+                    )
+                    XPTransaction.objects.create(
+                        profile=approver,
+                        amount=APPROVER_XP_BONUS,
+                        source=XPTransaction.Source.BONUS,
+                        description="Approved a chore",
+                    )
+                # Refetch for award_for_chore_completion's level computation.
+                profile = Profile.objects.get(pk=instance.assigned_to_id)
+                summary = award_for_chore_completion(
+                    profile,
+                    instance.chore,
+                    points,
+                    completion_date=now.date(),
+                    reference_id=instance.id,
+                )
+                instance.current_streak = summary["current_streak"]
+                instance.save(update_fields=["current_streak"])
+                _log_chore_reward(profile, instance.chore, instance)
+        except IntegrityError:
+            raise ValidationError("This chore has already been credited.") from None
         notify(
             profile,
             type=Notification.Type.CHORE_APPROVED,
@@ -713,6 +739,15 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def reject(self, request: Request, pk=None) -> Response:
         instance = self.get_object()
+        # PR-INTEGRITY: reject() never had a status guard — any status could
+        # be rejected, including APPROVED (which, with no clawback, re-armed
+        # a second credit cycle). Approved-is-final: only awaiting instances
+        # are rejectable, mirroring approve()'s validation.
+        if instance.status != ChoreInstance.Status.AWAITING_APPROVAL:
+            raise ValidationError(
+                "Only awaiting_approval instances can be rejected. "
+                "Approved chores are final — use a manual points adjustment to correct."
+            )
         serializer = RejectInstanceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         instance.status = ChoreInstance.Status.REJECTED

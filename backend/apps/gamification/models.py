@@ -80,3 +80,12 @@ class XPTransaction(models.Model):
     class Meta:
         db_table = "xp_transactions"
         ordering = ["-created_at"]
+        constraints = [
+            # PR-INTEGRITY backstop — mirrors PointTransaction's
+            # unique_chore_reward_credit_per_instance; see that comment.
+            models.UniqueConstraint(
+                fields=["reference_id"],
+                condition=models.Q(source="chore", reference_id__isnull=False),
+                name="unique_chore_xp_credit_per_instance",
+            ),
+        ]
