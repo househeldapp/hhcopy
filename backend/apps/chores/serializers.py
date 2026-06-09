@@ -200,25 +200,29 @@ class ChoreInstanceSerializer(serializers.ModelSerializer):
         ]
 
 
-def _validate_our_photo_key(value: str) -> str:
-    """Reject anything that isn't a key under our chore-photo prefix — stops
-    a client from persisting an arbitrary or cross-bucket reference."""
-    from .photo_storage import is_our_photo_key
-
-    if not is_our_photo_key(value):
-        raise serializers.ValidationError("Invalid photo reference.")
-    return value
-
-
 class CompleteInstanceSerializer(serializers.Serializer):
     checklist_completed = serializers.DictField(child=serializers.BooleanField(), required=False, default=dict)
-    # Photos arrive as S3 keys from /chores/upload-photo/ (not URLs). Each is
-    # validated to live under our prefix before it's persisted on the instance.
+    # Photos arrive as S3 keys from /chores/upload-photo/, OR as signed URLs the
+    # serializer previously handed back (sign-on-read) when the client re-submits
+    # a prior completion's photos — e.g. unmark → re-complete. validate_photos
+    # normalizes each ref to its canonical key (rejecting anything not under our
+    # prefix) so the instance always persists keys and completion is idempotent.
     photos = serializers.ListField(
-        child=serializers.CharField(validators=[_validate_our_photo_key]),
+        child=serializers.CharField(),
         required=False,
         default=list,
     )
+
+    def validate_photos(self, value: list[str]) -> list[str]:
+        from .photo_storage import normalize_photo_ref
+
+        normalized: list[str] = []
+        for ref in value:
+            key = normalize_photo_ref(ref)
+            if key is None:
+                raise serializers.ValidationError("Invalid photo reference.")
+            normalized.append(key)
+        return normalized
 
 
 class RejectInstanceSerializer(serializers.Serializer):
