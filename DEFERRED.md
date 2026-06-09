@@ -3,6 +3,18 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## PR-FIX-6 (queued): Admin → Allowance → Settings broken Done bar (2026-06-09)
+
+`app/(admin)/allowance/settings.tsx` has the **identical defect** PR-FIX-5 fixed
+on the setup allowance screen: its per-kid amount inputs share one
+`inputAccessoryViewID` (`PER_USER_ACCESSORY_ID`, ~lines 395/444), which hits the
+RN ≥0.76 shared-ID regression (facebook/react-native#47865) — the native Done
+bar disappears when focus moves between inputs sharing an ID. **Resolution:**
+same keyboard-listener in-tree Done bar pattern (PR #198 SetupRewardEditor →
+PR-FIX-5 setup allowance). Deliberately NOT folded into PR-FIX-5 to keep its
+blast radius allowance-setup-only (Leke, 2026-06-09). Queued as the next fix PR
+after PR-FIX-5 ships.
+
 ## Scheduler-driven features — two unwired commands on a proven scheduler (2026-06-08)
 
 **Architecture decision is settled.** The auto-trigger mechanism question (Heroku
