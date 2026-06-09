@@ -13,6 +13,7 @@ import { format, isToday, isTomorrow, parseISO } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import {
+  ConfirmDialog,
   EmptyState,
   IconButton,
   SegmentedToggle,
@@ -20,7 +21,8 @@ import {
   Text,
 } from '../../../src/components/ui';
 import { ChoreCard, OverdueGroupCard } from '../../../src/components/chores';
-import { useChoreStore, useProfileStore } from '../../../src/stores';
+import { useChoreStore, useProfileStore, useToastStore } from '../../../src/stores';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import {
   getDisplayStatus,
   groupOverdueByChore,
@@ -222,6 +224,31 @@ export default function MyChoresScreen() {
     [router]
   );
 
+  // PR-CATCHUP: "you're all caught up?" — the popup is screen-owned so the
+  // memoized OverdueGroupCard only receives a stable handler (PERF-2
+  // discipline). Admin-only: the bulk endpoint is admin-gated server-side.
+  const bulkCompleteOverdue = useChoreStore(s => s.bulkCompleteOverdue);
+  const [catchUpGroup, setCatchUpGroup] = useState<OverdueGroup | null>(null);
+  const handleCatchUp = useCallback((group: OverdueGroup) => setCatchUpGroup(group), []);
+  const handleConfirmCatchUp = useCallback(async () => {
+    const group = catchUpGroup;
+    if (!group) return;
+    setCatchUpGroup(null);
+    try {
+      const { credited, queued } = await bulkCompleteOverdue(group.instances.map(i => i.id));
+      useToastStore
+        .getState()
+        .show(
+          queued > 0
+            ? `${credited + queued} marked done — ${queued} sent for approval`
+            : `All ${credited} marked done`,
+          'success'
+        );
+    } catch (err) {
+      apiErrorAlert(err, 'Could not catch up');
+    }
+  }, [catchUpGroup, bulkCompleteOverdue]);
+
   // PERF-2: section grouping (incl. the QA-9 #6+#7 overdue collapse) runs
   // only when the underlying instances or sort mode change, not on every
   // render. The time-derived overdue bucketing still recomputes on every
@@ -260,6 +287,7 @@ export default function MyChoresScreen() {
                     group={group}
                     onCardPress={handleCardPress}
                     showAssignee={isAdmin}
+                    onCatchUp={isAdmin ? handleCatchUp : undefined}
                   />
                 ))
               : section.data.map(instance => (
@@ -414,6 +442,25 @@ export default function MyChoresScreen() {
         {/* Content */}
         <View style={styles.contentArea}>{renderTabContent()}</View>
       </ScrollView>
+
+      {/* PR-CATCHUP confirm — per-chore approval routing surfaced in copy:
+          approval-required chores go to the parent queue, others credit
+          immediately (mirrors the backend's routing). */}
+      <ConfirmDialog
+        visible={catchUpGroup !== null}
+        title="You're all caught up?"
+        message={
+          catchUpGroup
+            ? `Mark all ${catchUpGroup.instances.length} missed "${catchUpGroup.choreName}" as complete?` +
+              (catchUpGroup.instances[0]?.requiresApproval
+                ? " They'll be sent for parent approval."
+                : ' Points are credited right away.')
+            : ''
+        }
+        confirmLabel="Mark all done"
+        onConfirm={handleConfirmCatchUp}
+        onCancel={() => setCatchUpGroup(null)}
+      />
     </SafeAreaView>
   );
 }

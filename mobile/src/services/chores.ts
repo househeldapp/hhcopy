@@ -315,6 +315,28 @@ export async function completeInstance(
   return mapApiInstanceToInstance(resp.data);
 }
 
+export interface BulkCompleteResult {
+  credited: number;
+  queued: number;
+  instances: ChoreInstance[];
+}
+
+// PR-CATCHUP: admin-only atomic bulk completion of missed instances. The
+// server routes per-instance (requires_approval -> parent queue, else direct
+// credit) and sends ONE group notification for the whole catch-up.
+export async function bulkCompleteInstances(instanceIds: string[]): Promise<BulkCompleteResult> {
+  const resp = await api.post<{
+    credited: number;
+    queued: number;
+    instances: ApiChoreInstance[];
+  }>('/chores/instances/bulk-complete/', { instance_ids: instanceIds });
+  return {
+    credited: resp.data.credited,
+    queued: resp.data.queued,
+    instances: resp.data.instances.map(mapApiInstanceToInstance),
+  };
+}
+
 export async function approveInstance(
   id: string,
   approverProfileId?: string

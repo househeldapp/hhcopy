@@ -88,6 +88,9 @@ interface ChoreState {
     photos: string[],
     options?: { autoApprove?: boolean }
   ) => Promise<void>;
+  // PR-CATCHUP: admin bulk completion of an overdue group. Returns the
+  // routing counts so the caller can phrase the success toast.
+  bulkCompleteOverdue: (instanceIds: string[]) => Promise<{ credited: number; queued: number }>;
   markIncomplete: (instanceId: string) => Promise<void>;
   unmarkChore: (instanceId: string) => Promise<void>;
   redoChore: (instanceId: string) => Promise<void>;
@@ -177,6 +180,18 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       console.warn('completeChore failed', err);
       throw err;
     }
+  },
+
+  bulkCompleteOverdue: async instanceIds => {
+    // One atomic server call; the response carries every updated instance,
+    // so the store refresh is a single map (memo-friendly: only the touched
+    // instance objects change identity).
+    const result = await choresApi.bulkCompleteInstances(instanceIds);
+    const byId = new Map(result.instances.map(i => [i.id, i]));
+    set(state => ({
+      choreInstances: state.choreInstances.map(ci => byId.get(ci.id) ?? ci),
+    }));
+    return { credited: result.credited, queued: result.queued };
   },
 
   markIncomplete: async instanceId => {
