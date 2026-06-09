@@ -15,11 +15,18 @@ interface SuggestionPickerProps {
     points: number;
     room: string;
     category: string;
-    // Phase 3 hotfix 6 (Item 9): forwarded from the template so the
-    // chore-create form can seed schedule_type when the preset is
-    // marked on_request. Unset → caller leaves the existing
-    // recurring default in place.
-    defaultScheduleType?: 'recurring' | 'on_request';
+    // PR-FIX-1: forward the preset's FULL schedule so the Create-Chore form
+    // seeds the real cadence (daily/weekly/monthly/custom) instead of falling
+    // back to its WEEKLY default. `reminderInterval` is forwarded for contract
+    // parity only — the admin form has no per-chore reminder control
+    // (hotfix-6 Item 4); the caller does not consume it.
+    defaultScheduleType?: ChoreTemplate['defaultScheduleType'];
+    recurrencePattern?: ChoreTemplate['recurrencePattern'];
+    recurrenceDays?: ChoreTemplate['recurrenceDays'];
+    recurrenceInterval?: ChoreTemplate['recurrenceInterval'];
+    monthlyDays?: ChoreTemplate['monthlyDays'];
+    monthlyRules?: ChoreTemplate['monthlyRules'];
+    reminderInterval?: ChoreTemplate['reminderInterval'];
   }) => void;
 }
 
@@ -46,6 +53,12 @@ export const SuggestionPicker: React.FC<SuggestionPickerProps> = ({ onSelect }) 
       room: template.room,
       category: template.category,
       defaultScheduleType: template.defaultScheduleType,
+      recurrencePattern: template.recurrencePattern,
+      recurrenceDays: template.recurrenceDays,
+      recurrenceInterval: template.recurrenceInterval,
+      monthlyDays: template.monthlyDays,
+      monthlyRules: template.monthlyRules,
+      reminderInterval: template.reminderInterval,
     });
     setVisible(false);
   };
