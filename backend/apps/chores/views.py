@@ -450,6 +450,16 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def complete(self, request: Request, pk=None) -> Response:
         instance = self.get_object()
+        # PR-GUARD: the credit pipeline has no idempotency (unconditional
+        # transaction creates + F() balance increments), so re-entering
+        # complete() on an already-completed instance double-credits.
+        # Mirror approve()'s status validation.
+        if instance.status not in (
+            ChoreInstance.Status.UPCOMING,
+            ChoreInstance.Status.INCOMPLETE,
+            ChoreInstance.Status.REJECTED,
+        ):
+            raise ValidationError("Only upcoming/incomplete/rejected instances can be completed.")
         serializer = CompleteInstanceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         now = datetime.now(UTC)
