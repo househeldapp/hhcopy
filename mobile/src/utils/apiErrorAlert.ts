@@ -108,6 +108,15 @@ export function extractApiErrorMessage(err: unknown, fallback: string): string {
     const val = obj[key];
     if (Array.isArray(val) && typeof val[0] === 'string') return val[0];
     if (typeof val === 'string') return val;
+    // DRF nested ListField errors arrive as {field: {"0": ["msg"]}} (per-item
+    // child validation, e.g. the chore-completion `photos` field). Descend one
+    // level so the real message surfaces instead of the generic fallback.
+    if (val && typeof val === 'object') {
+      for (const nested of Object.values(val as Record<string, unknown>)) {
+        if (Array.isArray(nested) && typeof nested[0] === 'string') return nested[0];
+        if (typeof nested === 'string') return nested;
+      }
+    }
   }
 
   return withStatus(fallback);
@@ -116,7 +125,11 @@ export function extractApiErrorMessage(err: unknown, fallback: string): string {
 export function apiErrorAlert(
   err: unknown,
   title: string = 'Something went wrong',
-  fallback: string = 'Please check your connection and try again.'
+  // Cause-neutral default: a non-2xx with an unparseable body is not
+  // necessarily a connectivity problem (PR-FIX-2 — the photo 400 was misread as
+  // "check your connection"). Call sites that ARE network-specific pass their
+  // own connection-worded fallback.
+  fallback: string = 'Something went wrong. Please try again.'
 ): void {
   // Report the structured error to Sentry before showing the user-facing
   // alert. captureException collects HTTP context from the axios error
