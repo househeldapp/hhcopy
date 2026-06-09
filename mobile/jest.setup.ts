@@ -83,9 +83,53 @@ jest.mock('axios', () => {
 // react-native-reanimated + react-native-draggable-flatlist — both pull
 // the Worklets native module, which isn't initialized in jest. The setup
 // chore editor imports the chores barrel (→ RotationOrderList →
-// draggable-flatlist), so stub them. Reanimated ships a jest mock;
-// draggable-flatlist is stubbed to passthrough decorators + a null list.
-jest.mock('react-native-reanimated', () => jest.requireActual('react-native-reanimated/mock'));
+// draggable-flatlist), so stub them; the animated welcome hero imports
+// reanimated directly. Reanimated 4's bundled `/mock` eagerly initializes the
+// Worklets native module and throws under jest, so we hand-roll a lightweight
+// mock: Animated.* render as plain RN hosts, the worklet hooks return their
+// initial/target values synchronously, and Easing is a no-op proxy. Enough to
+// render + assert structure/a11y without the native bridge (motion itself is
+// verified on-device).
+jest.mock('react-native-reanimated', () => {
+  const { View, Text, ScrollView, Image } = jest.requireActual('react-native');
+  const passthrough = (value: any) => value;
+  const easingProxy = new Proxy(
+    {},
+    {
+      get: () => () => () => 0,
+    }
+  );
+  const AnimatedComponents = {
+    View,
+    Text,
+    ScrollView,
+    Image,
+    createAnimatedComponent: (c: unknown) => c,
+  };
+  return {
+    __esModule: true,
+    default: AnimatedComponents,
+    ...AnimatedComponents,
+    useSharedValue: (initial: any) => ({ value: initial }),
+    useAnimatedStyle: (factory: () => any) => {
+      try {
+        return factory();
+      } catch {
+        return {};
+      }
+    },
+    withTiming: passthrough,
+    withSpring: passthrough,
+    withDelay: (_delay: number, value: any) => value,
+    withRepeat: passthrough,
+    withSequence: (...args: any[]) => args[args.length - 1],
+    cancelAnimation: () => {},
+    runOnJS: (fn: any) => fn,
+    runOnUI: (fn: any) => fn,
+    Easing: easingProxy,
+    ReduceMotion: { System: 'system', Always: 'always', Never: 'never' },
+  };
+});
 jest.mock('react-native-draggable-flatlist', () => {
   const passthrough = ({ children }: any) => children;
   return {
