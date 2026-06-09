@@ -449,7 +449,22 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def complete(self, request: Request, pk=None) -> Response:
+        # PR-GUARD rider: lock the row for the transaction so two concurrent
+        # completes can't both read a completable status before either
+        # commits — the second waits on the lock, re-reads, and the status
+        # guard below rejects it. get_object() first for authz scoping.
         instance = self.get_object()
+        instance = ChoreInstance.objects.select_for_update().get(pk=instance.pk)
+        # PR-GUARD: the credit pipeline has no idempotency (unconditional
+        # transaction creates + F() balance increments), so re-entering
+        # complete() on an already-completed instance double-credits.
+        # Mirror approve()'s status validation.
+        if instance.status not in (
+            ChoreInstance.Status.UPCOMING,
+            ChoreInstance.Status.INCOMPLETE,
+            ChoreInstance.Status.REJECTED,
+        ):
+            raise ValidationError("Only upcoming/incomplete/rejected instances can be completed.")
         serializer = CompleteInstanceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         now = datetime.now(UTC)
@@ -521,7 +536,11 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def approve(self, request: Request, pk=None) -> Response:
+        # PR-GUARD rider: row lock — see complete(). Two concurrent approves
+        # (or an approve racing a re-complete) must serialize so the credit
+        # block runs at most once per status transition.
         instance = self.get_object()
+        instance = ChoreInstance.objects.select_for_update().get(pk=instance.pk)
         if instance.status not in (
             ChoreInstance.Status.AWAITING_APPROVAL,
             ChoreInstance.Status.REJECTED,
