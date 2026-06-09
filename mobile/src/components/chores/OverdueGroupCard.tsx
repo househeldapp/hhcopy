@@ -6,7 +6,7 @@
  * one renders as a plain ChoreCard (no grouping chrome). Display only — each
  * instance stays a distinct card; completion/approval/points are unchanged.
  */
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -22,7 +22,11 @@ interface OverdueGroupCardProps {
   showAssignee?: boolean;
 }
 
-export function OverdueGroupCard({
+// PERF-2: memoized — re-renders only when its group (stable identity from
+// the screen's memoized grouping), handler, or showAssignee change. ChoreCard
+// now takes the instance-receiving handler directly, so no per-render
+// closures are created for the children.
+function OverdueGroupCardInner({
   group,
   onCardPress,
   showAssignee = false,
@@ -32,9 +36,7 @@ export function OverdueGroupCard({
 
   if (count <= 1) {
     const only = group.instances[0];
-    return (
-      <ChoreCard instance={only} onPress={() => onCardPress(only)} showAssignee={showAssignee} />
-    );
+    return <ChoreCard instance={only} onPress={onCardPress} showAssignee={showAssignee} />;
   }
 
   return (
@@ -68,7 +70,7 @@ export function OverdueGroupCard({
             <ChoreCard
               key={instance.id}
               instance={instance}
-              onPress={() => onCardPress(instance)}
+              onPress={onCardPress}
               showAssignee={showAssignee}
             />
           ))}
@@ -77,6 +79,8 @@ export function OverdueGroupCard({
     </View>
   );
 }
+
+export const OverdueGroupCard = React.memo(OverdueGroupCardInner);
 
 const styles = StyleSheet.create({
   container: {

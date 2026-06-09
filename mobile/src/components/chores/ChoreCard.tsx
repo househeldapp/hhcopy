@@ -63,17 +63,25 @@ function statusVisual(status: DisplayStatus): StatusVisual {
 
 interface ChoreCardProps {
   instance: ChoreInstance;
-  onPress?: () => void;
+  // PERF-2: receives the card's instance so parents can pass ONE stable
+  // handler to every card instead of a fresh per-card closure (which
+  // defeated React.memo). Zero-arg callbacks remain assignable.
+  onPress?: (instance: ChoreInstance) => void;
   showAssignee?: boolean;
 }
 
-export const ChoreCard: React.FC<ChoreCardProps> = ({
-  instance,
-  onPress,
-  showAssignee = false,
-}) => {
-  const profiles = useProfileStore(s => s.profiles);
-  const assignee = showAssignee ? profiles.find(p => p.id === instance.assignedTo) : null;
+// PERF-2: memoized — a store write that replaces one instance object
+// re-renders only that card. Time-derived status (the overdue flip) still
+// recomputes whenever the instance object is replaced, which loadFromApi
+// does for every instance on each focus reload.
+const ChoreCardInner: React.FC<ChoreCardProps> = ({ instance, onPress, showAssignee = false }) => {
+  // PERF-2: narrowed subscription — previously every card subscribed to the
+  // whole profiles array, so any profile change (e.g. a points-balance
+  // update) re-rendered every card on screen. Selecting the assignee object
+  // re-renders this card only when THAT profile's object is replaced.
+  const assignee = useProfileStore(s =>
+    showAssignee ? (s.profiles.find(p => p.id === instance.assignedTo) ?? null) : null
+  );
 
   const displayStatus = getDisplayStatus(instance);
   const sv = statusVisual(displayStatus);
@@ -81,7 +89,7 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={onPress ? () => onPress(instance) : undefined}
       style={({ pressed }) => [styles.card, pressed && onPress ? styles.pressed : undefined]}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={instance.choreName}
@@ -128,6 +136,8 @@ export const ChoreCard: React.FC<ChoreCardProps> = ({
     </Pressable>
   );
 };
+
+export const ChoreCard = React.memo(ChoreCardInner);
 
 const styles = StyleSheet.create({
   card: {

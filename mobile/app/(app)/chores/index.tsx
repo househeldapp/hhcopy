@@ -25,9 +25,20 @@ import {
   getDisplayStatus,
   groupOverdueByChore,
   type DisplayStatus,
+  type OverdueGroup,
 } from '../../../src/stores/choreStore';
 
 import type { ChoreInstance } from '../../../src/types';
+
+// PERF-2: sections carry their precomputed overdue groups so the grouping
+// runs inside the screen's useMemo (stable group identity for the memoized
+// OverdueGroupCard) instead of on every render.
+interface Section {
+  title: string;
+  data: ChoreInstance[];
+  isOverdue?: boolean;
+  overdueGroups?: OverdueGroup[];
+}
 
 type SubTab = 'today' | 'upcoming' | 'completed';
 type SortMode = 'status' | 'room' | 'category';
@@ -202,15 +213,37 @@ export default function MyChoresScreen() {
   const approvedCount = todayInstances.filter(i => i.status === 'approved').length;
   const totalToday = todayInstances.length;
 
-  const handleCardPress = (instance: ChoreInstance) => {
-    router.push(`/(app)/chores/${instance.id}?from=/(app)/chores` as Href);
-  };
+  // PERF-2: one stable handler shared by every card — a fresh per-card
+  // closure here defeated ChoreCard's React.memo.
+  const handleCardPress = useCallback(
+    (instance: ChoreInstance) => {
+      router.push(`/(app)/chores/${instance.id}?from=/(app)/chores` as Href);
+    },
+    [router]
+  );
+
+  // PERF-2: section grouping (incl. the QA-9 #6+#7 overdue collapse) runs
+  // only when the underlying instances or sort mode change, not on every
+  // render. The time-derived overdue bucketing still recomputes on every
+  // focus reload because loadFromApi replaces the instance objects.
+  const todaySections = useMemo<Section[]>(() => {
+    const sections: Section[] =
+      sortBy === 'status'
+        ? groupByStatus(todayInstances)
+        : groupBy(todayInstances, sortBy === 'room' ? 'room' : 'category');
+    return sections.map(s =>
+      s.isOverdue ? { ...s, overdueGroups: groupOverdueByChore(s.data) } : s
+    );
+  }, [todayInstances, sortBy]);
+
+  const upcomingSections = useMemo<Section[]>(
+    () => groupByDate(upcomingInstances),
+    [upcomingInstances]
+  );
 
   const dateLabel = format(new Date(), 'EEEE, MMMM d');
 
-  const renderSections = (
-    sections: { title: string; data: ChoreInstance[]; isOverdue?: boolean }[]
-  ) => (
+  const renderSections = (sections: Section[]) => (
     <View style={styles.sectionStack}>
       {sections.map(section => (
         <View key={section.title}>
@@ -218,10 +251,10 @@ export default function MyChoresScreen() {
             {section.title}
           </Text>
           <View style={styles.cardList}>
-            {section.isOverdue
+            {section.overdueGroups
               ? // QA-9 #6+#7: collapse same-chore overdue instances into one
                 // expandable row instead of a wall of duplicates.
-                groupOverdueByChore(section.data).map(group => (
+                section.overdueGroups.map(group => (
                   <OverdueGroupCard
                     key={group.choreId}
                     group={group}
@@ -233,7 +266,7 @@ export default function MyChoresScreen() {
                   <ChoreCard
                     key={instance.id}
                     instance={instance}
-                    onPress={() => handleCardPress(instance)}
+                    onPress={handleCardPress}
                     showAssignee={isAdmin}
                   />
                 ))}
@@ -276,14 +309,10 @@ export default function MyChoresScreen() {
       </View>
     );
 
-    const sections =
-      sortBy === 'status'
-        ? groupByStatus(todayInstances)
-        : groupBy(todayInstances, sortBy === 'room' ? 'room' : 'category');
     return (
       <View>
         {progress}
-        {renderSections(sections)}
+        {renderSections(todaySections)}
       </View>
     );
   };
@@ -298,7 +327,7 @@ export default function MyChoresScreen() {
         />
       );
     }
-    return renderSections(groupByDate(upcomingInstances));
+    return renderSections(upcomingSections);
   };
 
   const renderCompletedContent = () => {
@@ -317,7 +346,7 @@ export default function MyChoresScreen() {
           <ChoreCard
             key={instance.id}
             instance={instance}
-            onPress={() => handleCardPress(instance)}
+            onPress={handleCardPress}
             showAssignee={isAdmin}
           />
         ))}
