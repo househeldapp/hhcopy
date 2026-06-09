@@ -22,7 +22,7 @@ idempotency backstop (see catch-up audit, 2026-06-09) — (b) permits a
 DB-level once-per-instance unique constraint; (a) requires net-sum/row-lock
 semantics instead. Should not sit indefinitely (Leke, 2026-06-09).
 
-## PR-FIX-6 (queued): Admin → Allowance → Settings broken Done bar (2026-06-09)
+## PR-FIX-6 (BUILT 2026-06-09, in review): Admin → Allowance → Settings broken Done bar
 
 `app/(admin)/allowance/settings.tsx` has the **identical defect** PR-FIX-5 fixed
 on the setup allowance screen: its per-kid amount inputs share one
@@ -31,8 +31,9 @@ RN ≥0.76 shared-ID regression (facebook/react-native#47865) — the native Don
 bar disappears when focus moves between inputs sharing an ID. **Resolution:**
 same keyboard-listener in-tree Done bar pattern (PR #198 SetupRewardEditor →
 PR-FIX-5 setup allowance). Deliberately NOT folded into PR-FIX-5 to keep its
-blast radius allowance-setup-only (Leke, 2026-06-09). Queued as the next fix PR
-after PR-FIX-5 ships.
+blast radius allowance-setup-only (Leke, 2026-06-09). **Built** as its own PR
+(keyboard-height-positioned variant — this screen has no KAV); remove this
+entry once it ships.
 
 ## Scheduler-driven features — two unwired commands on a proven scheduler (2026-06-08)
 
