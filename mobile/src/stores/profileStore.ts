@@ -125,6 +125,14 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
     // Optimistic local update first so the UI doesn't lag the dismissal.
     // On dismissal, bump the prompt-count and stamp dismissed_at — the
     // 14-day single re-prompt rule keys off both fields.
+    //
+    // PR-FIX-PUSH: this records the OUTCOME of a permission round-trip /
+    // prompt interaction — it must NOT touch `notificationsEnabled`. That
+    // flag is the user's send preference (it gates notify() server-side,
+    // in-app rows included); only an explicit toggle via
+    // setNotificationsEnabled may change it. Coupling them here meant one
+    // failed token round-trip silently killed all notifications for the
+    // profile (the #260 conflation, now fully decoupled).
     const prev = get().profiles.find(p => p.id === profileId);
     if (!prev) return;
     const dismissedAt = granted ? null : new Date().toISOString();
@@ -132,7 +140,6 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
       ? (prev.notificationPromptCount ?? 0)
       : (prev.notificationPromptCount ?? 0) + 1;
     const updates: Partial<Profile> = {
-      notificationsEnabled: granted,
       hasSeenNotificationPrompt: true,
       notificationPromptCount: newCount,
       notificationPromptDismissedAt: dismissedAt,
@@ -147,7 +154,6 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
     });
     try {
       await auth.patchProfile(profileId, {
-        notificationsEnabled: granted,
         hasSeenNotificationPrompt: true,
         notificationPromptCount: newCount,
         notificationPromptDismissedAt: dismissedAt,
