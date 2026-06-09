@@ -229,6 +229,20 @@ class RejectInstanceSerializer(serializers.Serializer):
     feedback = serializers.CharField(allow_blank=True, required=False, default="")
 
 
+class BulkCompleteSerializer(serializers.Serializer):
+    """PR-CATCHUP — payload for the admin catch-up bulk completion.
+
+    Capped at 100: an overdue group is bounded by the instance-generation
+    horizon, so the cap is a request-sanity guard, not a pagination scheme.
+    """
+
+    instance_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        min_length=1,
+        max_length=100,
+    )
+
+
 class GenerateOnRequestSerializer(serializers.Serializer):
     chore_id = serializers.UUIDField()
     due_date = serializers.DateField()
