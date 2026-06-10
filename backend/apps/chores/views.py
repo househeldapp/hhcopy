@@ -505,7 +505,11 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             ChoreInstance.Status.REJECTED,
         ):
             raise ValidationError("Only upcoming/incomplete/rejected instances can be completed.")
-        serializer = CompleteInstanceSerializer(data=request.data)
+        serializer = CompleteInstanceSerializer(
+            data=request.data,
+            # PR-SEC-1: validate_photos scopes keys to this household.
+            context={"household_id": instance.chore.household_id},
+        )
         serializer.is_valid(raise_exception=True)
         # PR-CATCHUP (photo option (b) flip side): proof requirements are now
         # enforced server-side, not just by the client gate. The bulk catch-up

@@ -99,7 +99,7 @@ class TestProfileDeleteRoutesThroughCompliance:
         inst.save(update_fields=["photos"])
 
         client = _admin_client(api_client, household)
-        with patch("apps.compliance.services.default_storage") as storage:
+        with patch("apps.chores.photo_storage.default_storage") as storage:
             resp = client.delete(f"/api/profiles/{child.id}/")
 
         assert resp.status_code == 204

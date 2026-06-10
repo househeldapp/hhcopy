@@ -35,7 +35,7 @@ class TestProfileDeletionPhotoCleanup:
         inst.photos = [k1, k2]
         inst.save(update_fields=["photos"])
 
-        with patch("apps.compliance.services.default_storage") as storage:
+        with patch("apps.chores.photo_storage.default_storage") as storage:
             delete_profile_data(actor=household.owner, subject_profile=child)
 
         deleted = {c.args[0] for c in storage.delete.call_args_list}
@@ -48,7 +48,7 @@ class TestProfileDeletionPhotoCleanup:
         inst.photos = [_key(household.id, 1)]
         inst.save(update_fields=["photos"])
 
-        with patch("apps.compliance.services.default_storage"):
+        with patch("apps.chores.photo_storage.default_storage"):
             req = delete_profile_data(actor=household.owner, subject_profile=child)
 
         req.refresh_from_db()
@@ -74,7 +74,7 @@ class TestProfileDeletionPhotoCleanup:
             if key == bad:
                 raise OSError("S3 unreachable")
 
-        with patch("apps.compliance.services.default_storage") as storage:
+        with patch("apps.chores.photo_storage.default_storage") as storage:
             storage.delete.side_effect = flaky_delete
             req = delete_profile_data(actor=household.owner, subject_profile=child)
 
@@ -99,7 +99,7 @@ class TestProfileDeletionPhotoCleanup:
         inst.photos = [ours, "https://legacy.example/old.jpg", "other-bucket/x.jpg"]
         inst.save(update_fields=["photos"])
 
-        with patch("apps.compliance.services.default_storage") as storage:
+        with patch("apps.chores.photo_storage.default_storage") as storage:
             delete_profile_data(actor=household.owner, subject_profile=child)
 
         called = {c.args[0] for c in storage.delete.call_args_list}

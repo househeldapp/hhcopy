@@ -22,6 +22,7 @@ from django.utils import timezone
 
 from apps.allowance.models import PointTransaction
 from apps.chores.models import ChoreInstance
+from apps.chores.photo_storage import delete_photo_keys, is_our_photo_key
 from apps.compliance.models import DataExportRequest
 from apps.gamification.models import XPTransaction
 from apps.notifications.models import Notification
@@ -68,8 +69,17 @@ class Command(BaseCommand):
             status=DataExportRequest.Status.COMPLETED,
         ).exclude(payload__isnull=True)
 
+        # PR-SEC-2 (S1 #9): the rows about to be purged hold the only
+        # references to their S3 photo keys — collect them BEFORE the delete
+        # so the photos (images of minors) are erased with the rows instead
+        # of orphaning in the bucket forever.
+        photo_keys = [
+            value for inst in stale_instances.only("photos") for value in (inst.photos or []) if is_our_photo_key(value)
+        ]
+
         counts = {
             "chore_instances": stale_instances.count(),
+            "chore_photos": len(photo_keys),
             "notifications": stale_notifications.count(),
             "xp_transactions": stale_xp.count(),
             "point_transactions": stale_pt.count(),
@@ -84,6 +94,12 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS("\nDry run — no deletions performed."))
             return
 
+        # Storage first (best-effort, outside the transaction — no external
+        # calls while holding DB state), mirroring the compliance erasure
+        # path: if a row delete then failed, photos for purge-eligible rows
+        # are simply re-collected on the next run.
+        deleted_photos, failed_photos = delete_photo_keys(photo_keys)
+
         with transaction.atomic():
             deleted_ci, _ = stale_instances.delete()
             deleted_n, _ = stale_notifications.delete()
@@ -96,8 +112,13 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"\nDeleted: chore_instances={deleted_ci}, notifications={deleted_n}, "
+                f"\nDeleted: chore_instances={deleted_ci}, chore_photos={len(deleted_photos)}, "
+                f"notifications={deleted_n}, "
                 f"xp_transactions={deleted_xp}, point_transactions={deleted_pt}, "
                 f"expired_exports_cleared={cleared_exports}"
             )
         )
+        if failed_photos:
+            # Loud, auditable record of every orphaned object (see
+            # delete_photo_keys — failures are also logger.warning'd).
+            self.stdout.write(self.style.ERROR(f"Photo deletes FAILED ({len(failed_photos)}): {failed_photos}"))

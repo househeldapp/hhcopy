@@ -55,12 +55,19 @@ STORAGES = {
 }
 
 # Sentry Configuration
+# Release tagging: Heroku slugs have no .git dir, so the SDK can't infer a
+# release — without one, events can't be tied to a deploy/regression. Prefer
+# an explicit SENTRY_RELEASE; fall back to HEROKU_SLUG_COMMIT, which Heroku
+# injects once the `runtime-dyno-metadata` labs flag is enabled on the app.
+SENTRY_RELEASE = env("SENTRY_RELEASE", default=env("HEROKU_SLUG_COMMIT", default=""))
+
 if SENTRY_DSN:
     from config.sentry_scrub import scrub_event
 
     sentry_sdk.init(
         dsn=SENTRY_DSN,
         environment=SENTRY_ENVIRONMENT,
+        release=SENTRY_RELEASE or None,
         integrations=[DjangoIntegration()],
         traces_sample_rate=0.1,
         send_default_pii=False,
