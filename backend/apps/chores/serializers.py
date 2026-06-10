@@ -214,12 +214,16 @@ class CompleteInstanceSerializer(serializers.Serializer):
     )
 
     def validate_photos(self, value: list[str]) -> list[str]:
-        from .photo_storage import normalize_photo_ref
+        from .photo_storage import is_household_photo_key, normalize_photo_ref
 
+        # PR-SEC-1: keys must sit under the *requesting instance's* household
+        # segment, not merely our prefix — fail closed if the view didn't
+        # supply household_id in context.
+        household_id = self.context.get("household_id")
         normalized: list[str] = []
         for ref in value:
             key = normalize_photo_ref(ref)
-            if key is None:
+            if key is None or household_id is None or not is_household_photo_key(key, household_id):
                 raise serializers.ValidationError("Invalid photo reference.")
             normalized.append(key)
         return normalized

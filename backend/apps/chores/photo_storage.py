@@ -28,6 +28,16 @@ def is_our_photo_key(value: object) -> bool:
     return isinstance(value, str) and value.startswith(f"{settings.CHORE_PHOTO_KEY_PREFIX}/")
 
 
+def is_household_photo_key(value: object, household_id) -> bool:
+    """True if `value` is a key under THIS household's segment of the prefix.
+
+    The prefix-only check above is not enough for the completion payload: a
+    leaked key/signed URL from another household would be persisted and
+    re-signed on read, disclosing another family's photos.
+    """
+    return isinstance(value, str) and value.startswith(f"{settings.CHORE_PHOTO_KEY_PREFIX}/{household_id}/")
+
+
 def normalize_photo_ref(value: object) -> str | None:
     """Resolve a submitted photo reference to its canonical storage key.
 
