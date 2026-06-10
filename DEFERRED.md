@@ -3,6 +3,29 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## User-facing error abstraction — raw 400s surface to end users (2026-06-11)
+
+Catch-up smoke (Leke): API error responses reach users as raw DRF payloads /
+status codes (e.g. a bulk-complete 400 surfaces as "Could not catch up" at best,
+serializer-field JSON at worst). Fine for dev/TestFlight; **not launch-week
+user-facing quality.** Resolution path: a single client-side error mapper
+(api interceptor layer, `mobile/src/services/api.ts`) translating known error
+shapes (validation 400s, 403 entitlement, 429 throttle/lockout — the PIN
+lockout already has bespoke handling from S1b-mobile, use it as the pattern)
+into friendly copy, with raw detail kept in dev logs only. Deliberately
+post-launch hygiene, not a launch gate (Leke, 2026-06-11).
+
+## Legacy chore detail screen — approval-toggle clobber edge (2026-06-11)
+
+`(admin)/chores/detail/[id].tsx` (legacy, only reachable via the admin
+Gantt-chart bar tap; already "tracked for removal" per the admin chore list
+comment) exposes the one real requires-approval toggle, letting a parent set
+approval ON for a 0-point chore — which the canonical edit screen then
+silently clobbers back to False on its next save (`edit/[id].tsx` recomputes
+`requiresApproval = rewardPoints > 0` unconditionally). ~Zero impact today;
+fold into the legacy-screen-removal cleanup rather than fixing either side
+(Leke, 2026-06-11).
+
 ## PR-INTEGRITY (queued, ⚠ LIVE DOUBLE-CREDIT): unmark-of-approved has no clawback (2026-06-09)
 
 `mark_incomplete`/`unmark` (`apps/chores/views.py`) has no status check and

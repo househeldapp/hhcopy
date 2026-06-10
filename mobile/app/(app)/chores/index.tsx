@@ -235,15 +235,25 @@ export default function MyChoresScreen() {
     if (!group) return;
     setCatchUpGroup(null);
     try {
-      const { credited, queued } = await bulkCompleteOverdue(group.instances.map(i => i.id));
+      const { credited, queued, creditedPoints, pendingPoints } = await bulkCompleteOverdue(
+        group.instances.map(i => i.id)
+      );
+      // PR-FIX-7: surface the point split — credited figures only when the
+      // batch actually carried points (non-approval chores are usually
+      // 0-point under the points>0 ⇒ approval derivation).
+      const creditedPart =
+        credited > 0
+          ? creditedPoints > 0
+            ? `${credited} marked done (+${creditedPoints} pts)`
+            : `${credited} marked done`
+          : '';
+      const pendingPart =
+        queued > 0
+          ? `${queued} sent for approval${pendingPoints > 0 ? ` (${pendingPoints} pts pending)` : ''}`
+          : '';
       useToastStore
         .getState()
-        .show(
-          queued > 0
-            ? `${credited + queued} marked done — ${queued} sent for approval`
-            : `All ${credited} marked done`,
-          'success'
-        );
+        .show([creditedPart, pendingPart].filter(Boolean).join(' — '), 'success');
     } catch (err) {
       apiErrorAlert(err, 'Could not catch up');
     }
@@ -338,7 +348,9 @@ export default function MyChoresScreen() {
     );
 
     return (
-      <View>
+      // PR-FIX-7: gap so the first section header ("Overdue (N)") doesn't sit
+      // flush under the progress card.
+      <View style={styles.todayStack}>
         {progress}
         {renderSections(todaySections)}
       </View>
@@ -507,6 +519,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sectionStack: {
+    gap: Spacing.md,
+  },
+  todayStack: {
     gap: Spacing.md,
   },
   sectionHeader: {
