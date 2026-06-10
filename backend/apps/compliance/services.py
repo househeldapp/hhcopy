@@ -19,7 +19,6 @@ from typing import Any
 
 import stripe
 from django.conf import settings
-from django.core.files.storage import default_storage
 from django.db import transaction
 
 from apps.users.models import Profile
@@ -610,7 +609,7 @@ def _delete_profile_photos(subject_profile: Profile) -> dict[str, Any]:
     recorded so an orphaned object is auditable, never silent.
     """
     from apps.chores.models import ChoreInstance
-    from apps.chores.photo_storage import is_our_photo_key
+    from apps.chores.photo_storage import delete_photo_keys, is_our_photo_key
 
     keys = [
         value
@@ -619,16 +618,7 @@ def _delete_profile_photos(subject_profile: Profile) -> dict[str, Any]:
         if is_our_photo_key(value)
     ]
 
-    deleted: list[str] = []
-    failed: list[dict[str, str]] = []
-    for key in keys:
-        try:
-            default_storage.delete(key)
-            deleted.append(key)
-        except Exception as exc:  # noqa: BLE001 — storage backends raise varied errors
-            logger.warning("S3 photo delete failed during erasure for key %s: %s", key, exc)
-            failed.append({"key": key, "error": str(exc)})
-
+    deleted, failed = delete_photo_keys(keys)
     return {"step": "s3_photo_cleanup", "deleted": deleted, "failed": failed}
 
 

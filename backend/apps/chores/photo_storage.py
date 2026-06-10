@@ -8,12 +8,16 @@ after completion. See the Photo Upload Sprint design.
 
 from __future__ import annotations
 
+import logging
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from urllib.parse import unquote, urlparse
 
 from django.conf import settings
 from django.core.files.storage import default_storage
+
+logger = logging.getLogger(__name__)
 
 
 def build_photo_key(household_id) -> str:
@@ -65,6 +69,26 @@ def normalize_photo_ref(value: object) -> str | None:
             if is_our_photo_key(candidate):
                 return candidate
     return None
+
+
+def delete_photo_keys(keys: Iterable[str]) -> tuple[list[str], list[dict[str, str]]]:
+    """Best-effort storage deletion of chore-photo keys (images of minors).
+
+    Shared by the compliance erasure path and the retention cron. Never
+    raises: a storage failure must not block the DB erasure/purge, but every
+    key we could not remove is logged and returned so an orphaned object is
+    auditable, never silent. Returns ``(deleted, failed)``.
+    """
+    deleted: list[str] = []
+    failed: list[dict[str, str]] = []
+    for key in keys:
+        try:
+            default_storage.delete(key)
+            deleted.append(key)
+        except Exception as exc:  # noqa: BLE001 — storage backends raise varied errors
+            logger.warning("S3 photo delete failed for key %s: %s", key, exc)
+            failed.append({"key": key, "error": str(exc)})
+    return deleted, failed
 
 
 def signed_photo_url(key: str) -> str:

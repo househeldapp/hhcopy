@@ -19,8 +19,13 @@ if TYPE_CHECKING:
     from sentry_sdk._types import Event, Hint
 
 # Body fields. Lowercase comparison.
+# "name"/"date_of_birth" are child PII (profile payloads) — "name" is
+# deliberately broad; losing chore/reward names from error payloads is an
+# acceptable cost for never shipping a child's name to Sentry (COPPA).
 SENSITIVE_FIELDS: frozenset[str] = frozenset(
     {
+        "name",
+        "date_of_birth",
         "password",
         "master_pin",
         "pin",
