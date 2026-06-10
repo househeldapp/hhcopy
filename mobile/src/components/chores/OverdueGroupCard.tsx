@@ -103,7 +103,8 @@ export const OverdueGroupCard = React.memo(OverdueGroupCardInner);
 
 const styles = StyleSheet.create({
   container: {
-    gap: Spacing.xs,
+    // PR-FIX-7: xs felt crowded between summary / catch-up button / list.
+    gap: Spacing.sm,
   },
   summary: {
     flexDirection: 'row',
@@ -120,11 +121,12 @@ const styles = StyleSheet.create({
   },
   summaryText: {
     flex: 1,
-    gap: 2,
+    gap: Spacing.xxs,
   },
   children: {
     gap: Spacing.xs,
     paddingLeft: Spacing.sm,
+    paddingVertical: Spacing.xxs,
   },
   catchUpButton: {
     flexDirection: 'row',

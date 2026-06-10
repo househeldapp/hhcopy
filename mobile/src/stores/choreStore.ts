@@ -89,8 +89,13 @@ interface ChoreState {
     options?: { autoApprove?: boolean }
   ) => Promise<void>;
   // PR-CATCHUP: admin bulk completion of an overdue group. Returns the
-  // routing counts so the caller can phrase the success toast.
-  bulkCompleteOverdue: (instanceIds: string[]) => Promise<{ credited: number; queued: number }>;
+  // routing counts + point totals so the caller can phrase the success toast.
+  bulkCompleteOverdue: (instanceIds: string[]) => Promise<{
+    credited: number;
+    queued: number;
+    creditedPoints: number;
+    pendingPoints: number;
+  }>;
   markIncomplete: (instanceId: string) => Promise<void>;
   unmarkChore: (instanceId: string) => Promise<void>;
   redoChore: (instanceId: string) => Promise<void>;
@@ -191,7 +196,24 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
     set(state => ({
       choreInstances: state.choreInstances.map(ci => byId.get(ci.id) ?? ci),
     }));
-    return { credited: result.credited, queued: result.queued };
+    // PR-FIX-7: point totals for the toast — credited points are the server's
+    // xpAwarded; pending value is the per-instance override, else chore default.
+    const creditedInstances = result.instances.filter(i => i.status === 'approved');
+    const queuedInstances = result.instances.filter(i => i.status === 'awaiting_approval');
+    const creditedPoints = creditedInstances.reduce((sum, i) => sum + (i.xpAwarded || 0), 0);
+    const pendingPoints = queuedInstances.reduce(
+      (sum, i) => sum + (i.perInstanceRewardPoints ?? i.rewardPoints ?? 0),
+      0
+    );
+    // PR-FIX-7 symmetric refresh: the confirm dialog promises "credited right
+    // away", so the visible balance must move — mirror approveChore. Runs
+    // AFTER the instance map above so the response instances stay the source
+    // of truth for chore state (hotfix-11 ordering). The helper no-ops unless
+    // the active profile is a credited assignee.
+    for (const assigneeId of new Set(creditedInstances.map(i => i.assignedTo))) {
+      await refreshActiveProfileIfMatch(assigneeId);
+    }
+    return { credited: result.credited, queued: result.queued, creditedPoints, pendingPoints };
   },
 
   markIncomplete: async instanceId => {
@@ -523,13 +545,16 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
 }));
 
 // Helper: refresh the active profile from /auth/me/ after an XP/points event.
-// Avoids import cycles by lazy-requiring authStore.
+// PR-FIX-7: was a lazy `await import('./authStore')` "to avoid import
+// cycles" — but this module already imports authStore statically (line 6,
+// no cycle exists; verified authStore's transitive deps never reach back
+// here), and the dynamic import threw under jest's VM, leaving this helper
+// untestable. Use the static binding.
 async function refreshActiveProfileIfMatch(assigneeId: string): Promise<void> {
   const activeProfile = useProfileStore.getState().activeProfile;
   if (!activeProfile) return;
   if (activeProfile.id !== assigneeId) return;
   try {
-    const { useAuthStore } = await import('./authStore');
     await useAuthStore.getState().checkStoredAuth();
     // Re-sync activeProfile from the updated profiles list
     const updated = useProfileStore.getState().profiles.find(p => p.id === assigneeId);
