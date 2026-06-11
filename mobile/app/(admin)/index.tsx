@@ -10,9 +10,12 @@ import {
   useChoreStore,
   useRewardStore,
   useAllowanceStore,
+  useAuthStore,
 } from '../../src/stores';
-import { Button, PinInput, ScreenHero, Text, Toast } from '../../src/components/ui';
+import { Button, ConfirmDialog, PinInput, ScreenHero, Text, Toast } from '../../src/components/ui';
 import * as auth from '../../src/services/auth';
+import { deleteAccount } from '../../src/services/compliance';
+import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
 import { PinLockoutError, formatLockoutMessage } from '../../src/utils/pinLockout';
 
 import type { Href } from 'expo-router';
@@ -41,12 +44,35 @@ const ADMIN_SECTIONS: AdminSection[] = [
 export default function AdminHome() {
   const router = useRouter();
   const { household, changeMasterPin, validateMasterPin } = useProfileStore();
+  const logout = useAuthStore(s => s.logout);
   const [changePinStep, setChangePinStep] = useState<'idle' | 'current' | 'new' | 'confirm'>(
     'idle'
   );
   const [newPin, setNewPin] = useState('');
   const [pinError, setPinError] = useState<string | undefined>(undefined);
   const [toastVisible, setToastVisible] = useState(false);
+  // Account deletion: 'idle' → 'pin' (re-verify master PIN at the point of
+  // this irreversible action) → 'confirm' dialog → delete + sign out.
+  const [deleteStep, setDeleteStep] = useState<'idle' | 'pin' | 'confirm'>('idle');
+  const [deletePinError, setDeletePinError] = useState<string | undefined>(undefined);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleConfirmDeleteAccount = async () => {
+    setDeleting(true);
+    try {
+      await deleteAccount();
+      // Token no longer resolves to a user server-side; clear local auth and
+      // return to the welcome screen.
+      await logout();
+      setDeleteStep('idle');
+      router.replace('/(setup)/welcome' as Href);
+    } catch (err) {
+      setDeleteStep('idle');
+      apiErrorAlert(err, 'Could not delete your account. Please try again.');
+    } finally {
+      setDeleting(false);
+    }
+  };
   const choreInstances = useChoreStore(s => s.choreInstances);
   const loadChores = useChoreStore(s => s.load);
   const redemptions = useRewardStore(s => s.redemptions);
@@ -215,6 +241,68 @@ export default function AdminHome() {
           </View>
         )}
 
+        {/* Danger zone — full account deletion (COPPA sweep #2 / Apple 5.1.1(v)).
+            Re-verifies the master PIN at the point of this irreversible action,
+            then a clear confirm, then deletes + signs out. */}
+        {deleteStep === 'idle' ? (
+          <Pressable
+            style={({ pressed }) => [styles.deleteRow, pressed && styles.cardPressed]}
+            onPress={() => {
+              setDeletePinError(undefined);
+              setDeleteStep('pin');
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Delete Account"
+          >
+            <Ionicons name="trash" size={20} color={Colors.error} />
+            <Text variant="body" color={Colors.error} style={styles.changePinText}>
+              Delete Account
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={Colors.error} />
+          </Pressable>
+        ) : deleteStep === 'pin' ? (
+          <View style={styles.changePinSection}>
+            <Text variant="h4">Enter master PIN to delete</Text>
+            <Text variant="caption" color={Colors.textSecondary} style={styles.deleteHint}>
+              This permanently deletes your account, every profile, and all data.
+            </Text>
+            <PinInput
+              key="delete-pin"
+              onComplete={async pin => {
+                let ok = false;
+                try {
+                  const result = await auth.verifyMasterPin(pin);
+                  ok = result.valid;
+                } catch (e) {
+                  if (e instanceof PinLockoutError) {
+                    setDeletePinError(formatLockoutMessage(e.retryAfterSeconds));
+                    return;
+                  }
+                  ok = validateMasterPin(pin);
+                }
+                if (ok) {
+                  setDeletePinError(undefined);
+                  setDeleteStep('confirm');
+                } else {
+                  setDeletePinError('Incorrect PIN');
+                }
+              }}
+              error={deletePinError}
+            />
+            <View style={styles.changePinCancelWrap}>
+              <Button
+                title="Cancel"
+                variant="ghost"
+                fullWidth
+                onPress={() => {
+                  setDeleteStep('idle');
+                  setDeletePinError(undefined);
+                }}
+              />
+            </View>
+          </View>
+        ) : null}
+
         <View style={styles.backButtonWrapper}>
           <Button
             title="Back to App"
@@ -224,6 +312,19 @@ export default function AdminHome() {
           />
         </View>
       </ScrollView>
+      <ConfirmDialog
+        visible={deleteStep === 'confirm'}
+        title="Delete account?"
+        message={
+          `This permanently deletes ${household?.name ?? 'your household'}, every profile, ` +
+          'and all chores, rewards, points, photos, and history. This cannot be undone.'
+        }
+        confirmLabel={deleting ? 'Deleting…' : 'Delete Everything'}
+        cancelLabel="Keep Account"
+        destructive
+        onConfirm={handleConfirmDeleteAccount}
+        onCancel={() => !deleting && setDeleteStep('idle')}
+      />
       <Toast
         message="Master PIN updated"
         type="success"
@@ -292,6 +393,22 @@ const styles = StyleSheet.create({
   },
   changePinText: {
     flex: 1,
+  },
+  deleteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    minHeight: 44,
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+    borderColor: Colors.error,
+    ...Shadows.sm,
+  },
+  deleteHint: {
+    textAlign: 'center',
   },
   changePinSection: {
     alignItems: 'center',

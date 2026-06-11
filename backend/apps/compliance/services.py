@@ -622,6 +622,153 @@ def _delete_profile_photos(subject_profile: Profile) -> dict[str, Any]:
     return {"step": "s3_photo_cleanup", "deleted": deleted, "failed": failed}
 
 
+def _delete_household_photos(household) -> dict[str, Any]:
+    """Best-effort removal of every S3 object the household owns, BEFORE the
+    cascade drops the rows that hold the keys.
+
+    Covers both child-data image namespaces so the full-account erasure leaves
+    no orphan in the bucket:
+      - chore-completion photos (images of minors) on every profile's
+        ChoreInstances (``chores/{household}/…``), and
+      - reward images (``rewards/{household}/…``).
+
+    Legacy full URLs / foreign strings are skipped. Never raises — a storage
+    failure must not block the DB erasure (right-to-erasure still completes),
+    but every key we could not remove is recorded so an orphan is auditable,
+    never silent. Returns ``{"step", "deleted", "failed"}``.
+    """
+    from apps.chores.models import ChoreInstance
+    from apps.chores.photo_storage import delete_photo_keys, is_our_photo_key
+    from apps.rewards.image_storage import REWARD_IMAGE_PREFIX
+    from apps.rewards.models import Reward
+
+    # Photos belong to the assignee (a child of this household); key off the
+    # assignee so we sweep every image of a minor in the home, matching the
+    # per-profile erasure path (which filters by assigned_to).
+    keys: list[str] = [
+        value
+        for inst in ChoreInstance.objects.filter(assigned_to__household=household).only("photos")
+        for value in (inst.photos or [])
+        if is_our_photo_key(value)
+    ]
+    keys += [
+        reward.image_url
+        for reward in Reward.objects.filter(household=household).only("image_url")
+        if isinstance(reward.image_url, str) and reward.image_url.startswith(f"{REWARD_IMAGE_PREFIX}/")
+    ]
+
+    deleted, failed = delete_photo_keys(keys)
+    return {"step": "s3_photo_cleanup", "deleted": deleted, "failed": failed}
+
+
+@transaction.atomic
+def delete_account_data(*, actor, ip: str | None = None, user_agent: str = "") -> DataDeletionRequest:
+    """Parent-initiated full deletion of the entire account (User + Household +
+    all profiles + all child data).
+
+    Mirrors ``delete_profile_data`` at household scope. Order matters:
+      1. Create the FULL_ACCOUNT DataDeletionRequest + DELETION_REQUESTED audit
+         (capturing actor_email + household name as text, since the FK targets
+         are about to be deleted).
+      2. Collect counts + sweep ALL household S3 objects (chore photos + reward
+         images) BEFORE the cascade — the rows hold the only key references.
+      3. Cascade-delete the owner User (User→Household→Profiles→everything).
+      4. Refresh the request (its ``actor`` FK is SET_NULL, so the row SURVIVES
+         the cascade) and finalize COMPLETED + DELETION_COMPLETED audit.
+
+    The audit + request rows outlive the cascade because ConsentAuditEntry.actor
+    and DataDeletionRequest.actor/subject_profile are all ``on_delete=SET_NULL``
+    — the deletion evidence is never erased with the data it records.
+
+    Idempotency: once the User is gone its JWT no longer resolves, so a repeat
+    call fails IsAuthenticated (401) before reaching this code — there is no
+    double-delete path.
+    """
+    household = actor.household if hasattr(actor, "household") else None
+    if household is None:
+        raise VPCError("No household to delete for this account.")
+
+    request = DataDeletionRequest.objects.create(
+        actor=actor,
+        subject_profile=None,
+        type=DataDeletionRequest.Type.FULL_ACCOUNT,
+        status=DataDeletionRequest.Status.PROCESSING,
+        subject_profile_name=household.name,
+        actor_email=actor.email,
+    )
+
+    log_audit(
+        action=ConsentAuditEntry.Action.DELETION_REQUESTED,
+        actor=actor,
+        subject_profile=None,
+        scope={
+            "deletion_request_id": str(request.id),
+            "type": "full_account",
+            "household_id": str(household.id),
+        },
+        ip=ip,
+        user_agent=user_agent,
+    )
+
+    # Collect deletion counts before the cascade (household-wide).
+    from apps.chores.models import ChoreInstance
+    from apps.notifications.models import Notification
+    from apps.rewards.models import Redemption
+    from apps.users.models import Profile as _Profile
+
+    counts = {
+        "profiles": _Profile.objects.filter(household=household).count(),
+        "chore_instances": ChoreInstance.objects.filter(assigned_to__household=household).count(),
+        "redemptions": Redemption.objects.filter(reward__household=household).count(),
+        "notifications": Notification.objects.filter(profile__household=household).count(),
+    }
+
+    # Sweep every household S3 object (images of minors + reward images) BEFORE
+    # the FK cascade drops the rows that hold the keys. Best-effort.
+    photo_cleanup = _delete_household_photos(household)
+
+    household_id = household.id
+    user_id = actor.id
+    # Deleting the owner User cascades User → Household → Profiles → all child
+    # data (chores, rewards, allowance, gamification, notifications, export
+    # requests). The deletion-evidence rows survive via SET_NULL FKs.
+    actor.delete()
+
+    request.refresh_from_db()
+    request.deletion_log = [
+        {
+            "step": "django_cascade_delete",
+            "counts": counts,
+            "household_id": str(household_id),
+            "user_id": str(user_id),
+        },
+        photo_cleanup,
+    ]
+    request.status = DataDeletionRequest.Status.COMPLETED
+    request.completed_at = datetime.now(UTC)
+    request.save(update_fields=["deletion_log", "status", "completed_at"])
+
+    log_audit(
+        action=ConsentAuditEntry.Action.DELETION_COMPLETED,
+        actor=None,  # the actor User is gone now
+        subject_profile=None,
+        scope={
+            "deletion_request_id": str(request.id),
+            "type": "full_account",
+            "household_id": str(household_id),
+            "user_id": str(user_id),
+            "counts": counts,
+            "photo_cleanup": {
+                "deleted": len(photo_cleanup["deleted"]),
+                "failed": photo_cleanup["failed"],
+            },
+        },
+        ip=ip,
+        user_agent=user_agent,
+    )
+    return request
+
+
 @transaction.atomic
 def delete_profile_data(
     *, actor, subject_profile: Profile, ip: str | None = None, user_agent: str = ""

@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.users.models import Profile
+from apps.users.permissions import IsAdminProfile
 
 from .models import ConsentAuditEntry
 from .serializers import (
@@ -27,6 +28,7 @@ from .serializers import (
 from .services import (
     VPCError,
     confirm_stripe_vpc,
+    delete_account_data,
     delete_profile_data,
     export_profile_data,
     initiate_stripe_checkout_vpc,
@@ -228,6 +230,31 @@ class ProfileDeletionView(APIView):
             req = delete_profile_data(
                 actor=request.user,
                 subject_profile=profile,
+                ip=_ip(request),
+                user_agent=_ua(request),
+            )
+        except VPCError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(DataDeletionRequestSerializer(req).data)
+
+
+class AccountDeletionView(APIView):
+    """Parent-initiated full account/household deletion (COPPA sweep #2).
+
+    Behind the master-PIN gate (IsAdminProfile = valid X-Admin-Token, issued
+    post-master-PIN). Deletes the owner User and everything that cascades from
+    it, after sweeping all household S3 objects, and leaves a durable
+    FULL_ACCOUNT deletion record + audit trail (SET_NULL FKs survive the
+    cascade). Satisfies Apple 5.1.1(v) in-app account deletion + CCPA/GDPR
+    right-to-erasure at the account tier.
+    """
+
+    permission_classes = [IsAuthenticated, IsAdminProfile]
+
+    def post(self, request: Request) -> Response:
+        try:
+            req = delete_account_data(
+                actor=request.user,
                 ip=_ip(request),
                 user_agent=_ua(request),
             )
