@@ -190,13 +190,17 @@ export default function CreateReward() {
           onSelect={template => {
             setName(template.name);
             setIcon(template.icon);
-            setPointCost(template.points);
-            if (template.maxRedemptionsPerMonth === null) {
-              setLimitPeriod('unlimited');
-            } else {
-              setLimitPeriod('monthly');
-              setLimitCount(template.maxRedemptionsPerMonth);
-            }
+            setDescription(template.description);
+            setPointCost(template.suggestedPoints);
+            setLimitType(template.limitType);
+            setLimitPeriod(template.limitPeriod);
+            // Unlimited presets carry count 0; keep the stepper at a sane
+            // minimum (it's hidden while period is 'unlimited').
+            setLimitCount(template.limitCount > 0 ? template.limitCount : 1);
+            setRequiresScheduling(template.requiresScheduling);
+            // All presets ship requiresApproval: true; OR with the
+            // scheduling→approval invariant the toggles enforce.
+            setRequiresApproval(template.requiresApproval || template.requiresScheduling);
           }}
         />
 

@@ -25,19 +25,17 @@ import { rewardTemplates, type RewardTemplate } from '../../src/constants/reward
 import { uploadSetupRewardImage, type SetupReward } from '../../src/services/setup';
 import { useSetupStore } from '../../src/stores';
 
-const ALL_TEMPLATES: { category: string; template: RewardTemplate }[] = Object.entries(
-  rewardTemplates
-).flatMap(([category, presets]) => presets.map(template => ({ category, template })));
-
 function templateToDraft(template: RewardTemplate): SetupRewardDraft {
   return {
     name: template.name,
     icon: template.icon,
+    description: template.description,
     price: template.suggestedPoints,
-    requires_approval: true,
-    requires_scheduling: false,
-    limit_period: template.maxRedemptionsPerMonth == null ? 'unlimited' : 'monthly',
-    limit_count: template.maxRedemptionsPerMonth ?? 0,
+    requires_approval: template.requiresApproval,
+    requires_scheduling: template.requiresScheduling,
+    limit_type: template.limitType,
+    limit_period: template.limitPeriod,
+    limit_count: template.limitCount,
   };
 }
 
@@ -55,9 +53,18 @@ export default function SetupRewards() {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
 
-  const suggested = useMemo(() => {
+  // Suggestions grouped by Bryson's category titles — same pattern as
+  // (setup)/chores.tsx. Each category renders as its own titled section;
+  // categories whose presets are all already added are skipped (no empty
+  // headers). Dedupe is by name (matches setupStore.rewards).
+  const suggestedByCategory = useMemo(() => {
     const addedNames = new Set(rewards.map(r => r.name));
-    return ALL_TEMPLATES.filter(({ template }) => !addedNames.has(template.name));
+    return Object.entries(rewardTemplates)
+      .map(([category, templates]) => ({
+        category,
+        templates: templates.filter(t => !addedNames.has(t.name)),
+      }))
+      .filter(group => group.templates.length > 0);
   }, [rewards]);
 
   const openEditorForExisting = useCallback(
@@ -187,35 +194,38 @@ export default function SetupRewards() {
           </View>
         ) : null}
 
-        <View style={styles.section}>
-          <Text variant="caption" color={Colors.textSecondary} style={styles.sectionLabel}>
-            Suggested
-          </Text>
-          <View style={styles.grid}>
-            {suggested.map(({ template }) => (
-              <Pressable
-                key={template.name}
-                style={styles.presetCard}
-                onPress={() => openEditorForPreset(template)}
-                accessibilityRole="button"
-                accessibilityLabel={`Add ${template.name}`}
-              >
-                <EmojiIcon
-                  emoji={template.icon || '🎁'}
-                  size="md"
-                  containerBg={Colors.emojiTintNeutral}
-                  containerRadius="md"
-                />
-                <Text variant="caption" numberOfLines={2} style={styles.cardLabel}>
-                  {template.name}
-                </Text>
-                <Text variant="caption" color={Colors.textSecondary}>
-                  {template.suggestedPoints} pts
-                </Text>
-              </Pressable>
-            ))}
+        {/* Suggestions grouped by category — one titled section per category. */}
+        {suggestedByCategory.map(({ category, templates }) => (
+          <View key={category} style={styles.section}>
+            <Text variant="caption" color={Colors.textSecondary} style={styles.sectionLabel}>
+              {category}
+            </Text>
+            <View style={styles.grid}>
+              {templates.map(template => (
+                <Pressable
+                  key={template.name}
+                  style={styles.presetCard}
+                  onPress={() => openEditorForPreset(template)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Add ${template.name}`}
+                >
+                  <EmojiIcon
+                    emoji={template.icon || '🎁'}
+                    size="md"
+                    containerBg={Colors.emojiTintNeutral}
+                    containerRadius="md"
+                  />
+                  <Text variant="caption" numberOfLines={2} style={styles.cardLabel}>
+                    {template.name}
+                  </Text>
+                  <Text variant="caption" color={Colors.textSecondary}>
+                    {template.suggestedPoints} pts
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
-        </View>
+        ))}
       </ScrollView>
 
       <View style={styles.cta}>
