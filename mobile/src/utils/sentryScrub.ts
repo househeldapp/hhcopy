@@ -11,6 +11,12 @@
 import type { ErrorEvent, EventHint } from '@sentry/core';
 
 const SENSITIVE_FIELDS = new Set([
+  // Child PII (profile payloads). `name` is deliberately broad — losing
+  // chore/reward names from error payloads is an acceptable cost for never
+  // shipping a child's name or DOB to Sentry (COPPA). Matches the backend
+  // sentry_scrub.py set exactly (see header).
+  'name',
+  'date_of_birth',
   'password',
   'master_pin',
   'pin',
