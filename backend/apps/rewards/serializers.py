@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from apps.users.models import Household
 
-from .image_storage import signed_photo_url
+from .image_storage import is_household_reward_image_key, signed_photo_url
 from .models import Redemption, Reward
 
 
@@ -45,6 +45,22 @@ class RewardSerializer(serializers.ModelSerializer):
     def get_image_url(self, obj) -> str | None:
         """Sign the stored S3 key on read (empty ⇒ null)."""
         return signed_photo_url(obj.image_url) if obj.image_url else None
+
+    def validate_image_key(self, value):
+        """Reject a reward-image key that isn't under THIS household's segment.
+
+        Parity with ChoreSerializer.validate_photos (PR-SEC-1): without this, an
+        admin could PATCH their reward's image_key to `rewards/{other}/…` (or any
+        foreign key) and get_image_url would sign it on read, disclosing another
+        household's image. Empty ⇒ allowed (clears the image). Fails closed if
+        the view didn't supply household_id in context.
+        """
+        if not value:
+            return value
+        household_id = self.context.get("household_id")
+        if household_id is None or not is_household_reward_image_key(value, household_id):
+            raise serializers.ValidationError("Invalid image reference.")
+        return value
 
     def validate_name(self, value):
         # Mirrors ChoreSerializer.validate_name — surface a clean 400 before
