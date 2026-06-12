@@ -193,6 +193,15 @@ ANON_SESSION_MAX_DATA_BYTES = env.int("ANON_SESSION_MAX_DATA_BYTES", default=256
 DEMO_RESET_ALLOWED = env.bool("DEMO_RESET_ALLOWED", default=False)
 DEMO_RESET_SECRET = env("DEMO_RESET_SECRET", default="")
 
+# VPC dev bypass (PAYMENTS_SWEEP #8). When True AND no real Stripe key is
+# configured, the COPPA VPC flow returns a pi_dev_* sentinel instead of a
+# real PaymentIntent so local dev works offline. Same convention as
+# DEMO_RESET_ALLOWED: explicit env flag, never DEBUG (pytest-django forces
+# DEBUG=False, and a consent-critical gate must not hinge on it anyway).
+# prod.py hard-overrides this to False: in production a missing/invalid
+# Stripe key FAILS CLOSED rather than stamping $0 consent.
+COPPA_VPC_DEV_BYPASS = env.bool("COPPA_VPC_DEV_BYPASS", default=False)
+
 # JWT Settings
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=env.int("JWT_ACCESS_TOKEN_LIFETIME_MINUTES", default=15)),

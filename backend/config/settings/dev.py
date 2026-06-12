@@ -7,6 +7,9 @@ from .base import *
 
 DEBUG = True
 
+# Local dev without a Stripe key: VPC uses the pi_dev_* sentinel bypass.
+COPPA_VPC_DEV_BYPASS = True
+
 # Additional apps for development
 INSTALLED_APPS += [
     "django_extensions",

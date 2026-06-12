@@ -12,7 +12,6 @@ from .views import (
     VPCCheckoutView,
     VPCConfirmView,
     VPCInitiateView,
-    stripe_webhook,
 )
 
 router = DefaultRouter()
@@ -23,8 +22,8 @@ urlpatterns = [
     path("vpc/initiate/", VPCInitiateView.as_view(), name="vpc-initiate"),
     path("vpc/checkout/", VPCCheckoutView.as_view(), name="vpc-checkout"),
     path("vpc/confirm/", VPCConfirmView.as_view(), name="vpc-confirm"),
-    # Stripe webhook (no auth, verified via signature)
-    path("stripe-webhook/", stripe_webhook, name="stripe-webhook"),
+    # The Stripe webhook formerly here moved to /api/subscriptions/webhook/
+    # (PAYMENTS_SWEEP #6 — one endpoint, one signing secret).
     # Parent data rights
     path(
         "profiles/<uuid:profile_id>/data-export/",

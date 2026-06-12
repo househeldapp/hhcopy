@@ -110,6 +110,46 @@ class TestSubscriptionLifecycle:
         sub = HouseholdSubscription.objects.get(household=household)
         assert sub.status == HouseholdSubscription.Status.ACTIVE
 
+    @patch("apps.subscriptions.services.sentry_sdk.capture_message")
+    def test_overwrite_of_live_subscription_id_fires_tripwire(self, mock_capture):
+        # PAYMENTS_SWEEP #1 belt-and-braces: an event for a different
+        # subscription id while the mirror is still live must be reported
+        # loudly — the displaced subscription may still be billing.
+        sub = HouseholdSubscriptionFactory(active=True)
+        sub.stripe_subscription_id = "sub_old"
+        sub.save(update_fields=["stripe_subscription_id"])
+        event = make_event(
+            "customer.subscription.updated",
+            {
+                "id": "sub_new",
+                "status": "trialing",
+                "metadata": {"household_id": str(sub.household.id)},
+            },
+        )
+        handle_webhook_event(event)
+        mock_capture.assert_called_once()
+        assert "sub_old" in mock_capture.call_args.args[0]
+        # State is still applied — Stripe remains the mirror's source of truth.
+        sub.refresh_from_db()
+        assert sub.stripe_subscription_id == "sub_new"
+        assert sub.status == HouseholdSubscription.Status.TRIALING
+
+    @patch("apps.subscriptions.services.sentry_sdk.capture_message")
+    def test_same_subscription_id_update_does_not_fire_tripwire(self, mock_capture):
+        sub = HouseholdSubscriptionFactory(active=True)
+        sub.stripe_subscription_id = "sub_same"
+        sub.save(update_fields=["stripe_subscription_id"])
+        event = make_event(
+            "customer.subscription.updated",
+            {
+                "id": "sub_same",
+                "status": "active",
+                "metadata": {"household_id": str(sub.household.id)},
+            },
+        )
+        handle_webhook_event(event)
+        mock_capture.assert_not_called()
+
     def test_deleted_marks_canceled(self):
         sub = HouseholdSubscriptionFactory(active=True)
         event = make_event(
@@ -147,7 +187,7 @@ class TestIdempotency:
 
 class TestTrialWillEndWebhook:
     @patch("apps.notifications.services.send_expo_push")
-    def test_logs_event_and_emails_owner_without_raising(self, _push):
+    def test_logs_event_and_emails_owner_without_raising(self, _push, django_capture_on_commit_callbacks):
         household = HouseholdFactory()
         ProfileFactory(household=household, admin=True)  # so notify_admins fans out
         event = make_event(
@@ -159,12 +199,36 @@ class TestTrialWillEndWebhook:
             },
         )
         # Must not raise (the P0 was an AttributeError on django timezone.utc).
-        handle_webhook_event(event)
+        with django_capture_on_commit_callbacks(execute=True):
+            handle_webhook_event(event)
 
         assert SubscriptionEvent.objects.filter(household=household, type=SubscriptionEvent.Type.TRIAL_ENDING).exists()
         # Email to the household owner.
         assert len(mail.outbox) == 1
         assert household.owner.email in mail.outbox[0].to
+
+    @patch("apps.notifications.services.send_expo_push")
+    def test_redelivery_sends_exactly_one_email(self, _push, django_capture_on_commit_callbacks):
+        # PAYMENTS_SWEEP #3: a Stripe redelivery of the same event id must
+        # not re-send the trial-ending email (push already dedupes itself).
+        household = HouseholdFactory()
+        ProfileFactory(household=household, admin=True)
+        event = make_event(
+            "customer.subscription.trial_will_end",
+            {
+                "id": "sub_trial",
+                "metadata": {"household_id": str(household.id)},
+                "trial_end": 1_700_600_000,
+            },
+            event_id="evt_trial_redelivered",
+        )
+        with django_capture_on_commit_callbacks(execute=True):
+            handle_webhook_event(event)
+        with django_capture_on_commit_callbacks(execute=True):
+            handle_webhook_event(event)
+
+        assert SubscriptionEvent.objects.filter(stripe_event_id="evt_trial_redelivered").count() == 1
+        assert len(mail.outbox) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -173,7 +237,7 @@ class TestTrialWillEndWebhook:
 
 
 class TestInvoicePaidWebhook:
-    def test_logs_payment_and_emails_receipt_without_raising(self):
+    def test_logs_payment_and_emails_receipt_without_raising(self, django_capture_on_commit_callbacks):
         household = HouseholdFactory()
         event = make_event(
             "invoice.paid",
@@ -185,14 +249,36 @@ class TestInvoicePaidWebhook:
                 "status_transitions": {"paid_at": 1_700_500_000},
             },
         )
-        handle_webhook_event(event)
+        with django_capture_on_commit_callbacks(execute=True):
+            handle_webhook_event(event)
         assert SubscriptionEvent.objects.filter(
             household=household, type=SubscriptionEvent.Type.PAYMENT_SUCCEEDED
         ).exists()
         assert len(mail.outbox) == 1
         assert household.owner.email in mail.outbox[0].to
 
-    def test_no_email_when_owner_has_no_email(self):
+    def test_redelivery_sends_exactly_one_receipt(self, django_capture_on_commit_callbacks):
+        # PAYMENTS_SWEEP #3: the known duplicate-receipt-on-redelivery bug —
+        # _log_event deduped the ledger row but the email fired regardless.
+        household = HouseholdFactory()
+        event = make_event(
+            "invoice.paid",
+            {
+                "id": "in_redeliver",
+                "metadata": {"household_id": str(household.id)},
+                "amount_paid": 799,
+            },
+            event_id="evt_receipt_redelivered",
+        )
+        with django_capture_on_commit_callbacks(execute=True):
+            handle_webhook_event(event)
+        with django_capture_on_commit_callbacks(execute=True):
+            handle_webhook_event(event)
+
+        assert SubscriptionEvent.objects.filter(stripe_event_id="evt_receipt_redelivered").count() == 1
+        assert len(mail.outbox) == 1
+
+    def test_no_email_when_owner_has_no_email(self, django_capture_on_commit_callbacks):
         # Defensive: blank owner email → no send, no crash.
         household = HouseholdFactory()
         household.owner.email = ""
@@ -206,7 +292,8 @@ class TestInvoicePaidWebhook:
             },
             event_id="evt_no_email",
         )
-        handle_webhook_event(event)
+        with django_capture_on_commit_callbacks(execute=True):
+            handle_webhook_event(event)
         assert len(mail.outbox) == 0
 
 

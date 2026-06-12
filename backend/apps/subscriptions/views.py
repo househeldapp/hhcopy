@@ -83,6 +83,20 @@ class MySubscriptionView(APIView):
 # Checkout
 # ---------------------------------------------------------------------------
 
+# PAYMENTS_SWEEP #1: statuses under which a second checkout must be refused.
+# Stripe stacks subscriptions per customer — a second completed checkout
+# creates a second live subscription, and cancel() only reaches the one the
+# local mirror points at, so the orphan keeps billing. past_due is included:
+# the subscription is still live in Stripe's eyes (dunning), so a new
+# checkout would stack on top of it rather than replace it.
+CHECKOUT_BLOCKING_STATUSES = frozenset(
+    {
+        HouseholdSubscription.Status.TRIALING,
+        HouseholdSubscription.Status.ACTIVE,
+        HouseholdSubscription.Status.PAST_DUE,
+    }
+)
+
 
 class CheckoutSessionView(APIView):
     permission_classes = [IsAuthenticated]
@@ -96,6 +110,16 @@ class CheckoutSessionView(APIView):
             household = _household_for(request)
         except SubscriptionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        existing = HouseholdSubscription.objects.filter(household=household).first()
+        if existing is not None and existing.status in CHECKOUT_BLOCKING_STATUSES:
+            return Response(
+                {
+                    "detail": "You already have an active subscription.",
+                    "code": "subscription_exists",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
 
         if data.get("plan_id"):
             plan = get_object_or_404(SubscriptionPlan, pk=data["plan_id"], is_active=True)

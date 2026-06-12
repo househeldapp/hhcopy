@@ -24,8 +24,11 @@ from apps.compliance.services import (
 from apps.users.models import Profile
 from factories import ProfileFactory
 
-WEBHOOK_URL = "/api/compliance/stripe-webhook/"
-VIEWS = "apps.compliance.views"
+# PAYMENTS_SWEEP #6: the compliance webhook endpoint was removed; VPC events
+# flow through the single subscriptions webhook (one endpoint, one secret).
+WEBHOOK_URL = "/api/subscriptions/webhook/"
+LEGACY_WEBHOOK_URL = "/api/compliance/stripe-webhook/"
+SUBS_VIEWS = "apps.subscriptions.views"
 SERVICES = "apps.compliance.services"
 
 
@@ -53,10 +56,16 @@ def _pi_event(profile, actor, *, pi_id="pi_test_123", purpose="coppa_vpc"):
 
 
 # ---------------------------------------------------------------------------
-# Webhook — signature handling + coppa_vpc routing (confirm service mocked)
+# Webhook — VPC events through the single subscriptions endpoint
+# (PAYMENTS_SWEEP #6: the compliance endpoint is gone; signature handling for
+# the subscriptions endpoint itself is covered in test_subscription_endpoints)
 # ---------------------------------------------------------------------------
 @pytest.mark.django_db
 class TestStripeVPCWebhook:
+    def test_legacy_compliance_endpoint_removed(self, api_client):
+        resp = api_client.post(LEGACY_WEBHOOK_URL, data="{}", content_type="application/json")
+        assert resp.status_code == 404
+
     def test_get_not_allowed(self, api_client):
         assert api_client.get(WEBHOOK_URL).status_code == 405
 
@@ -66,14 +75,14 @@ class TestStripeVPCWebhook:
         assert resp.status_code == 400
 
     @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
-    @patch(f"{VIEWS}.stripe.Webhook.construct_event", side_effect=ValueError("bad payload"))
+    @patch(f"{SUBS_VIEWS}.stripe.Webhook.construct_event", side_effect=ValueError("bad payload"))
     def test_bad_payload_rejected(self, _construct, api_client):
         resp = api_client.post(WEBHOOK_URL, data="not-json", content_type="application/json", HTTP_STRIPE_SIGNATURE="x")
         assert resp.status_code == 400
 
     @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
     @patch(
-        f"{VIEWS}.stripe.Webhook.construct_event",
+        f"{SUBS_VIEWS}.stripe.Webhook.construct_event",
         side_effect=stripe.SignatureVerificationError("bad sig", "sig"),
     )
     def test_bad_signature_rejected(self, _construct, api_client):
@@ -81,8 +90,8 @@ class TestStripeVPCWebhook:
         assert resp.status_code == 400
 
     @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
-    @patch(f"{VIEWS}.confirm_stripe_vpc")
-    @patch(f"{VIEWS}.stripe.Webhook.construct_event")
+    @patch(f"{SERVICES}.confirm_stripe_vpc")
+    @patch(f"{SUBS_VIEWS}.stripe.Webhook.construct_event")
     def test_vpc_succeeded_routes_to_confirm(self, mock_construct, mock_confirm, api_client, household, user):
         profile = ProfileFactory(household=household)
         mock_construct.return_value = _pi_event(profile, user, pi_id="pi_abc")
@@ -97,8 +106,8 @@ class TestStripeVPCWebhook:
         assert kwargs["payment_intent_id"] == "pi_abc"
 
     @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
-    @patch(f"{VIEWS}.confirm_stripe_vpc")
-    @patch(f"{VIEWS}.stripe.Webhook.construct_event")
+    @patch(f"{SERVICES}.confirm_stripe_vpc")
+    @patch(f"{SUBS_VIEWS}.stripe.Webhook.construct_event")
     def test_idempotent_when_already_verified(self, mock_construct, mock_confirm, api_client, household, user):
         profile = ProfileFactory(household=household, coppa_verification_ref="pi_abc")
         mock_construct.return_value = _pi_event(profile, user, pi_id="pi_abc")
@@ -109,8 +118,8 @@ class TestStripeVPCWebhook:
         mock_confirm.assert_not_called()
 
     @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
-    @patch(f"{VIEWS}.confirm_stripe_vpc")
-    @patch(f"{VIEWS}.stripe.Webhook.construct_event")
+    @patch(f"{SERVICES}.confirm_stripe_vpc")
+    @patch(f"{SUBS_VIEWS}.stripe.Webhook.construct_event")
     def test_non_vpc_payment_intent_ignored(self, mock_construct, mock_confirm, api_client, household, user):
         profile = ProfileFactory(household=household)
         mock_construct.return_value = _pi_event(profile, user, purpose="something_else")
@@ -121,18 +130,22 @@ class TestStripeVPCWebhook:
         mock_confirm.assert_not_called()
 
     @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
-    @patch(f"{VIEWS}.stripe.Webhook.construct_event")
-    def test_unknown_subject_returns_500(self, mock_construct, api_client, user):
-        # subject_profile_id points at no real profile → Profile.DoesNotExist → 500
+    @patch(f"{SERVICES}.confirm_stripe_vpc")
+    @patch(f"{SUBS_VIEWS}.stripe.Webhook.construct_event")
+    def test_unknown_subject_skips_with_200(self, mock_construct, mock_confirm, api_client, user):
+        # Subscriptions-handler semantics: a missing profile is permanent
+        # (deleted row), so it logs + 200 rather than 500-ing for a retry
+        # that can never succeed. No consent is stamped.
         fake = Mock(id="00000000-0000-0000-0000-000000000000")
         mock_construct.return_value = _pi_event(fake, user, pi_id="pi_x")
 
         resp = api_client.post(WEBHOOK_URL, data="{}", content_type="application/json", HTTP_STRIPE_SIGNATURE="ok")
-        assert resp.status_code == 500
+        assert resp.status_code == 200
+        mock_confirm.assert_not_called()
 
     @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
-    @patch(f"{VIEWS}.confirm_stripe_vpc")
-    @patch(f"{VIEWS}.stripe.Webhook.construct_event")
+    @patch(f"{SERVICES}.confirm_stripe_vpc")
+    @patch(f"{SUBS_VIEWS}.stripe.Webhook.construct_event")
     def test_other_event_type_noop_200(self, mock_construct, mock_confirm, api_client):
         mock_construct.return_value = {"id": "evt_2", "type": "charge.refunded", "data": {"object": {}}}
         resp = api_client.post(WEBHOOK_URL, data="{}", content_type="application/json", HTTP_STRIPE_SIGNATURE="ok")
@@ -185,6 +198,45 @@ class TestInitiateVPC:
         profile = ProfileFactory(household=household)
         with pytest.raises(VPCError):
             initiate_stripe_vpc(actor=other_owner, subject_profile=profile)
+
+
+# ---------------------------------------------------------------------------
+# PAYMENTS_SWEEP #8 — the dev bypass is DEBUG-gated; production fails CLOSED
+# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+class TestVPCFailClosedInProduction:
+    @override_settings(COPPA_VPC_DEV_BYPASS=False)
+    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=True)
+    def test_initiate_with_placeholder_key_raises(self, _ph, household, user):
+        profile = ProfileFactory(household=household)
+        with pytest.raises(VPCError):
+            initiate_stripe_vpc(actor=user, subject_profile=profile)
+        # No sentinel was fabricated, no VPC_INITIATED audit pretends it ran.
+        assert not _audit(ConsentAuditEntry.Action.VPC_INITIATED, profile).exists()
+
+    @override_settings(COPPA_VPC_DEV_BYPASS=False)
+    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=True)
+    def test_confirm_with_placeholder_key_raises_and_stamps_nothing(self, _ph, household, user):
+        profile = ProfileFactory(household=household)
+        with pytest.raises(VPCError):
+            confirm_stripe_vpc(
+                actor=user,
+                subject_profile=profile,
+                payment_intent_id=f"pi_dev_{profile.id}",  # the would-be sentinel
+            )
+        profile.refresh_from_db()
+        assert profile.coppa_consent_given is False
+        assert profile.coppa_verification_method == Profile.VerificationMethod.NONE
+        assert profile.coppa_verification_ref == ""
+        assert not _audit(ConsentAuditEntry.Action.VPC_VERIFIED, profile).exists()
+
+    @override_settings(COPPA_VPC_DEV_BYPASS=True)
+    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=True)
+    def test_dev_bypass_flag_keeps_local_workflow(self, _ph, household, user):
+        # The local-dev workflow (no Stripe key) still works under the flag.
+        profile = ProfileFactory(household=household)
+        result = initiate_stripe_vpc(actor=user, subject_profile=profile)
+        assert result["client_secret"] == "dev_bypass"
 
 
 # ---------------------------------------------------------------------------

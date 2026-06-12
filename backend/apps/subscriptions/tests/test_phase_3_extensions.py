@@ -281,9 +281,12 @@ class TestTrialWillEndNotifies:
             },
         }
 
-    def test_trial_will_end_creates_notification_per_admin(self, household_with_admin):
+    def test_trial_will_end_creates_notification_per_admin(
+        self, household_with_admin, django_capture_on_commit_callbacks
+    ):
         event = self._event(household_with_admin)
-        handle_webhook_event(event)
+        with django_capture_on_commit_callbacks(execute=True):
+            handle_webhook_event(event)
 
         notifications = Notification.objects.filter(
             type=Notification.Type.TRIAL_ENDING,
@@ -296,17 +299,20 @@ class TestTrialWillEndNotifies:
         # Body mentions the trial wrap-up.
         assert any("trial" in n.body.lower() or "Trial" in n.title for n in notifications)
 
-    def test_trial_will_end_does_not_notify_members(self, household_with_admin):
+    def test_trial_will_end_does_not_notify_members(self, household_with_admin, django_capture_on_commit_callbacks):
         """Only admins get the trial-ending nudge — kids don't manage
         the subscription so they don't need the push."""
-        handle_webhook_event(self._event(household_with_admin))
+        with django_capture_on_commit_callbacks(execute=True):
+            handle_webhook_event(self._event(household_with_admin))
         member_notifications = Notification.objects.filter(
             type=Notification.Type.TRIAL_ENDING,
             profile__role=Profile.Role.MEMBER,
         )
         assert member_notifications.count() == 0
 
-    def test_duplicate_event_does_not_create_duplicate_notifications(self, household_with_admin):
+    def test_duplicate_event_does_not_create_duplicate_notifications(
+        self, household_with_admin, django_capture_on_commit_callbacks
+    ):
         """notify() dedupes on dedupe_key so Stripe retries don't spam.
 
         Note: the SubscriptionEvent log dedupes on stripe_event_id; this
@@ -317,8 +323,10 @@ class TestTrialWillEndNotifies:
         event_b = self._event(household_with_admin)
         event_b["id"] = "evt_trial_warn_2"  # different event, same trial_end
 
-        handle_webhook_event(event_a)
-        handle_webhook_event(event_b)
+        with django_capture_on_commit_callbacks(execute=True):
+            handle_webhook_event(event_a)
+        with django_capture_on_commit_callbacks(execute=True):
+            handle_webhook_event(event_b)
 
         notifications = Notification.objects.filter(
             type=Notification.Type.TRIAL_ENDING,
