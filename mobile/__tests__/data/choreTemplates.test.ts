@@ -21,19 +21,30 @@ describe('catalog shape', () => {
     expect(ALL).toHaveLength(91);
   });
 
-  it('every preset carries icon, effort, points (our defaults), description, schedule type', () => {
+  it('every preset carries icon, effort, points, description, schedule type', () => {
     for (const t of ALL) {
       expect(t.icon).toBeTruthy();
       expect([1, 2, 3]).toContain(t.suggestedEffort);
-      expect([5, 10, 20]).toContain(t.suggestedPoints);
+      expect(t.suggestedPoints).toBeGreaterThanOrEqual(0);
       expect(t.description.length).toBeGreaterThan(0);
       expect(['recurring', 'on_request']).toContain(t.defaultScheduleType);
     }
   });
 
-  it('points are effort-tiered 5/10/20', () => {
-    const tier = { 1: 5, 2: 10, 3: 20 } as const;
-    for (const t of ALL) expect(t.suggestedPoints).toBe(tier[t.suggestedEffort]);
+  // Bryson QA-C: most chores are expected and earn nothing — points only
+  // on the conservative "paid chore" set (our default; Bryson refines).
+  it('only the paid-chore set carries points; everything else is 0', () => {
+    const PAID: Record<string, number> = {
+      'Mow the Lawn': 20,
+      'Wash Car': 20,
+      'Rake Leaves': 20,
+      'Shovel Snow': 20,
+      'Clean Windows': 20,
+      'Pull Weeds': 10,
+    };
+    const withPoints = ALL.filter(t => t.suggestedPoints > 0);
+    expect(new Set(withPoints.map(t => t.name))).toEqual(new Set(Object.keys(PAID)));
+    for (const t of withPoints) expect(t.suggestedPoints).toBe(PAID[t.name]);
   });
 });
 
