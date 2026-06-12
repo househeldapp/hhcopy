@@ -50,6 +50,7 @@ import type {
   MonthlyRule,
 } from '../../../src/types';
 import { suggestionScheduleDraft } from '../../../src/utils/suggestionSchedule';
+import { shuffleDifferent } from '../../../src/utils/shuffle';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -764,13 +765,14 @@ export default function CreateChoreScreen() {
             <Text style={styles.sectionTitle}>Assignees</Text>
 
             {/* Same Schedule / Rotate toggle — at the top of the section.
-                Shown when 2+ members selected (recurring only, since on-request
-                is its own branch above).
+                QA-Bryson #6: always visible (was gated on 2+ assignees),
+                defaulting to Same Schedule; recurring-only since on-request
+                is its own branch above.
                 Kept as inline Pressables (not SegmentedToggle) because each
                 option carries an Ionicon, and SegmentedToggle takes
                 label-only options. Adding icon support to SegmentedToggle
                 is deferred to its own follow-up. */}
-            {selectedAssignees.length >= 2 && scheduleType === 'recurring' && (
+            {scheduleType === 'recurring' && (
               <View style={styles.rotationContainer}>
                 <Text style={styles.fieldLabel}>Assignment Mode</Text>
                 <View style={styles.rotationSegmentedControl}>
@@ -864,7 +866,20 @@ export default function CreateChoreScreen() {
                 Web falls back to arrow buttons inside RotationOrderList. */}
             {selectedAssignees.length >= 2 && rotationMode === 'rotate' && (
               <View style={styles.assigneeOrderSection}>
-                <Text style={styles.fieldLabel}>Rotation Order</Text>
+                <View style={styles.rotationOrderHeader}>
+                  <Text style={styles.fieldLabel}>Rotation Order</Text>
+                  {/* QA-Bryson #7: shuffle the rotation order randomly. */}
+                  <Pressable
+                    onPress={() => setSelectedAssignees(shuffleDifferent(selectedAssignees))}
+                    style={styles.randomizeButton}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Randomize rotation order"
+                  >
+                    <Ionicons name="shuffle-outline" size={16} color={Colors.primary} />
+                    <Text style={styles.randomizeText}>Randomize</Text>
+                  </Pressable>
+                </View>
                 <RotationOrderList
                   value={selectedAssignees}
                   profiles={assignableProfiles}
@@ -1234,6 +1249,22 @@ const styles = StyleSheet.create({
   assigneeOrderSection: {
     marginTop: Spacing.sm,
     gap: Spacing.xs,
+  },
+  rotationOrderHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  randomizeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xxs,
+  },
+  randomizeText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Nunito_500Medium',
+    color: Colors.primary,
   },
   assigneeOrderRow: {
     flexDirection: 'row',

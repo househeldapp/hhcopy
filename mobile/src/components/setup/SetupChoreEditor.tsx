@@ -66,6 +66,7 @@ import {
   RotationOrderList,
   SchedulePreview,
 } from '../chores';
+import { shuffleDifferent } from '../../utils/shuffle';
 import type { SetupChore, SetupMember } from '../../services/setup';
 import type { MonthlyRule, Profile } from '../../types';
 
@@ -780,7 +781,10 @@ export function SetupChoreEditor({
                     Assignees
                   </Text>
 
-                  {assigneeNames.length >= 2 ? (
+                  {/* QA-Bryson #6: always visible (was gated on 2+
+                      assignees), defaulting to Same Schedule — kept in
+                      lockstep with the /chores create + edit forms. */}
+                  {scheduleType === 'recurring' ? (
                     <View style={styles.rotationContainer}>
                       <Text variant="caption" color={Colors.textSecondary}>
                         Assignment Mode
@@ -879,9 +883,24 @@ export function SetupChoreEditor({
 
                   {assigneeNames.length >= 2 && rotationMode === 'rotate' ? (
                     <View style={styles.assigneeOrderSection}>
-                      <Text variant="caption" color={Colors.textSecondary}>
-                        Rotation Order
-                      </Text>
+                      <View style={styles.rotationOrderHeader}>
+                        <Text variant="caption" color={Colors.textSecondary}>
+                          Rotation Order
+                        </Text>
+                        {/* QA-Bryson #7: shuffle the rotation order randomly. */}
+                        <Pressable
+                          onPress={() => setAssigneeNames(shuffleDifferent(assigneeNames))}
+                          style={styles.randomizeButton}
+                          hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel="Randomize rotation order"
+                        >
+                          <Ionicons name="shuffle-outline" size={16} color={Colors.primary} />
+                          <Text variant="caption" weight="medium" color={Colors.primary}>
+                            Randomize
+                          </Text>
+                        </Pressable>
+                      </View>
                       <RotationOrderList
                         value={assigneeNames}
                         profiles={memberProfiles}
@@ -1105,6 +1124,16 @@ const styles = StyleSheet.create({
   assigneeName: { flex: 1 },
   emptyAssignees: { fontStyle: 'italic', paddingVertical: Spacing.xs },
   assigneeOrderSection: { marginTop: Spacing.sm, gap: Spacing.xs },
+  rotationOrderHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  randomizeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xxs,
+  },
 
   // -- Rotation mode --------------------------------------------------------
   rotationContainer: { gap: 6, marginTop: Spacing.xs },
