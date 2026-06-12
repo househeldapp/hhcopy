@@ -92,6 +92,16 @@ class RewardViewSet(viewsets.ModelViewSet):
             return Reward.objects.none()
         return Reward.objects.filter(household__owner=self.request.user)
 
+    def get_serializer_context(self):
+        # Scope image_key writes to the caller's household — RewardSerializer
+        # .validate_image_key rejects any key outside rewards/{household}/.
+        context = super().get_serializer_context()
+        if self.request.user.is_authenticated:
+            household = Household.objects.filter(owner=self.request.user).first()
+            if household is not None:
+                context["household_id"] = household.id
+        return context
+
     def perform_create(self, serializer):
         serializer.save(household=_household(self.request))
 

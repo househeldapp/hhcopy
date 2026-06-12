@@ -26,6 +26,7 @@ __all__ = [
     "SETUP_IMAGE_PREFIX",
     "build_reward_image_key",
     "build_setup_image_key",
+    "is_household_reward_image_key",
     "is_setup_image_key",
     "signed_photo_url",
 ]
@@ -51,3 +52,14 @@ def build_setup_image_key(session_id) -> str:
 def is_setup_image_key(value: object) -> bool:
     """True if `value` is a temp setup-session image key (migration source)."""
     return isinstance(value, str) and value.startswith(f"{SETUP_IMAGE_PREFIX}/")
+
+
+def is_household_reward_image_key(value: object, household_id) -> bool:
+    """True if `value` is a reward-image key under THIS household's segment.
+
+    Parity with chores.photo_storage.is_household_photo_key: a prefix-only
+    check (``rewards/…``) is not enough on a write — a leaked/foreign key from
+    another household would be persisted and re-signed on read, disclosing
+    another family's image. Writes must be scoped to ``rewards/{household}/``.
+    """
+    return isinstance(value, str) and value.startswith(f"{REWARD_IMAGE_PREFIX}/{household_id}/")
