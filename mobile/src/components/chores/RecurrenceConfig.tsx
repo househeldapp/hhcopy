@@ -178,7 +178,7 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
             style={[styles.neverPill, neverRecur && styles.neverPillActive]}
             accessibilityRole="button"
             accessibilityState={{ selected: neverRecur }}
-            accessibilityLabel="Never recur"
+            accessibilityLabel="Never Recurring"
           >
             <Ionicons
               name={neverRecur ? 'checkbox' : 'square-outline'}
@@ -190,7 +190,7 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
               weight="semiBold"
               color={neverRecur ? Colors.white : Colors.textSecondary}
             >
-              Never
+              Never Recurring
             </Text>
           </Pressable>
         </View>

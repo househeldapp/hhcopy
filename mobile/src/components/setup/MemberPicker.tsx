@@ -76,9 +76,13 @@ export function MemberPicker({ members, onChange }: MemberPickerProps) {
   const [dobTouched, setDobTouched] = useState(false);
 
   const dobBounds = useMemo(() => {
+    // QA-Bryson #3: no hard age floor — the previous -18y minimum snapped
+    // any earlier birth year back (e.g. 2008 in 2026), blocking adult-aged
+    // kids. 120y back is a generous sanity bound; max stays today so
+    // future dates remain unselectable.
     const today = new Date();
     const min = new Date();
-    min.setFullYear(today.getFullYear() - 18);
+    min.setFullYear(today.getFullYear() - 120);
     return { min, max: today };
   }, []);
 
