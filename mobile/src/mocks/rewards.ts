@@ -31,8 +31,12 @@ export interface Redemption {
   scheduledDate: string | null;
   scheduledTime: string | null;
   denialReason: string;
+  // Bryson QA-B #2: optional note the kid attached when redeeming.
+  kidComment: string;
   createdAt: string;
   processedAt: string | null;
+  // Bryson QA-B #1: when a parent marked it delivered (status 'fulfilled').
+  deliveredAt: string | null;
 }
 
 export const mockRewards: Reward[] = [
@@ -146,8 +150,10 @@ export const mockRedemptions: Redemption[] = [
     scheduledDate: null,
     scheduledTime: null,
     denialReason: '',
+    kidComment: '',
     createdAt: '2026-02-22T14:00:00Z',
     processedAt: '2026-02-22T14:30:00Z',
+    deliveredAt: null,
   },
   {
     id: 'rd-002',
@@ -160,8 +166,10 @@ export const mockRedemptions: Redemption[] = [
     scheduledDate: '2026-02-23',
     scheduledTime: '19:00',
     denialReason: '',
+    kidComment: 'Can we watch the new space movie?',
     createdAt: '2026-02-20T10:00:00Z',
     processedAt: '2026-02-20T10:30:00Z',
+    deliveredAt: '2026-02-23T20:00:00Z',
   },
   {
     id: 'rd-003',
@@ -174,8 +182,10 @@ export const mockRedemptions: Redemption[] = [
     scheduledDate: null,
     scheduledTime: null,
     denialReason: 'Complete your chores first, then you can redeem this.',
+    kidComment: '',
     createdAt: '2026-02-21T16:00:00Z',
     processedAt: '2026-02-21T16:30:00Z',
+    deliveredAt: null,
   },
   {
     id: 'rd-004',
@@ -188,7 +198,9 @@ export const mockRedemptions: Redemption[] = [
     scheduledDate: '2026-03-01',
     scheduledTime: '15:00',
     denialReason: '',
+    kidComment: '',
     createdAt: '2026-02-24T09:00:00Z',
     processedAt: null,
+    deliveredAt: null,
   },
 ];

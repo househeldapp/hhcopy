@@ -97,16 +97,20 @@ class RedemptionSerializer(serializers.ModelSerializer):
             "scheduled_time",
             "approved_by",
             "denial_reason",
+            "kid_comment",
             "created_at",
             "processed_at",
+            "delivered_at",
         ]
         read_only_fields = [
             "id",
             "points_spent",
             "status",
             "approved_by",
+            "kid_comment",
             "created_at",
             "processed_at",
+            "delivered_at",
         ]
 
 
@@ -115,6 +119,8 @@ class PurchaseSerializer(serializers.Serializer):
     profile_id = serializers.UUIDField()
     scheduled_date = serializers.DateField(required=False, allow_null=True)
     scheduled_time = serializers.TimeField(required=False, allow_null=True)
+    # Bryson QA-B #2: optional kid note, displayed on the approval card.
+    kid_comment = serializers.CharField(required=False, allow_blank=True, default="", max_length=500)
 
 
 class DenyRedemptionSerializer(serializers.Serializer):

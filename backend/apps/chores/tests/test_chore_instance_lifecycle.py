@@ -56,6 +56,22 @@ class TestComplete:
         assignee = Profile.objects.get(pk=inst.assigned_to_id)
         assert assignee.points_balance == 10
 
+    def test_complete_zero_point_chore_credits_nothing(self, owner_client, household):
+        """Bryson QA-C: expected (no-points) chores complete cleanly — the
+        evaluator must neither crash nor phantom-credit on reward_points=0."""
+        inst = _instance(household, requires_approval=False, reward_points=0)
+        before = Profile.objects.get(pk=inst.assigned_to_id).points_balance
+        resp = owner_client.post(
+            f"/api/chores/instances/{inst.id}/complete/",
+            {"checklist_completed": {}, "photos": []},
+            format="json",
+        )
+        assert resp.status_code == 200
+        inst.refresh_from_db()
+        assert inst.status == ChoreInstance.Status.APPROVED
+        assignee = Profile.objects.get(pk=inst.assigned_to_id)
+        assert assignee.points_balance == before
+
     def test_complete_with_approval_goes_awaiting(self, owner_client, household):
         inst = _instance(household, requires_approval=True)
         resp = owner_client.post(
