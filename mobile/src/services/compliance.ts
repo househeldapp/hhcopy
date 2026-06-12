@@ -82,6 +82,17 @@ export async function deleteProfileData(profileId: string): Promise<DeletionResp
   return resp.data;
 }
 
+/**
+ * Full account/household deletion (COPPA sweep #2). Behind the master-PIN gate
+ * server-side (IsAdminProfile / X-Admin-Token). Deletes the owner User and all
+ * household + child data, sweeping S3 images first. After this resolves the
+ * caller MUST sign out — the auth token no longer resolves to a user.
+ */
+export async function deleteAccount(): Promise<DeletionResponse> {
+  const resp = await api.post<DeletionResponse>('/compliance/account/delete/');
+  return resp.data;
+}
+
 export async function setThirdPartyDisclosureConsent(
   profileId: string,
   consent: boolean

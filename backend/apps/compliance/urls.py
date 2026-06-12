@@ -4,6 +4,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
+    AccountDeletionView,
     ConsentAuditEntryViewSet,
     ProfileDataExportView,
     ProfileDeletionView,
@@ -39,6 +40,12 @@ urlpatterns = [
         "profiles/<uuid:profile_id>/third-party-disclosure/",
         ThirdPartyDisclosureConsentView.as_view(),
         name="profile-third-party-disclosure",
+    ),
+    # Full account/household deletion (Apple 5.1.1(v) + CCPA/GDPR erasure)
+    path(
+        "account/delete/",
+        AccountDeletionView.as_view(),
+        name="account-delete",
     ),
     # Audit log
     path("", include(router.urls)),
