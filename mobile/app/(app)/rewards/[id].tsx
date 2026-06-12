@@ -13,6 +13,7 @@ import {
   DateWheelPicker,
   CalendarDatePicker,
   Text,
+  TextInput,
   ScreenHero,
 } from '../../../src/components/ui';
 
@@ -28,6 +29,10 @@ export default function RewardDetail() {
   const [step, setStep] = useState<Step>('details');
   const [scheduledDate, setScheduledDate] = useState('');
   const [scheduledTime, setScheduledTime] = useState('');
+  // Bryson QA-B #2: optional note for the parent (special requests /
+  // extra info), shown on the approval card. Capped to match the
+  // backend's 500-char serializer limit.
+  const [comment, setComment] = useState('');
 
   // null = "not picked yet" → CalendarDatePicker renders the placeholder
   // "Select Date" instead of pre-populating with today. Continue stays
@@ -75,7 +80,8 @@ export default function RewardDetail() {
         reward.id,
         activeProfile?.id ?? '',
         scheduledDate || undefined,
-        scheduledTime || undefined
+        scheduledTime || undefined,
+        comment.trim() || undefined
       );
       // Only advance to the success screen after the backend actually
       // booked the redemption. Previously we set 'done' eagerly even
@@ -260,6 +266,19 @@ export default function RewardDetail() {
         </Text>
       </View>
 
+      {/* Bryson QA-B #2: optional note shown to the parent on the
+          approval card (special requests / extra info). */}
+      <View style={styles.commentSpacing}>
+        <TextInput
+          label="Note for your parents (optional)"
+          value={comment}
+          onChangeText={setComment}
+          placeholder="Anything they should know?"
+          multiline
+          maxLength={500}
+        />
+      </View>
+
       <Button title="Confirm Redemption" onPress={handleConfirm} fullWidth />
       <Pressable
         onPress={() => setStep('details')}
@@ -402,6 +421,9 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: Colors.border,
     marginVertical: 8,
+  },
+  commentSpacing: {
+    marginBottom: Spacing.sm,
   },
   cancelButton: {
     alignItems: 'center',

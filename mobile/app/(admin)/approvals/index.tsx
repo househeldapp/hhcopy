@@ -66,6 +66,10 @@ export default function ApprovalsScreen() {
   const [selectedReward, setSelectedReward] = useState<(typeof redemptions)[0] | null>(null);
   const [rewardDenyMode, setRewardDenyMode] = useState(false);
   const [denyFeedback, setDenyFeedback] = useState('');
+  // Bryson QA-B #1: two-stage "Mark Delivered" confirmation for scheduled
+  // (approved) redemptions — inline like deny mode, NOT a nested modal
+  // (modal-in-modal misbehaves on iOS; see PortalSafeModal notes).
+  const [deliverConfirmMode, setDeliverConfirmMode] = useState(false);
 
   const choreInstances = useChoreStore(s => s.choreInstances);
   const approveChore = useChoreStore(s => s.approveChore);
@@ -76,6 +80,7 @@ export default function ApprovalsScreen() {
   const redemptions = useRewardStore(s => s.redemptions);
   const approveRedemption = useRewardStore(s => s.approveRedemption);
   const denyRedemption = useRewardStore(s => s.denyRedemption);
+  const markRedemptionDelivered = useRewardStore(s => s.markRedemptionDelivered);
   const loadRewardsFromApi = useRewardStore(s => s.loadFromApi);
   const rewards = useRewardStore(s => s.rewards);
   const checkLimit = useRewardStore(s => s.checkLimit);
@@ -106,6 +111,14 @@ export default function ApprovalsScreen() {
 
   const pendingRedemptions = useMemo(
     () => redemptions.filter(r => r.status === 'pending'),
+    [redemptions]
+  );
+
+  // Bryson QA-B #1: approved + scheduled redemptions stay visible here
+  // until a parent marks them delivered (status flips to 'fulfilled'),
+  // so scheduled rewards can be tracked instead of vanishing on approve.
+  const scheduledRedemptions = useMemo(
+    () => redemptions.filter(r => r.status === 'approved' && r.scheduledDate),
     [redemptions]
   );
 
@@ -269,6 +282,51 @@ export default function ApprovalsScreen() {
     setChoreRejectFeedback('');
   };
 
+  // Bryson QA-B #1: shared row for both reward groups. Scheduled
+  // (approved) rows surface the delivery date instead of the purchase
+  // time so parents can see when the reward is due.
+  const renderRedemptionRow = (rd: (typeof redemptions)[0]) => {
+    const profile = getProfile(rd.profileId);
+    // QA-7 hotfix-2: show the reward's custom image in the row too
+    // (was a generic gift / emoji only) — consistent with the lists,
+    // detail, and approval popup.
+    const rwd = rewards.find(r => r.id === rd.rewardId);
+    const isScheduled = rd.status === 'approved';
+    return (
+      <Pressable
+        key={rd.id}
+        style={styles.listRow}
+        onPress={() => {
+          setSelectedReward(rd);
+          setRewardDenyMode(false);
+          setDenyFeedback('');
+          setDeliverConfirmMode(false);
+        }}
+      >
+        <View style={styles.listRowIcon}>
+          <RewardVisual
+            imageUrl={rwd?.imageUrl}
+            icon={rd.rewardIcon || rwd?.icon}
+            size={36}
+            containerBg={Colors.surfaceSecondary}
+          />
+        </View>
+        <View style={styles.listRowInfo}>
+          <Text style={styles.listRowTitle} numberOfLines={1}>
+            {rd.rewardName}
+          </Text>
+          <Text style={styles.listRowSub} numberOfLines={1} ellipsizeMode="tail">
+            {profile?.name ?? 'Unknown'} {'·'} {rd.pointsSpent} pts {'·'}{' '}
+            {isScheduled && rd.scheduledDate
+              ? formatDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
+              : formatTime(rd.createdAt)}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
+      </Pressable>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar barStyle="dark-content" />
@@ -285,7 +343,10 @@ export default function ApprovalsScreen() {
       {/* Segmented control */}
       <View style={styles.segmentedControl}>
         {(['chores', 'rewards'] as Tab[]).map(tab => {
-          const count = tab === 'chores' ? pendingChores.length : pendingRedemptions.length;
+          const count =
+            tab === 'chores'
+              ? pendingChores.length
+              : pendingRedemptions.length + scheduledRedemptions.length;
           const isActive = activeTab === tab;
           return (
             <Pressable
@@ -342,50 +403,24 @@ export default function ApprovalsScreen() {
               );
             })
           )
-        ) : pendingRedemptions.length === 0 ? (
+        ) : pendingRedemptions.length === 0 && scheduledRedemptions.length === 0 ? (
           <EmptyState
             icon="gift-outline"
             title="No pending rewards"
             message="All redemptions have been reviewed"
           />
         ) : (
-          pendingRedemptions.map(rd => {
-            const profile = getProfile(rd.profileId);
-            // QA-7 hotfix-2: show the reward's custom image in the row too
-            // (was a generic gift / emoji only) — consistent with the lists,
-            // detail, and approval popup.
-            const rwd = rewards.find(r => r.id === rd.rewardId);
-            return (
-              <Pressable
-                key={rd.id}
-                style={styles.listRow}
-                onPress={() => {
-                  setSelectedReward(rd);
-                  setRewardDenyMode(false);
-                  setDenyFeedback('');
-                }}
-              >
-                <View style={styles.listRowIcon}>
-                  <RewardVisual
-                    imageUrl={rwd?.imageUrl}
-                    icon={rd.rewardIcon || rwd?.icon}
-                    size={36}
-                    containerBg={Colors.surfaceSecondary}
-                  />
-                </View>
-                <View style={styles.listRowInfo}>
-                  <Text style={styles.listRowTitle} numberOfLines={1}>
-                    {rd.rewardName}
-                  </Text>
-                  <Text style={styles.listRowSub} numberOfLines={1} ellipsizeMode="tail">
-                    {profile?.name ?? 'Unknown'} {'\u00B7'} {rd.pointsSpent} pts {'\u00B7'}{' '}
-                    {formatTime(rd.createdAt)}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
-              </Pressable>
-            );
-          })
+          // Bryson QA-B #1: two groups — pending requests up top, then
+          // approved-but-not-delivered scheduled rewards, which persist
+          // here until a parent marks them delivered.
+          <>
+            {pendingRedemptions.length > 0 && (
+              <Text style={styles.groupHeader}>Awaiting Approval</Text>
+            )}
+            {pendingRedemptions.map(rd => renderRedemptionRow(rd))}
+            {scheduledRedemptions.length > 0 && <Text style={styles.groupHeader}>Scheduled</Text>}
+            {scheduledRedemptions.map(rd => renderRedemptionRow(rd))}
+          </>
         )}
       </ScrollView>
 
@@ -617,11 +652,29 @@ export default function ApprovalsScreen() {
             setSelectedReward(null);
             setRewardDenyMode(false);
             setDenyFeedback('');
+            setDeliverConfirmMode(false);
           };
 
           const handleRewardApprove = async () => {
             await handleApproveRedemption(rd.id);
             closeRewardPopup();
+          };
+
+          // Bryson QA-B #1: mark a scheduled (approved) redemption
+          // delivered. Tracking only — no points move; the redemption
+          // simply leaves the Scheduled group.
+          const handleRewardMarkDelivered = async () => {
+            if (inFlight.has(rd.id)) return;
+            markInFlight(rd.id);
+            try {
+              await markRedemptionDelivered(rd.id);
+              closeRewardPopup();
+              showToast('Reward marked delivered');
+            } catch (err) {
+              apiErrorAlert(err, 'Could not mark delivered');
+            } finally {
+              clearInFlight(rd.id);
+            }
           };
 
           const handleRewardDenySubmit = async () => {
@@ -714,8 +767,62 @@ export default function ApprovalsScreen() {
                     )}
                     {!limitInfo && <View style={styles.detailRowLast} />}
 
-                    {/* Action buttons */}
-                    {rewardDenyMode ? (
+                    {/* Bryson QA-B #2: optional note the kid attached when
+                        redeeming — full-width block, not a detail row, so
+                        longer notes wrap. */}
+                    {rd.kidComment ? (
+                      <View style={styles.kidCommentBox}>
+                        <Text style={styles.kidCommentLabel}>
+                          Note from {profile?.name ?? 'kid'}
+                        </Text>
+                        <Text style={styles.kidCommentText}>{rd.kidComment}</Text>
+                      </View>
+                    ) : null}
+
+                    {/* Action buttons. Bryson QA-B #1: approved (scheduled)
+                        redemptions get a Mark Delivered action with an
+                        inline confirm step; pending ones keep Deny/Approve. */}
+                    {rd.status === 'approved' ? (
+                      deliverConfirmMode ? (
+                        <View style={styles.rejectModeContainer}>
+                          <Text style={styles.deliverConfirmText}>
+                            Mark this reward as delivered to {profile?.name ?? 'this member'}? It
+                            will leave the Scheduled list.
+                          </Text>
+                          <Pressable
+                            style={[
+                              styles.deliverConfirmButton,
+                              inFlight.has(rd.id) && styles.actionButtonDisabled,
+                            ]}
+                            disabled={inFlight.has(rd.id)}
+                            onPress={handleRewardMarkDelivered}
+                          >
+                            <Text style={styles.actionButtonText}>Confirm Delivered</Text>
+                          </Pressable>
+                          <Pressable
+                            style={styles.cancelLink}
+                            onPress={() => setDeliverConfirmMode(false)}
+                          >
+                            <Text style={styles.cancelLinkText}>Cancel</Text>
+                          </Pressable>
+                        </View>
+                      ) : (
+                        <View style={styles.popupActions}>
+                          <Pressable
+                            style={[
+                              styles.approveButton,
+                              inFlight.has(rd.id) && styles.actionButtonDisabled,
+                            ]}
+                            disabled={inFlight.has(rd.id)}
+                            onPress={() => setDeliverConfirmMode(true)}
+                            accessibilityRole="button"
+                            accessibilityLabel="Mark reward delivered"
+                          >
+                            <Text style={styles.actionButtonText}>Mark Delivered</Text>
+                          </Pressable>
+                        </View>
+                      )
+                    ) : rewardDenyMode ? (
                       <View style={styles.rejectModeContainer}>
                         <TextInput
                           label=""
@@ -847,6 +954,17 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: Spacing.md,
     paddingBottom: Spacing.lg,
+  },
+  // Bryson QA-B #1: section headers for the two reward groups.
+  groupHeader: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Nunito_600SemiBold',
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginTop: Spacing.xs,
+    marginBottom: Spacing.xs,
   },
 
   // List rows (chore tab)
@@ -1149,6 +1267,43 @@ const styles = StyleSheet.create({
   },
   rejectModeContainer: {
     marginBottom: Spacing.sm,
+  },
+  // Bryson QA-B #2: kid note block on the approval card.
+  kidCommentBox: {
+    backgroundColor: Colors.surfaceSecondary,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.sm,
+    marginBottom: Spacing.sm,
+    gap: 4,
+  },
+  kidCommentLabel: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Nunito_600SemiBold',
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  kidCommentText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: 'Nunito_500Medium',
+    color: Colors.textPrimary,
+  },
+  // Bryson QA-B #1: inline mark-delivered confirmation.
+  deliverConfirmText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: 'Nunito_500Medium',
+    color: Colors.textPrimary,
+  },
+  deliverConfirmButton: {
+    height: 48,
+    backgroundColor: Colors.success,
+    borderRadius: BorderRadius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: Spacing.sm,
   },
   submitRejectionButton: {
     height: 48,

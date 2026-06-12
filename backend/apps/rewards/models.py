@@ -89,9 +89,17 @@ class Redemption(models.Model):
         related_name="approved_redemptions",
     )
     denial_reason = models.TextField(blank=True, default="")
+    # Bryson QA-B #2: optional note the kid attaches when redeeming
+    # (special requests / extra info), shown on the parent approval card.
+    # Write-once at purchase; length capped at 500 by PurchaseSerializer.
+    kid_comment = models.TextField(blank=True, default="")
 
     created_at = models.DateTimeField(auto_now_add=True)
     processed_at = models.DateTimeField(null=True, blank=True)
+    # Bryson QA-B #1: fulfillment timestamp, set when a parent marks the
+    # (approved, scheduled) redemption delivered via /fulfill/. Pure
+    # tracking — never reverses approval and never moves points.
+    delivered_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "redemptions"

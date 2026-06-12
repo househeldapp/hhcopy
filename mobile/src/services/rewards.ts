@@ -33,8 +33,12 @@ interface ApiRedemption {
   scheduled_time: string | null;
   approved_by: string | null;
   denial_reason: string;
+  // Bryson QA-B #2: optional note the kid attached when redeeming.
+  kid_comment: string;
   created_at: string;
   processed_at: string | null;
+  // Bryson QA-B #1: stamped when a parent marks the redemption delivered.
+  delivered_at: string | null;
 }
 
 // Store-shape types (mirror mobile/src/mocks/rewards.ts)
@@ -70,8 +74,10 @@ export interface Redemption {
   scheduledDate: string | null;
   scheduledTime: string | null;
   denialReason: string;
+  kidComment: string;
   createdAt: string;
   processedAt: string | null;
+  deliveredAt: string | null;
 }
 
 function mapReward(r: ApiReward): Reward {
@@ -105,8 +111,10 @@ function mapRedemption(r: ApiRedemption): Redemption {
     scheduledDate: r.scheduled_date,
     scheduledTime: r.scheduled_time,
     denialReason: r.denial_reason,
+    kidComment: r.kid_comment ?? '',
     createdAt: r.created_at,
     processedAt: r.processed_at,
+    deliveredAt: r.delivered_at ?? null,
   };
 }
 
@@ -216,13 +224,15 @@ export async function purchaseReward(
   rewardId: string,
   profileId: string,
   scheduledDate?: string | null,
-  scheduledTime?: string | null
+  scheduledTime?: string | null,
+  kidComment?: string
 ): Promise<Redemption> {
   const resp = await api.post<ApiRedemption>('/rewards/redemptions/', {
     reward_id: rewardId,
     profile_id: profileId,
     scheduled_date: scheduledDate ?? null,
     scheduled_time: scheduledTime ?? null,
+    kid_comment: kidComment ?? '',
   });
   return mapRedemption(resp.data);
 }

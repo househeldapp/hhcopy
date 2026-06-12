@@ -37,10 +37,14 @@ interface RewardState {
     rewardId: string,
     profileId: string,
     scheduledDate?: string,
-    scheduledTime?: string
+    scheduledTime?: string,
+    kidComment?: string
   ) => Promise<void>;
   approveRedemption: (redemptionId: string) => Promise<void>;
   denyRedemption: (redemptionId: string, reason: string) => Promise<void>;
+  // Bryson QA-B #1: parent marks an approved (scheduled) redemption
+  // delivered — tracking only, no points move.
+  markRedemptionDelivered: (redemptionId: string) => Promise<void>;
   canAfford: (rewardId: string, pointsBalance: number) => boolean;
   checkLimit: (
     rewardId: string,
@@ -165,13 +169,14 @@ export const useRewardStore = create<RewardState>((set, get) => ({
     await get().updateReward(id, { isActive: !reward.isActive });
   },
 
-  redeemReward: async (rewardId, profileId, scheduledDate, scheduledTime) => {
+  redeemReward: async (rewardId, profileId, scheduledDate, scheduledTime, kidComment) => {
     try {
       const created = await rewardsApi.purchaseReward(
         rewardId,
         profileId,
         scheduledDate,
-        scheduledTime
+        scheduledTime,
+        kidComment
       );
       set(state => ({ redemptions: [...state.redemptions, created] }));
       await refreshProfile(profileId);
@@ -190,6 +195,18 @@ export const useRewardStore = create<RewardState>((set, get) => ({
       }));
     } catch (err) {
       console.warn('approveRedemption failed', err);
+      throw err;
+    }
+  },
+
+  markRedemptionDelivered: async redemptionId => {
+    try {
+      const updated = await rewardsApi.fulfillRedemption(redemptionId);
+      set(state => ({
+        redemptions: state.redemptions.map(r => (r.id === redemptionId ? updated : r)),
+      }));
+    } catch (err) {
+      console.warn('markRedemptionDelivered failed', err);
       throw err;
     }
   },

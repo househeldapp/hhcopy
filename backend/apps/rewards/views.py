@@ -112,7 +112,10 @@ class RedemptionViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "delete", "head", "options"]
 
     # Kid actions (create = purchase) stay open; admin approves/denies.
-    _ADMIN_ACTIONS = {"approve", "deny", "destroy"}
+    # Bryson QA-B #1: fulfill (mark delivered) joins the admin set — it was
+    # previously reachable with a bare JWT even though the mobile app never
+    # called it; delivery tracking is a parent action, same gate as approve.
+    _ADMIN_ACTIONS = {"approve", "deny", "fulfill", "destroy"}
 
     def get_permissions(self):
         if self.action in self._ADMIN_ACTIONS:
@@ -164,6 +167,7 @@ class RedemptionViewSet(viewsets.ModelViewSet):
             status=(Redemption.Status.PENDING if reward.requires_approval else Redemption.Status.APPROVED),
             scheduled_date=data.get("scheduled_date"),
             scheduled_time=data.get("scheduled_time"),
+            kid_comment=data.get("kid_comment", ""),
             processed_at=datetime.now(UTC) if not reward.requires_approval else None,
         )
         PointTransaction.objects.create(
@@ -261,9 +265,17 @@ class RedemptionViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def fulfill(self, request: Request, pk=None) -> Response:
+        """Mark an approved redemption delivered (Bryson QA-B #1).
+
+        Tracking only: stamps delivered_at + flips status to FULFILLED so the
+        approvals screen's "Scheduled" group can drop it. Approval stays
+        final (no path back to pending) and no points move — the spend
+        happened at purchase, the refund path is deny-while-pending only.
+        """
         redemption = self.get_object()
         if redemption.status != Redemption.Status.APPROVED:
             raise ValidationError("Only approved redemptions can be fulfilled.")
         redemption.status = Redemption.Status.FULFILLED
-        redemption.save(update_fields=["status"])
+        redemption.delivered_at = datetime.now(UTC)
+        redemption.save(update_fields=["status", "delivered_at"])
         return Response(RedemptionSerializer(redemption).data)
