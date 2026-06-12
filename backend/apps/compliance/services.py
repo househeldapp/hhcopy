@@ -103,7 +103,16 @@ def initiate_stripe_vpc(
 
     # Dev demo mode: skip real Stripe when no real API key is configured.
     # Returns a sentinel intent id the mobile client can echo back to confirm.
+    #
+    # PAYMENTS_SWEEP #8: the bypass is gated on the explicit
+    # COPPA_VPC_DEV_BYPASS flag (prod.py hard-overrides it False), not just
+    # key shape. In production a missing/invalid Stripe key must FAIL
+    # CLOSED — fabricating a sentinel here would let confirm_stripe_vpc stamp
+    # real COPPA consent with no charge behind it, silently, the first time
+    # a config-var slip drops the key (e.g. during the live-key flip).
     if _stripe_key_is_placeholder():
+        if not settings.COPPA_VPC_DEV_BYPASS:
+            raise VPCError("Stripe is not configured on the server; cannot run parental-consent verification.")
         sentinel_id = f"pi_dev_{subject_profile.id}"
         log_audit(
             action=ConsentAuditEntry.Action.VPC_INITIATED,
@@ -260,7 +269,12 @@ def confirm_stripe_vpc(
         raise VPCError("You can only confirm VPC for your own household's profiles.")
 
     # Dev bypass: accept the sentinel id when no real Stripe key is configured.
+    # PAYMENTS_SWEEP #8: gated on COPPA_VPC_DEV_BYPASS (prod hard-overrides
+    # False) — see initiate_stripe_vpc. In production a placeholder key must
+    # never accept a sentinel and stamp $0 consent.
     if _stripe_key_is_placeholder():
+        if not settings.COPPA_VPC_DEV_BYPASS:
+            raise VPCError("Stripe is not configured on the server; cannot confirm parental consent.")
         expected = f"pi_dev_{subject_profile.id}"
         if payment_intent_id != expected:
             raise VPCError("Dev VPC payment intent mismatch.")

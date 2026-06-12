@@ -81,6 +81,54 @@ class TestCancelResume:
         assert sub.cancel_at_period_end is False
 
 
+class TestCheckoutGuard:
+    """PAYMENTS_SWEEP #1 — a live subscription blocks a second checkout."""
+
+    @pytest.mark.parametrize(
+        "blocking_status",
+        [
+            HouseholdSubscription.Status.TRIALING,
+            HouseholdSubscription.Status.ACTIVE,
+            HouseholdSubscription.Status.PAST_DUE,
+        ],
+    )
+    def test_live_subscription_blocks_second_checkout(self, owner_client, household, blocking_status):
+        plan = SubscriptionPlanFactory()
+        HouseholdSubscription.objects.create(
+            household=household,
+            stripe_subscription_id="sub_live",
+            status=blocking_status,
+        )
+        resp = owner_client.post("/api/subscriptions/checkout/", {"plan_id": str(plan.id)}, format="json")
+        assert resp.status_code == 409
+        assert resp.json()["code"] == "subscription_exists"
+
+    @pytest.mark.parametrize(
+        "open_status",
+        [
+            HouseholdSubscription.Status.NONE,
+            HouseholdSubscription.Status.CANCELED,
+            HouseholdSubscription.Status.INCOMPLETE_EXPIRED,
+            HouseholdSubscription.Status.UNPAID,
+        ],
+    )
+    @patch("apps.subscriptions.views.create_checkout_session")
+    def test_non_live_statuses_can_check_out(self, mock_create, owner_client, household, open_status):
+        plan = SubscriptionPlanFactory()
+        HouseholdSubscription.objects.create(household=household, status=open_status)
+        mock_create.return_value = {"session_id": "cs_1", "url": "https://checkout.example/1"}
+        resp = owner_client.post("/api/subscriptions/checkout/", {"plan_id": str(plan.id)}, format="json")
+        assert resp.status_code == 200, resp.data
+        mock_create.assert_called_once()
+
+    @patch("apps.subscriptions.views.create_checkout_session")
+    def test_no_subscription_row_can_check_out(self, mock_create, owner_client, household):
+        plan = SubscriptionPlanFactory()
+        mock_create.return_value = {"session_id": "cs_2", "url": "https://checkout.example/2"}
+        resp = owner_client.post("/api/subscriptions/checkout/", {"plan_id": str(plan.id)}, format="json")
+        assert resp.status_code == 200, resp.data
+
+
 class TestTransactions:
     def test_lists_household_events(self, owner_client, household):
         from django.utils import timezone

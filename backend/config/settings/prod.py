@@ -13,6 +13,11 @@ DEBUG = False
 DEMO_RESET_ALLOWED = False
 DEMO_RESET_SECRET = ""
 
+# Hard-override (PAYMENTS_SWEEP #8): production never bypasses the VPC
+# charge. A missing/invalid Stripe key must fail closed — never fabricate a
+# pi_dev_* sentinel and stamp $0 parental consent.
+COPPA_VPC_DEV_BYPASS = False
+
 # Allowed hosts — Heroku injects its dyno hostname; also accept custom domains
 # from ALLOWED_HOSTS env (comma-separated).
 ALLOWED_HOSTS = env.list(

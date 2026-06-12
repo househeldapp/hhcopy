@@ -1,12 +1,7 @@
 from __future__ import annotations
 
-import logging
-
-import stripe
 from django.conf import settings
-from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
-from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -35,8 +30,6 @@ from .services import (
     initiate_stripe_vpc,
     log_audit,
 )
-
-logger = logging.getLogger(__name__)
 
 
 def _ip(request: Request) -> str | None:
@@ -146,57 +139,13 @@ class VPCConfirmView(APIView):
         return Response(ProfileSerializer(updated).data)
 
 
-@csrf_exempt
-def stripe_webhook(request):
-    """Handles Stripe webhooks — primarily async PaymentIntent confirmations.
-
-    Robust path (production): when the mobile client can't confirm synchronously,
-    Stripe pushes a `payment_intent.succeeded` event; we catch it here and flip
-    the profile's consent server-side.
-
-    Signature verification uses STRIPE_WEBHOOK_SECRET. If unset, we refuse.
-    """
-    if request.method != "POST":
-        return HttpResponse(status=405)
-
-    webhook_secret = settings.STRIPE_WEBHOOK_SECRET
-    if not webhook_secret:
-        logger.warning("STRIPE_WEBHOOK_SECRET not configured; rejecting webhook.")
-        return HttpResponse(status=400)
-
-    sig_header = request.META.get("HTTP_STRIPE_SIGNATURE", "")
-    payload = request.body
-    try:
-        event = stripe.Webhook.construct_event(payload, sig_header, webhook_secret)
-    except ValueError:
-        return HttpResponse(status=400)
-    except stripe.SignatureVerificationError:
-        return HttpResponse(status=400)
-
-    if event["type"] == "payment_intent.succeeded":
-        intent = event["data"]["object"]
-        meta = intent.get("metadata") or {}
-        if meta.get("purpose") == "coppa_vpc":
-            subject_id = meta.get("subject_profile_id")
-            actor_id = meta.get("actor_user_id")
-            try:
-                profile = Profile.objects.get(pk=subject_id)
-                from django.contrib.auth import get_user_model
-
-                User = get_user_model()
-                actor = User.objects.get(pk=actor_id)
-                # Idempotent: if already verified with this PI, skip
-                if profile.coppa_verification_ref != intent["id"]:
-                    confirm_stripe_vpc(
-                        actor=actor,
-                        subject_profile=profile,
-                        payment_intent_id=intent["id"],
-                    )
-            except Exception:
-                logger.exception("Webhook VPC confirmation failed for intent %s", intent.get("id"))
-                return HttpResponse(status=500)
-
-    return HttpResponse(status=200)
+# NOTE (PAYMENTS_SWEEP #6): the duplicate Stripe webhook endpoint that lived
+# here (/api/compliance/stripe-webhook/) was removed. Stripe issues a distinct
+# signing secret per endpoint, so two endpoints sharing the single
+# STRIPE_WEBHOOK_SECRET guaranteed one of them failed signature verification.
+# VPC payment_intent.succeeded events are handled by the single subscriptions
+# webhook (/api/subscriptions/webhook/) via _route_vpc_succeeded, which carries
+# the same purpose check and coppa_verification_ref idempotency guard.
 
 
 # ---------------------------------------------------------------------------

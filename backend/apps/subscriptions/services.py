@@ -12,6 +12,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
+import sentry_sdk
 import stripe
 from django.conf import settings
 from django.db import transaction
@@ -264,7 +265,7 @@ def handle_webhook_event(event: dict[str, Any]) -> None:
         return
 
     if event_type == "customer.subscription.trial_will_end":
-        _log_event(
+        created = _log_event(
             household=household,
             stripe_event_id=event_id,
             type=SubscriptionEvent.Type.TRIAL_ENDING,
@@ -276,11 +277,18 @@ def handle_webhook_event(event: dict[str, Any]) -> None:
         # QA Wave 3 Phase 3: surface the 3-day warning to admins so
         # they can decide whether to keep the subscription or cancel
         # before the first recurring charge.
-        _notify_trial_will_end(household, stripe_sub=obj)
+        #
+        # PAYMENTS_SWEEP #3: side effects only on FIRST processing —
+        # `created is None` means this stripe_event_id was already handled
+        # (Stripe redelivery), so re-notifying would duplicate the email
+        # (the push side dedupes itself, the email does not). on_commit so
+        # a rollback of this transaction can't orphan an already-sent email.
+        if created is not None:
+            transaction.on_commit(lambda: _notify_trial_will_end(household, stripe_sub=obj))
         return
 
     if event_type == "invoice.paid":
-        _log_event(
+        created = _log_event(
             household=household,
             stripe_event_id=event_id,
             stripe_invoice_id=obj.get("id", ""),
@@ -290,7 +298,9 @@ def handle_webhook_event(event: dict[str, Any]) -> None:
             amount_cents=int(obj.get("amount_paid") or 0),
             occurred_at=_event_time(event),
         )
-        _email_payment_receipt(household=household, invoice=obj)
+        # PAYMENTS_SWEEP #3: receipt only on first processing (see above).
+        if created is not None:
+            transaction.on_commit(lambda: _email_payment_receipt(household=household, invoice=obj))
         return
 
     if event_type == "invoice.payment_failed":
@@ -327,6 +337,8 @@ def _notify_trial_will_end(household: Household, *, stripe_sub: dict[str, Any]) 
     re-delivering the same Stripe event won't spam the inbox. Stripe sends
     this event 3 days before ``trial_end``; if we get more than one
     (retry, admin manually extends trial), we still only show one row.
+    The EMAIL side has no such dedupe — the caller gates this whole helper
+    on first-processing of the event id (PAYMENTS_SWEEP #3).
 
     Email side (Sprint D): goes to the household owner's email address.
     Failures are logged + Sentry but never raise — the push is already
@@ -374,10 +386,11 @@ def _notify_trial_will_end(household: Household, *, stripe_sub: dict[str, Any]) 
 def _email_payment_receipt(*, household: Household, invoice: dict[str, Any]) -> None:
     """Email a receipt to the household owner when an invoice is paid.
 
-    Idempotency note: Stripe webhook handler is already idempotent via
-    `_log_event` (which short-circuits on duplicate `stripe_event_id`).
-    By the time we get here, this is the first time we're processing this
-    invoice, so safe to email. Failures are logged but never raise.
+    Idempotency note (PAYMENTS_SWEEP #3): the caller gates this on
+    `_log_event` returning a row — i.e. the event id was not seen before —
+    and schedules it via `transaction.on_commit`, so a Stripe redelivery
+    cannot re-send and a rolled-back transaction cannot orphan a sent
+    email. Failures are logged but never raise.
     """
     from apps.notifications.email import send_branded_email
 
@@ -452,6 +465,33 @@ def _route_vpc_succeeded(*, intent: dict[str, Any]) -> None:
 
 def _apply_subscription_state(*, household: Household, stripe_sub: dict[str, Any]) -> None:
     sub = _get_or_create_subscription(household)
+
+    # PAYMENTS_SWEEP #1 tripwire: the mirror is OneToOne per household, so an
+    # event for a *different* subscription id while the mirrored one is still
+    # live means two subscriptions exist in Stripe — the overwritten one keeps
+    # billing with no in-app cancel path. The checkout guard makes this
+    # near-impossible; if it fires anyway, scream to Sentry. We still apply
+    # the incoming state (Stripe is the source of truth for the mirror).
+    incoming_id = stripe_sub.get("id") or ""
+    live_statuses = {
+        HouseholdSubscription.Status.TRIALING,
+        HouseholdSubscription.Status.ACTIVE,
+        HouseholdSubscription.Status.PAST_DUE,
+    }
+    if (
+        incoming_id
+        and sub.stripe_subscription_id
+        and incoming_id != sub.stripe_subscription_id
+        and sub.status in live_statuses
+    ):
+        message = (
+            f"Subscription mirror overwrite for household {household.id}: "
+            f"stored {sub.stripe_subscription_id} (status={sub.status}) replaced by "
+            f"{incoming_id} — the prior Stripe subscription may still be billing."
+        )
+        logger.error(message)
+        sentry_sdk.capture_message(message, level="error")
+
     items = (stripe_sub.get("items") or {}).get("data") or []
     price_id = (items[0].get("price", {}).get("id") if items else None) or ""
     plan = SubscriptionPlan.objects.filter(stripe_price_id=price_id).first() if price_id else None
