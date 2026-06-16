@@ -16,6 +16,16 @@ BADGE_TIERS = [
 ]
 
 BADGE_THRESHOLDS = {tier: threshold for tier, _, threshold, _ in BADGE_TIERS}
+_TIER_NAMES = {tier: name for tier, name, _threshold, _color in BADGE_TIERS}
+
+
+def tier_name(tier: int) -> str:
+    """Human-readable badge tier name (e.g. ``3`` -> ``"Rare"``).
+
+    Returns ``""`` for an unknown tier so callers degrade gracefully rather
+    than raising mid-notification.
+    """
+    return _TIER_NAMES.get(tier, "")
 
 
 def tier_for_count(count: int) -> int:

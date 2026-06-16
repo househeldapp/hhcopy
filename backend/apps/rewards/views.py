@@ -187,7 +187,7 @@ class RedemptionViewSet(viewsets.ModelViewSet):
                 household,
                 type=Notification.Type.REWARD_PENDING_APPROVAL,
                 title="Reward Request",
-                body=f"{profile.name} requested {reward.name}",
+                body=f'{profile.name} redeemed "{reward.name}" and needs your approval.',
                 data={
                     "redemption_id": str(redemption.id),
                     "reward_id": str(reward.id),
@@ -215,8 +215,8 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         notify(
             redemption.profile,
             type=Notification.Type.REWARD_APPROVED,
-            title="Reward Approved!",
-            body=f"Your {redemption.reward.name} is ready.",
+            title="Reward Approved",
+            body=f'{redemption.profile.name} - Your "{redemption.reward.name}" redemption has been approved.',
             data={
                 "redemption_id": str(redemption.id),
                 "reward_id": str(redemption.reward.id),
@@ -249,12 +249,18 @@ class RedemptionViewSet(viewsets.ModelViewSet):
             amount=redemption.points_spent,
             reference_id=redemption.id,
         )
-        reason_suffix = f" — {redemption.denial_reason}" if redemption.denial_reason else ""
+        # Bryson copy overhaul: split on note, and (per his doc) no "[user name] -"
+        # prefix on the denial line. Quotes normalized to a matching curly pair
+        # (the source doc's opening-curly/closing-straight pair was a typo).
+        if redemption.denial_reason:
+            denied_body = f"Your ‘{redemption.reward.name}’ redemption was denied. {redemption.denial_reason}"
+        else:
+            denied_body = f"Your ‘{redemption.reward.name}’ redemption was denied."
         notify(
             redemption.profile,
             type=Notification.Type.REWARD_DENIED,
             title="Reward Denied",
-            body=f"Your request for {redemption.reward.name} was denied{reason_suffix}.",
+            body=denied_body,
             data={
                 "redemption_id": str(redemption.id),
                 "reward_id": str(redemption.reward.id),

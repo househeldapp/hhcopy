@@ -19,7 +19,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.allowance.models import PointTransaction
-from apps.gamification.models import XPTransaction
+from apps.gamification.models import XPTransaction, tier_name
 from apps.gamification.services import award_for_chore_completion
 from apps.notifications.models import Notification
 from apps.notifications.services import notify, notify_admins
@@ -212,6 +212,10 @@ class ChoreViewSet(viewsets.ModelViewSet):
                 chore=chore,
                 start_date=date.today(),
                 end_date=date.today() + timedelta(days=14),
+                # Bryson: a chore created+assigned now and due today fires
+                # "New Chore Assignment". Event-based (parent action) only;
+                # the nightly cron path leaves this default-False.
+                notify_assigned=True,
             )
         except Exception as exc:  # noqa: BLE001 — best-effort
             logger.error("Instance generation failed for chore %s: %s", chore.id, exc)
@@ -277,7 +281,7 @@ class ChoreViewSet(viewsets.ModelViewSet):
                 profile,
                 type=Notification.Type.CHORE_REQUEST_ASSIGNED,
                 title="New Chore Request",
-                body=f"You've been asked to do: {chore.name}",
+                body=f"{profile.name} - You have been asked to ‘{chore.name}.’",
                 data={"chore_instance_id": str(instance.id), "chore_id": str(chore.id)},
             )
 
@@ -338,7 +342,7 @@ class ChoreViewSet(viewsets.ModelViewSet):
             chore.household,
             type=Notification.Type.CHORE_REQUEST_RECEIVED,
             title="New Chore Request",
-            body=f"{profile.name} wants to do: {chore.name}",
+            body=f"{profile.name} has requested to ‘{chore.name}.’",
             data={"chore_instance_id": str(instance.id), "chore_id": str(chore.id)},
         )
         return Response(ChoreInstanceSerializer(instance).data, status=status.HTTP_201_CREATED)
@@ -533,7 +537,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 instance.chore.household,
                 type=Notification.Type.CHORE_PENDING,
                 title="Chore Awaiting Approval",
-                body=f"{instance.assigned_to.name} completed '{instance.chore.name}'",
+                body=f'{instance.assigned_to.name} completed "{instance.chore.name}" and needs your approval.',
                 data={"chore_instance_id": str(instance.id)},
                 dedupe_key=f"chore_instance:{instance.id}:pending",
             )
@@ -610,7 +614,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             instances[0].chore.household,
             type=Notification.Type.CHORE_PENDING,
             title="Missed Chores Caught Up",
-            body=f"{', '.join(kid_names)} caught up {len(instances)} missed: {', '.join(chore_names)}",
+            body=f'{", ".join(kid_names)} caught up on "{", ".join(chore_names)}" - {len(instances)} missed.',
             data={"catch_up": True, "credited": credited, "queued": queued},
         )
         return Response(
@@ -713,11 +717,19 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 _log_chore_reward(profile, instance.chore, instance)
         except IntegrityError:
             raise ValidationError("This chore has already been credited.") from None
+        # Bryson copy overhaul: split on points. Most chores are 0 pts now
+        # (paid-chore re-default), so they take the no-points line.
+        if instance.xp_awarded:
+            approved_body = (
+                f'{profile.name} - "{instance.chore.name}" has been approved. You earned {instance.xp_awarded} pts.'
+            )
+        else:
+            approved_body = f'{profile.name} - "{instance.chore.name}" has been approved.'
         notify(
             profile,
             type=Notification.Type.CHORE_APPROVED,
-            title="Chore Approved!",
-            body=f"You earned {instance.xp_awarded} pts for {instance.chore.name}",
+            title="Chore Approved",
+            body=approved_body,
             data={"chore_instance_id": str(instance.id)},
             dedupe_key=f"chore_instance:{instance.id}:approved",
         )
@@ -725,16 +737,19 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             notify(
                 profile,
                 type=Notification.Type.BADGE_EARNED,
-                title="New Badge!",
-                body=f"You earned a tier {summary['tier_reached']} badge on {instance.chore.name}",
+                title="New Badge",
+                body=(
+                    f"{profile.name} - You have earned a "
+                    f"{tier_name(summary['tier_reached'])} badge for ‘{instance.chore.name}.’"
+                ),
                 data={"chore_id": str(instance.chore.id), "tier": summary["tier_reached"]},
             )
         if summary.get("level_up"):
             notify(
                 profile,
                 type=Notification.Type.LEVEL_UP,
-                title="Level Up!",
-                body=f"You reached level {summary['new_level']}",
+                title="Level Up",
+                body=f"{profile.name} - You have reached level {summary['new_level']}.",
                 data={"level": summary["new_level"]},
             )
         return Response(ChoreInstanceSerializer(instance).data)
@@ -813,7 +828,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             instance.assigned_to,
             type=Notification.Type.CHORE_REQUEST_ACCEPTED,
             title="Request Accepted",
-            body=f"You can now do: {instance.chore.name}",
+            body=f"{instance.assigned_to.name} - You have been assigned to ‘{instance.chore.name}.’",
             data={"chore_instance_id": str(instance.id)},
         )
         return Response(ChoreInstanceSerializer(instance).data)
@@ -828,11 +843,17 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         chore_name = instance.chore.name
         feedback = request.data.get("feedback", "")
         instance.delete()
+        # Bryson copy overhaul: split on note, mirroring Chore Needs Redo —
+        # no-note keeps the bare sentence, with-note appends the parent's reason.
+        if feedback:
+            declined_body = f'{profile.name} - Your request to "{chore_name}" was declined. {feedback}'
+        else:
+            declined_body = f'{profile.name} - Your request to "{chore_name}" was declined.'
         notify(
             profile,
             type=Notification.Type.CHORE_REQUEST_DECLINED,
             title="Request Declined",
-            body=feedback or f"Your request for '{chore_name}' was declined",
+            body=declined_body,
             data={"chore_name": chore_name},
         )
         return Response({"declined": True}, status=status.HTTP_200_OK)
@@ -854,11 +875,17 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         instance.status = ChoreInstance.Status.REJECTED
         instance.rejection_feedback = serializer.validated_data.get("feedback", "")
         instance.save()
+        # Bryson copy overhaul: split on note (parent's rejection feedback).
+        kid_name = instance.assigned_to.name
+        if instance.rejection_feedback:
+            rejected_body = f'{kid_name} - "{instance.chore.name}" was rejected. {instance.rejection_feedback}'
+        else:
+            rejected_body = f'{kid_name} - "{instance.chore.name}" was rejected.'
         notify(
             instance.assigned_to,
             type=Notification.Type.CHORE_REJECTED,
             title="Chore Needs Redo",
-            body=instance.rejection_feedback or f"{instance.chore.name} was rejected",
+            body=rejected_body,
             data={"chore_instance_id": str(instance.id)},
             dedupe_key=f"chore_instance:{instance.id}:rejected",
         )
