@@ -2,6 +2,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
 import { Redemption, RedemptionStatus } from '../../mocks/rewards';
+import { formatScheduledDateTime } from '../../utils/formatScheduledDateTime';
 
 const STATUS_CONFIG: Record<RedemptionStatus, { label: string; color: string; bg: string }> = {
   pending: { label: 'Pending', color: Colors.warning, bg: Colors.warningLight },
@@ -31,8 +32,11 @@ export function RedemptionCard({ redemption }: Props) {
           </Text>
           {redemption.scheduledDate && (
             <Text style={styles.meta}>
-              Scheduled: {redemption.scheduledDate}
-              {redemption.scheduledTime ? ` at ${redemption.scheduledTime}` : ''}
+              Scheduled:{' '}
+              {formatScheduledDateTime(
+                redemption.scheduledDate,
+                redemption.scheduledTime ?? undefined
+              )}
             </Text>
           )}
           {redemption.status === 'denied' && redemption.denialReason !== '' && (

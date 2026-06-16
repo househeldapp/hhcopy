@@ -7,6 +7,8 @@ import {
   StyleSheet,
   StatusBar,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -14,13 +16,24 @@ import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
-import { Avatar, PortalSafeModal, Text, Toast, EmptyState } from '../../../src/components/ui';
+import {
+  Avatar,
+  PortalSafeModal,
+  Text,
+  Toast,
+  EmptyState,
+  KeyboardDoneAccessory,
+} from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
 import { RewardVisual } from '../../../src/components/rewards/RewardVisual';
 import { CachedImage } from '../../../src/components/ui/CachedImage';
 import { ProofPhotoViewer } from '../../../src/components/approvals/ProofPhotoViewer';
 import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
+import {
+  formatScheduledDateTime,
+  formatScheduledIso,
+} from '../../../src/utils/formatScheduledDateTime';
 
 // Time the approve-ceremony checkmark stays mounted before the popup
 // dismisses. CheckmarkAnimation runs ~450ms of spring + fade; 700ms gives
@@ -33,6 +46,13 @@ const APPROVE_CHECKMARK_MS = 700;
 const APPROVER_XP_BONUS = 5;
 
 type Tab = 'chores' | 'rewards';
+
+// Bryson QA2 C1 #3/#4: the rejection/denial boxes are multiline, so iOS
+// gives them no Return "Done" key. Each lives in its own (mutually
+// exclusive) popup, so a per-popup accessory id avoids the RN ≥0.76
+// shared-id regression (facebook/react-native#47865).
+const CHORE_REJECT_ACCESSORY_ID = 'approvals-chore-reject-done';
+const REWARD_DENY_ACCESSORY_ID = 'approvals-reward-deny-done';
 
 const EFFORT_LABELS: Record<number, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
 
@@ -211,16 +231,6 @@ export default function ApprovalsScreen() {
     }
   };
 
-  const formatDateTime = (dateStr: string, timeStr: string) => {
-    try {
-      // QA-9 #2: include the year so "scheduled for" matches the "purchase"
-      // format ('MMM d, yyyy h:mm a').
-      return format(parseISO(`${dateStr}T${timeStr || '23:59'}:00`), 'MMM d, yyyy h:mm a');
-    } catch {
-      return `${dateStr} ${timeStr}`;
-    }
-  };
-
   const getChecklistProgress = (ci: (typeof choreInstances)[0]) => {
     if (!ci.checklist || ci.checklist.length === 0) return null;
     const total = ci.checklist.length;
@@ -318,7 +328,7 @@ export default function ApprovalsScreen() {
           <Text style={styles.listRowSub} numberOfLines={1} ellipsizeMode="tail">
             {profile?.name ?? 'Unknown'} {'·'} {rd.pointsSpent} pts {'·'}{' '}
             {isScheduled && rd.scheduledDate
-              ? formatDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
+              ? formatScheduledDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
               : formatTime(rd.createdAt)}
           </Text>
         </View>
@@ -433,7 +443,10 @@ export default function ApprovalsScreen() {
           const dollarValue = (ci.rewardPoints * 0.1).toFixed(2);
           return (
             <PortalSafeModal visible onRequestClose={closeChorePopup} animationType="slide">
-              <View style={styles.popupOverlay}>
+              <KeyboardAvoidingView
+                style={styles.popupOverlay}
+                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              >
                 <View style={styles.popupContainer}>
                   {/* Popup header */}
                   <View style={styles.popupHeader}>
@@ -445,7 +458,10 @@ export default function ApprovalsScreen() {
                     </Pressable>
                   </View>
 
-                  <ScrollView showsVerticalScrollIndicator={false}>
+                  <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                  >
                     {/* Large emoji — Phase 3 hotfix 11 (Bug 2): same
                         📋 fallback as the row above. */}
                     <View style={styles.popupEmojiWrapper}>
@@ -473,7 +489,7 @@ export default function ApprovalsScreen() {
                     <View style={styles.detailRow}>
                       <Text style={styles.detailLabel}>Due</Text>
                       <Text style={styles.detailValue}>
-                        {formatDateTime(ci.dueDate, ci.dueTime)}
+                        {formatScheduledDateTime(ci.dueDate, ci.dueTime)}
                       </Text>
                     </View>
 
@@ -575,7 +591,9 @@ export default function ApprovalsScreen() {
                           onChangeText={setChoreRejectFeedback}
                           placeholder="Reason for rejection (optional)..."
                           multiline
+                          inputAccessoryViewID={CHORE_REJECT_ACCESSORY_ID}
                         />
+                        <KeyboardDoneAccessory nativeID={CHORE_REJECT_ACCESSORY_ID} />
                         <Pressable
                           style={[
                             styles.submitRejectionButton,
@@ -624,7 +642,7 @@ export default function ApprovalsScreen() {
                     </View>
                   )}
                 </View>
-              </View>
+              </KeyboardAvoidingView>
               {/* QA-9 #5a/#5b: proof-photo viewer overlays the popup (inside
                   this modal) so the chore detail is never closed; multi-photo
                   prev/next. */}
@@ -693,7 +711,10 @@ export default function ApprovalsScreen() {
 
           return (
             <PortalSafeModal visible onRequestClose={closeRewardPopup} animationType="slide">
-              <View style={styles.popupOverlay}>
+              <KeyboardAvoidingView
+                style={styles.popupOverlay}
+                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              >
                 <View style={styles.popupContainer}>
                   {/* Popup header */}
                   <View style={styles.popupHeader}>
@@ -705,7 +726,10 @@ export default function ApprovalsScreen() {
                     </Pressable>
                   </View>
 
-                  <ScrollView showsVerticalScrollIndicator={false}>
+                  <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                  >
                     {/* Large image / emoji / icon (QA-7 PR-C: show the
                         uploaded reward image when present) */}
                     <View style={styles.popupEmojiWrapper}>
@@ -745,16 +769,14 @@ export default function ApprovalsScreen() {
 
                     <View style={styles.detailRow}>
                       <Text style={styles.detailLabel}>Purchase Date</Text>
-                      <Text style={styles.detailValue}>
-                        {rd.createdAt ? format(parseISO(rd.createdAt), 'MMM d, yyyy h:mm a') : ''}
-                      </Text>
+                      <Text style={styles.detailValue}>{formatScheduledIso(rd.createdAt)}</Text>
                     </View>
 
                     <View style={styles.detailRow}>
                       <Text style={styles.detailLabel}>Scheduled For</Text>
                       <Text style={styles.detailValue}>
                         {rd.scheduledDate
-                          ? formatDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
+                          ? formatScheduledDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
                           : 'Immediate'}
                       </Text>
                     </View>
@@ -830,7 +852,9 @@ export default function ApprovalsScreen() {
                           onChangeText={setDenyFeedback}
                           placeholder="Reason for denial (optional)..."
                           multiline
+                          inputAccessoryViewID={REWARD_DENY_ACCESSORY_ID}
                         />
+                        <KeyboardDoneAccessory nativeID={REWARD_DENY_ACCESSORY_ID} />
                         <Pressable
                           style={[
                             styles.submitRejectionButton,
@@ -874,7 +898,7 @@ export default function ApprovalsScreen() {
                     )}
                   </ScrollView>
                 </View>
-              </View>
+              </KeyboardAvoidingView>
             </PortalSafeModal>
           );
         })()}
