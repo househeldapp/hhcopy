@@ -187,6 +187,37 @@ class CompleteOnboardingView(APIView):
         return Response(HouseholdSerializer(household).data)
 
 
+class ReportTimezoneView(APIView):
+    """Stamp the household's IANA timezone from the client device.
+
+    Phase-2 time-based notifications (Daily Check-In / Overdue / Reward Due)
+    compute local-today / local-now / the morning send-hour against
+    ``Household.timezone``. The client POSTs its device tz on launch/login;
+    household-level, last-write-wins (admin's device is effectively
+    authoritative). Idempotent and cheap — safe to call every launch.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        tz = (request.data.get("timezone") or "").strip()
+        if not tz:
+            raise ValidationError({"timezone": "This field is required."})
+        # Reject anything that isn't a real IANA zone — we store it verbatim and
+        # feed it straight to ZoneInfo in the cron jobs.
+        try:
+            ZoneInfo(tz)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValidationError({"timezone": f"Unknown timezone '{tz}'."}) from exc
+        household = get_object_or_404(Household, owner=request.user)
+        if household.timezone != tz:
+            household.timezone = tz
+            household.save(update_fields=["timezone"])
+        return Response({"timezone": household.timezone})
+
+
 def _enforce_pin_lockout(household: Household) -> None:
     """Reject PIN verification while the household is in failure backoff.
 

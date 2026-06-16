@@ -14,6 +14,7 @@ from .views import (
     ProfileViewSet,
     RecoverMasterPinView,
     RegisterView,
+    ReportTimezoneView,
     ResetDemoView,
     SafeTokenRefreshView,
     VerifyMasterPinView,
@@ -36,6 +37,7 @@ urlpatterns = [
         CompleteOnboardingView.as_view(),
         name="household-complete-onboarding",
     ),
+    path("household/timezone/", ReportTimezoneView.as_view(), name="household-timezone"),
     path("household/verify-master-pin/", VerifyMasterPinView.as_view(), name="verify-master-pin"),
     path(
         "household/recover-master-pin/",

@@ -263,6 +263,26 @@ self-heal endpoint (`POST /chores/generate-instances/`), which is only
 called when the frontend detects missing instances. Better to have the
 cron.
 
+### Phase-2 notification jobs (add three HOURLY jobs)
+
+The time-based notifications (Daily Check-In / Chore Overdue / Reward Due)
+run as separate management commands. Add each as a Heroku Scheduler job at
+**hourly** frequency, Standard-1X:
+
+- **Command**: `python manage.py send_daily_checkin` — **hourly**
+- **Command**: `python manage.py sweep_overdue_chores` — **hourly**
+- **Command**: `python manage.py send_due_rewards` — **hourly**
+
+Notes:
+- All three are **idempotent** (per-recipient/event dedupe keys) — safe to
+  re-run every hour; re-runs send nothing new.
+- They read `Household.timezone` (reported by the client device) for
+  local-today / local-now / the morning send-hour. `send_daily_checkin` only
+  fires for a household when its local hour equals the send-hour (default 8;
+  override via the `DAILY_CHECKIN_HOUR` Django setting). The other two act on
+  any local time once the deadline / scheduled moment has passed.
+- These do **not** touch `generate_chore_instances` (still daily 00:00 UTC).
+
 ---
 
 ## 9. Post-deploy verification checklist
