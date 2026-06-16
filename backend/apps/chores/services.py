@@ -12,7 +12,7 @@ The cron-batch loop in the management command's handle() is unchanged.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 
 from django.db import transaction
 
@@ -20,6 +20,19 @@ from apps.chores.management.commands.generate_chore_instances import (
     should_generate_for_date,
 )
 from apps.chores.models import Chore, ChoreInstance
+from apps.notifications.models import Notification
+from apps.notifications.services import notify
+
+
+def _format_due_time(due_time: time) -> str:
+    """Render a time as Bryson's ``#:## AM/PM`` (e.g. ``5:30 PM``).
+
+    Built by hand rather than ``strftime("%-I:%M %p")`` because the ``%-I``
+    no-pad flag is platform-specific (glibc/BSD only).
+    """
+    hour = due_time.hour % 12 or 12
+    meridiem = "AM" if due_time.hour < 12 else "PM"
+    return f"{hour}:{due_time.minute:02d} {meridiem}"
 
 
 @transaction.atomic
@@ -27,6 +40,8 @@ def generate_instances_for_chore(
     chore: Chore,
     start_date: date,
     end_date: date,
+    *,
+    notify_assigned: bool = False,
 ) -> tuple[int, int]:
     """Generate ChoreInstances for `chore` across [start_date, end_date].
 
@@ -36,8 +51,16 @@ def generate_instances_for_chore(
     predicate returns False for on_request chores so passing them in
     is a safe no-op).
 
+    When ``notify_assigned`` is True, each newly-created instance whose
+    ``due_date`` is today fires a CHORE_ASSIGNED ("New Chore Assignment")
+    notification to its assignee. This is the event-based, parent-initiated
+    path (chore creation/edit) only — the nightly generation cron leaves it
+    False so daily auto-generation stays silent (that is Phase 2 scheduler
+    territory).
+
     Returns (created_count, skipped_count).
     """
+    today = date.today()
     if start_date > end_date:
         return (0, 0)
 
@@ -58,7 +81,7 @@ def generate_instances_for_chore(
             if exists:
                 skipped += 1
                 continue
-            ChoreInstance.objects.create(
+            instance = ChoreInstance.objects.create(
                 chore=chore,
                 assigned_to=profile,
                 due_date=target,
@@ -66,5 +89,16 @@ def generate_instances_for_chore(
                 status=ChoreInstance.Status.INCOMPLETE,
             )
             created += 1
+            if notify_assigned and target == today:
+                notify(
+                    profile,
+                    type=Notification.Type.CHORE_ASSIGNED,
+                    title="New Chore Assignment",
+                    body=(
+                        f'{profile.name} - You have been assigned to "{chore.name}" '
+                        f"and it’s due by {_format_due_time(instance.due_time)}."
+                    ),
+                    data={"chore_instance_id": str(instance.id), "chore_id": str(chore.id)},
+                )
 
     return (created, skipped)

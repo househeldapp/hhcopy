@@ -28,6 +28,14 @@ from .serializers import (
     PointTransactionSerializer,
 )
 
+# Bryson copy overhaul: maps the household allowance cadence to the phrase
+# used in the "Allowance Paid" notification body.
+_ALLOWANCE_PERIOD_WORD: dict[str, str] = {
+    AllowanceConfig.Period.DAILY: "today",
+    AllowanceConfig.Period.WEEKLY: "this week",
+    AllowanceConfig.Period.MONTHLY: "this month",
+}
+
 
 def _household(request):
     return get_object_or_404(Household, owner=request.user)
@@ -114,12 +122,21 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
             reference_id=payment.id,
             idempotency_key=idempotency_key,
         )
-        period_suffix = f" for {payment.period_label}" if payment.period_label else ""
+        # Bryson copy overhaul: period phrasing keyed off the household's
+        # allowance cadence (daily -> today, weekly -> this week, monthly ->
+        # this month). Custom/disabled/missing config falls back to no period
+        # clause — flagged in PR notes as unspecified by Bryson.
+        config = AllowanceConfig.objects.filter(household=profile.household).first()
+        period_word = _ALLOWANCE_PERIOD_WORD.get(config.period if config else "", "")
+        if period_word:
+            paid_body = f"{profile.name} - You received {payment.amount} pts for allowance {period_word}."
+        else:
+            paid_body = f"{profile.name} - You received {payment.amount} pts for allowance."
         notify(
             profile,
             type=Notification.Type.ALLOWANCE_PAID,
-            title="Allowance Paid!",
-            body=f"You received {payment.amount} pts{period_suffix}.",
+            title="Allowance Paid",
+            body=paid_body,
             data={
                 "payment_id": str(payment.id),
                 "amount_points": payment.amount,
@@ -149,7 +166,7 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
             payment.profile,
             type=Notification.Type.ALLOWANCE_DECLINED,
             title="Allowance Declined",
-            body="Your allowance payment was declined. Contact your parent.",
+            body=f"{payment.profile.name} - Your allowance payment was declined. Contact your parent.",
             data={"payment_id": str(payment.id)},
             dedupe_key=f"allowance_payment:{payment.id}:declined",
         )

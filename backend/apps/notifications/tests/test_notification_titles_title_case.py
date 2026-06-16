@@ -41,6 +41,12 @@ def test_chores_notification_titles_are_title_case():
     _assert_all_title_case("apps/chores/views.py")
 
 
+def test_chores_services_notification_titles_are_title_case():
+    # CHORE_ASSIGNED ("New Chore Assignment") is emitted from services.py,
+    # not views.py — scan it too so the net stays complete.
+    _assert_all_title_case("apps/chores/services.py")
+
+
 def test_rewards_notification_titles_are_title_case():
     _assert_all_title_case("apps/rewards/views.py")
 
