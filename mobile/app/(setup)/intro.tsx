@@ -102,7 +102,11 @@ export default function SetupIntro() {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         <Text variant="h2" style={styles.headline}>
           Here&apos;s what setup looks like
         </Text>
@@ -164,6 +168,12 @@ export default function SetupIntro() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
+  // Bound the scroll area between the header and the fixed CTA. Without
+  // flex:1 the ScrollView sizes to its content, so on shorter devices (or
+  // larger text settings) the last items — allowance + trial — overflow
+  // off-screen and become unreachable rather than scrollable. (Bryson QA2
+  // C1 #1: "allowance item truncated" — it was clipped, not ellipsized.)
+  scroll: { flex: 1 },
   header: {
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.xs,

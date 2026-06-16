@@ -7,6 +7,7 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
+import { formatScheduledDate } from '../../../src/utils/formatScheduledDateTime';
 import {
   Button,
   CachedImage,
@@ -251,8 +252,8 @@ export default function RewardDetail() {
               Scheduled
             </Text>
             <Text variant="body" weight="semiBold">
-              {scheduledDate}
-              {scheduledTime ? ` at ${scheduledTime}` : ''}
+              {formatScheduledDate(scheduledDate)}
+              {scheduledTime ? ` • ${scheduledTime}` : ''}
             </Text>
           </>
         )}
