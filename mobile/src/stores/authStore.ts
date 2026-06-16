@@ -37,6 +37,7 @@ export const useAuthStore = create<AuthState>(set => ({
       const resp = await auth.login(email, password);
       useProfileStore.getState().loadFromApiUser(resp.user);
       set({ isAuthenticated: true, user: resp.user, loading: false });
+      void auth.reportTimezone();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Login failed';
       set({ error: message, loading: false, isAuthenticated: false, user: null });
@@ -50,6 +51,7 @@ export const useAuthStore = create<AuthState>(set => ({
       const resp = await auth.register(payload);
       useProfileStore.getState().loadFromApiUser(resp.user);
       set({ isAuthenticated: true, user: resp.user, loading: false });
+      void auth.reportTimezone();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Registration failed';
       set({ error: message, loading: false, isAuthenticated: false, user: null });
@@ -74,6 +76,7 @@ export const useAuthStore = create<AuthState>(set => ({
       const user = await auth.me();
       useProfileStore.getState().loadFromApiUser(user);
       set({ isAuthenticated: true, user, loading: false });
+      void auth.reportTimezone();
     } catch (err) {
       Sentry.captureException(err, {
         level: 'warning',

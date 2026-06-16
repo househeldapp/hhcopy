@@ -72,6 +72,31 @@ def notify_admins(
     return notifications
 
 
+def notify_household(
+    household,
+    *,
+    type: str,
+    title: str,
+    body: str,
+    data: dict[str, Any] | None = None,
+    dedupe_key: str = "",
+) -> list[Notification]:
+    """Fan a notification out to EVERY active profile (parents + kids).
+
+    Mirrors ``notify_admins`` but without the role filter. Use for true
+    all-hands sends; per-subject Phase-2 jobs (Daily Check-In's per-profile
+    counts, Overdue→assignee, Reward Due→redeemer) call ``notify`` directly.
+    ``notify`` already drops recipients with notifications disabled / no device
+    token, so no extra gating is needed here.
+    """
+    notifications: list[Notification] = []
+    for profile in household.profiles.filter(is_active=True):
+        result = notify(profile, type=type, title=title, body=body, data=data, dedupe_key=dedupe_key)
+        if result is not None:
+            notifications.append(result)
+    return notifications
+
+
 # ---------------------------------------------------------------------------
 # On-request chore reminders
 # ---------------------------------------------------------------------------

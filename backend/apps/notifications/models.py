@@ -42,6 +42,11 @@ class Notification(models.Model):
         ALLOWANCE_PAID = "allowance_paid", "Allowance Paid"
         ALLOWANCE_DECLINED = "allowance_declined", "Allowance Declined"
         DAILY_OVERVIEW = "daily_overview", "Daily Overview"
+        # Phase 2 time-based notifications. DAILY_OVERVIEW carries the Daily
+        # Check-In (title "Daily Check-In"); these two are new so the client
+        # can route/icon them distinctly rather than overloading CUSTOM_ALERT.
+        CHORE_OVERDUE = "chore_overdue", "Chore Overdue"
+        REWARD_DUE = "reward_due", "Reward Due"
         CUSTOM_ALERT = "custom_alert", "Custom Alert"
         CHORE_REQUEST_RECEIVED = "chore_request_received", "Chore Request Received"
         CHORE_REQUEST_ACCEPTED = "chore_request_accepted", "Chore Request Accepted"

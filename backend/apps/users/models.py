@@ -104,6 +104,14 @@ class Household(models.Model):
     # back through onboarding.
     onboarding_completed_at = models.DateTimeField(null=True, blank=True)
 
+    # IANA timezone (e.g. "America/New_York"), reported by the client device on
+    # launch/login (last-write-wins). Phase-2 time-based notifications
+    # (Daily Check-In / Overdue / Reward Due) compute local-today, local-now,
+    # and the morning send-hour against this. Defaults to "UTC" so jobs are
+    # safe before any device has reported. NOTE: deliberately NOT consulted by
+    # generate_chore_instances or the chore evaluator — those stay UTC-day.
+    timezone = models.CharField(max_length=64, default="UTC")
+
     class Meta:
         db_table = "households"
 

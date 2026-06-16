@@ -166,6 +166,28 @@ export async function me(): Promise<ApiUser> {
   return resp.data;
 }
 
+/**
+ * Best-effort: stamp the household's IANA timezone from this device so the
+ * backend's time-based notifications (Daily Check-In / Overdue / Reward Due)
+ * fire in local time rather than UTC. Household-level, last-write-wins.
+ *
+ * JS-only — no native dependency. Our Expo SDK 54 Hermes build ships the
+ * ICU/Intl variant (the app already relies on `toLocaleDateString` with named
+ * months), so `Intl.DateTimeFormat().resolvedOptions().timeZone` resolves the
+ * real device zone. Failures are swallowed: the backend defaults to "UTC" and
+ * validates the value, so a missing/garbage tz is harmless.
+ */
+export async function reportTimezone(): Promise<void> {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz) {
+      await api.post('/household/timezone/', { timezone: tz });
+    }
+  } catch {
+    // Non-fatal — never block auth on tz reporting.
+  }
+}
+
 export interface VerifyMasterPinResult {
   valid: boolean;
   // Present only when valid === true. Caller should pass these to
