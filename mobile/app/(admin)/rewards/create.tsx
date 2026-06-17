@@ -12,6 +12,7 @@ import {
   Avatar,
   Button,
   EmojiPicker,
+  KeyboardDoneBar,
   PointStepper,
   TextInput,
   ToggleSwitch,
@@ -51,6 +52,7 @@ export default function CreateReward() {
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [descriptionFocused, setDescriptionFocused] = useState(false);
   const [icon, setIcon] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [pointCost, setPointCost] = useState(50);
@@ -218,6 +220,8 @@ export default function CreateReward() {
           onChangeText={setDescription}
           placeholder="What is this reward?"
           multiline
+          onFocus={() => setDescriptionFocused(true)}
+          onBlur={() => setDescriptionFocused(false)}
         />
 
         {/* Icon */}
@@ -520,6 +524,7 @@ export default function CreateReward() {
         title="Choose a Reward Icon"
         selectedEmoji={icon ?? undefined}
       />
+      <KeyboardDoneBar visible={descriptionFocused} />
     </SafeAreaView>
   );
 }

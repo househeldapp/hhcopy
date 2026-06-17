@@ -26,14 +26,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Image,
-  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
-  type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -47,6 +45,7 @@ import {
   Button,
   ConfirmDialog,
   EmojiPicker,
+  KeyboardDoneBar,
   PointStepper,
   PortalSafeModal,
   SegmentedToggle,
@@ -140,18 +139,10 @@ export function SetupRewardEditor({
   const [error, setError] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
-  // Phase 3 hotfix 10 Item 4: Done bar above iOS numeric keyboards (the
-  // PointStepper inline editor raises one); architecture-independent.
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-
-  useEffect(() => {
-    const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
-    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
+  // Focus-scoped Done bar for the multiline Description (no iOS Return Done).
+  // The PointStepper's numeric input carries its own native accessory, so
+  // scoping to this field's focus keeps the two from coexisting.
+  const [descriptionFocused, setDescriptionFocused] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
@@ -361,6 +352,8 @@ export function SetupRewardEditor({
                 placeholder="What is this reward?"
                 autoCapitalize="sentences"
                 multiline
+                onFocus={() => setDescriptionFocused(true)}
+                onBlur={() => setDescriptionFocused(false)}
               />
 
               <Text variant="caption" color={Colors.textSecondary} style={styles.fieldLabel}>
@@ -735,19 +728,6 @@ export function SetupRewardEditor({
                 <Button title="Save" onPress={handleSave} fullWidth />
               </View>
             </View>
-
-            {Platform.OS === 'ios' && keyboardOpen ? (
-              <Pressable
-                onPress={() => Keyboard.dismiss()}
-                style={styles.keyboardDoneBar}
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss keyboard"
-              >
-                <Text variant="button" color={Colors.primary}>
-                  Done
-                </Text>
-              </Pressable>
-            ) : null}
           </KeyboardAvoidingView>
 
           {/* QA-6 Issue 3: EmojiPicker + ConfirmDialog must be DESCENDANTS of
@@ -780,6 +760,7 @@ export function SetupRewardEditor({
               editor on iOS (the QA-6 Issue 1/3 sibling-nesting fix). Anon-
               session relay already supported. Parity with SetupChoreEditor. */}
           <FeedbackButton />
+          <KeyboardDoneBar visible={descriptionFocused} />
         </SafeAreaView>
       </PortalSafeModal>
     </>
@@ -951,12 +932,4 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.border,
   },
   footerButton: { flex: 1 },
-  keyboardDoneBar: {
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    backgroundColor: Colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.border,
-    alignItems: 'flex-end',
-  } as ViewStyle,
 });

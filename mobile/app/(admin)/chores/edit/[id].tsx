@@ -36,6 +36,7 @@ import {
   Button,
   ConfirmDialog,
   EmojiPicker,
+  KeyboardDoneBar,
   PointStepper,
   Toast,
   ToggleSwitch,
@@ -114,6 +115,7 @@ export default function EditChoreScreen() {
   // ---- Form state ----------------------------------------------------------
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [descriptionFocused, setDescriptionFocused] = useState(false);
   const [room, setRoom] = useState('');
   const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
@@ -519,6 +521,8 @@ export default function EditChoreScreen() {
                 multiline
                 numberOfLines={3}
                 textAlignVertical="top"
+                onFocus={() => setDescriptionFocused(true)}
+                onBlur={() => setDescriptionFocused(false)}
               />
             </View>
           </View>
@@ -960,6 +964,7 @@ export default function EditChoreScreen() {
         }}
         onCancel={() => setPendingReorder(null)}
       />
+      <KeyboardDoneBar visible={descriptionFocused} />
     </SafeAreaView>
   );
 }

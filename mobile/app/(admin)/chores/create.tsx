@@ -38,6 +38,7 @@ import {
   EmojiPicker,
   SegmentedToggle,
   ToggleSwitch,
+  KeyboardDoneBar,
 } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import type {
@@ -118,6 +119,7 @@ export default function CreateChoreScreen() {
   // ---- Form state ----------------------------------------------------------
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [descriptionFocused, setDescriptionFocused] = useState(false);
   const [room, setRoom] = useState('');
   const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
@@ -522,6 +524,8 @@ export default function CreateChoreScreen() {
                 multiline
                 numberOfLines={3}
                 textAlignVertical="top"
+                onFocus={() => setDescriptionFocused(true)}
+                onBlur={() => setDescriptionFocused(false)}
               />
             </View>
           </View>
@@ -928,6 +932,7 @@ export default function CreateChoreScreen() {
         visible={explainerVisible}
         onDismiss={() => setExplainerVisible(false)}
       />
+      <KeyboardDoneBar visible={descriptionFocused} />
     </SafeAreaView>
   );
 }

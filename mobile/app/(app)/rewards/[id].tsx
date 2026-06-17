@@ -13,6 +13,7 @@ import {
   CachedImage,
   DateWheelPicker,
   CalendarDatePicker,
+  KeyboardDoneBar,
   Text,
   TextInput,
   ScreenHero,
@@ -34,6 +35,7 @@ export default function RewardDetail() {
   // extra info), shown on the approval card. Capped to match the
   // backend's 500-char serializer limit.
   const [comment, setComment] = useState('');
+  const [commentFocused, setCommentFocused] = useState(false);
 
   // null = "not picked yet" → CalendarDatePicker renders the placeholder
   // "Select Date" instead of pre-populating with today. Continue stays
@@ -277,6 +279,8 @@ export default function RewardDetail() {
           placeholder="Anything they should know?"
           multiline
           maxLength={500}
+          onFocus={() => setCommentFocused(true)}
+          onBlur={() => setCommentFocused(false)}
         />
       </View>
 
@@ -323,6 +327,7 @@ export default function RewardDetail() {
         {step === 'confirm' && renderConfirm()}
         {step === 'done' && renderDone()}
       </ScrollView>
+      <KeyboardDoneBar visible={commentFocused} />
     </SafeAreaView>
   );
 }
