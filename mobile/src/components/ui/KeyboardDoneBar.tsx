@@ -9,24 +9,16 @@
  * `InputAccessoryView`. Multiple inputs sharing one `inputAccessoryViewID`
  * hit a known RN ≥0.76 regression where the native bar vanishes when focus
  * moves between them (facebook/react-native#47865). This is the same
- * keyboard-listener-bar pattern already used inline in SetupRewardEditor
- * and the allowance screens (PR-FIX-5 / PR #198), extracted so screens can
- * drop it in with a single element instead of re-implementing the state,
- * listener, and styles each time.
+ * keyboard-listener-bar pattern (PR-FIX-5 / PR #198), extracted and made
+ * global: it reads the shared keyboardBarStore rather than a per-screen
+ * prop, so screens never wire it. Mount it once at the app root (covers all
+ * screens) and once inside PortalSafeModal (covers modal inputs, which a
+ * root-level bar can't reach over a native modal window).
  *
- * Focus-scoped: `visible` should track the focus of the specific input
- * that lacks a native Done (a multiline field). It is deliberately NOT
- * shown for every open keyboard, so on a screen that also has numeric
- * inputs with their own native accessory (e.g. PointStepper) the two never
- * coexist — the bar only appears while the multiline is focused.
- *
- * Usage — drive `visible` from the multiline's onFocus/onBlur, render once
- * anywhere inside the screen's root (or, for a modal input, at the modal's
- * overlay level so it layers above the card):
- *
- *   const [noteFocused, setNoteFocused] = useState(false);
- *   <TextInput multiline onFocus={() => setNoteFocused(true)} onBlur={() => setNoteFocused(false)} />
- *   <KeyboardDoneBar visible={noteFocused} />
+ * Focus-scoped via the store: it shows only while a TEXT input that opted in
+ * (via useKeyboardDoneBarHandlers) is focused, so on a screen that also has
+ * numeric inputs with their own native accessory (e.g. PointStepper) the two
+ * never coexist.
  *
  * Android keypads already show a Done/Return affordance, so this renders
  * nothing there. Absolutely positioned, so it needs no layout changes and
@@ -35,17 +27,14 @@
 import { useEffect, useState } from 'react';
 import { Keyboard, KeyboardEvent, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Colors, Spacing } from '../../constants';
+import { useKeyboardBarStore } from '../../stores/keyboardBarStore';
 import { Text } from './Text';
 
-interface KeyboardDoneBarProps {
-  /** Show the bar — drive from the target multiline input's focus state. */
-  visible: boolean;
-}
-
-export function KeyboardDoneBar({ visible }: KeyboardDoneBarProps) {
+export function KeyboardDoneBar() {
   // 0 = keyboard closed. When open, holds the keyboard's height so the bar
   // can sit flush on top of it (the height includes any native accessory).
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const active = useKeyboardBarStore(s => s.activeCount > 0);
 
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
@@ -63,7 +52,7 @@ export function KeyboardDoneBar({ visible }: KeyboardDoneBarProps) {
     };
   }, []);
 
-  if (Platform.OS !== 'ios' || !visible || keyboardHeight === 0) return null;
+  if (Platform.OS !== 'ios' || !active || keyboardHeight === 0) return null;
 
   return (
     <View style={[styles.bar, { bottom: keyboardHeight }]} pointerEvents="box-none">

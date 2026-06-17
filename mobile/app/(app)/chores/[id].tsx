@@ -13,7 +13,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { Card, Button, Modal, Text, ScreenHero, IconButton } from '../../../src/components/ui';
 import { EffortDots, ChecklistView, PhotoCapture } from '../../../src/components/chores';
-import { useChoreStore, useProfileStore, getDisplayStatus } from '../../../src/stores';
+import {
+  useChoreStore,
+  useProfileStore,
+  getDisplayStatus,
+  useKeyboardDoneBarHandlers,
+} from '../../../src/stores';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import type { ChoreStatus } from '../../../src/types';
 
@@ -182,7 +187,9 @@ export default function ChoreDetailScreen() {
   const [completionModalVisible, setCompletionModalVisible] = useState(false);
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
   const [rejectFeedback, setRejectFeedback] = useState('');
-  const [rejectInputFocused, setRejectInputFocused] = useState(false);
+  // Raw multiline input → register with the shared <KeyboardDoneBar> (the
+  // wrapper does this automatically; this one isn't the shared wrapper).
+  const rejectBarHandlers = useKeyboardDoneBarHandlers();
   // Tracks chore-instance IDs whose action is in flight. Same shape as
   // (admin)/approvals/index.tsx — rapid taps were previously letting the
   // user fire two completes/approves before the first resolved.
@@ -652,7 +659,6 @@ export default function ChoreDetailScreen() {
           setRejectFeedback('');
         }}
         title="Reject Chore"
-        keyboardDoneBarVisible={rejectInputFocused}
       >
         <Text variant="body" style={styles.rejectLabelSpacing}>
           Feedback for the assignee:
@@ -666,8 +672,8 @@ export default function ChoreDetailScreen() {
           multiline
           numberOfLines={3}
           textAlignVertical="top"
-          onFocus={() => setRejectInputFocused(true)}
-          onBlur={() => setRejectInputFocused(false)}
+          onFocus={rejectBarHandlers.onFocus}
+          onBlur={rejectBarHandlers.onBlur}
         />
         <View style={styles.modalActions}>
           <Button

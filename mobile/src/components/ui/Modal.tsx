@@ -2,7 +2,6 @@ import React from 'react';
 import { View, Pressable, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { Colors, Spacing, BorderRadius } from '../../constants';
 import { IconButton } from './IconButton';
-import { KeyboardDoneBar } from './KeyboardDoneBar';
 import { PortalSafeModal } from './PortalSafeModal';
 import { Text } from './Text';
 
@@ -11,19 +10,9 @@ interface ModalProps {
   onClose: () => void;
   title?: string;
   children: React.ReactNode;
-  // Opt-in: show a keyboard-dismiss "Done" bar at the overlay level, driven
-  // by the focus of a multiline input inside the modal (which has no iOS
-  // Return Done). Left off by default so input-less modals are unaffected.
-  keyboardDoneBarVisible?: boolean;
 }
 
-export const Modal: React.FC<ModalProps> = ({
-  visible,
-  onClose,
-  title,
-  children,
-  keyboardDoneBarVisible = false,
-}) => {
+export const Modal: React.FC<ModalProps> = ({ visible, onClose, title, children }) => {
   return (
     <PortalSafeModal visible={visible} onRequestClose={onClose} animationType="fade">
       <View style={styles.overlay}>
@@ -47,10 +36,6 @@ export const Modal: React.FC<ModalProps> = ({
             <View style={styles.content}>{children}</View>
           </View>
         </KeyboardAvoidingView>
-        {/* Keyboard-dismiss bar at the overlay (full-screen) level so a
-            multiline input inside the modal gets a Done affordance, scoped
-            to that input's focus via keyboardDoneBarVisible. */}
-        <KeyboardDoneBar visible={keyboardDoneBarVisible} />
       </View>
     </PortalSafeModal>
   );

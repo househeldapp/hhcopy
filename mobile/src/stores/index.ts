@@ -12,3 +12,4 @@ export { useSubscriptionStore } from './subscriptionStore';
 export { useEntitlementStore } from './entitlementStore';
 export { useToastStore } from './toastStore';
 export { useSetupStore } from './setupStore';
+export { useKeyboardBarStore, useKeyboardDoneBarHandlers } from './keyboardBarStore';

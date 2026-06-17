@@ -19,7 +19,7 @@ import {
   Shadows,
   CHORE_ICON_CATEGORIES,
 } from '../../../../src/constants';
-import { useChoreStore, useProfileStore } from '../../../../src/stores';
+import { useChoreStore, useProfileStore, useKeyboardDoneBarHandlers } from '../../../../src/stores';
 import { useUnsavedChangesGuard } from '../../../../src/hooks';
 import { apiErrorAlert } from '../../../../src/utils/apiErrorAlert';
 import { shuffleDifferent } from '../../../../src/utils/shuffle';
@@ -36,8 +36,8 @@ import {
   Button,
   ConfirmDialog,
   EmojiPicker,
-  KeyboardDoneBar,
   PointStepper,
+  TextInput,
   Toast,
   ToggleSwitch,
 } from '../../../../src/components/ui';
@@ -115,7 +115,9 @@ export default function EditChoreScreen() {
   // ---- Form state ----------------------------------------------------------
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [descriptionFocused, setDescriptionFocused] = useState(false);
+  // Raw multiline/custom inputs register with the shared <KeyboardDoneBar>;
+  // the chore-name field uses the wrapper, which registers itself.
+  const rawBarHandlers = useKeyboardDoneBarHandlers();
   const [room, setRoom] = useState('');
   const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
@@ -469,19 +471,16 @@ export default function EditChoreScreen() {
             <Text style={styles.fieldLabel}>
               Name <Text style={styles.required}>*</Text>
             </Text>
-            <View style={[styles.textInputContainer, nameError ? styles.textInputError : null]}>
-              <RNTextInput
-                style={styles.textInput}
-                value={name}
-                onChangeText={t => {
-                  setName(t);
-                  if (t.trim()) setNameError('');
-                }}
-                placeholder="e.g. Clean Kitchen"
-                placeholderTextColor={Colors.textTertiary}
-              />
-            </View>
-            {nameError ? <Text style={styles.errorText}>{nameError}</Text> : null}
+            <TextInput
+              value={name}
+              onChangeText={t => {
+                setName(t);
+                if (t.trim()) setNameError('');
+              }}
+              placeholder="e.g. Clean Kitchen"
+              autoCapitalize="sentences"
+              error={nameError || undefined}
+            />
           </View>
 
           {/* Icon */}
@@ -521,8 +520,8 @@ export default function EditChoreScreen() {
                 multiline
                 numberOfLines={3}
                 textAlignVertical="top"
-                onFocus={() => setDescriptionFocused(true)}
-                onBlur={() => setDescriptionFocused(false)}
+                onFocus={rawBarHandlers.onFocus}
+                onBlur={rawBarHandlers.onBlur}
               />
             </View>
           </View>
@@ -554,6 +553,8 @@ export default function EditChoreScreen() {
                   value={customRoom}
                   onChangeText={setCustomRoom}
                   autoFocus={roomCustomFocus}
+                  onFocus={rawBarHandlers.onFocus}
+                  onBlur={rawBarHandlers.onBlur}
                 />
               </View>
             )}
@@ -588,6 +589,8 @@ export default function EditChoreScreen() {
                   value={customCategory}
                   onChangeText={setCustomCategory}
                   autoFocus={categoryCustomFocus}
+                  onFocus={rawBarHandlers.onFocus}
+                  onBlur={rawBarHandlers.onBlur}
                 />
               </View>
             )}
@@ -964,7 +967,6 @@ export default function EditChoreScreen() {
         }}
         onCancel={() => setPendingReorder(null)}
       />
-      <KeyboardDoneBar visible={descriptionFocused} />
     </SafeAreaView>
   );
 }

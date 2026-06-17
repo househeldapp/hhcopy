@@ -1,15 +1,16 @@
 /**
- * App-wide multiline keyboard "Done" sweep — shared KeyboardDoneBar.
+ * Shared <KeyboardDoneBar> — store-driven, app-wide keyboard dismiss bar.
  *
- * Verifies the keyboard-listener-bar pattern (NOT an InputAccessoryView,
- * which hits facebook/react-native#47865): the bar is absent until a
- * keyboard opens, then appears keyboard-height-positioned and dismisses on
- * press.
+ * Verifies the bar shows only when a text input has registered (via the
+ * keyboardBarStore) AND a keyboard is open, and dismisses on press. The
+ * keyboard-listener-bar pattern avoids the RN ≥0.76 InputAccessoryView
+ * shared-id regression (facebook/react-native#47865).
  */
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
 import { Keyboard, Platform } from 'react-native';
 
 import { KeyboardDoneBar } from '../../src/components/ui/KeyboardDoneBar';
+import { useKeyboardBarStore } from '../../src/stores/keyboardBarStore';
 
 type ShowCallback = (e: { endCoordinates: { height: number } }) => void;
 
@@ -25,22 +26,29 @@ describe('KeyboardDoneBar', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     }) as any);
     dismissSpy = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
+    act(() => useKeyboardBarStore.setState({ activeCount: 0 }));
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
+    act(() => useKeyboardBarStore.setState({ activeCount: 0 }));
   });
 
-  it('shows only when visible AND the keyboard is open, and dismisses on press (iOS)', () => {
+  it('stays hidden when no input is registered, even with the keyboard open (iOS)', () => {
     if (Platform.OS !== 'ios') return;
-    const { rerender } = render(<KeyboardDoneBar visible={false} />);
-
-    // Keyboard open but the target input is not focused → no bar.
+    render(<KeyboardDoneBar />);
     act(() => listeners.keyboardWillShow?.({ endCoordinates: { height: 300 } }));
     expect(screen.queryByText('Done')).toBeNull();
+  });
 
-    // Target input focused → bar appears and dismisses on press.
-    rerender(<KeyboardDoneBar visible />);
+  it('shows when a text input registers + keyboard is open, and dismisses on press (iOS)', () => {
+    if (Platform.OS !== 'ios') return;
+    render(<KeyboardDoneBar />);
+
+    act(() => {
+      useKeyboardBarStore.getState().acquire();
+      listeners.keyboardWillShow?.({ endCoordinates: { height: 300 } });
+    });
     fireEvent.press(screen.getByText('Done'));
     expect(dismissSpy).toHaveBeenCalled();
 
@@ -48,17 +56,17 @@ describe('KeyboardDoneBar', () => {
     expect(screen.queryByText('Done')).toBeNull();
   });
 
-  it('stays hidden while visible if the keyboard never opened (iOS)', () => {
+  it('hides once the registered input releases (iOS)', () => {
     if (Platform.OS !== 'ios') return;
-    render(<KeyboardDoneBar visible />);
-    expect(screen.queryByText('Done')).toBeNull();
-  });
+    render(<KeyboardDoneBar />);
 
-  it('exposes an accessible dismiss label while shown (iOS)', () => {
-    if (Platform.OS !== 'ios') return;
-    render(<KeyboardDoneBar visible />);
-
-    act(() => listeners.keyboardDidShow?.({ endCoordinates: { height: 250 } }));
+    act(() => {
+      useKeyboardBarStore.getState().acquire();
+      listeners.keyboardDidShow?.({ endCoordinates: { height: 250 } });
+    });
     expect(screen.getByLabelText('Dismiss keyboard')).toBeTruthy();
+
+    act(() => useKeyboardBarStore.getState().release());
+    expect(screen.queryByText('Done')).toBeNull();
   });
 });

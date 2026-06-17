@@ -14,7 +14,7 @@ import {
   Text,
 } from '../../../src/components/ui';
 import { RewardVisual } from '../../../src/components/rewards/RewardVisual';
-import { useProfileStore, useRewardStore } from '../../../src/stores';
+import { useProfileStore, useRewardStore, useKeyboardDoneBarHandlers } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 
@@ -49,6 +49,7 @@ export default function RewardShop() {
   }, [load]);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const searchBarHandlers = useKeyboardDoneBarHandlers();
 
   const pointsBalance = activeProfile?.pointsBalance ?? 0;
   const allRewards = getSortedFilteredRewards(pointsBalance);
@@ -103,6 +104,8 @@ export default function RewardShop() {
             returnKeyType="done"
             autoCapitalize="none"
             autoCorrect={false}
+            onFocus={searchBarHandlers.onFocus}
+            onBlur={searchBarHandlers.onBlur}
           />
           {searchQuery.length > 0 && (
             <Pressable

@@ -19,7 +19,7 @@ import {
   Shadows,
   CHORE_ICON_CATEGORIES,
 } from '../../../../src/constants';
-import { useChoreStore, useProfileStore } from '../../../../src/stores';
+import { useChoreStore, useProfileStore, useKeyboardDoneBarHandlers } from '../../../../src/stores';
 import {
   EffortDots,
   RecurrenceConfig,
@@ -30,7 +30,6 @@ import {
   Avatar,
   Button,
   ConfirmDialog,
-  KeyboardDoneBar,
   Modal,
   PointStepper,
   Toast,
@@ -189,7 +188,9 @@ export default function ChoreDetailEditScreen() {
   // -- Form state -----------------------------------------------------------
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [descriptionFocused, setDescriptionFocused] = useState(false);
+  // Legacy raw inputs on this accordion screen register with the shared
+  // <KeyboardDoneBar> via this hook.
+  const rawBarHandlers = useKeyboardDoneBarHandlers();
   const [room, setRoom] = useState('');
   const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
@@ -455,6 +456,8 @@ export default function ChoreDetailEditScreen() {
             onChangeText={setName}
             placeholder="Chore name"
             placeholderTextColor={Colors.textTertiary}
+            onFocus={rawBarHandlers.onFocus}
+            onBlur={rawBarHandlers.onBlur}
           />
 
           <Text style={styles.fieldLabel}>Icon</Text>
@@ -488,8 +491,8 @@ export default function ChoreDetailEditScreen() {
             multiline
             numberOfLines={3}
             textAlignVertical="top"
-            onFocus={() => setDescriptionFocused(true)}
-            onBlur={() => setDescriptionFocused(false)}
+            onFocus={rawBarHandlers.onFocus}
+            onBlur={rawBarHandlers.onBlur}
           />
 
           <Text style={styles.fieldLabel}>Room</Text>
@@ -519,6 +522,8 @@ export default function ChoreDetailEditScreen() {
                 value={customRoom}
                 onChangeText={setCustomRoom}
                 autoFocus={roomCustomFocus}
+                onFocus={rawBarHandlers.onFocus}
+                onBlur={rawBarHandlers.onBlur}
               />
             </View>
           )}
@@ -552,6 +557,8 @@ export default function ChoreDetailEditScreen() {
                 value={customCategory}
                 onChangeText={setCustomCategory}
                 autoFocus={categoryCustomFocus}
+                onFocus={rawBarHandlers.onFocus}
+                onBlur={rawBarHandlers.onBlur}
               />
             </View>
           )}
@@ -917,7 +924,6 @@ export default function ChoreDetailEditScreen() {
         visible={explainerVisible}
         onDismiss={() => setExplainerVisible(false)}
       />
-      <KeyboardDoneBar visible={descriptionFocused} />
     </SafeAreaView>
   );
 }

@@ -6,15 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing } from '../../../src/constants';
 import { useProfileStore, useNotificationStore } from '../../../src/stores';
-import {
-  Avatar,
-  Button,
-  KeyboardDoneBar,
-  ScreenHero,
-  Text,
-  TextInput,
-  Toast,
-} from '../../../src/components/ui';
+import { Avatar, Button, ScreenHero, Text, TextInput, Toast } from '../../../src/components/ui';
 
 export default function ComposeNotification() {
   const router = useRouter();
@@ -23,7 +15,6 @@ export default function ComposeNotification() {
 
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [bodyFocused, setBodyFocused] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
@@ -89,8 +80,6 @@ export default function ComposeNotification() {
           onChangeText={setBody}
           placeholder="Add a message..."
           multiline
-          onFocus={() => setBodyFocused(true)}
-          onBlur={() => setBodyFocused(false)}
         />
 
         <Text variant="h3" style={styles.sectionTitleSpacing}>
@@ -157,7 +146,6 @@ export default function ComposeNotification() {
         visible={toastVisible}
         onHide={() => setToastVisible(false)}
       />
-      <KeyboardDoneBar visible={bodyFocused} />
     </SafeAreaView>
   );
 }

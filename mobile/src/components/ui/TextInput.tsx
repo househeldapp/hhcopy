@@ -10,6 +10,12 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
+import { useKeyboardDoneBarHandlers } from '../../stores/keyboardBarStore';
+
+// Numeric keypads have no Return "Done" and keep their own native accessory
+// (PointStepper etc.), so text fields drive the shared <KeyboardDoneBar> and
+// numeric ones opt out — the two never coexist.
+const NUMERIC_KEYBOARDS = ['numeric', 'number-pad', 'decimal-pad', 'phone-pad'];
 
 interface TextInputProps {
   label?: string;
@@ -59,6 +65,20 @@ export const TextInput: React.FC<TextInputProps> = ({
     setIsPasswordVisible(prev => !prev);
   };
 
+  // Text inputs drive the shared <KeyboardDoneBar>; numeric ones (and inputs
+  // that already supply their own native accessory) opt out. Composed with
+  // any caller-supplied onFocus/onBlur below.
+  const drivesBar = !inputAccessoryViewID && !NUMERIC_KEYBOARDS.includes(keyboardType ?? 'default');
+  const barHandlers = useKeyboardDoneBarHandlers(drivesBar);
+  const handleFocus = () => {
+    barHandlers.onFocus();
+    onFocus?.();
+  };
+  const handleBlur = () => {
+    barHandlers.onBlur();
+    onBlur?.();
+  };
+
   return (
     <View style={styles.container}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
@@ -85,8 +105,8 @@ export const TextInput: React.FC<TextInputProps> = ({
           inputAccessoryViewID={inputAccessoryViewID}
           returnKeyType={returnKeyType ?? (multiline ? 'default' : 'done')}
           onSubmitEditing={onSubmitEditing}
-          onFocus={onFocus}
-          onBlur={onBlur}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
         />
         {secureTextEntry ? (
           <Pressable onPress={togglePasswordVisibility} style={styles.eyeButton} hitSlop={8}>
