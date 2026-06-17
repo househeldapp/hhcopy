@@ -182,6 +182,7 @@ export default function ChoreDetailScreen() {
   const [completionModalVisible, setCompletionModalVisible] = useState(false);
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
   const [rejectFeedback, setRejectFeedback] = useState('');
+  const [rejectInputFocused, setRejectInputFocused] = useState(false);
   // Tracks chore-instance IDs whose action is in flight. Same shape as
   // (admin)/approvals/index.tsx — rapid taps were previously letting the
   // user fire two completes/approves before the first resolved.
@@ -651,6 +652,7 @@ export default function ChoreDetailScreen() {
           setRejectFeedback('');
         }}
         title="Reject Chore"
+        keyboardDoneBarVisible={rejectInputFocused}
       >
         <Text variant="body" style={styles.rejectLabelSpacing}>
           Feedback for the assignee:
@@ -664,6 +666,8 @@ export default function ChoreDetailScreen() {
           multiline
           numberOfLines={3}
           textAlignVertical="top"
+          onFocus={() => setRejectInputFocused(true)}
+          onBlur={() => setRejectInputFocused(false)}
         />
         <View style={styles.modalActions}>
           <Button

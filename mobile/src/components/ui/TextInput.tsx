@@ -30,6 +30,10 @@ interface TextInputProps {
   // platform default newline behavior so users can format descriptions.
   returnKeyType?: ReturnKeyTypeOptions;
   onSubmitEditing?: () => void;
+  // Passthrough so callers can drive a focus-scoped <KeyboardDoneBar> for
+  // multiline inputs (which have no iOS Return "Done" key).
+  onFocus?: () => void;
+  onBlur?: () => void;
 }
 
 export const TextInput: React.FC<TextInputProps> = ({
@@ -46,6 +50,8 @@ export const TextInput: React.FC<TextInputProps> = ({
   inputAccessoryViewID,
   returnKeyType,
   onSubmitEditing,
+  onFocus,
+  onBlur,
 }) => {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
@@ -79,6 +85,8 @@ export const TextInput: React.FC<TextInputProps> = ({
           inputAccessoryViewID={inputAccessoryViewID}
           returnKeyType={returnKeyType ?? (multiline ? 'default' : 'done')}
           onSubmitEditing={onSubmitEditing}
+          onFocus={onFocus}
+          onBlur={onBlur}
         />
         {secureTextEntry ? (
           <Pressable onPress={togglePasswordVisibility} style={styles.eyeButton} hitSlop={8}>
