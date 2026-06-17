@@ -45,7 +45,6 @@ import {
   Button,
   ConfirmDialog,
   EmojiPicker,
-  KeyboardDoneBar,
   PointStepper,
   PortalSafeModal,
   SegmentedToggle,
@@ -139,10 +138,6 @@ export function SetupRewardEditor({
   const [error, setError] = useState<string | null>(null);
   const [emojiPickerVisible, setEmojiPickerVisible] = useState(false);
   const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
-  // Focus-scoped Done bar for the multiline Description (no iOS Return Done).
-  // The PointStepper's numeric input carries its own native accessory, so
-  // scoping to this field's focus keeps the two from coexisting.
-  const [descriptionFocused, setDescriptionFocused] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
@@ -352,8 +347,6 @@ export function SetupRewardEditor({
                 placeholder="What is this reward?"
                 autoCapitalize="sentences"
                 multiline
-                onFocus={() => setDescriptionFocused(true)}
-                onBlur={() => setDescriptionFocused(false)}
               />
 
               <Text variant="caption" color={Colors.textSecondary} style={styles.fieldLabel}>
@@ -760,7 +753,6 @@ export function SetupRewardEditor({
               editor on iOS (the QA-6 Issue 1/3 sibling-nesting fix). Anon-
               session relay already supported. Parity with SetupChoreEditor. */}
           <FeedbackButton />
-          <KeyboardDoneBar visible={descriptionFocused} />
         </SafeAreaView>
       </PortalSafeModal>
     </>

@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useRewardStore } from '../../../src/stores';
+import { useRewardStore, useKeyboardDoneBarHandlers } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
 import { ConfirmDialog, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
 import { RewardVisual } from '../../../src/components/rewards/RewardVisual';
@@ -21,6 +21,7 @@ export default function ManageRewards() {
   }, []);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const searchBarHandlers = useKeyboardDoneBarHandlers();
   const [pendingDelete, setPendingDelete] = useState<Reward | null>(null);
   const filteredRewards = useMemo(() => {
     if (!searchQuery.trim()) return rewards;
@@ -64,6 +65,8 @@ export default function ManageRewards() {
             value={searchQuery}
             onChangeText={setSearchQuery}
             returnKeyType="done"
+            onFocus={searchBarHandlers.onFocus}
+            onBlur={searchBarHandlers.onBlur}
           />
           {searchQuery.length > 0 && (
             <Pressable onPress={() => setSearchQuery('')} hitSlop={8} accessibilityRole="button">

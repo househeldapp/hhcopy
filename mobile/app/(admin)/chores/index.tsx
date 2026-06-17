@@ -13,7 +13,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useChoreStore } from '../../../src/stores';
+import { useChoreStore, useKeyboardDoneBarHandlers } from '../../../src/stores';
 import { EffortDots, ChoreStatusText } from '../../../src/components/chores';
 import {
   ConfirmDialog,
@@ -46,6 +46,7 @@ export default function ManageChoresScreen() {
   const [filterTab, setFilterTab] = useState<FilterTab>('all');
   const [typeTab, setTypeTab] = useState<TypeTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const searchBarHandlers = useKeyboardDoneBarHandlers();
   const [suggestionsExpanded, setSuggestionsExpanded] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
   const [pendingDelete, setPendingDelete] = useState<Chore | null>(null);
@@ -134,6 +135,8 @@ export default function ManageChoresScreen() {
         onChangeText={setSearchQuery}
         autoCapitalize="none"
         autoCorrect={false}
+        onFocus={searchBarHandlers.onFocus}
+        onBlur={searchBarHandlers.onBlur}
       />
       {searchQuery.length > 0 && (
         <Pressable

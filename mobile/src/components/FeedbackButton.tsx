@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Shadows } from '../constants';
 import { Button, Modal, Text } from './ui';
 import { feedback } from '../services';
-import { useAuthStore, useSetupStore } from '../stores';
+import { useAuthStore, useSetupStore, useKeyboardDoneBarHandlers } from '../stores';
 
 type State = 'idle' | 'submitting' | 'success' | 'error';
 
@@ -29,6 +29,7 @@ export function FeedbackButton() {
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState('');
   const [state, setState] = useState<State>('idle');
+  const barHandlers = useKeyboardDoneBarHandlers();
   const [error, setError] = useState<string | null>(null);
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
@@ -127,6 +128,8 @@ export function FeedbackButton() {
               returnKeyType="done"
               style={styles.textarea}
               editable={state !== 'submitting'}
+              onFocus={barHandlers.onFocus}
+              onBlur={barHandlers.onBlur}
               autoFocus
             />
             <Text variant="caption" color={Colors.textTertiary}>
