@@ -53,6 +53,11 @@ export default function RewardDetail() {
     );
   }
 
+  // Decision 3: scheduling is a delivery-step concept, so it only applies to
+  // approval-requiring rewards. A non-approval reward auto-fulfils at purchase
+  // (backend), so its schedule step is moot — skip it entirely.
+  const usesScheduling = reward.requiresApproval && reward.requiresScheduling;
+
   const pointsBalance = activeProfile?.pointsBalance ?? 0;
   const price = getRewardPrice(reward, activeProfile?.id ?? '');
   const canAfford = pointsBalance >= price;
@@ -66,7 +71,7 @@ export default function RewardDetail() {
 
   const handleProceed = () => {
     if (!canAfford || !limitCheck.allowed) return;
-    if (reward.requiresScheduling && step === 'details') {
+    if (usesScheduling && step === 'details') {
       setStep('schedule');
     } else if (step === 'details' || step === 'schedule') {
       setStep('confirm');
@@ -144,7 +149,7 @@ export default function RewardDetail() {
         <View style={styles.infoRow}>
           <Ionicons name="calendar" size={16} color={Colors.textSecondary} />
           <Text variant="body" color={Colors.textSecondary}>
-            {reward.requiresScheduling ? 'Scheduling required' : 'Instant redemption'}
+            {usesScheduling ? 'Scheduling required' : 'Instant redemption'}
           </Text>
         </View>
 
@@ -181,7 +186,7 @@ export default function RewardDetail() {
         )}
 
         <Button
-          title={reward.requiresScheduling ? 'Schedule & Redeem' : 'Redeem Now'}
+          title={usesScheduling ? 'Schedule & Redeem' : 'Redeem Now'}
           onPress={handleProceed}
           disabled={!canAfford || !limitCheck.allowed}
           fullWidth

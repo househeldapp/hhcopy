@@ -160,15 +160,25 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         # PositiveIntegerField would then raise IntegrityError on save).
         Profile.objects.filter(pk=profile.pk).update(points_balance=F("points_balance") - price)
 
+        # Reward Delivery re-arch (decision 2): a reward that needs no parent
+        # approval has no delivery step — auto-fulfill it at purchase
+        # (FULFILLED + delivered_at=now) instead of parking it in APPROVED, so
+        # it lands in delivery history uniformly with parent-delivered rewards.
+        # Approval-requiring rewards still start PENDING and await
+        # approve → (awaiting delivery) → fulfill. Point deduction above is
+        # unchanged either way, and no points move here.
+        now = datetime.now(UTC)
+        auto_fulfilled = not reward.requires_approval
         redemption = Redemption.objects.create(
             reward=reward,
             profile=profile,
             points_spent=price,
-            status=(Redemption.Status.PENDING if reward.requires_approval else Redemption.Status.APPROVED),
+            status=(Redemption.Status.FULFILLED if auto_fulfilled else Redemption.Status.PENDING),
             scheduled_date=data.get("scheduled_date"),
             scheduled_time=data.get("scheduled_time"),
             kid_comment=data.get("kid_comment", ""),
-            processed_at=datetime.now(UTC) if not reward.requires_approval else None,
+            processed_at=now if auto_fulfilled else None,
+            delivered_at=now if auto_fulfilled else None,
         )
         PointTransaction.objects.create(
             profile=profile,

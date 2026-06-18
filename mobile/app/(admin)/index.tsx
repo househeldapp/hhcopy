@@ -164,6 +164,21 @@ export default function AdminHome() {
           })}
         </View>
 
+        {/* Reward Delivery re-arch (decision 4): secondary entry to the
+            delivery history (primary is the /approvals rewards tab). */}
+        <Pressable
+          style={({ pressed }) => [styles.changePinRow, pressed && styles.cardPressed]}
+          onPress={() => router.push('/(admin)/rewards/delivery-history' as Href)}
+          accessibilityRole="button"
+          accessibilityLabel="Delivery history"
+        >
+          <Ionicons name="cube-outline" size={20} color={Colors.primary} />
+          <Text variant="body" color={Colors.primary} style={styles.changePinText}>
+            Delivery History
+          </Text>
+          <Ionicons name="chevron-forward" size={16} color={Colors.textTertiary} />
+        </Pressable>
+
         {/* Change Master PIN */}
         {changePinStep === 'idle' ? (
           <Pressable

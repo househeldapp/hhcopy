@@ -222,6 +222,23 @@ class TestRewardDue:
         self._run(datetime(2026, 6, 16, 10, 0, tzinfo=UTC))
         assert not Notification.objects.filter(profile=kid).exists()
 
+    def test_auto_fulfilled_skipped(self):
+        """Reward Delivery re-arch regression: a no-approval reward is created
+        FULFILLED + delivered_at at purchase. Even with a scheduled_date it must
+        not trigger a due reminder — the job's triple
+        (status=APPROVED AND scheduled_date NOT NULL AND delivered_at NULL)
+        excludes it on both the status and delivered_at clauses."""
+        hh = HouseholdFactory(timezone="UTC")
+        kid = ProfileFactory(household=hh, name="Sam")
+        self._redemption(
+            hh,
+            kid,
+            status=Redemption.Status.FULFILLED,
+            delivered_at=datetime(2026, 6, 16, 8, 0, tzinfo=UTC),
+        )
+        self._run(datetime(2026, 6, 16, 10, 0, tzinfo=UTC))
+        assert not Notification.objects.filter(profile=kid).exists()
+
     def test_once_dedupe(self):
         hh = HouseholdFactory(timezone="UTC")
         kid = ProfileFactory(household=hh, name="Sam")

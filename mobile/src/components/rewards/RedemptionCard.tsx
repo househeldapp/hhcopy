@@ -2,7 +2,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
 import { Redemption, RedemptionStatus } from '../../mocks/rewards';
-import { formatScheduledDateTime } from '../../utils/formatScheduledDateTime';
+import { formatScheduledDateTime, formatScheduledIso } from '../../utils/formatScheduledDateTime';
 
 const STATUS_CONFIG: Record<RedemptionStatus, { label: string; color: string; bg: string }> = {
   pending: { label: 'Pending', color: Colors.warning, bg: Colors.warningLight },
@@ -13,9 +13,11 @@ const STATUS_CONFIG: Record<RedemptionStatus, { label: string; color: string; bg
 
 interface Props {
   redemption: Redemption;
+  // Admin delivery-history: whose delivery this is (kid history omits it).
+  profileName?: string;
 }
 
-export function RedemptionCard({ redemption }: Props) {
+export function RedemptionCard({ redemption, profileName }: Props) {
   const config = STATUS_CONFIG[redemption.status];
   const date = new Date(redemption.createdAt).toLocaleDateString();
 
@@ -27,6 +29,7 @@ export function RedemptionCard({ redemption }: Props) {
         </View>
         <View style={styles.info}>
           <Text style={styles.name}>{redemption.rewardName}</Text>
+          {profileName ? <Text style={styles.meta}>For {profileName}</Text> : null}
           <Text style={styles.meta}>
             {redemption.pointsSpent} pts &middot; {date}
           </Text>
@@ -38,6 +41,9 @@ export function RedemptionCard({ redemption }: Props) {
                 redemption.scheduledTime ?? undefined
               )}
             </Text>
+          )}
+          {redemption.deliveredAt && (
+            <Text style={styles.meta}>Delivered: {formatScheduledIso(redemption.deliveredAt)}</Text>
           )}
           {redemption.status === 'denied' && redemption.denialReason !== '' && (
             <Text style={styles.denialReason}>{redemption.denialReason}</Text>
