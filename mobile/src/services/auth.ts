@@ -1,5 +1,6 @@
 import { api, setTokens, clearTokens, getRefreshToken } from './api';
 import { setAdminToken, clearAdminToken } from './adminToken';
+import { deregisterDevicePush } from './push';
 import type { Profile, Household } from '../types';
 import { parsePinLockout } from '../utils/pinLockout';
 
@@ -147,6 +148,10 @@ export async function register(payload: {
 }
 
 export async function logout(): Promise<void> {
+  // Retire this device's push token first, while the JWT is still valid — so a
+  // later account on this device doesn't keep receiving this household's pushes
+  // (SECURITY_SWEEP #1). Best-effort; never blocks logout.
+  await deregisterDevicePush();
   try {
     const refresh = await getRefreshToken();
     if (refresh) {

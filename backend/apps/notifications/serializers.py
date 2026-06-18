@@ -27,3 +27,11 @@ class DeviceTokenSerializer(serializers.ModelSerializer):
         model = DeviceToken
         fields = ["id", "profile", "token", "platform", "is_active", "created_at", "last_used"]
         read_only_fields = ["id", "created_at", "last_used"]
+        # Registration is an idempotent UPSERT (DeviceTokenViewSet.create handles
+        # ownership, cross-household dedup, and reactivation). Drop DRF's
+        # auto-generated unique validators so a re-register or a cross-household
+        # token hand-off isn't rejected at validation before the view can upsert.
+        # The DB constraints (unique_profile_token, unique_active_token) remain
+        # the source of truth.
+        validators: list = []
+        extra_kwargs = {"token": {"validators": []}}
