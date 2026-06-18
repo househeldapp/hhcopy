@@ -143,7 +143,12 @@ class RedemptionViewSet(viewsets.ModelViewSet):
 
         household = _household(request)
         reward = get_object_or_404(Reward, id=data["reward_id"], household=household)
-        profile = get_object_or_404(Profile, id=data["profile_id"], household=household)
+        # Row-lock the profile (SECURITY_SWEEP #6): two concurrent purchases that
+        # each pass the balance check would otherwise both decrement and drive the
+        # PositiveIntegerField below zero, surfacing a raw IntegrityError 500. With
+        # select_for_update the second purchase blocks, then re-reads the post-
+        # decrement balance below and returns the clean "Insufficient points" 400.
+        profile = get_object_or_404(Profile.objects.select_for_update(), id=data["profile_id"], household=household)
 
         # Check eligibility
         if reward.assigned_users and str(profile.id) not in reward.assigned_users:
@@ -288,10 +293,14 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         final (no path back to pending) and no points move — the spend
         happened at purchase, the refund path is deny-while-pending only.
         """
-        redemption = self.get_object()
-        if redemption.status != Redemption.Status.APPROVED:
-            raise ValidationError("Only approved redemptions can be fulfilled.")
-        redemption.status = Redemption.Status.FULFILLED
-        redemption.delivered_at = datetime.now(UTC)
-        redemption.save(update_fields=["status", "delivered_at"])
+        with transaction.atomic():
+            # Lock + re-read so the APPROVED→FULFILLED status flip is a true
+            # compare-and-set (SECURITY_SWEEP #8). No points move today, but this
+            # closes the latent double-fulfill shape for parity with approve/deny.
+            redemption = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
+            if redemption.status != Redemption.Status.APPROVED:
+                raise ValidationError("Only approved redemptions can be fulfilled.")
+            redemption.status = Redemption.Status.FULFILLED
+            redemption.delivered_at = datetime.now(UTC)
+            redemption.save(update_fields=["status", "delivered_at"])
         return Response(RedemptionSerializer(redemption).data)

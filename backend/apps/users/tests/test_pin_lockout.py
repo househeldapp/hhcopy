@@ -52,6 +52,27 @@ class TestHouseholdLockoutModel:
         assert household.pin_lock_remaining() == 0
         assert household.pin_failed_attempts == 0
 
+    def test_failure_increment_is_atomic_across_stale_reads(self, household: Household):
+        """SECURITY_SWEEP #3 — concurrent wrong-PIN requests each load a fresh
+        household before any writes (the race). The counter must advance once
+        per failure (atomic F() increment), not be clobbered to 1."""
+        h1 = Household.objects.get(pk=household.pk)
+        h2 = Household.objects.get(pk=household.pk)
+        h1.register_pin_failure()
+        h2.register_pin_failure()
+        household.refresh_from_db()
+        assert household.pin_failed_attempts == 2
+
+    def test_concurrent_stale_failures_still_engage_lockout(self, household: Household):
+        """Threshold stale-read failures must still trip the lockout — the
+        brute-force bypass would otherwise keep the count under threshold."""
+        stale = [Household.objects.get(pk=household.pk) for _ in range(PIN_FAILURE_THRESHOLD)]
+        for inst in stale:
+            inst.register_pin_failure()
+        household.refresh_from_db()
+        assert household.pin_failed_attempts == PIN_FAILURE_THRESHOLD
+        assert household.pin_lock_remaining() > 0
+
 
 class TestMasterPinEndpointLockout:
     def test_wrong_pin_eventually_locks_429(self, auth_client, household):

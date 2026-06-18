@@ -195,6 +195,13 @@ class ReportTimezoneView(APIView):
     ``Household.timezone``. The client POSTs its device tz on launch/login;
     household-level, last-write-wins (admin's device is effectively
     authoritative). Idempotent and cheap — safe to call every launch.
+
+    Any authenticated member may stamp THEIR OWN household's tz (it's already
+    hard-scoped to ``owner=request.user`` — no IDOR). Intentionally NOT
+    admin-gated: this feature exists to keep notification timing correct, and
+    admin-gating would leave a web-mostly parent's (or kid-opens-first)
+    household on UTC until a parent next opens mobile (SECURITY_SWEEP #9 was a
+    self-healing note, not a vulnerability).
     """
 
     permission_classes = [IsAuthenticated]
@@ -314,6 +321,8 @@ class ConfirmMasterPinRecoveryView(APIView):
     throttle_scope = "master_pin_confirm"
 
     def post(self, request: Request) -> Response:
+        import hmac
+
         from django.db.models import F
 
         from .admin_token import issue_admin_token  # local import to avoid cycle
@@ -332,7 +341,9 @@ class ConfirmMasterPinRecoveryView(APIView):
             household.pin_reset_expires_at = None
             household.save(update_fields=["pin_reset_token", "pin_reset_expires_at"])
             raise ValidationError("Reset code expired")
-        if household.pin_reset_token != token:
+        # Constant-time compare (SECURITY_SWEEP #10) — avoid the byte-by-byte
+        # short-circuit of `!=` that leaks the matching prefix length via timing.
+        if not hmac.compare_digest(household.pin_reset_token, token):
             household.pin_reset_attempts = F("pin_reset_attempts") + 1
             household.save(update_fields=["pin_reset_attempts"])
             raise ValidationError("Invalid reset code")

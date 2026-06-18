@@ -62,6 +62,25 @@ class RewardSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Invalid image reference.")
         return value
 
+    def validate_user_pricing(self, value):
+        """Reject non-integer or non-positive prices (SECURITY_SWEEP #7).
+
+        ``user_pricing`` maps a profile id (or "__all__") to a point cost that
+        ``Reward.price_for`` feeds straight into the redemption debit. A negative
+        price would *credit* the kid on redeem and a zero price is a free
+        redemption — both incoherent, so every value must be a positive integer.
+        """
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Pricing must be an object of {profile: points}.")
+        for key, raw in value.items():
+            try:
+                price = int(raw)
+            except (TypeError, ValueError) as exc:
+                raise serializers.ValidationError(f"Price for '{key}' must be a whole number.") from exc
+            if price <= 0:
+                raise serializers.ValidationError(f"Price for '{key}' must be greater than 0.")
+        return value
+
     def validate_name(self, value):
         # Mirrors ChoreSerializer.validate_name — surface a clean 400 before
         # the partial unique constraint raises IntegrityError.
