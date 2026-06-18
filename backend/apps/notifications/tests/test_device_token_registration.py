@@ -136,4 +136,4 @@ def test_reregistering_same_profile_token_reactivates(api_client):
     assert _register(api_client, profile_a).status_code == 200
     rows = DeviceToken.objects.filter(profile=profile_a, token=EXPO_TOKEN)
     assert rows.count() == 1
-    assert rows.first().is_active is True
+    assert rows.get().is_active is True

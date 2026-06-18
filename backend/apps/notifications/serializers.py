@@ -34,4 +34,4 @@ class DeviceTokenSerializer(serializers.ModelSerializer):
         # The DB constraints (unique_profile_token, unique_active_token) remain
         # the source of truth.
         validators: list = []
-        extra_kwargs = {"token": {"validators": []}}
+        extra_kwargs: dict = {"token": {"validators": []}}
