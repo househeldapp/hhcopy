@@ -67,3 +67,13 @@ export async function registerDeviceToken(
     platform,
   });
 }
+
+/**
+ * Retire this device's token server-side (on logout). Household-scoped on the
+ * backend, so it only deactivates the current session's binding — closing the
+ * window where the next account on this device would still receive the prior
+ * household's pushes before re-registering.
+ */
+export async function deregisterDeviceToken(token: string): Promise<void> {
+  await api.post('/notifications/device-tokens/deregister/', { token });
+}

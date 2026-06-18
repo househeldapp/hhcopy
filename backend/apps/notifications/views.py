@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from django.db import transaction
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -80,9 +81,34 @@ class DeviceTokenViewSet(viewsets.ModelViewSet):
             raise ValidationError("Profile not in your household.")
         token_str = serializer.validated_data["token"]
         platform = serializer.validated_data["platform"]
-        token, _ = DeviceToken.objects.update_or_create(
-            profile=profile,
-            token=token_str,
-            defaults={"platform": platform, "is_active": True},
-        )
+        with transaction.atomic():
+            # An Expo push token is device/install-scoped and can be reused
+            # across households (resold/handed-down device, or a second account
+            # on the same phone). Retire every OTHER profile's active binding of
+            # this token first, so it maps only to the registering profile and a
+            # prior household stops receiving this device's pushes. Must precede
+            # the upsert — the partial-unique constraint allows only one active
+            # row per token (SECURITY_SWEEP #1).
+            DeviceToken.objects.filter(token=token_str, is_active=True).exclude(profile=profile).update(is_active=False)
+            token, _ = DeviceToken.objects.update_or_create(
+                profile=profile,
+                token=token_str,
+                defaults={"platform": platform, "is_active": True},
+            )
         return Response(DeviceTokenSerializer(token).data)
+
+    @action(detail=False, methods=["post"], url_path="deregister")
+    def deregister(self, request: Request) -> Response:
+        """Retire this household's binding(s) of a token (logout deregister).
+
+        Household-scoped via get_queryset — a caller can only deactivate tokens
+        in their own household, never another's. Idempotent: deregistering an
+        unknown/already-inactive token is a no-op 200. Closes the window where a
+        prior owner's binding keeps receiving pushes after the device changes
+        hands but before the new owner re-registers (SECURITY_SWEEP #1).
+        """
+        token_str = request.data.get("token")
+        updated = 0
+        if token_str:
+            updated = self.get_queryset().filter(token=token_str, is_active=True).update(is_active=False)
+        return Response({"deactivated": updated})
