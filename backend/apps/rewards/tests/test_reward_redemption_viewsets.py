@@ -68,6 +68,31 @@ class TestRewardViewSet:
         assert resp.status_code == 201
         assert Reward.objects.filter(household=household, name="Movie").exists()
 
+    def test_rejects_negative_user_pricing(self, admin_client):
+        """SECURITY_SWEEP #7 — a negative price would credit the kid on redeem."""
+        resp = admin_client.post(
+            REWARDS_URL, {"name": "Bad", "icon": "🎁", "user_pricing": {"__all__": -10}}, format="json"
+        )
+        assert resp.status_code == 400
+
+    def test_rejects_zero_user_pricing(self, admin_client):
+        resp = admin_client.post(
+            REWARDS_URL, {"name": "Free", "icon": "🎁", "user_pricing": {"__all__": 0}}, format="json"
+        )
+        assert resp.status_code == 400
+
+    def test_rejects_non_integer_user_pricing(self, admin_client):
+        resp = admin_client.post(
+            REWARDS_URL, {"name": "Junk", "icon": "🎁", "user_pricing": {"__all__": "abc"}}, format="json"
+        )
+        assert resp.status_code == 400
+
+    def test_accepts_positive_user_pricing(self, admin_client, household):
+        resp = admin_client.post(
+            REWARDS_URL, {"name": "Good", "icon": "🎁", "user_pricing": {"__all__": 25}}, format="json"
+        )
+        assert resp.status_code == 201
+
     def test_admin_updates_reward(self, admin_client, household):
         reward = RewardFactory(household=household, name="Old")
         resp = admin_client.patch(f"{REWARDS_URL}{reward.id}/", {"name": "New"}, format="json")

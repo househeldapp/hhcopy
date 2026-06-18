@@ -86,6 +86,16 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
             qs = qs.filter(profile_id=profile_id)
         return qs
 
+    def perform_create(self, serializer):
+        # Household isolation (SECURITY_SWEEP #2): the default create trusts the
+        # client-supplied `profile` FK, which is unbounded. Reject a profile that
+        # isn't in the requester's household — mirrors PointAdjustmentViewSet.create
+        # and prevents injecting a pending payment into another family's queue.
+        profile = serializer.validated_data["profile"]
+        if profile.household.owner_id != self.request.user.id:
+            raise ValidationError("Profile not in your household.")
+        serializer.save()
+
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def pay(self, request: Request, pk=None) -> Response:

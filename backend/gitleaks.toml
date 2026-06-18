@@ -59,7 +59,6 @@ regex = '''cloudinary://[0-9]+:[a-zA-Z0-9_-]+@[a-zA-Z0-9_-]+'''
 paths = [
   '''.env.example''',
   '''.env.template''',
-  '''docs/''',
 ]
 
 # Regexes to ignore

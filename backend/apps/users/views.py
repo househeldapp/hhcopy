@@ -195,9 +195,21 @@ class ReportTimezoneView(APIView):
     ``Household.timezone``. The client POSTs its device tz on launch/login;
     household-level, last-write-wins (admin's device is effectively
     authoritative). Idempotent and cheap — safe to call every launch.
+
+    Admin-gated (SECURITY_SWEEP #9): only an admin session (X-Admin-Token) may
+    stamp the household tz, so a kid on a shared device can't shift the
+    notification send-window. The mobile client already attaches the admin token
+    when present and swallows errors on the best-effort launch call, so non-admin
+    sessions simply no-op (the design is self-healing — the parent's device
+    re-stamps on the next admin action).
     """
 
     permission_classes = [IsAuthenticated]
+
+    def get_permissions(self):
+        from .permissions import IsAdminProfile
+
+        return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
 
     def post(self, request: Request) -> Response:
         from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -314,6 +326,8 @@ class ConfirmMasterPinRecoveryView(APIView):
     throttle_scope = "master_pin_confirm"
 
     def post(self, request: Request) -> Response:
+        import hmac
+
         from django.db.models import F
 
         from .admin_token import issue_admin_token  # local import to avoid cycle
@@ -332,7 +346,9 @@ class ConfirmMasterPinRecoveryView(APIView):
             household.pin_reset_expires_at = None
             household.save(update_fields=["pin_reset_token", "pin_reset_expires_at"])
             raise ValidationError("Reset code expired")
-        if household.pin_reset_token != token:
+        # Constant-time compare (SECURITY_SWEEP #10) — avoid the byte-by-byte
+        # short-circuit of `!=` that leaks the matching prefix length via timing.
+        if not hmac.compare_digest(household.pin_reset_token, token):
             household.pin_reset_attempts = F("pin_reset_attempts") + 1
             household.save(update_fields=["pin_reset_attempts"])
             raise ValidationError("Invalid reset code")
