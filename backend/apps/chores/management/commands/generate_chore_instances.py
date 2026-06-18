@@ -15,7 +15,6 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 from django.core.management.base import BaseCommand
-from django.db import transaction
 
 from apps.chores.models import Chore, ChoreInstance
 from apps.scheduling.recurrence import js_weekday, matches_custom_rules, matches_monthly_days
@@ -87,7 +86,12 @@ class Command(BaseCommand):
             help="How many consecutive days to generate starting at --date (default 1).",
         )
 
-    @transaction.atomic
+    # DATA_INTEGRITY #8: NOT @transaction.atomic over the whole batch. A single
+    # batch-wide transaction meant an overlapping Scheduler run (the 00:00 UTC
+    # double-fire) hit unique_chore_instance_per_day on one .create() and rolled
+    # back the ENTIRE night for every household. Each instance is now created
+    # independently via get_or_create (autocommit) so a per-row race resolves to
+    # "already exists" without aborting anyone else's instances.
     def handle(self, *args, **options) -> None:
         start_date: date = (
             datetime.strptime(options["date"], "%Y-%m-%d").date() if options.get("date") else date.today()
@@ -111,19 +115,24 @@ class Command(BaseCommand):
                     profile = assignment.profile
                     if not profile.is_active:
                         continue
-                    # Idempotency: skip if an instance already exists.
-                    exists = ChoreInstance.objects.filter(chore=chore, assigned_to=profile, due_date=target).exists()
-                    if exists:
-                        skipped_count += 1
-                        continue
-                    ChoreInstance.objects.create(
+                    # Idempotency via the DB unique constraint, not a check-
+                    # then-act: get_or_create resolves a concurrent insert (an
+                    # overlapping Scheduler run) to the existing row instead of
+                    # raising IntegrityError. Each call is its own autocommit
+                    # unit — no batch-wide rollback.
+                    _, created = ChoreInstance.objects.get_or_create(
                         chore=chore,
                         assigned_to=profile,
                         due_date=target,
-                        due_time=chore.complete_by_time,
-                        status=ChoreInstance.Status.INCOMPLETE,
+                        defaults={
+                            "due_time": chore.complete_by_time,
+                            "status": ChoreInstance.Status.INCOMPLETE,
+                        },
                     )
-                    created_count += 1
+                    if created:
+                        created_count += 1
+                    else:
+                        skipped_count += 1
 
         self.stdout.write(
             self.style.SUCCESS(f"Generated {created_count} new instance(s), skipped {skipped_count} existing.")

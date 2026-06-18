@@ -37,6 +37,43 @@ def _household(request):
     return get_object_or_404(Household, owner=request.user)
 
 
+# Statuses whose points were debited at purchase and NOT since refunded:
+# PENDING/APPROVED/FULFILLED all still hold a live debit (only DENIED was
+# refunded at deny time). Deleting one of these — directly or via Reward
+# CASCADE — must refund, or the kid's points are silently stranded.
+_DEBITED_UNREFUNDED = frozenset({Redemption.Status.PENDING, Redemption.Status.APPROVED, Redemption.Status.FULFILLED})
+
+
+def _refund_redemption_if_debited(redemption: Redemption) -> None:
+    """Refund a debited, not-yet-refunded redemption's points exactly once.
+
+    Caller MUST hold a row lock on ``redemption`` inside an atomic block (the
+    delete paths below re-read under ``select_for_update``), so this serialises
+    against deny() and concurrent deletes. DATA_INTEGRITY #3: deleting a
+    redemption — or deleting its Reward, which CASCADE-deletes redemptions —
+    otherwise drops the purchase debit with no refund. DENIED redemptions were
+    already refunded, and an existing REWARD_REFUNDED row short-circuits this,
+    so it can never double-refund (mirrors the locked refund in deny()).
+    """
+    if redemption.status not in _DEBITED_UNREFUNDED:
+        return
+    already_refunded = PointTransaction.objects.filter(
+        reference_id=redemption.id, type=PointTransaction.Type.REWARD_REFUNDED
+    ).exists()
+    if already_refunded:
+        return
+    Profile.objects.filter(pk=redemption.profile_id).update(
+        points_balance=F("points_balance") + redemption.points_spent
+    )
+    PointTransaction.objects.create(
+        profile_id=redemption.profile_id,
+        type=PointTransaction.Type.REWARD_REFUNDED,
+        description=f"Refund (removed): {redemption.reward.name}",
+        amount=redemption.points_spent,
+        reference_id=redemption.id,
+    )
+
+
 class RewardImageUploadView(APIView):
     """Server-mediated reward-image upload (QA-7 PR-C, Surface 1).
 
@@ -105,6 +142,21 @@ class RewardViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(household=_household(self.request))
 
+    def perform_destroy(self, instance):
+        # DATA_INTEGRITY #3: Redemption.reward is on_delete=CASCADE, so deleting
+        # a Reward silently destroys its redemptions — including debited PENDING
+        # ones — with no refund. Refund every debited, not-yet-refunded
+        # redemption first, then let the cascade remove them. Handled here at the
+        # delete path so no on_delete change / migration is needed.
+        with transaction.atomic():
+            reward = Reward.objects.select_for_update().filter(pk=instance.pk).first()
+            if reward is None:
+                return
+            debited = Redemption.objects.select_for_update().filter(reward=reward, status__in=_DEBITED_UNREFUNDED)
+            for redemption in debited:
+                _refund_redemption_if_debited(redemption)
+            reward.delete()
+
 
 class RedemptionViewSet(viewsets.ModelViewSet):
     serializer_class = RedemptionSerializer
@@ -133,6 +185,18 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         if status_f := self.request.query_params.get("status"):
             qs = qs.filter(status=status_f)
         return qs
+
+    def perform_destroy(self, instance):
+        # DATA_INTEGRITY #3: deleting a debited redemption must refund the kid,
+        # not silently strand the purchase spend. Re-read under a row lock so the
+        # refund + delete is atomic and serialises against deny()/another delete
+        # — refund-once, no double-refund.
+        with transaction.atomic():
+            redemption = self.get_queryset().select_for_update().filter(pk=instance.pk).first()
+            if redemption is None:
+                return  # already removed by a concurrent delete — nothing to refund
+            _refund_redemption_if_debited(redemption)
+            redemption.delete()
 
     @transaction.atomic
     def create(self, request: Request, *args, **kwargs) -> Response:

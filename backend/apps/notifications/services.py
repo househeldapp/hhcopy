@@ -48,10 +48,21 @@ def notify(
     # Push fan-out only on first insert. Push failures must not propagate
     # — the DB row is the source of truth for UX.
     if created:
+        delivered = False
         try:
-            send_expo_push(notification)
+            delivered = send_expo_push(notification)
         except Exception as exc:
             sentry_sdk.capture_exception(exc)
+        # Retry guard (#6): the dedupe row is what stops the next scheduled run
+        # from re-sending. Persist it only when the push actually went out; on a
+        # transient transport failure drop the just-created deduped row so the
+        # next run recreates it and retries, instead of the failure permanently
+        # suppressing delivery. A successful send keeps the row, so it never
+        # double-fires. Notifications without a dedupe_key have no retry channel
+        # (no key to recreate against) — keep them regardless.
+        if not delivered and dedupe_key:
+            Notification.objects.filter(pk=notification.pk).delete()
+            return None
     return notification
 
 

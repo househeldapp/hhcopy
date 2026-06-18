@@ -407,3 +407,70 @@ class TestRedemptionDeliveryHistory:
         rows = _rows(resp)
         assert len(rows) == 1
         assert str(rows[0]["profile"]) == str(kid_a.id)
+
+
+class TestRedemptionDeletionRefund:
+    """DATA_INTEGRITY #3 — deleting a debited redemption (directly, or via its
+    Reward's CASCADE) must refund the kid's already-spent points, exactly once,
+    instead of silently stranding them."""
+
+    def test_delete_debited_redemption_refunds_once(self, admin_client, household):
+        # balance 70 simulates a kid who spent 30 of an original 100 at purchase.
+        kid = ProfileFactory(household=household, points_balance=70)
+        redemption = RedemptionFactory(
+            reward__household=household,
+            profile=kid,
+            status=Redemption.Status.PENDING,
+            points_spent=30,
+        )
+        resp = admin_client.delete(f"{REDEMPTIONS_URL}{redemption.id}/")
+        assert resp.status_code == 204
+        assert not Redemption.objects.filter(pk=redemption.pk).exists()
+        kid.refresh_from_db()
+        assert kid.points_balance == 100  # 70 + 30 refunded
+        assert (
+            PointTransaction.objects.filter(
+                profile=kid, type=PointTransaction.Type.REWARD_REFUNDED, amount=30, reference_id=redemption.id
+            ).count()
+            == 1
+        )
+
+    def test_delete_denied_redemption_does_not_refund_again(self, admin_client, household):
+        """A DENIED redemption was already refunded at deny time — deleting it
+        must NOT refund a second time."""
+        kid = ProfileFactory(household=household, points_balance=50)
+        redemption = RedemptionFactory(
+            reward__household=household,
+            profile=kid,
+            status=Redemption.Status.DENIED,
+            points_spent=30,
+        )
+        resp = admin_client.delete(f"{REDEMPTIONS_URL}{redemption.id}/")
+        assert resp.status_code == 204
+        kid.refresh_from_db()
+        assert kid.points_balance == 50  # unchanged — no second refund
+        assert not PointTransaction.objects.filter(profile=kid, type=PointTransaction.Type.REWARD_REFUNDED).exists()
+
+    def test_delete_reward_refunds_pending_redemptions_not_strands(self, admin_client, household):
+        """Deleting a Reward CASCADE-deletes its redemptions; debited PENDING
+        ones must be refunded first, not silently stranded."""
+        kid = ProfileFactory(household=household, points_balance=70)
+        reward = RewardFactory(household=household, user_pricing={"__all__": 30})
+        redemption = RedemptionFactory(
+            reward=reward,
+            profile=kid,
+            status=Redemption.Status.PENDING,
+            points_spent=30,
+        )
+        resp = admin_client.delete(f"{REWARDS_URL}{reward.id}/")
+        assert resp.status_code == 204
+        assert not Reward.objects.filter(pk=reward.pk).exists()
+        assert not Redemption.objects.filter(pk=redemption.pk).exists()  # cascade removed it
+        kid.refresh_from_db()
+        assert kid.points_balance == 100  # refunded, not stranded
+        assert (
+            PointTransaction.objects.filter(
+                profile=kid, type=PointTransaction.Type.REWARD_REFUNDED, amount=30, reference_id=redemption.id
+            ).count()
+            == 1
+        )
