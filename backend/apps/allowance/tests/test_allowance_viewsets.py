@@ -90,6 +90,24 @@ class TestAllowancePaymentPay:
         kid.refresh_from_db()
         assert kid.points_balance == 25  # credited once, not twice
 
+    def test_pay_double_submit_credits_once(self, admin_client, household):
+        """DATA_INTEGRITY #4 — a keyless double-tapped pay must credit once. The
+        PENDING compare-and-set (now under select_for_update) serialises the two
+        calls: the first credits and flips to PAID, the second 400s. Asserts the
+        balance and exactly one ALLOWANCE_PAID ledger row."""
+        kid = ProfileFactory(household=household, points_balance=10)
+        payment = AllowancePayment.objects.create(profile=kid, amount=40, period_label="Week 1")
+        first = admin_client.post(f"{PAYMENTS_URL}{payment.id}/pay/", {}, format="json")
+        second = admin_client.post(f"{PAYMENTS_URL}{payment.id}/pay/", {}, format="json")
+        assert first.status_code == 200
+        assert second.status_code == 400  # already PAID — guard holds
+        kid.refresh_from_db()
+        assert kid.points_balance == 50  # 10 + 40, credited once (not 90)
+        assert (
+            PointTransaction.objects.filter(profile=kid, type=PointTransaction.Type.ALLOWANCE_PAID, amount=40).count()
+            == 1
+        )
+
     def test_pay_already_paid_without_key_rejected(self, admin_client, household):
         kid = ProfileFactory(household=household, points_balance=0)
         payment = AllowancePayment.objects.create(profile=kid, amount=10, status=AllowancePayment.Status.PAID)
