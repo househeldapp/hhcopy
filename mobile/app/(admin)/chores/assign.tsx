@@ -7,12 +7,13 @@ import {
   StyleSheet,
   ViewStyle,
   BackHandler,
+  TextInput as RNTextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useChoreStore, useProfileStore } from '../../../src/stores';
+import { useChoreStore, useProfileStore, useKeyboardDoneBarHandlers } from '../../../src/stores';
 import { AssignmentGrid } from '../../../src/components/chores';
 import { ConfirmDialog, EmojiIcon, Toast } from '../../../src/components/ui';
 import { extractApiErrorMessage } from '../../../src/utils/apiErrorAlert';
@@ -79,6 +80,9 @@ export default function AssignChoresScreen() {
   // -- Local state ----------------------------------------------------------
   const [activeTab, setActiveTab] = useState<TabKey>('scheduled');
   const [sortBy, setSortBy] = useState<SortKey>('alpha');
+  // Decision 5: client-side search over the active tab's chore list.
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchBarHandlers = useKeyboardDoneBarHandlers();
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
@@ -140,6 +144,12 @@ export default function AssignChoresScreen() {
   }, [choreInstances]);
 
   const activeChores = activeTab === 'scheduled' ? scheduledChores : requestOnlyChores;
+  // Decision 5: narrow the visible list by name (assignment save logic is
+  // keyed by chore id across the full set, so filtering display is safe).
+  const choreQuery = searchQuery.trim().toLowerCase();
+  const visibleChores = choreQuery
+    ? activeChores.filter(c => c.name.toLowerCase().includes(choreQuery))
+    : activeChores;
 
   // -- Pending diff helpers -------------------------------------------------
   const changedChoreIds = useMemo(() => {
@@ -382,6 +392,32 @@ export default function AssignChoresScreen() {
         })}
       </View>
 
+      {/* Search (decision 5) */}
+      <View style={styles.searchContainer}>
+        <Ionicons name="search" size={18} color={Colors.textTertiary} />
+        <RNTextInput
+          style={styles.searchInput}
+          placeholder="Search chores…"
+          placeholderTextColor={Colors.textTertiary}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          autoCapitalize="none"
+          autoCorrect={false}
+          onFocus={searchBarHandlers.onFocus}
+          onBlur={searchBarHandlers.onBlur}
+        />
+        {searchQuery.length > 0 && (
+          <Pressable
+            onPress={() => setSearchQuery('')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+          >
+            <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
+          </Pressable>
+        )}
+      </View>
+
       {/* Sort Control */}
       <View style={styles.sortRow}>
         <Text style={styles.sortLabel}>Sort:</Text>
@@ -425,7 +461,7 @@ export default function AssignChoresScreen() {
       {activeTab === 'scheduled' ? (
         <View style={styles.gridContainer}>
           <AssignmentGrid
-            chores={activeChores}
+            chores={visibleChores}
             profiles={profiles}
             onToggleAssignment={handleToggleAssignment}
             showTimesAssigned={false}
@@ -439,14 +475,18 @@ export default function AssignChoresScreen() {
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
         >
-          {requestOnlyChores.length === 0 ? (
+          {visibleChores.length === 0 ? (
             <View style={styles.emptyState}>
               <Ionicons name="hand-left-outline" size={48} color={Colors.textTertiary} />
-              <Text style={styles.emptyTitle}>No on-request chores yet</Text>
-              <Text style={styles.emptyMessage}>Tap + New Chore to create one</Text>
+              <Text style={styles.emptyTitle}>
+                {choreQuery ? 'No matches' : 'No on-request chores yet'}
+              </Text>
+              <Text style={styles.emptyMessage}>
+                {choreQuery ? 'Try a different search.' : 'Tap + New Chore to create one'}
+              </Text>
             </View>
           ) : (
-            requestOnlyChores.map(chore => {
+            visibleChores.map(chore => {
               const count = completionCountsByChore[chore.id] ?? 0;
               const countLabel =
                 count === 0
@@ -608,6 +648,26 @@ const styles = StyleSheet.create({
   },
 
   // -- Sort control ----------------------------------------------------------
+  searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    marginHorizontal: Spacing.md,
+    marginBottom: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    height: 44,
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: 'Nunito_400Regular',
+    color: Colors.textPrimary,
+    paddingVertical: 0,
+  },
   sortRow: {
     flexDirection: 'row',
     alignItems: 'center',

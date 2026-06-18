@@ -83,19 +83,45 @@ class TestRewardViewSet:
 
 
 class TestRedemptionPurchase:
-    def test_purchase_deducts_points_and_auto_approves(self, owner_client, household):
+    def test_purchase_no_approval_auto_fulfills(self, owner_client, household):
+        """Reward Delivery re-arch (decision 2): a no-approval reward has no
+        delivery step — it's FULFILLED + delivered_at at purchase. Points
+        deduct exactly once and never move again."""
         kid = ProfileFactory(household=household, points_balance=100)
         reward = RewardFactory(household=household, user_pricing={"__all__": 30}, requires_approval=False)
         resp = owner_client.post(
             REDEMPTIONS_URL, {"reward_id": str(reward.id), "profile_id": str(kid.id)}, format="json"
         )
         assert resp.status_code == 201
-        assert resp.data["status"] == Redemption.Status.APPROVED
+        assert resp.data["status"] == Redemption.Status.FULFILLED
+        assert resp.data["delivered_at"] is not None
         kid.refresh_from_db()
         assert kid.points_balance == 70
-        assert PointTransaction.objects.filter(
-            profile=kid, type=PointTransaction.Type.REWARD_REDEEMED, amount=-30
-        ).exists()
+        # Exactly one debit, no other movement (no credit/refund on auto-fulfill).
+        assert (
+            PointTransaction.objects.filter(profile=kid, type=PointTransaction.Type.REWARD_REDEEMED, amount=-30).count()
+            == 1
+        )
+        assert PointTransaction.objects.filter(profile=kid).count() == 1
+
+    def test_scheduled_no_approval_reward_still_auto_fulfills(self, owner_client, household):
+        """Decision 3: scheduling is a delivery-step concept; on a no-approval
+        reward it's moot — the reward fulfils instantly at purchase."""
+        kid = ProfileFactory(household=household, points_balance=100)
+        reward = RewardFactory(household=household, user_pricing={"__all__": 30}, requires_approval=False)
+        resp = owner_client.post(
+            REDEMPTIONS_URL,
+            {
+                "reward_id": str(reward.id),
+                "profile_id": str(kid.id),
+                "scheduled_date": "2026-12-25",
+                "scheduled_time": "09:00",
+            },
+            format="json",
+        )
+        assert resp.status_code == 201
+        assert resp.data["status"] == Redemption.Status.FULFILLED
+        assert resp.data["delivered_at"] is not None
 
     def test_purchase_requiring_approval_is_pending_and_notifies_admins(self, owner_client, household):
         admin = ProfileFactory(household=household, admin=True)
@@ -191,6 +217,26 @@ class TestRedemptionAdminActions:
         resp = admin_client.post(f"{REDEMPTIONS_URL}{redemption.id}/approve/", {}, format="json")
         assert resp.status_code == 400
 
+    def test_deny_non_pending_rejected_no_clawback(self, admin_client, household):
+        """Guardrail: approved-is-final. Deny only works from PENDING — an
+        APPROVED redemption can't be denied (no APPROVED→DENIED clawback), and
+        no points move on the rejected attempt."""
+        kid = ProfileFactory(household=household, points_balance=40)
+        redemption = RedemptionFactory(
+            reward__household=household,
+            profile=kid,
+            status=Redemption.Status.APPROVED,
+            points_spent=30,
+        )
+        tx_before = PointTransaction.objects.filter(profile=kid).count()
+        resp = admin_client.post(f"{REDEMPTIONS_URL}{redemption.id}/deny/", {"reason": "too late"}, format="json")
+        assert resp.status_code == 400
+        redemption.refresh_from_db()
+        assert redemption.status == Redemption.Status.APPROVED  # unchanged
+        kid.refresh_from_db()
+        assert kid.points_balance == 40  # no refund
+        assert PointTransaction.objects.filter(profile=kid).count() == tx_before
+
     def test_deny_refunds_points_and_records_transaction(self, admin_client, household):
         kid = ProfileFactory(household=household, points_balance=20)
         redemption = RedemptionFactory(
@@ -254,3 +300,39 @@ class TestRedemptionAdminActions:
         resp = owner_client.post(f"{REDEMPTIONS_URL}{redemption.id}/approve/", {}, format="json")
         assert resp.status_code == 403
         assert resp.data.get("code") == "admin_token_required"
+
+
+class TestRedemptionDeliveryHistory:
+    """Reward Delivery re-arch (decision 4): the history page reuses
+    GET /redemptions/?status=fulfilled — auto-fulfilled and parent-delivered
+    rewards must appear uniformly."""
+
+    def test_fulfilled_filter_returns_auto_and_parent_delivered(self, admin_client, household):
+        kid = ProfileFactory(household=household, points_balance=100)
+        # Auto-fulfilled: a no-approval purchase.
+        no_appr = RewardFactory(household=household, user_pricing={"__all__": 10}, requires_approval=False)
+        admin_client.post(REDEMPTIONS_URL, {"reward_id": str(no_appr.id), "profile_id": str(kid.id)}, format="json")
+        # Parent-delivered: an approval reward → approve → fulfill.
+        appr = RewardFactory(household=household, user_pricing={"__all__": 10}, requires_approval=True)
+        r2 = admin_client.post(REDEMPTIONS_URL, {"reward_id": str(appr.id), "profile_id": str(kid.id)}, format="json")
+        rid = r2.data["id"]
+        admin_client.post(f"{REDEMPTIONS_URL}{rid}/approve/", {}, format="json")
+        admin_client.post(f"{REDEMPTIONS_URL}{rid}/fulfill/", {}, format="json")
+
+        resp = admin_client.get(f"{REDEMPTIONS_URL}?status=fulfilled")
+        assert resp.status_code == 200
+        rows = _rows(resp)
+        assert len(rows) == 2
+        assert all(r["status"] == Redemption.Status.FULFILLED for r in rows)
+        assert all(r["delivered_at"] is not None for r in rows)
+
+    def test_history_filterable_by_profile(self, admin_client, household):
+        kid_a = ProfileFactory(household=household, points_balance=100)
+        kid_b = ProfileFactory(household=household, points_balance=100)
+        reward = RewardFactory(household=household, user_pricing={"__all__": 10}, requires_approval=False)
+        admin_client.post(REDEMPTIONS_URL, {"reward_id": str(reward.id), "profile_id": str(kid_a.id)}, format="json")
+        admin_client.post(REDEMPTIONS_URL, {"reward_id": str(reward.id), "profile_id": str(kid_b.id)}, format="json")
+        resp = admin_client.get(f"{REDEMPTIONS_URL}?status=fulfilled&profile={kid_a.id}")
+        rows = _rows(resp)
+        assert len(rows) == 1
+        assert str(rows[0]["profile"]) == str(kid_a.id)

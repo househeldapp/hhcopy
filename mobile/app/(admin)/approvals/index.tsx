@@ -9,13 +9,19 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  TextInput as RNTextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
+import {
+  useChoreStore,
+  useRewardStore,
+  useProfileStore,
+  useKeyboardDoneBarHandlers,
+} from '../../../src/stores';
 import {
   Avatar,
   PortalSafeModal,
@@ -30,6 +36,7 @@ import { CachedImage } from '../../../src/components/ui/CachedImage';
 import { ProofPhotoViewer } from '../../../src/components/approvals/ProofPhotoViewer';
 import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
+import { isAwaitingApproval, isAwaitingDelivery } from '../../../src/utils/redemptionGroups';
 import {
   formatScheduledDateTime,
   formatScheduledIso,
@@ -59,6 +66,9 @@ const EFFORT_LABELS: Record<number, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard
 export default function ApprovalsScreen() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<Tab>('chores');
+  // Decision 5: client-side search over the active tab's pending lists.
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchBarHandlers = useKeyboardDoneBarHandlers();
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   // QA-9 #5a/#5b: proof-photo viewer state. Opened in-place over the chore
@@ -129,18 +139,31 @@ export default function ApprovalsScreen() {
     [choreInstances]
   );
 
-  const pendingRedemptions = useMemo(
-    () => redemptions.filter(r => r.status === 'pending'),
+  const pendingRedemptions = useMemo(() => redemptions.filter(isAwaitingApproval), [redemptions]);
+
+  // Reward Delivery re-arch (decision 1): "Awaiting Delivery" = every
+  // approved-but-undelivered reward (widened from the old scheduled-only
+  // group). Scheduled ones render as dated entries; non-scheduled approved
+  // ones render "ready now". They stay here until a parent marks them
+  // delivered (status → 'fulfilled'). Non-approval rewards never appear —
+  // they're auto-fulfilled at purchase.
+  const awaitingDeliveryRedemptions = useMemo(
+    () => redemptions.filter(isAwaitingDelivery),
     [redemptions]
   );
 
-  // Bryson QA-B #1: approved + scheduled redemptions stay visible here
-  // until a parent marks them delivered (status flips to 'fulfilled'),
-  // so scheduled rewards can be tracked instead of vanishing on approve.
-  const scheduledRedemptions = useMemo(
-    () => redemptions.filter(r => r.status === 'approved' && r.scheduledDate),
-    [redemptions]
-  );
+  // Decision 5: filter the rendered lists by name. Tab counts stay on the
+  // unfiltered totals (a search shouldn't change the pending badge).
+  const query = searchQuery.trim().toLowerCase();
+  const filteredPendingChores = query
+    ? pendingChores.filter(ci => ci.choreName.toLowerCase().includes(query))
+    : pendingChores;
+  const filteredPendingRedemptions = query
+    ? pendingRedemptions.filter(r => r.rewardName.toLowerCase().includes(query))
+    : pendingRedemptions;
+  const filteredAwaitingDelivery = query
+    ? awaitingDeliveryRedemptions.filter(r => r.rewardName.toLowerCase().includes(query))
+    : awaitingDeliveryRedemptions;
 
   const getProfile = (profileId: string) => profiles.find(p => p.id === profileId);
 
@@ -301,7 +324,10 @@ export default function ApprovalsScreen() {
     // (was a generic gift / emoji only) — consistent with the lists,
     // detail, and approval popup.
     const rwd = rewards.find(r => r.id === rd.rewardId);
-    const isScheduled = rd.status === 'approved';
+    // Approved rows live in "Awaiting Delivery": scheduled ones show their
+    // due date, non-scheduled ones are deliverable now. Pending rows show the
+    // purchase time.
+    const isAwaitingDelivery = rd.status === 'approved';
     return (
       <Pressable
         key={rd.id}
@@ -327,8 +353,10 @@ export default function ApprovalsScreen() {
           </Text>
           <Text style={styles.listRowSub} numberOfLines={1} ellipsizeMode="tail">
             {profile?.name ?? 'Unknown'} {'·'} {rd.pointsSpent} pts {'·'}{' '}
-            {isScheduled && rd.scheduledDate
-              ? formatScheduledDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
+            {isAwaitingDelivery
+              ? rd.scheduledDate
+                ? formatScheduledDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
+                : 'Ready now'
               : formatTime(rd.createdAt)}
           </Text>
         </View>
@@ -356,7 +384,7 @@ export default function ApprovalsScreen() {
           const count =
             tab === 'chores'
               ? pendingChores.length
-              : pendingRedemptions.length + scheduledRedemptions.length;
+              : pendingRedemptions.length + awaitingDeliveryRedemptions.length;
           const isActive = activeTab === tab;
           return (
             <Pressable
@@ -372,16 +400,42 @@ export default function ApprovalsScreen() {
         })}
       </View>
 
+      {/* Decision 5: search over the active tab's pending lists (by name). */}
+      <View style={styles.searchContainer}>
+        <Ionicons name="search" size={18} color={Colors.textTertiary} />
+        <RNTextInput
+          style={styles.searchInput}
+          placeholder={activeTab === 'chores' ? 'Search chores…' : 'Search rewards…'}
+          placeholderTextColor={Colors.textTertiary}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          autoCapitalize="none"
+          autoCorrect={false}
+          onFocus={searchBarHandlers.onFocus}
+          onBlur={searchBarHandlers.onBlur}
+        />
+        {searchQuery.length > 0 && (
+          <Pressable
+            onPress={() => setSearchQuery('')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+          >
+            <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
+          </Pressable>
+        )}
+      </View>
+
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {activeTab === 'chores' ? (
-          pendingChores.length === 0 ? (
+          filteredPendingChores.length === 0 ? (
             <EmptyState
               icon="checkmark-circle-outline"
-              title="No pending chores"
-              message="All chores have been reviewed"
+              title={query ? 'No matches' : 'No pending chores'}
+              message={query ? 'Try a different search.' : 'All chores have been reviewed'}
             />
           ) : (
-            pendingChores.map(ci => {
+            filteredPendingChores.map(ci => {
               const profile = getProfile(ci.assignedTo);
               return (
                 <Pressable
@@ -413,23 +467,40 @@ export default function ApprovalsScreen() {
               );
             })
           )
-        ) : pendingRedemptions.length === 0 && scheduledRedemptions.length === 0 ? (
-          <EmptyState
-            icon="gift-outline"
-            title="No pending rewards"
-            message="All redemptions have been reviewed"
-          />
         ) : (
-          // Bryson QA-B #1: two groups — pending requests up top, then
-          // approved-but-not-delivered scheduled rewards, which persist
-          // here until a parent marks them delivered.
+          // Rewards tab: a Delivery History link (decision 4) sits above the
+          // two live groups — pending requests, then approved-but-undelivered
+          // ("Awaiting Delivery"), which persist until a parent marks them
+          // delivered.
           <>
-            {pendingRedemptions.length > 0 && (
-              <Text style={styles.groupHeader}>Awaiting Approval</Text>
+            <Pressable
+              style={styles.historyLink}
+              onPress={() => router.push('/(admin)/rewards/delivery-history' as Href)}
+              accessibilityRole="button"
+              accessibilityLabel="Delivery history"
+            >
+              <Ionicons name="cube-outline" size={18} color={Colors.primary} />
+              <Text style={styles.historyLinkText}>Delivery History</Text>
+              <Ionicons name="chevron-forward" size={16} color={Colors.textTertiary} />
+            </Pressable>
+            {filteredPendingRedemptions.length === 0 && filteredAwaitingDelivery.length === 0 ? (
+              <EmptyState
+                icon="gift-outline"
+                title={query ? 'No matches' : 'No pending rewards'}
+                message={query ? 'Try a different search.' : 'All redemptions have been reviewed'}
+              />
+            ) : (
+              <>
+                {filteredPendingRedemptions.length > 0 && (
+                  <Text style={styles.groupHeader}>Awaiting Approval</Text>
+                )}
+                {filteredPendingRedemptions.map(rd => renderRedemptionRow(rd))}
+                {filteredAwaitingDelivery.length > 0 && (
+                  <Text style={styles.groupHeader}>Awaiting Delivery</Text>
+                )}
+                {filteredAwaitingDelivery.map(rd => renderRedemptionRow(rd))}
+              </>
             )}
-            {pendingRedemptions.map(rd => renderRedemptionRow(rd))}
-            {scheduledRedemptions.length > 0 && <Text style={styles.groupHeader}>Scheduled</Text>}
-            {scheduledRedemptions.map(rd => renderRedemptionRow(rd))}
           </>
         )}
       </ScrollView>
@@ -989,6 +1060,44 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     marginTop: Spacing.xs,
     marginBottom: Spacing.xs,
+  },
+  historyLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.sm,
+    marginBottom: Spacing.sm,
+    ...Shadows.sm,
+  },
+  searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    marginHorizontal: Spacing.md,
+    marginTop: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
+    height: 44,
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: 'Nunito_400Regular',
+    color: Colors.textPrimary,
+    paddingVertical: 0,
+  },
+  historyLinkText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Nunito_600SemiBold',
+    color: Colors.primary,
   },
 
   // List rows (chore tab)

@@ -184,7 +184,7 @@ export default function RewardShop() {
                       >
                         {reward.name}
                       </Text>
-                      {reward.requiresScheduling && (
+                      {reward.requiresApproval && reward.requiresScheduling && (
                         <Chip
                           variant="subtle"
                           size="sm"
