@@ -12,7 +12,7 @@
 import * as Notifications from 'expo-notifications';
 import * as Sentry from '@sentry/react-native';
 import { Platform } from 'react-native';
-import { registerDeviceToken } from './notifications';
+import { registerDeviceToken, deregisterDeviceToken } from './notifications';
 
 type DeviceTokenPlatform = 'ios' | 'android' | 'web';
 
@@ -110,6 +110,38 @@ export async function registerActiveProfileForPush(profileId: string): Promise<v
   }
   attemptedThisSession.add(profileId);
   await registerForPushNotificationsAsync(profileId);
+}
+
+/**
+ * Deregister this device's push token on logout (defense-in-depth for the
+ * cross-household leak). Must run while the JWT is still valid — the caller
+ * (auth.logout) invokes this before clearing tokens. Best-effort: a failure
+ * never blocks logout, and the next login re-registers regardless.
+ *
+ * Also resets the per-session dedupe set so the next account that logs in on
+ * this device re-runs registration instead of being skipped.
+ */
+export async function deregisterDevicePush(): Promise<void> {
+  attemptedThisSession.clear();
+  const platform = currentPlatform();
+  if (platform === null || platform === 'web') {
+    return;
+  }
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'granted') {
+      return;
+    }
+    const tokenResp = await Notifications.getExpoPushTokenAsync();
+    if (tokenResp.data) {
+      await deregisterDeviceToken(tokenResp.data);
+    }
+  } catch (err) {
+    Sentry.captureException(err, {
+      level: 'warning',
+      tags: { area: 'push-deregistration', platform: platform ?? 'unknown' },
+    });
+  }
 }
 
 /**

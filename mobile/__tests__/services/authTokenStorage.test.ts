@@ -18,9 +18,17 @@ jest.mock('../../src/services/adminToken', () => ({
   clearAdminToken: jest.fn(() => Promise.resolve()),
 }));
 
+// logout retires the device push token first (cross-household leak fix). Mock
+// the push collaborator so these storage tests stay focused on token handling;
+// its own behavior is covered in the push service tests.
+jest.mock('../../src/services/push', () => ({
+  deregisterDevicePush: jest.fn(() => Promise.resolve()),
+}));
+
 import { login, logout } from '../../src/services/auth';
 import { api, setTokens, clearTokens, getRefreshToken } from '../../src/services/api';
 import { clearAdminToken } from '../../src/services/adminToken';
+import { deregisterDevicePush } from '../../src/services/push';
 
 const mockedPost = api.post as jest.Mock;
 const mockedGetRefresh = getRefreshToken as jest.Mock;
@@ -64,5 +72,13 @@ describe('auth.logout', () => {
     expect(mockedPost).not.toHaveBeenCalled();
     expect(clearTokens).toHaveBeenCalled();
     expect(clearAdminToken).toHaveBeenCalled();
+  });
+
+  it('deregisters the device push token before clearing local tokens', async () => {
+    mockedGetRefresh.mockResolvedValue('ref');
+    mockedPost.mockResolvedValue({ data: {} });
+    await logout();
+    expect(deregisterDevicePush).toHaveBeenCalled();
+    expect(clearTokens).toHaveBeenCalled();
   });
 });

@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 
 from django.db import models
+from django.db.models import Q
 
 
 class DeviceToken(models.Model):
@@ -25,6 +26,14 @@ class DeviceToken(models.Model):
         db_table = "device_tokens"
         constraints = [
             models.UniqueConstraint(fields=["profile", "token"], name="unique_profile_token"),
+            # A token belongs to one device → at most one ACTIVE binding per
+            # token string across all households. Partial (active-only) so
+            # retired bindings can coexist as history (SECURITY_SWEEP #1).
+            models.UniqueConstraint(
+                fields=["token"],
+                condition=Q(is_active=True),
+                name="unique_active_token",
+            ),
         ]
 
 
