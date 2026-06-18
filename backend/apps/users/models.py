@@ -135,13 +135,21 @@ class Household(models.Model):
 
     def register_pin_failure(self) -> None:
         """Record a failed PIN verify and apply an escalating lockout once the
-        threshold is crossed. Shared by master-PIN + profile-PIN verify."""
-        self.pin_failed_attempts += 1
+        threshold is crossed. Shared by master-PIN + profile-PIN verify.
+
+        The increment is an atomic ``F()`` expression + ``refresh_from_db`` so
+        concurrent wrong-PIN requests can't each read a stale counter and clobber
+        it back to 1 — that race would let an attacker holding the household JWT
+        keep the count under threshold and dodge the lockout (SECURITY_SWEEP #3).
+        Mirrors the atomic pattern in ``HouseholdView.patch`` / allowance ``pay``.
+        """
+        type(self).objects.filter(pk=self.pk).update(pin_failed_attempts=models.F("pin_failed_attempts") + 1)
+        self.refresh_from_db(fields=["pin_failed_attempts"])
         if self.pin_failed_attempts >= PIN_FAILURE_THRESHOLD:
             over = self.pin_failed_attempts - PIN_FAILURE_THRESHOLD
             seconds = min(PIN_LOCKOUT_BASE_SECONDS * (2**over), PIN_LOCKOUT_MAX_SECONDS)
             self.pin_locked_until = timezone.now() + timedelta(seconds=seconds)
-        self.save(update_fields=["pin_failed_attempts", "pin_locked_until"])
+            type(self).objects.filter(pk=self.pk).update(pin_locked_until=self.pin_locked_until)
 
     def register_pin_success(self) -> None:
         """Clear the failure counter + lockout after a correct PIN."""

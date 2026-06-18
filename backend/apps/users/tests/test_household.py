@@ -6,6 +6,8 @@ import pytest
 
 pytestmark = pytest.mark.django_db
 
+TIMEZONE_URL = "/api/household/timezone/"
+
 
 class TestHouseholdGet:
     def test_returns_owner_household(self, auth_client, household):
@@ -32,6 +34,21 @@ class TestHouseholdPatch:
 
     def test_invalid_master_pin_rejected(self, auth_client, household):
         resp = auth_client.patch("/api/household/", {"master_pin": "99"}, format="json")
+        assert resp.status_code == 400
+
+
+class TestReportTimezone:
+    """Any authenticated member may stamp THEIR OWN household's tz (not
+    admin-gated — see ReportTimezoneView; input is still validated)."""
+
+    def test_authenticated_member_can_set_timezone(self, auth_client, household):
+        resp = auth_client.post(TIMEZONE_URL, {"timezone": "America/New_York"}, format="json")
+        assert resp.status_code == 200
+        household.refresh_from_db()
+        assert household.timezone == "America/New_York"
+
+    def test_invalid_timezone_rejected(self, auth_client, household):
+        resp = auth_client.post(TIMEZONE_URL, {"timezone": "Not/A_Zone"}, format="json")
         assert resp.status_code == 400
 
 

@@ -83,6 +83,22 @@ class TestConfirmMasterPinRecovery:
         assert household.pin_reset_attempts == 1
         assert household.check_master_pin("1234")  # unchanged
 
+    def test_same_length_wrong_token_rejected(self, api_client, household):
+        """SECURITY_SWEEP #10 — the code is compared with hmac.compare_digest
+        (constant-time). A same-length code differing only in the first byte is
+        still rejected. (Timing-constancy itself isn't unit-assertable; this
+        guards the compare's correctness.)"""
+        self._prime_token(household, token="654321")
+        resp = api_client.post(
+            "/api/household/confirm-master-pin-recovery/",
+            {"email": household.owner.email, "token": "754321", "new_pin": "4321"},
+            format="json",
+        )
+        assert resp.status_code == 400
+        household.refresh_from_db()
+        assert household.pin_reset_attempts == 1
+        assert household.check_master_pin("1234")  # unchanged
+
     def test_expired_token_rejected(self, api_client, household):
         self._prime_token(household, token="654321", expired=True)
         resp = api_client.post(
