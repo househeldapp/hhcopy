@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from apps.users.admin_token import issue_admin_token
-
 pytestmark = pytest.mark.django_db
 
 TIMEZONE_URL = "/api/household/timezone/"
@@ -40,23 +38,16 @@ class TestHouseholdPatch:
 
 
 class TestReportTimezone:
-    """SECURITY_SWEEP #9 — timezone stamp is admin-gated."""
+    """Any authenticated member may stamp THEIR OWN household's tz (not
+    admin-gated — see ReportTimezoneView; input is still validated)."""
 
-    def test_non_admin_cannot_set_timezone(self, auth_client, household):
-        resp = auth_client.post(TIMEZONE_URL, {"timezone": "America/New_York"}, format="json")
-        assert resp.status_code == 403
-
-    def test_admin_can_set_timezone(self, auth_client, household):
-        token, _ = issue_admin_token(household)
-        auth_client.credentials(HTTP_X_ADMIN_TOKEN=token)
+    def test_authenticated_member_can_set_timezone(self, auth_client, household):
         resp = auth_client.post(TIMEZONE_URL, {"timezone": "America/New_York"}, format="json")
         assert resp.status_code == 200
         household.refresh_from_db()
         assert household.timezone == "America/New_York"
 
-    def test_admin_invalid_timezone_rejected(self, auth_client, household):
-        token, _ = issue_admin_token(household)
-        auth_client.credentials(HTTP_X_ADMIN_TOKEN=token)
+    def test_invalid_timezone_rejected(self, auth_client, household):
         resp = auth_client.post(TIMEZONE_URL, {"timezone": "Not/A_Zone"}, format="json")
         assert resp.status_code == 400
 

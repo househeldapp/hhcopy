@@ -277,38 +277,22 @@ class TestNotifyHousehold:
 class TestReportTimezone:
     URL = "/api/household/timezone/"
 
-    def _admin(self, auth_client, household):
-        # Endpoint is admin-gated (SECURITY_SWEEP #9) — attach an admin token.
-        from apps.users.admin_token import issue_admin_token
-
-        token, _ = issue_admin_token(household)
-        auth_client.credentials(HTTP_X_ADMIN_TOKEN=token)
-        return auth_client
-
     def test_valid_tz_sets(self, auth_client, household):
-        client = self._admin(auth_client, household)
-        resp = client.post(self.URL, {"timezone": "America/New_York"}, format="json")
+        resp = auth_client.post(self.URL, {"timezone": "America/New_York"}, format="json")
         assert resp.status_code == 200
         household.refresh_from_db()
         assert household.timezone == "America/New_York"
 
     def test_invalid_tz_rejected(self, auth_client, household):
-        client = self._admin(auth_client, household)
-        resp = client.post(self.URL, {"timezone": "Not/AZone"}, format="json")
+        resp = auth_client.post(self.URL, {"timezone": "Not/AZone"}, format="json")
         assert resp.status_code == 400
         household.refresh_from_db()
         assert household.timezone == "UTC"
 
     def test_missing_field_rejected(self, auth_client, household):
-        client = self._admin(auth_client, household)
-        resp = client.post(self.URL, {}, format="json")
+        resp = auth_client.post(self.URL, {}, format="json")
         assert resp.status_code == 400
 
     def test_requires_auth(self, api_client):
         resp = api_client.post(self.URL, {"timezone": "UTC"}, format="json")
         assert resp.status_code in (401, 403)
-
-    def test_non_admin_forbidden(self, auth_client, household):
-        # Owner JWT without an admin token can no longer stamp tz.
-        resp = auth_client.post(self.URL, {"timezone": "UTC"}, format="json")
-        assert resp.status_code == 403

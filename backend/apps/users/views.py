@@ -196,20 +196,15 @@ class ReportTimezoneView(APIView):
     household-level, last-write-wins (admin's device is effectively
     authoritative). Idempotent and cheap — safe to call every launch.
 
-    Admin-gated (SECURITY_SWEEP #9): only an admin session (X-Admin-Token) may
-    stamp the household tz, so a kid on a shared device can't shift the
-    notification send-window. The mobile client already attaches the admin token
-    when present and swallows errors on the best-effort launch call, so non-admin
-    sessions simply no-op (the design is self-healing — the parent's device
-    re-stamps on the next admin action).
+    Any authenticated member may stamp THEIR OWN household's tz (it's already
+    hard-scoped to ``owner=request.user`` — no IDOR). Intentionally NOT
+    admin-gated: this feature exists to keep notification timing correct, and
+    admin-gating would leave a web-mostly parent's (or kid-opens-first)
+    household on UTC until a parent next opens mobile (SECURITY_SWEEP #9 was a
+    self-healing note, not a vulnerability).
     """
 
     permission_classes = [IsAuthenticated]
-
-    def get_permissions(self):
-        from .permissions import IsAdminProfile
-
-        return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
 
     def post(self, request: Request) -> Response:
         from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
