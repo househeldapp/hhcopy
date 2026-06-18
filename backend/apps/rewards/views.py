@@ -214,7 +214,13 @@ class RedemptionViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def approve(self, request: Request, pk=None) -> Response:
-        redemption = self.get_object()
+        # Lock + re-read so the PENDING→APPROVED flip is a true compare-and-set
+        # (DATA_INTEGRITY #1/#2). A bare get_object() read lets two concurrent
+        # admin actions both observe PENDING and both commit — and because deny
+        # (which *does* move points) shares the same unlocked shape, an approve
+        # racing a deny can leave the kid APPROVED *and* refunded. Mirrors the
+        # lock fulfill()/create() already take.
+        redemption = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
         if redemption.status != Redemption.Status.PENDING:
             raise ValidationError("Only pending redemptions can be approved.")
         approver_id = request.data.get("approver_profile_id")
@@ -243,7 +249,13 @@ class RedemptionViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def deny(self, request: Request, pk=None) -> Response:
-        redemption = self.get_object()
+        # Lock + re-read so the PENDING check and the refund are atomic
+        # (DATA_INTEGRITY #1). Reward refunds have no DB uniqueness backstop, so
+        # without the lock two concurrent denies (a double-tap / retry) both
+        # pass the status guard and both apply the additive F() refund —
+        # minting spendable points from a single spend. The lock serialises
+        # them: the loser re-reads the now-DENIED row and gets a clean 400.
+        redemption = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
         if redemption.status != Redemption.Status.PENDING:
             raise ValidationError("Only pending redemptions can be denied.")
         serializer = DenyRedemptionSerializer(data=request.data)

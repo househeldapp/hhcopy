@@ -99,7 +99,14 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def pay(self, request: Request, pk=None) -> Response:
-        payment = self.get_object()
+        # Lock + re-read so the idempotency/status check and the credit are
+        # atomic (DATA_INTEGRITY #4). Without the lock two concurrent pays both
+        # observe PENDING and both credit: with an idempotency key the second
+        # ledger insert trips unique_point_transaction_idempotency_key and 500s,
+        # and a keyless pair double-credits outright. The lock serialises them —
+        # the loser re-reads the committed row and returns the idempotent state
+        # (key match) or a clean 400. Mirrors rewards.create()/fulfill().
+        payment = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
         # Idempotency: client retries on flaky networks send the same key.
         # If the stored key matches, return the current state regardless of
         # status — that's the whole point of idempotency keys.

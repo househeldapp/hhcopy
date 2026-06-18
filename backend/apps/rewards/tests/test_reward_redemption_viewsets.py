@@ -280,6 +280,52 @@ class TestRedemptionAdminActions:
             profile=kid, type=PointTransaction.Type.REWARD_REFUNDED, amount=30
         ).exists()
 
+    def test_deny_twice_refunds_exactly_once(self, admin_client, household):
+        """DATA_INTEGRITY #1 — reward refunds have no DB uniqueness backstop, so
+        the PENDING compare-and-set (now under select_for_update) is the only
+        guard against a double-tapped deny minting points. A second deny must
+        400 with no second refund and exactly one REWARD_REFUNDED ledger row."""
+        kid = ProfileFactory(household=household, points_balance=20)
+        redemption = RedemptionFactory(
+            reward__household=household,
+            profile=kid,
+            status=Redemption.Status.PENDING,
+            points_spent=30,
+        )
+        first = admin_client.post(f"{REDEMPTIONS_URL}{redemption.id}/deny/", {"reason": "no"}, format="json")
+        second = admin_client.post(f"{REDEMPTIONS_URL}{redemption.id}/deny/", {"reason": "no"}, format="json")
+        assert first.status_code == 200
+        assert second.status_code == 400  # already DENIED — guard holds
+        redemption.refresh_from_db()
+        assert redemption.status == Redemption.Status.DENIED
+        kid.refresh_from_db()
+        assert kid.points_balance == 50  # 20 + 30, refunded once (not 80)
+        assert (
+            PointTransaction.objects.filter(profile=kid, type=PointTransaction.Type.REWARD_REFUNDED, amount=30).count()
+            == 1
+        )
+
+    def test_approve_then_deny_cannot_both_keep_and_refund(self, admin_client, household):
+        """DATA_INTEGRITY #2 — an approve racing a deny must not leave the kid
+        APPROVED (entitled to the reward) *and* refunded. Once APPROVED, deny is
+        a no-op 400: no points move, no REWARD_REFUNDED row, status stays final."""
+        kid = ProfileFactory(household=household, points_balance=0)
+        redemption = RedemptionFactory(
+            reward__household=household,
+            profile=kid,
+            status=Redemption.Status.PENDING,
+            points_spent=30,
+        )
+        approve = admin_client.post(f"{REDEMPTIONS_URL}{redemption.id}/approve/", {}, format="json")
+        deny = admin_client.post(f"{REDEMPTIONS_URL}{redemption.id}/deny/", {"reason": "late"}, format="json")
+        assert approve.status_code == 200
+        assert deny.status_code == 400  # approved-is-final — no clawback
+        redemption.refresh_from_db()
+        assert redemption.status == Redemption.Status.APPROVED
+        kid.refresh_from_db()
+        assert kid.points_balance == 0  # no refund — kid keeps the reward, not the points
+        assert not PointTransaction.objects.filter(profile=kid, type=PointTransaction.Type.REWARD_REFUNDED).exists()
+
     def test_fulfill_approved_redemption(self, admin_client, household):
         redemption = RedemptionFactory(reward__household=household, status=Redemption.Status.APPROVED)
         resp = admin_client.post(f"{REDEMPTIONS_URL}{redemption.id}/fulfill/", {}, format="json")
