@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 from django.core.management.base import BaseCommand
 
 from apps.chores.models import Chore, ChoreInstance
+from apps.scheduling.observability import scheduled_job
 from apps.scheduling.recurrence import js_weekday, matches_custom_rules, matches_monthly_days
 
 # recurrence_days use the JS getDay() convention (Sun=0 … Sat=6) — the mobile
@@ -93,47 +94,48 @@ class Command(BaseCommand):
     # independently via get_or_create (autocommit) so a per-row race resolves to
     # "already exists" without aborting anyone else's instances.
     def handle(self, *args, **options) -> None:
-        start_date: date = (
-            datetime.strptime(options["date"], "%Y-%m-%d").date() if options.get("date") else date.today()
-        )
-        days: int = max(1, int(options["days"]))
+        with scheduled_job(self, heartbeat_env="HEALTHCHECK_URL_GENERATE_INSTANCES"):
+            start_date: date = (
+                datetime.strptime(options["date"], "%Y-%m-%d").date() if options.get("date") else date.today()
+            )
+            days: int = max(1, int(options["days"]))
 
-        created_count = 0
-        skipped_count = 0
+            created_count = 0
+            skipped_count = 0
 
-        for day_offset in range(days):
-            target = start_date + timedelta(days=day_offset)
+            for day_offset in range(days):
+                target = start_date + timedelta(days=day_offset)
 
-            for chore in Chore.objects.filter(
-                is_active=True,
-                schedule_type=Chore.ScheduleType.RECURRING,
-            ).prefetch_related("assignments__profile"):
-                if not should_generate_for_date(chore, target):
-                    continue
-
-                for assignment in chore.assignments.all():
-                    profile = assignment.profile
-                    if not profile.is_active:
+                for chore in Chore.objects.filter(
+                    is_active=True,
+                    schedule_type=Chore.ScheduleType.RECURRING,
+                ).prefetch_related("assignments__profile"):
+                    if not should_generate_for_date(chore, target):
                         continue
-                    # Idempotency via the DB unique constraint, not a check-
-                    # then-act: get_or_create resolves a concurrent insert (an
-                    # overlapping Scheduler run) to the existing row instead of
-                    # raising IntegrityError. Each call is its own autocommit
-                    # unit — no batch-wide rollback.
-                    _, created = ChoreInstance.objects.get_or_create(
-                        chore=chore,
-                        assigned_to=profile,
-                        due_date=target,
-                        defaults={
-                            "due_time": chore.complete_by_time,
-                            "status": ChoreInstance.Status.INCOMPLETE,
-                        },
-                    )
-                    if created:
-                        created_count += 1
-                    else:
-                        skipped_count += 1
 
-        self.stdout.write(
-            self.style.SUCCESS(f"Generated {created_count} new instance(s), skipped {skipped_count} existing.")
-        )
+                    for assignment in chore.assignments.all():
+                        profile = assignment.profile
+                        if not profile.is_active:
+                            continue
+                        # Idempotency via the DB unique constraint, not a check-
+                        # then-act: get_or_create resolves a concurrent insert (an
+                        # overlapping Scheduler run) to the existing row instead of
+                        # raising IntegrityError. Each call is its own autocommit
+                        # unit — no batch-wide rollback.
+                        _, created = ChoreInstance.objects.get_or_create(
+                            chore=chore,
+                            assigned_to=profile,
+                            due_date=target,
+                            defaults={
+                                "due_time": chore.complete_by_time,
+                                "status": ChoreInstance.Status.INCOMPLETE,
+                            },
+                        )
+                        if created:
+                            created_count += 1
+                        else:
+                            skipped_count += 1
+
+            self.stdout.write(
+                self.style.SUCCESS(f"Generated {created_count} new instance(s), skipped {skipped_count} existing.")
+            )
