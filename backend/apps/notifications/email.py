@@ -76,7 +76,11 @@ def send_branded_email(
     try:
         sent = message.send(fail_silently=False)
     except Exception as exc:
-        logger.exception("Failed to send email %s to %s", template_base, recipient_list)
+        # Log a recipient COUNT, never the addresses — recipient_list holds
+        # parent email addresses (PII) and this message reaches stderr/Heroku
+        # logs and (via the LoggingIntegration) Sentry's logentry, which the
+        # PII scrub cannot field-match inside a formatted string.
+        logger.exception("Failed to send email %s to %d recipient(s)", template_base, len(recipient_list))
         sentry_sdk.capture_exception(exc)
         return False
 

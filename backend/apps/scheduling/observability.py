@@ -65,7 +65,12 @@ def scheduled_job(command: BaseCommand, *, heartbeat_env: str) -> Iterator[None]
     try:
         yield
     except Exception as exc:
-        command.stderr.write(command.style.ERROR(f"{type(command).__module__} failed: {exc!r}"))
+        # stderr goes to Heroku logs. Write only the exception CLASS, not its
+        # repr/message — an IntegrityError/ValidationError message can embed a
+        # model value (e.g. a child's name), which we must not log. The full
+        # exception still reaches Sentry via capture_exception below, where the
+        # scrub layer applies.
+        command.stderr.write(command.style.ERROR(f"{type(command).__module__} failed: {type(exc).__name__}"))
         sentry_sdk.capture_exception(exc)
         raise
     ping_heartbeat(heartbeat_env)

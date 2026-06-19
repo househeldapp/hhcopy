@@ -1,0 +1,32 @@
+# Dependabot config — automated dependency-update PRs (Vuln sweep #2).
+# Backstops the manual sweep: surfaces new advisories as grouped PRs going
+# forward. Two ecosystems matching the repo layout.
+#
+# Note: backend uses uv (uv.lock is the source of truth for pins), so the
+# Python ecosystem is "uv" — the "pip" ecosystem reads pyproject.toml but would
+# not update uv.lock, leaving the real pins stale.
+version: 2
+updates:
+  - package-ecosystem: "uv"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+    groups:
+      backend-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "npm"
+    directory: "/mobile"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+    groups:
+      mobile-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"

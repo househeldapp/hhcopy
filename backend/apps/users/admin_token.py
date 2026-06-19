@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta
+from typing import cast
 
 import jwt
 from django.conf import settings
@@ -41,6 +42,22 @@ from django.utils import timezone
 ADMIN_TOKEN_TTL = timedelta(hours=24)
 
 ADMIN_TOKEN_SCOPE = "admin"  # noqa: S105 — token scope label, not a credential
+
+
+def _admin_token_key() -> str:
+    """Key used to sign + verify admin context tokens.
+
+    Reads ``SIMPLE_JWT["SIGNING_KEY"]`` — the same key simplejwt uses for the
+    auth JWTs — rather than ``SECRET_KEY`` directly. That key defaults to
+    ``SECRET_KEY`` (see config/settings/base.py), so there is **no behavior
+    change today**; but the moment an operator sets a distinct
+    ``JWT_SIGNING_KEY`` to harden against a ``SECRET_KEY`` leak (S1 audit #17),
+    the admin token — the master-PIN-gated privilege-elevation credential — is
+    protected by the same isolation instead of remaining forgeable from
+    ``SECRET_KEY`` alone. Read lazily (at call time) so settings overrides in
+    tests take effect.
+    """
+    return cast(str, settings.SIMPLE_JWT["SIGNING_KEY"])
 
 
 def issue_admin_token(household) -> tuple[str, datetime]:
@@ -64,7 +81,7 @@ def issue_admin_token(household) -> tuple[str, datetime]:
         "exp": int(exp.timestamp()),
         "iat": int(now.timestamp()),
     }
-    token = jwt.encode(payload, settings.SECRET_KEY, algorithm="HS256")
+    token = jwt.encode(payload, _admin_token_key(), algorithm="HS256")
     return token, exp
 
 
@@ -87,7 +104,7 @@ def verify_admin_token(token: str | None, request_user_id: str | uuid.UUID, hous
     if not token:
         raise AdminTokenInvalidError("Admin token required.")
     try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
+        payload = jwt.decode(token, _admin_token_key(), algorithms=["HS256"])
     except jwt.ExpiredSignatureError as exc:
         raise AdminTokenInvalidError("Admin token expired.") from exc
     except jwt.InvalidTokenError as exc:

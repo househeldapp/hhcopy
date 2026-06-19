@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from django.contrib.auth.hashers import make_password
+from django.utils import timezone
 
 from apps.users.admin_token import issue_admin_token
 from apps.users.models import Profile
@@ -77,6 +80,52 @@ class TestProfileWritesAdminGated:
         resp = client.delete(f"/api/profiles/{admin.id}/")
         assert resp.status_code == 403  # PermissionDenied — last admin guard
         assert Profile.objects.filter(pk=admin.id).exists()
+
+
+class TestCoppaConsentInheritance:
+    """Vuln PR-1 #4: in a VPC-verified household, a newly-added under-13 member
+    inherits COPPA consent in the same create request.
+
+    Regression for a property-called-as-method bug: ``perform_create`` invoked
+    ``profile.is_under_13()`` but ``is_under_13`` is a ``@property``, so the call
+    raised ``TypeError`` → 500. Because the profile is saved *before* that block,
+    the child persisted with ``coppa_consent_given=False`` inside a verified
+    household — the opposite of the intended inheritance.
+    """
+
+    def _verify_household(self, household):
+        household.coppa_consent_at = timezone.now()
+        household.save(update_fields=["coppa_consent_at"])
+
+    def test_second_under_13_child_inherits_consent(self, api_client, household):
+        self._verify_household(household)
+        client = _admin_client(api_client, household)
+        dob = date(date.today().year - 5, 1, 1)  # ~5 years old → under 13
+        resp = client.post(
+            "/api/profiles/",
+            {"name": "Second Kid", "role": "member", "date_of_birth": dob.isoformat()},
+            format="json",
+        )
+        assert resp.status_code == 201, resp.content
+        created = Profile.objects.get(id=resp.json()["id"])
+        assert created.coppa_consent_given is True
+        assert created.coppa_verification_ref == "household_inherited"
+        assert created.coppa_verification_method == Profile.VerificationMethod.STRIPE_CHARGE
+
+    def test_over_13_member_does_not_inherit(self, api_client, household):
+        # The is_under_13 branch must still gate correctly: a 13+ member added to
+        # a verified household does NOT auto-inherit consent.
+        self._verify_household(household)
+        client = _admin_client(api_client, household)
+        dob = date(date.today().year - 20, 1, 1)  # adult → not under 13
+        resp = client.post(
+            "/api/profiles/",
+            {"name": "Teen", "role": "member", "date_of_birth": dob.isoformat()},
+            format="json",
+        )
+        assert resp.status_code == 201, resp.content
+        created = Profile.objects.get(id=resp.json()["id"])
+        assert created.coppa_consent_given is False
 
 
 class TestProfileDeleteRoutesThroughCompliance:

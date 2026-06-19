@@ -55,7 +55,11 @@ class TestScheduledJob:
             raise boom
         assert captured == [boom]  # reported to Sentry
         assert pinged == []  # success heartbeat must NOT fire on failure
-        assert "boom" in buf.getvalue()  # error written to stderr
+        # Vuln PR-1 #6: stderr logs the exception CLASS, not its message — an
+        # exception message can carry a model value (e.g. a child's name). Full
+        # detail still reaches Sentry via capture_exception above.
+        assert "RuntimeError" in buf.getvalue()
+        assert "boom" not in buf.getvalue()
 
     def test_capture_exception_is_noop_when_sentry_unconfigured(self):
         # No monkeypatch of capture_exception — the REAL sentry_sdk runs. Under
@@ -64,7 +68,9 @@ class TestScheduledJob:
         cmd, buf = _command()
         with pytest.raises(ValueError, match="real error"), scheduled_job(cmd, heartbeat_env="UNSET_HEARTBEAT_ENV_VAR"):
             raise ValueError("real error")
-        assert "real error" in buf.getvalue()
+        # PII-safe stderr (Vuln PR-1 #6): exception class only, not the message.
+        assert "ValueError" in buf.getvalue()
+        assert "real error" not in buf.getvalue()
 
 
 class TestPingHeartbeat:
