@@ -91,4 +91,27 @@ def scrub_event(event: Event, hint: Hint) -> Event | None:  # noqa: ARG001
     contexts = event.get("contexts")
     if isinstance(contexts, dict):
         _scrub_dict(contexts, SENSITIVE_FIELDS)
+
+    # logentry carries logging.* records promoted to Sentry events (the
+    # LoggingIntegration). Scrub its structured params — a `%`-mapping or an
+    # `extra=` dict can hold a sensitive field by name. (A formatted message
+    # string can't be field-matched; callsites must not interpolate PII into
+    # the format string — see notifications/email.py.)
+    logentry = event.get("logentry")
+    if isinstance(logentry, dict):
+        _scrub_dict(logentry, SENSITIVE_FIELDS)
+
+    # exception values carry per-frame local variables (stacktrace.frames[].vars)
+    # and mechanism data. A frame local named `pin`/`password`/`name`/`token`
+    # would otherwise ship its value to Sentry untouched — this is the richest
+    # uncovered PII vector. (The free-text exception `value` string can't be
+    # field-matched; observability/scheduled_job logs the exception class only.)
+    exception = event.get("exception")
+    if isinstance(exception, dict):
+        values = exception.get("values")
+        if isinstance(values, list):
+            for value in values:
+                if isinstance(value, dict):
+                    _scrub_dict(value, SENSITIVE_FIELDS)
+
     return event

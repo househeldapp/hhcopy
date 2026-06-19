@@ -404,7 +404,7 @@ class ProfileViewSet(viewsets.ModelViewSet):
             household.coppa_consent_at
             and profile.role == Profile.Role.MEMBER
             and not profile.coppa_consent_given
-            and profile.is_under_13()
+            and profile.is_under_13
         ):
             from django.utils import timezone as djtz
 
