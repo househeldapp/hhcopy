@@ -1,9 +1,11 @@
 """Daily Check-In — morning summary of each profile's chores due today.
 
 Runs HOURLY (Heroku Scheduler). For each household it computes the local hour
-and only sends when that hour equals the configured send-hour (default 8am
-household-local), so every household gets its check-in in its own morning.
-Per-profile dedupe key makes the hourly re-runs safe (once/profile/day).
+and sends once the local hour is at-or-past the configured send-hour (default
+8am household-local), so every household gets its check-in in its own morning.
+The per-profile dedupe key collapses the hourly re-runs to once/profile/day —
+so a drifted or skipped cron tick self-heals on the next run instead of
+dropping the whole day (a strict `== send_hour` gate dropped it entirely).
 
 Routing: every active profile (parents + kids), each personalised to THEIR
 own due-today count — fires even at 0 ("no chores"), per Bryson's copy.
@@ -33,7 +35,10 @@ class Command(BaseCommand):
         sent = 0
         for household in Household.objects.prefetch_related("profiles"):
             now = household_now(household)
-            if now.hour != send_hour:
+            # Fire on the first hourly run at-or-after the local send-hour; the
+            # per-profile/day dedupe key (below) makes the later runs no-ops, so
+            # a missed/late tick at exactly send_hour still delivers that day.
+            if now.hour < send_hour:
                 continue
             local_today = now.date()
             for profile in household.profiles.all():

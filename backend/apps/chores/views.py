@@ -438,11 +438,12 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "patch", "delete", "head", "options", "post"]
 
-    # Actions kids legitimately perform on their own instances:
-    # complete (their assigned chore), unmark/mark_incomplete (their own
-    # mistake), redo (after rejection). Approve/reject/cancel/accept-
-    # request/decline-request and the implicit update/destroy paths are
-    # admin-only.
+    # Kids legitimately complete their own assigned chores. The corrective
+    # transitions — mark_incomplete/unmark (undo a completion) and redo (after
+    # rejection) — are PARENT actions: DATA_INTEGRITY #7 found them un-gated,
+    # letting any household member self-promote a PENDING_REQUEST past the
+    # parent-acceptance gate. Approve/reject/cancel/accept-request/
+    # decline-request and the implicit update/destroy paths are admin-only too.
     _ADMIN_ACTIONS = {
         "update",
         "partial_update",
@@ -452,6 +453,11 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         "cancel",
         "accept_request",
         "decline_request",
+        # DATA_INTEGRITY #7: corrective parent actions — admin-gated so a kid
+        # can't bypass parent acceptance or reopen a finalized instance.
+        "mark_incomplete",
+        "unmark",
+        "redo",
         # PR-CATCHUP: bulk completion bypasses photo/checklist proof — the
         # parent's authority is the substitute, so the parent's token is
         # required.
@@ -652,6 +658,16 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def redo(self, request: Request, pk=None) -> Response:
         instance = self.get_object()
+        # DATA_INTEGRITY #7: redo resets a REJECTED instance back to INCOMPLETE
+        # (its documented purpose). It must NOT reopen an APPROVED, already-
+        # credited instance — unlike mark_incomplete it clears no credit fields,
+        # so reopening would leave a stuck row with stale approved_at/xp_awarded
+        # that a re-complete then trips the once-per-instance constraint on.
+        # Approved-is-final: corrections go through a manual points adjustment.
+        if instance.status == ChoreInstance.Status.APPROVED:
+            raise ValidationError(
+                "Approved chores are final. Use a manual points adjustment to correct a mistaken approval."
+            )
         instance.status = ChoreInstance.Status.INCOMPLETE
         instance.rejection_feedback = ""
         instance.save()

@@ -89,24 +89,38 @@ class TestDailyCheckin:
         self._run(hh, datetime(2026, 6, 16, 8, 0, tzinfo=UTC))
         assert Notification.objects.get(profile=kid).body == "Sam - You have no chores due today."
 
-    def test_off_hour_does_not_fire(self):
+    def test_before_send_hour_does_not_fire(self):
+        # DATA_INTEGRITY #5: the gate is now `local hour >= send_hour`, so only
+        # the pre-morning hours skip. 07:00 (< 8) must not fire.
         hh = HouseholdFactory(timezone="UTC")
         kid = ProfileFactory(household=hh, name="Sam")
-        self._run(hh, datetime(2026, 6, 16, 9, 0, tzinfo=UTC))  # 9am, not 8
+        self._run(hh, datetime(2026, 6, 16, 7, 0, tzinfo=UTC))  # 7am, before 8
         assert not Notification.objects.filter(profile=kid).exists()
 
+    def test_late_tick_after_send_hour_still_fires(self):
+        """DATA_INTEGRITY #5 self-heal: if the 08:00 cron tick is missed/drifts,
+        the next hourly run at-or-after the send-hour still delivers that day
+        (the strict `== 8` gate dropped it entirely)."""
+        hh = HouseholdFactory(timezone="UTC")
+        kid = ProfileFactory(household=hh, name="Sam")
+        self._run(hh, datetime(2026, 6, 16, 9, 0, tzinfo=UTC))  # 9am, 8am tick missed
+        assert Notification.objects.filter(profile=kid, type=Notification.Type.DAILY_OVERVIEW).count() == 1
+
     def test_dedupe_once_per_day(self):
+        # With the >= gate every hour from 8am on would fire; the per-day dedupe
+        # key collapses them to one — including across different hours.
         hh = HouseholdFactory(timezone="UTC")
         kid = ProfileFactory(household=hh, name="Sam")
         self._run(hh, datetime(2026, 6, 16, 8, 0, tzinfo=UTC))
-        self._run(hh, datetime(2026, 6, 16, 8, 0, tzinfo=UTC))  # re-run same hour
+        self._run(hh, datetime(2026, 6, 16, 9, 0, tzinfo=UTC))  # later same-day tick
         assert Notification.objects.filter(profile=kid, type=Notification.Type.DAILY_OVERVIEW).count() == 1
 
     def test_local_morning_gate_non_utc(self):
-        """A New York household fires at 12:00 UTC (08:00 EDT), not 13:00 UTC."""
+        """A New York household skips before its local 08:00 and fires at/after
+        it: 07:00 EDT (11:00 UTC) skips, 08:00 EDT (12:00 UTC) fires."""
         hh = HouseholdFactory(timezone="America/New_York")
         kid = ProfileFactory(household=hh, name="Sam")
-        self._run(hh, datetime(2026, 6, 16, 13, 0, tzinfo=UTC))  # 09:00 EDT — skip
+        self._run(hh, datetime(2026, 6, 16, 11, 0, tzinfo=UTC))  # 07:00 EDT — skip
         assert not Notification.objects.filter(profile=kid).exists()
         self._run(hh, datetime(2026, 6, 16, 12, 0, tzinfo=UTC))  # 08:00 EDT — fire
         assert Notification.objects.filter(profile=kid).exists()

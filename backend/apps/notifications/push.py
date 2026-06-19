@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 _PUSH_PLATFORMS = (DeviceToken.Platform.IOS, DeviceToken.Platform.ANDROID)
 
 
-def send_expo_push(notification: Notification) -> None:
+def send_expo_push(notification: Notification) -> bool:
     """Send a push for `notification` to every active token for its profile.
 
     Idempotent at the token level: if the same notification fans out twice
@@ -41,6 +41,14 @@ def send_expo_push(notification: Notification) -> None:
     enough; otherwise the user may see two banners. Combined with the
     in-app `Notification.dedupe_key` constraint at the row level, the
     cumulative duplicate exposure is low.
+
+    Returns False only when the Expo publish call itself fails (network
+    blip / outage / credential misconfig) — the transient case the caller
+    can retry. Returns True when the batch was published (per-ticket errors
+    are handled inline and don't count as a transport failure) or there was
+    nothing to send (no active push tokens). See notify() (services.py) for
+    how the return value gates the dedupe row so a transient failure retries
+    instead of permanently suppressing delivery.
     """
     tokens: list[dict[str, Any]] = [
         dict(row)
@@ -51,7 +59,7 @@ def send_expo_push(notification: Notification) -> None:
         ).values("id", "token")
     ]
     if not tokens:
-        return
+        return True
 
     payload = {"notification_id": str(notification.id), **(notification.data or {})}
 
@@ -78,15 +86,16 @@ def send_expo_push(notification: Notification) -> None:
         valid_tokens.append(row)
 
     if not messages:
-        return
+        return True
 
     try:
         tickets: list[PushTicket] = PushClient().publish_multiple(messages)
     except Exception as exc:
         # Network blip, Expo outage, credential misconfig — everything
-        # belongs in Sentry, none of it should propagate.
+        # belongs in Sentry, none of it should propagate. Signal failure so
+        # the caller can leave the notification un-deduped and retry.
         sentry_sdk.capture_exception(exc)
-        return
+        return False
 
     # Walk tickets in order; publish_multiple preserves request order.
     for row, ticket in zip(valid_tokens, tickets, strict=False):
@@ -99,3 +108,4 @@ def send_expo_push(notification: Notification) -> None:
             # the offender but don't deactivate — the next attempt may
             # succeed once the upstream issue clears.
             sentry_sdk.capture_exception(exc)
+    return True

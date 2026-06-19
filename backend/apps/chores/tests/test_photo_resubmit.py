@@ -16,7 +16,8 @@ import pytest
 
 from apps.chores.photo_storage import normalize_photo_ref
 from apps.chores.serializers import ChoreInstanceSerializer
-from factories import ChoreFactory, ChoreInstanceFactory, ProfileFactory
+from apps.users.admin_token import issue_admin_token
+from factories import ChoreFactory, ChoreInstanceFactory, HouseholdSubscriptionFactory, ProfileFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -86,7 +87,11 @@ class TestRecompleteAfterUnmark:
         signed = ChoreInstanceSerializer(inst).data["photos"]
         assert signed == [f"https://signed/{key}?sig=xyz"]
 
-        # 3) Unmark.
+        # 3) Unmark. mark-incomplete is admin-gated (#7) — attach the parent's
+        #    admin token (the mobile api layer re-prompts for the PIN here).
+        HouseholdSubscriptionFactory(household=household, active=True)
+        token, _ = issue_admin_token(household)
+        owner_client.credentials(HTTP_X_ADMIN_TOKEN=token)
         assert (
             owner_client.post(f"/api/chores/instances/{inst.id}/mark-incomplete/", {}, format="json").status_code == 200
         )

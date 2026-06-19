@@ -35,6 +35,19 @@ def _instance(household, *, requires_approval=True, requires_photo=False, reward
     return ChoreInstanceFactory(chore=chore, assigned_to=profile)
 
 
+def _attach_admin(client, household):
+    """Attach a valid admin token + active entitlement. The corrective
+    transitions mark_incomplete/unmark/redo joined _ADMIN_ACTIONS in
+    DATA_INTEGRITY #7 (they were a parent-acceptance bypass), so they now
+    require the parent's admin token like approve/reject."""
+    from factories import HouseholdSubscriptionFactory
+
+    HouseholdSubscriptionFactory(household=household, active=True)
+    token, _ = issue_admin_token(household)
+    client.credentials(HTTP_X_ADMIN_TOKEN=token)
+    return client
+
+
 # Push notifications hit the network; silence them across the module.
 @pytest.fixture(autouse=True)
 def _no_push():
@@ -153,6 +166,7 @@ class TestApproveRejectRedo:
 
     def test_redo_resets_to_incomplete(self, owner_client, household):
         inst = self._awaiting(household)
+        self._admin(owner_client, household)
         owner_client.post(f"/api/chores/instances/{inst.id}/reject/", {"feedback": "x"}, format="json")
         resp = owner_client.post(f"/api/chores/instances/{inst.id}/redo/", {}, format="json")
         assert resp.status_code == 200
@@ -162,11 +176,47 @@ class TestApproveRejectRedo:
 
     def test_mark_incomplete_clears_completion(self, owner_client, household):
         inst = self._awaiting(household)
+        self._admin(owner_client, household)
         resp = owner_client.post(f"/api/chores/instances/{inst.id}/mark-incomplete/", {}, format="json")
         assert resp.status_code == 200
         inst.refresh_from_db()
         assert inst.status == ChoreInstance.Status.INCOMPLETE
         assert inst.completed_at is None
+
+    def test_redo_cannot_reopen_approved(self, owner_client, household):
+        """DATA_INTEGRITY #7 — redo must not reopen a credited APPROVED instance
+        into a stuck row (status incomplete with stale approved_at/xp_awarded).
+        Approved-is-final: redo 400s, status + credit stay put."""
+        inst = _instance(household, requires_approval=False, reward_points=10)
+        owner_client.post(
+            f"/api/chores/instances/{inst.id}/complete/",
+            {"checklist_completed": {}, "photos": []},
+            format="json",
+        )  # auto-approves (no approval required) → APPROVED + credited
+        inst.refresh_from_db()
+        assert inst.status == ChoreInstance.Status.APPROVED
+        self._admin(owner_client, household)
+        resp = owner_client.post(f"/api/chores/instances/{inst.id}/redo/", {}, format="json")
+        assert resp.status_code == 400
+        inst.refresh_from_db()
+        assert inst.status == ChoreInstance.Status.APPROVED
+        assert Profile.objects.get(pk=inst.assigned_to_id).points_balance == 10
+
+    def test_redo_requires_admin_token(self, owner_client, household):
+        """DATA_INTEGRITY #7 — redo is a parent action; a bare (kid) JWT with no
+        admin token is rejected, closing the parent-acceptance bypass."""
+        inst = self._awaiting(household)
+        resp = owner_client.post(f"/api/chores/instances/{inst.id}/redo/", {}, format="json")
+        assert resp.status_code == 403
+        assert resp.data.get("code") == "admin_token_required"
+
+    def test_mark_incomplete_requires_admin_token(self, owner_client, household):
+        """DATA_INTEGRITY #7 — mark-incomplete/unmark joined the admin set; a
+        bare JWT can no longer self-promote a PENDING_REQUEST past acceptance."""
+        inst = self._awaiting(household)
+        resp = owner_client.post(f"/api/chores/instances/{inst.id}/mark-incomplete/", {}, format="json")
+        assert resp.status_code == 403
+        assert resp.data.get("code") == "admin_token_required"
 
 
 class TestCompleteStatusGuard:
@@ -252,6 +302,7 @@ class TestCompleteStatusGuard:
             {"checklist_completed": {}, "photos": []},
             format="json",
         )
+        _attach_admin(owner_client, household)  # unmark is admin-gated (#7)
         owner_client.post(f"/api/chores/instances/{inst.id}/unmark/", {}, format="json")
         resp = owner_client.post(
             f"/api/chores/instances/{inst.id}/complete/",
@@ -331,6 +382,7 @@ class TestApprovedIsFinal:
 
     def test_unmark_blocked_on_approved(self, owner_client, household):
         inst = self._approved(owner_client, household)
+        self._admin(owner_client, household)  # mark-incomplete is admin-gated (#7)
         resp = owner_client.post(f"/api/chores/instances/{inst.id}/mark-incomplete/", {}, format="json")
         assert resp.status_code == 400
         inst.refresh_from_db()
@@ -359,13 +411,16 @@ class TestApprovedIsFinal:
         assert resp.status_code == 400
 
     def test_unmark_still_works_on_awaiting(self, owner_client, household):
-        """PR-FIX-2 photo-resubmit flow regression (unmarks AWAITING only)."""
+        """PR-FIX-2 photo-resubmit flow regression (unmarks AWAITING only).
+        Now admin-gated (#7) — the parent (calendar) triggers it; the mobile
+        api layer re-prompts for the PIN on the 403, so the flow is preserved."""
         inst = _instance(household, requires_approval=True)
         owner_client.post(
             f"/api/chores/instances/{inst.id}/complete/",
             {"checklist_completed": {}, "photos": []},
             format="json",
         )
+        self._admin(owner_client, household)
         resp = owner_client.post(f"/api/chores/instances/{inst.id}/unmark/", {}, format="json")
         assert resp.status_code == 200
         inst.refresh_from_db()
