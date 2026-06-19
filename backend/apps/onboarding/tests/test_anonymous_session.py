@@ -198,7 +198,10 @@ class TestSetupImageUpload:
     """QA-7 PR-C — anonymous reward-image upload during setup."""
 
     def _img(self, name="r.jpg", size=512, content_type="image/jpeg"):
-        return SimpleUploadedFile(name, b"x" * size, content_type=content_type)
+        # Real JPEG magic bytes so the Vuln #3 signature sniff accepts the body.
+        magic = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00"
+        body = magic + b"\x00" * max(0, size - len(magic))
+        return SimpleUploadedFile(name, body, content_type=content_type)
 
     @patch("apps.onboarding.views.default_storage")
     def test_valid_upload_returns_setup_key(self, mock_storage):

@@ -27,6 +27,7 @@ __all__ = [
     "build_reward_image_key",
     "build_setup_image_key",
     "is_household_reward_image_key",
+    "is_session_setup_image_key",
     "is_setup_image_key",
     "signed_photo_url",
 ]
@@ -52,6 +53,18 @@ def build_setup_image_key(session_id) -> str:
 def is_setup_image_key(value: object) -> bool:
     """True if `value` is a temp setup-session image key (migration source)."""
     return isinstance(value, str) and value.startswith(f"{SETUP_IMAGE_PREFIX}/")
+
+
+def is_session_setup_image_key(value: object, session_id) -> bool:
+    """True if `value` is a setup image key under THIS session's OWN segment.
+
+    Vuln #8: the prefix-only ``is_setup_image_key`` lets a claim payload point at
+    ``setup/{other_session}/…`` and migrate a foreign session's draft image into
+    the claiming household. The claim must scope the migration to
+    ``setup/{session_id}/`` — parity with the authed path's
+    ``is_household_reward_image_key`` whole-segment check.
+    """
+    return isinstance(value, str) and value.startswith(f"{SETUP_IMAGE_PREFIX}/{session_id}/")
 
 
 def is_household_reward_image_key(value: object, household_id) -> bool:

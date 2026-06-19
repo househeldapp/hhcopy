@@ -38,11 +38,12 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.allowance.models import AllowanceConfig
 from apps.chores.models import ChecklistItem, Chore, ChoreAssignment
+from apps.chores.photo_storage import validate_image_signature
 from apps.chores.services import generate_instances_for_chore
 from apps.rewards.image_storage import (
     build_reward_image_key,
     build_setup_image_key,
-    is_setup_image_key,
+    is_session_setup_image_key,
 )
 from apps.rewards.models import Reward
 from apps.users.models import Household, Profile, User
@@ -147,6 +148,8 @@ class SetupImageUploadView(APIView):
         if upload.size > settings.CHORE_PHOTO_MAX_BYTES:
             max_mb = settings.CHORE_PHOTO_MAX_BYTES // (1024 * 1024)
             raise ValidationError({"image": f"File too large (max {max_mb} MB)."})
+        # Vuln #3: don't trust the client Content-Type — sniff the real bytes.
+        validate_image_signature(upload, field="image")
 
         key = build_setup_image_key(session.id)
         saved_key = default_storage.save(key, upload)
@@ -426,7 +429,12 @@ class SignupAndClaimView(APIView):
             # image must never block the claim (reward just lands imageless).
             image_key = (spec.get("image_key") or "").strip()
             final_image_url = ""
-            if is_setup_image_key(image_key):
+            # Vuln #8: scope the migration to THIS session's own setup segment —
+            # a foreign setup/{other}/ key must not be migrated (or stolen).
+            # Vuln #9: the legacy http(s):// passthrough is removed, so an
+            # arbitrary external URL can never be stored as a reward image — a
+            # non-setup-session key simply yields an imageless reward.
+            if is_session_setup_image_key(image_key, session.id):
                 try:
                     new_key = build_reward_image_key(household.id)
                     with default_storage.open(image_key) as src:
@@ -439,9 +447,6 @@ class SignupAndClaimView(APIView):
                 except Exception as exc:  # noqa: BLE001 — never block the claim
                     logger.warning("Setup reward image migration failed (%s): %s", image_key, exc)
                     final_image_url = ""
-            elif image_key.startswith(("http://", "https://")):
-                # Legacy/full URL passthrough (shouldn't occur — defensive).
-                final_image_url = image_key
 
             reward = Reward.objects.create(
                 household=household,
