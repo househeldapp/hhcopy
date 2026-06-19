@@ -113,7 +113,10 @@ class TestCheckoutGuard:
         ],
     )
     @patch("apps.subscriptions.views.create_checkout_session")
-    def test_non_live_statuses_can_check_out(self, mock_create, owner_client, household, open_status):
+    def test_non_live_statuses_can_check_out(self, mock_create, owner_client, household, open_status, settings):
+        # R1 server-owned policy treats these as new (no started_at / no
+        # SUBSCRIPTION_CREATED), so the consent checkout needs the fee price.
+        settings.STRIPE_PRICE_ID_TRIAL_FEE = "price_trial_fee_test"
         plan = SubscriptionPlanFactory()
         HouseholdSubscription.objects.create(household=household, status=open_status)
         mock_create.return_value = {"session_id": "cs_1", "url": "https://checkout.example/1"}
@@ -122,7 +125,8 @@ class TestCheckoutGuard:
         mock_create.assert_called_once()
 
     @patch("apps.subscriptions.views.create_checkout_session")
-    def test_no_subscription_row_can_check_out(self, mock_create, owner_client, household):
+    def test_no_subscription_row_can_check_out(self, mock_create, owner_client, household, settings):
+        settings.STRIPE_PRICE_ID_TRIAL_FEE = "price_trial_fee_test"
         plan = SubscriptionPlanFactory()
         mock_create.return_value = {"session_id": "cs_2", "url": "https://checkout.example/2"}
         resp = owner_client.post("/api/subscriptions/checkout/", {"plan_id": str(plan.id)}, format="json")

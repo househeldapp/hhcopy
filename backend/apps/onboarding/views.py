@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date, time, timedelta
 
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
@@ -30,27 +29,30 @@ from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.allowance.models import AllowanceConfig
-from apps.chores.models import ChecklistItem, Chore, ChoreAssignment
 from apps.chores.photo_storage import validate_image_signature
-from apps.chores.services import generate_instances_for_chore
+from apps.compliance.models import ConsentAuditEntry
+from apps.compliance.services import log_audit
+from apps.compliance.views import _ip, _ua
 from apps.rewards.image_storage import (
-    build_reward_image_key,
     build_setup_image_key,
-    is_session_setup_image_key,
 )
-from apps.rewards.models import Reward
 from apps.users.models import Household, Profile, User
 from apps.users.serializers import UserSerializer
 
 from .models import AnonymousSession
-from .serializers import AnonymousSessionSerializer, SignupAndClaimSerializer
+from .serializers import (
+    AnonymousSessionSerializer,
+    CommitSetupSerializer,
+    SignupAndClaimSerializer,
+    SignupLiteSerializer,
+)
+from .services import commit_setup
 
 logger = logging.getLogger(__name__)
 
@@ -285,209 +287,125 @@ class SignupAndClaimView(APIView):
         household.onboarding_completed_at = now
         household.save()
 
-        profiles_by_name: dict[str, Profile] = {}
-        for spec in members:
-            spec = dict(spec)
-            name = (spec.get("name") or "").strip()
-            if not name:
-                raise ValidationError({"members": "Every member needs a name."})
-            role = spec.get("role") or Profile.Role.MEMBER
-            profile = Profile(household=household, name=name, role=role)
-            if spec.get("avatar_color"):
-                profile.avatar_color = spec["avatar_color"][:9]
-            if spec.get("date_of_birth"):
-                profile.date_of_birth = spec["date_of_birth"]
-            # Per QA Wave 3 Phase 3 Q5: kids inherit consent from the
-            # parent's $1 charge — no per-kid ceremony.
-            if role == Profile.Role.MEMBER:
-                profile.coppa_consent_given = True
-                profile.coppa_consent_date = now
-                profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
-            pin = spec.get("pin")
-            if pin:
-                profile.set_pin(pin)
-            profile.save()
-            profiles_by_name[name] = profile
-
-        for spec in data.get("chores") or []:
-            spec = dict(spec)
-            # QA-7: full in-app field parity. Parse start_date /
-            # complete_by_time from their ISO strings to real date/time
-            # objects up front — Chore.objects.create() stores a raw string
-            # without coercing the in-memory attribute, which would break
-            # the date arithmetic in generate_instances_for_chore below.
-            # Malformed values fall back to sane defaults rather than 500.
-            start_date_val: date | None
-            try:
-                raw_start = spec.get("start_date")
-                start_date_val = date.fromisoformat(raw_start) if raw_start else None
-            except (TypeError, ValueError):
-                start_date_val = None
-            try:
-                complete_by_val = time.fromisoformat(spec.get("complete_by_time") or "23:59")
-            except (TypeError, ValueError):
-                complete_by_val = time(23, 59)
-
-            # recurrence_interval / never_recur / monthly_rules are passed
-            # through verbatim. monthly_rules keeps its stored {ordinal,
-            # dayOfWeek} shape so the post-signup admin editor renders the
-            # custom pattern identically.
-            chore = Chore.objects.create(
-                household=household,
-                name=spec["name"],
-                icon=spec.get("icon", "")[:8],
-                description=spec.get("description", ""),
-                effort_level=int(spec.get("effort_level", 1) or 1),
-                reward_points=int(spec.get("reward_points", 0) or 0),
-                requires_photo=bool(spec.get("requires_photo", False)),
-                requires_approval=bool(spec.get("requires_approval", True)),
-                schedule_type=spec.get("schedule_type") or Chore.ScheduleType.RECURRING,
-                recurrence_pattern=spec.get("recurrence_pattern", ""),
-                recurrence_days=spec.get("recurrence_days") or [],
-                monthly_days=spec.get("monthly_days") or [],
-                monthly_rules=spec.get("monthly_rules") or [],
-                recurrence_interval=int(spec.get("recurrence_interval", 1) or 1),
-                reminder_interval=spec.get("reminder_interval") or Chore.ReminderInterval.WEEKLY,
-                start_date=start_date_val,
-                never_recur=bool(spec.get("never_recur", False)),
-                complete_by_time=complete_by_val,
-                room=spec.get("room", "General"),
-                category=spec.get("category", "General"),
-            )
-
-            # Checklist steps → ChecklistItem rows (description capped at the
-            # model's 200-char limit; blank steps are dropped client-side but
-            # guarded here too).
-            for idx, item in enumerate(spec.get("checklist") or []):
-                description = (item.get("description") or "").strip()
-                if not description:
-                    continue
-                ChecklistItem.objects.create(
-                    chore=chore,
-                    description=description[:200],
-                    order=int(item.get("order", idx) or 0),
-                )
-
-            # Assignees are stored by member NAME pre-signup (no Profile UUID
-            # exists yet); resolve to the Profiles created above — same
-            # pattern as allowance per_user_amounts below. rotation_order
-            # encodes Same (all 0) vs Rotate (ascending).
-            for idx, assignment in enumerate(spec.get("assignments") or []):
-                member_name = (assignment.get("name") or "").strip()
-                assignee_profile = profiles_by_name.get(member_name)
-                if assignee_profile is None:
-                    continue
-                ChoreAssignment.objects.create(
-                    chore=chore,
-                    profile=assignee_profile,
-                    rotation_order=int(assignment.get("rotation_order", idx) or 0),
-                )
-
-            # Generate the next 14 days of instances so assigned recurring
-            # chores show up immediately post-signup (mirrors
-            # ChoreViewSet.perform_create). No-op for on_request / unassigned
-            # chores. Best-effort — never block the claim.
-            if chore.assignments.exists():
-                try:
-                    generate_instances_for_chore(
-                        chore=chore,
-                        start_date=date.today(),
-                        end_date=date.today() + timedelta(days=14),
-                    )
-                except Exception as exc:  # noqa: BLE001 — best-effort
-                    logger.error("Setup-claim instance generation failed for %s: %s", chore.id, exc)
-
-        rewards_by_name: dict[str, Reward] = {}
-        for spec in data.get("rewards") or []:
-            spec = dict(spec)
-            price = int(spec.get("price", 0) or 0)
-            # QA-7: per-user pricing is stored by member NAME pre-signup
-            # (no Profile UUID yet); resolve to Profiles now, same pattern as
-            # allowance per_user_amounts. No assigned members ⇒ an All-Users
-            # reward priced via the __all__ key (unchanged behaviour).
-            assigned_user_names = spec.get("assigned_users") or []
-            name_keyed_pricing = spec.get("user_pricing") or {}
-            assigned_ids: list[str] = []
-            user_pricing: dict[str, int]
-            if assigned_user_names:
-                user_pricing = {}
-                for member_name in assigned_user_names:
-                    member_profile = profiles_by_name.get(member_name)
-                    if member_profile is None:
-                        continue
-                    pid = str(member_profile.id)
-                    assigned_ids.append(pid)
-                    user_pricing[pid] = int(name_keyed_pricing.get(member_name, price) or 0)
-            else:
-                user_pricing = {"__all__": price}
-
-            # QA-7 PR-C: migrate a setup-session image to a permanent
-            # per-household key. The editor uploaded it to setup/{session}/…
-            # via the anonymous endpoint; copy it to rewards/{household}/…,
-            # store that key in image_url (held as a key, signed on read),
-            # and delete the temp object. Best-effort — a failed/missing
-            # image must never block the claim (reward just lands imageless).
-            image_key = (spec.get("image_key") or "").strip()
-            final_image_url = ""
-            # Vuln #8: scope the migration to THIS session's own setup segment —
-            # a foreign setup/{other}/ key must not be migrated (or stolen).
-            # Vuln #9: the legacy http(s):// passthrough is removed, so an
-            # arbitrary external URL can never be stored as a reward image — a
-            # non-setup-session key simply yields an imageless reward.
-            if is_session_setup_image_key(image_key, session.id):
-                try:
-                    new_key = build_reward_image_key(household.id)
-                    with default_storage.open(image_key) as src:
-                        default_storage.save(new_key, src)
-                    final_image_url = new_key
-                    try:
-                        default_storage.delete(image_key)
-                    except Exception as exc:  # noqa: BLE001 — temp cleanup is best-effort
-                        logger.warning("Setup image temp-delete failed (%s): %s", image_key, exc)
-                except Exception as exc:  # noqa: BLE001 — never block the claim
-                    logger.warning("Setup reward image migration failed (%s): %s", image_key, exc)
-                    final_image_url = ""
-
-            reward = Reward.objects.create(
-                household=household,
-                name=spec["name"],
-                icon=spec.get("icon", "")[:16],
-                description=spec.get("description", ""),
-                image_url=final_image_url,
-                assigned_users=assigned_ids,
-                user_pricing=user_pricing,
-                requires_approval=bool(spec.get("requires_approval", True)),
-                requires_scheduling=bool(spec.get("requires_scheduling", False)),
-                limit_type=spec.get("limit_type") or Reward.LimitType.PER_USER,
-                limit_period=spec.get("limit_period") or Reward.LimitPeriod.UNLIMITED,
-                limit_count=int(spec.get("limit_count", 0) or 0),
-            )
-            rewards_by_name[reward.name] = reward
-
-        allowance = data.get("allowance") or {}
-        if allowance:
-            per_user_amounts_in = allowance.get("per_user_amounts") or {}
-            # The setup screen keys per_user_amounts by member name (the
-            # only stable identifier pre-creation). Resolve to Profile
-            # IDs now that profiles exist.
-            per_user_amounts: dict[str, int] = {}
-            for member_name, amount in per_user_amounts_in.items():
-                member_profile = profiles_by_name.get(member_name)
-                if member_profile is not None:
-                    per_user_amounts[str(member_profile.id)] = int(amount or 0)
-            AllowanceConfig.objects.update_or_create(
-                household=household,
-                defaults={
-                    "period": allowance.get("period") or AllowanceConfig.Period.DISABLED,
-                    "auto_payout": bool(allowance.get("auto_payout", False)),
-                    "per_user_amounts": per_user_amounts,
-                    "day_of_week": int(allowance.get("day_of_week", 0) or 0),
-                    "monthly_days": allowance.get("monthly_days") or [],
-                    # QA-8: carry custom-period rules ({ordinal, dayOfWeek})
-                    # verbatim. Column already exists → no migration.
-                    "custom_rules": allowance.get("custom_rules") or [],
-                },
-            )
+        # R1: profiles/chores/rewards/allowance creation is delegated to the
+        # shared commit_setup service (also used by the new commit-setup
+        # endpoint). Legacy behaviour unchanged: the household consent is
+        # pre-stamped above, so member profiles inherit it exactly as before
+        # (ref stays empty on this path). session is passed so setup-session
+        # reward images still migrate.
+        profiles_by_name = commit_setup(household=household, data=data, session=session, now=now)
 
         session.mark_claimed(user)
         return user, household, profiles_by_name
+
+
+class SignupLiteView(APIView):
+    """R1: POST /api/auth/signup-lite/ — create User + Household ONLY.
+
+    No child data, no consent stamp. The dual-consent checkboxes are the
+    parent's attestation, audited here as CONSENT_GRANTED (precursor) +
+    THIRD_PARTY_DISCLOSURE_CONSENT; the real verification + stamp lands on the
+    $1 invoice.paid webhook, and commit-setup writes the child data afterwards.
+    Mirrors RegisterView (AllowAny, throttled). The new flow's account step.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_scope = "signup_claim"
+
+    @transaction.atomic
+    def post(self, request: Request) -> Response:
+        serializer = SignupLiteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payload = serializer.validated_data
+        try:
+            validate_password(payload["password"])
+        except DjangoValidationError as exc:
+            raise ValidationError({"password": list(exc.messages)}) from exc
+
+        user = User.objects.create_user(email=payload["email"], password=payload["password"])
+        household = Household(owner=user, name=payload["household_name"])
+        household.set_master_pin(payload["master_pin"])
+        household.save()
+
+        # Attestation audit (pre-payment). The verification (VPC_VERIFIED) is
+        # written by the $1 webhook; disclosure is applied to child rows at
+        # commit. No child PII is in this payload (VULN #6).
+        log_audit(
+            action=ConsentAuditEntry.Action.CONSENT_GRANTED,
+            actor=user,
+            scope={"stage": "signup_lite_attestation", "verified": False},
+            ip=_ip(request),
+            user_agent=_ua(request),
+        )
+        log_audit(
+            action=ConsentAuditEntry.Action.THIRD_PARTY_DISCLOSURE_CONSENT,
+            actor=user,
+            scope={"stage": "signup_lite_attestation"},
+            ip=_ip(request),
+            user_agent=_ua(request),
+        )
+
+        refresh = RefreshToken.for_user(user)
+        return Response(
+            {
+                "user": UserSerializer(user).data,
+                "tokens": {"refresh": str(refresh), "access": str(refresh.access_token)},
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CommitSetupView(APIView):
+    """R1: POST /api/onboarding/commit-setup/ — commit the full setup post-consent.
+
+    Consent-before-commit: refuses (409 consent_pending) until the household's
+    consent is verified (coppa_consent_at set by the $1 webhook). This is the
+    write-side consent gate (COPPA #2) and naturally handles the webhook race —
+    the client's existing pollUntilEntitled loop retries the 409 until consent
+    lands; we never 500 or block a worker spinning on the DB. Idempotent: a
+    second commit (crash-recovery replay) is refused (409 already_committed) once
+    any Profile exists. Child rows therefore cannot exist pre-consent by
+    construction.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        household = get_object_or_404(Household, owner=request.user)
+        # Consent gate (write-side). coppa_consent_at is set only by the $1
+        # invoice.paid webhook — until it lands this is a retriable race, not an
+        # error.
+        if household.coppa_consent_at is None:
+            return Response(
+                {"detail": "Consent not yet verified — retry once payment confirms.", "code": "consent_pending"},
+                status=status.HTTP_409_CONFLICT,
+            )
+        # Idempotency / crash-recovery: never double-create.
+        if household.profiles.exists():
+            return Response(
+                {"detail": "Setup already committed.", "code": "already_committed"},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        serializer = CommitSetupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        # Apply the disclosure attestation captured at signup-lite (audited there)
+        # to the child rows created here.
+        disclosure_consent = ConsentAuditEntry.objects.filter(
+            actor=request.user,
+            action=ConsentAuditEntry.Action.THIRD_PARTY_DISCLOSURE_CONSENT,
+        ).exists()
+
+        try:
+            commit_setup(household=household, data=data, disclosure_consent=disclosure_consent)
+        except DjangoValidationError as exc:
+            raise ValidationError(_format_django_validation_error(exc)) from exc
+        except ValueError as exc:
+            raise ValidationError({"members": f"Invalid setup data: {exc}"}) from exc
+
+        return Response(
+            {"committed": True, "profiles": household.profiles.count()},
+            status=status.HTTP_201_CREATED,
+        )
