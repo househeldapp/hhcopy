@@ -62,13 +62,19 @@ class Command(BaseCommand):
                 for inst in overdue:
                     by_profile.setdefault(inst.assigned_to, []).append(inst)
 
+                # PERF #4 (PR-4): batch the one-shot dedupe check into ONE query per
+                # household instead of a `.exists()` per overdue instance (the N+1).
+                # dedupe_key is unique per (profile, key), so the keys alone identify
+                # already-notified instances across the whole sweep.
+                already_notified = set(
+                    Notification.objects.filter(dedupe_key__in=[_overdue_key(i.id) for i in overdue]).values_list(
+                        "dedupe_key", flat=True
+                    )
+                )
+
                 for profile, instances in by_profile.items():
                     # One-shot: drop instances already notified in a prior sweep.
-                    newly = [
-                        i
-                        for i in instances
-                        if not Notification.objects.filter(profile=profile, dedupe_key=_overdue_key(i.id)).exists()
-                    ]
+                    newly = [i for i in instances if _overdue_key(i.id) not in already_notified]
                     if not newly:
                         continue
                     newly.sort(key=lambda i: i.due_time)  # earliest missed time first

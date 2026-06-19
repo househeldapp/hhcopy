@@ -43,8 +43,22 @@ class Command(BaseCommand):
                 if now.hour < send_hour:
                     continue
                 local_today = now.date()
-                for profile in household.profiles.all():
-                    if not profile.is_active:
+                active_profiles = [p for p in household.profiles.all() if p.is_active]
+                # PERF #4 (PR-4): batch the per-day dedupe lookup into ONE query per
+                # household and short-circuit BEFORE the per-profile count(). Without
+                # this the hourly re-runs (~16/day from send-hour on) each fire a
+                # count() per profile even though notify() dedupes them downstream —
+                # pure waste that scales with profiles × hours. The keys we'd mint
+                # this run, and which already exist, let us skip delivered profiles
+                # without counting their chores.
+                keys_by_profile = {p.id: f"daily_checkin:{p.id}:{local_today.isoformat()}" for p in active_profiles}
+                already_sent = set(
+                    Notification.objects.filter(dedupe_key__in=list(keys_by_profile.values())).values_list(
+                        "dedupe_key", flat=True
+                    )
+                )
+                for profile in active_profiles:
+                    if keys_by_profile[profile.id] in already_sent:
                         continue
                     count = ChoreInstance.objects.filter(
                         assigned_to=profile,
@@ -62,7 +76,7 @@ class Command(BaseCommand):
                         title="Daily Check-In",
                         body=body,
                         data={"due_today": count},
-                        dedupe_key=f"daily_checkin:{profile.id}:{local_today.isoformat()}",
+                        dedupe_key=keys_by_profile[profile.id],
                     )
                     if result is not None:
                         sent += 1
