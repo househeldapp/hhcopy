@@ -12,7 +12,9 @@ from django.utils import timezone
 from apps.users.models import Profile
 
 from .models import Notification
-from .push import send_expo_push
+from .push import send_expo_push, send_expo_push_bulk
+
+__all__ = ["notify", "notify_admins", "notify_household", "send_expo_push_bulk", "create_on_request_reminders"]
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +27,7 @@ def notify(
     body: str,
     data: dict[str, Any] | None = None,
     dedupe_key: str = "",
+    defer_push: bool = False,
 ) -> Notification | None:
     # Drop at creation time when the recipient has notifications disabled.
     # Returning None (rather than raising) lets call sites stay simple.
@@ -45,6 +48,12 @@ def notify(
             data=data or {},
         )
         created = True
+    # PERF #6 (PR-4): defer_push lets a fan-out caller (request_assignments)
+    # create N rows here and dispatch ONE batched publish_multiple itself via
+    # send_expo_push_bulk, instead of a blocking send per recipient in-loop. The
+    # caller owns delivery for deferred rows; this returns the (created) row.
+    if defer_push:
+        return notification
     # Push fan-out only on first insert. Push failures must not propagate
     # — the DB row is the source of truth for UX.
     if created:

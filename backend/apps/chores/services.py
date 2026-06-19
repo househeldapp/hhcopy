@@ -64,41 +64,61 @@ def generate_instances_for_chore(
     if start_date > end_date:
         return (0, 0)
 
-    created = 0
-    skipped = 0
-
     days = (end_date - start_date).days + 1
-    for day_offset in range(days):
-        target = start_date + timedelta(days=day_offset)
+    targets = [start_date + timedelta(days=day_offset) for day_offset in range(days)]
+    active_assignments = [a for a in chore.assignments.all() if a.profile.is_active]
+
+    # PERF #2 (PR-4): set-based generation — one batched select of existing
+    # (assignee, day) tuples for this chore's window instead of a `.exists()`
+    # per (assignee × day), then a single bulk_create. ChoreInstance.id is a
+    # uuid default assigned at construction, so the in-memory rows already carry
+    # ids for the notify fan-out below.
+    existing: set[tuple] = set(
+        ChoreInstance.objects.filter(chore=chore, due_date__in=targets).values_list("assigned_to_id", "due_date")
+    )
+
+    skipped = 0
+    to_create: list[ChoreInstance] = []
+    seen: set[tuple] = set()
+    for target in targets:
         if not should_generate_for_date(chore, target):
             continue
-
-        for assignment in chore.assignments.all():
+        for assignment in active_assignments:
             profile = assignment.profile
-            if not profile.is_active:
-                continue
-            exists = ChoreInstance.objects.filter(chore=chore, assigned_to=profile, due_date=target).exists()
-            if exists:
+            key = (profile.id, target)
+            if key in existing or key in seen:
                 skipped += 1
                 continue
-            instance = ChoreInstance.objects.create(
-                chore=chore,
-                assigned_to=profile,
-                due_date=target,
-                due_time=chore.complete_by_time,
-                status=ChoreInstance.Status.INCOMPLETE,
-            )
-            created += 1
-            if notify_assigned and target == today:
-                notify(
-                    profile,
-                    type=Notification.Type.CHORE_ASSIGNED,
-                    title="New Chore Assignment",
-                    body=(
-                        f'{profile.name} - You have been assigned to "{chore.name}" '
-                        f"and it’s due by {_format_due_time(instance.due_time)}."
-                    ),
-                    data={"chore_instance_id": str(instance.id), "chore_id": str(chore.id)},
+            seen.add(key)
+            to_create.append(
+                ChoreInstance(
+                    chore=chore,
+                    assigned_to=profile,
+                    due_date=target,
+                    due_time=chore.complete_by_time,
+                    status=ChoreInstance.Status.INCOMPLETE,
                 )
+            )
 
-    return (created, skipped)
+    # ignore_conflicts: a concurrent generator run (or the nightly cron) racing
+    # the same (chore, assignee, day) is skipped at the DB level, not raised —
+    # the unique_chore_instance_per_day constraint is the backstop.
+    ChoreInstance.objects.bulk_create(to_create, ignore_conflicts=True)
+
+    if notify_assigned:
+        for instance in to_create:
+            if instance.due_date != today:
+                continue
+            profile = instance.assigned_to
+            notify(
+                profile,
+                type=Notification.Type.CHORE_ASSIGNED,
+                title="New Chore Assignment",
+                body=(
+                    f'{profile.name} - You have been assigned to "{chore.name}" '
+                    f"and it’s due by {_format_due_time(instance.due_time)}."
+                ),
+                data={"chore_instance_id": str(instance.id), "chore_id": str(chore.id)},
+            )
+
+    return (len(to_create), skipped)

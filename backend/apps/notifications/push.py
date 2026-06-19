@@ -109,3 +109,71 @@ def send_expo_push(notification: Notification) -> bool:
             # succeed once the upstream issue clears.
             sentry_sdk.capture_exception(exc)
     return True
+
+
+def send_expo_push_bulk(notifications: list[Notification]) -> bool:
+    """Send pushes for many notifications in ONE Expo publish_multiple (PERF #6).
+
+    Per-recipient `send_expo_push` issues a token query + a blocking HTTPS
+    round-trip *per notification*; a fan-out (e.g. request_assignments to N
+    assignees) does N of each inside the request. This gathers every recipient's
+    active push tokens in one query and ships the whole batch in a single
+    publish_multiple. Same best-effort contract as `send_expo_push`: per-ticket
+    errors are handled inline (DeviceNotRegistered → deactivate), only a publish
+    transport failure returns False. Returns True when nothing needs sending.
+
+    Note: callers that pass deduped notifications must own the retry-gating —
+    the current caller (request_assignments) uses keyless notifications, which
+    are kept regardless of delivery, so there is nothing to roll back here.
+    """
+    if not notifications:
+        return True
+
+    profile_ids = {n.profile_id for n in notifications}
+    tokens_by_profile: dict[Any, list[dict[str, Any]]] = {}
+    for db_row in DeviceToken.objects.filter(
+        profile_id__in=profile_ids,
+        is_active=True,
+        platform__in=_PUSH_PLATFORMS,
+    ).values("id", "token", "profile_id"):
+        row = dict(db_row)
+        tokens_by_profile.setdefault(row["profile_id"], []).append(row)
+
+    messages: list[PushMessage] = []
+    valid_tokens: list[dict[str, Any]] = []
+    for notification in notifications:
+        payload = {"notification_id": str(notification.id), **(notification.data or {})}
+        for tok in tokens_by_profile.get(notification.profile_id, []):
+            token = tok["token"]
+            if not PushClient.is_exponent_push_token(token):
+                DeviceToken.objects.filter(id=tok["id"]).update(is_active=False)
+                continue
+            messages.append(
+                PushMessage(
+                    to=token,
+                    title=notification.title,
+                    body=notification.body,
+                    data=payload,
+                    sound="default",
+                    priority="high",
+                )
+            )
+            valid_tokens.append(tok)
+
+    if not messages:
+        return True
+
+    try:
+        tickets: list[PushTicket] = PushClient().publish_multiple(messages)
+    except Exception as exc:
+        sentry_sdk.capture_exception(exc)
+        return False
+
+    for tok, ticket in zip(valid_tokens, tickets, strict=False):
+        try:
+            ticket.validate_response()
+        except DeviceNotRegisteredError:
+            DeviceToken.objects.filter(id=tok["id"]).update(is_active=False)
+        except Exception as exc:
+            sentry_sdk.capture_exception(exc)
+    return True

@@ -100,41 +100,58 @@ class Command(BaseCommand):
             )
             days: int = max(1, int(options["days"]))
 
-            created_count = 0
-            skipped_count = 0
-
-            for day_offset in range(days):
-                target = start_date + timedelta(days=day_offset)
-
-                for chore in Chore.objects.filter(
+            targets = [start_date + timedelta(days=day_offset) for day_offset in range(days)]
+            chores = list(
+                Chore.objects.filter(
                     is_active=True,
                     schedule_type=Chore.ScheduleType.RECURRING,
-                ).prefetch_related("assignments__profile"):
+                ).prefetch_related("assignments__profile")
+            )
+
+            # PERF #2 (PR-4): set-based generation. Pre-fetch every existing
+            # (chore, assignee, day) tuple for the window in ONE query, then
+            # build the missing instances in memory and bulk_create them — instead
+            # of a get_or_create round-trip per (chore × assignee × day).
+            existing: set[tuple] = set(
+                ChoreInstance.objects.filter(chore__in=chores, due_date__in=targets).values_list(
+                    "chore_id", "assigned_to_id", "due_date"
+                )
+            )
+
+            skipped_count = 0
+            to_create: list[ChoreInstance] = []
+            seen: set[tuple] = set()
+            for target in targets:
+                for chore in chores:
                     if not should_generate_for_date(chore, target):
                         continue
-
                     for assignment in chore.assignments.all():
                         profile = assignment.profile
                         if not profile.is_active:
                             continue
-                        # Idempotency via the DB unique constraint, not a check-
-                        # then-act: get_or_create resolves a concurrent insert (an
-                        # overlapping Scheduler run) to the existing row instead of
-                        # raising IntegrityError. Each call is its own autocommit
-                        # unit — no batch-wide rollback.
-                        _, created = ChoreInstance.objects.get_or_create(
-                            chore=chore,
-                            assigned_to=profile,
-                            due_date=target,
-                            defaults={
-                                "due_time": chore.complete_by_time,
-                                "status": ChoreInstance.Status.INCOMPLETE,
-                            },
-                        )
-                        if created:
-                            created_count += 1
-                        else:
+                        key = (chore.id, profile.id, target)
+                        # Already on disk, or already queued this batch → skip.
+                        if key in existing or key in seen:
                             skipped_count += 1
+                            continue
+                        seen.add(key)
+                        to_create.append(
+                            ChoreInstance(
+                                chore=chore,
+                                assigned_to=profile,
+                                due_date=target,
+                                due_time=chore.complete_by_time,
+                                status=ChoreInstance.Status.INCOMPLETE,
+                            )
+                        )
+
+            # Idempotency via the DB unique constraint, not a check-then-act:
+            # ignore_conflicts lets an overlapping Scheduler run's concurrent
+            # inserts be skipped at the DB level instead of raising IntegrityError.
+            # bulk_create is a single statement (not a batch-wide transaction), so a
+            # per-row race never rolls back the rest — preserving DATA_INTEGRITY #8.
+            ChoreInstance.objects.bulk_create(to_create, ignore_conflicts=True)
+            created_count = len(to_create)
 
             self.stdout.write(
                 self.style.SUCCESS(f"Generated {created_count} new instance(s), skipped {skipped_count} existing.")

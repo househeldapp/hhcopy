@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from datetime import date, timedelta
 
 from django.db import transaction
+from django.db.models import Sum
 
 from apps.users.models import Profile
 
@@ -102,12 +103,27 @@ def leaderboard_for_household(household, period: str | None = None) -> Iterable[
     elif period == "yearly":
         period_start = today.replace(month=1, day=1)
 
+    # PERF #5 (PR-4): non-'all' periods compute window XP via ONE grouped
+    # aggregate over the household's transactions, not a per-profile query +
+    # Python sum (the N+1 that also pulled every in-window row into memory).
+    # 'all' stays on the denormalized total_xp.
+    xp_in_window: dict = {}
+    if period_start is not None:
+        xp_in_window = {
+            row["profile_id"]: row["xp"]
+            for row in (
+                XPTransaction.objects.filter(
+                    profile__household=household,
+                    created_at__date__gte=period_start,
+                )
+                .values("profile_id")
+                .annotate(xp=Sum("amount"))
+            )
+        }
+
     entries = []
     for profile in household.profiles.filter(is_active=True):
-        if period_start is None:
-            xp = profile.total_xp
-        else:
-            xp = sum(t.amount for t in profile.xp_transactions.filter(created_at__date__gte=period_start))
+        xp = profile.total_xp if period_start is None else xp_in_window.get(profile.id, 0)
         entries.append(
             {
                 "profile_id": str(profile.id),
