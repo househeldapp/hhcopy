@@ -22,7 +22,7 @@ from apps.allowance.models import PointTransaction
 from apps.gamification.models import XPTransaction, tier_name
 from apps.gamification.services import award_for_chore_completion
 from apps.notifications.models import Notification
-from apps.notifications.services import notify, notify_admins
+from apps.notifications.services import notify, notify_admins, send_expo_push_bulk
 from apps.subscriptions.permissions import IsHouseholdEntitled
 from apps.users.models import Household, Profile
 from apps.users.permissions import IsAdminProfile
@@ -266,6 +266,10 @@ class ChoreViewSet(viewsets.ModelViewSet):
             )
 
         created = []
+        # PERF #6 (PR-4): create the rows + collect their notifications, then
+        # dispatch the Expo push ONCE for the whole batch (send_expo_push_bulk)
+        # instead of a blocking per-assignee send inside the loop.
+        pending_pushes: list[Notification] = []
         for profile in assignees:
             instance = ChoreInstance.objects.create(
                 chore=chore,
@@ -277,13 +281,17 @@ class ChoreViewSet(viewsets.ModelViewSet):
                 requested_by=getattr(request, "active_profile", None),
             )
             created.append(instance)
-            notify(
+            notification = notify(
                 profile,
                 type=Notification.Type.CHORE_REQUEST_ASSIGNED,
                 title="New Chore Request",
                 body=f"{profile.name} - You have been asked to ‘{chore.name}.’",
                 data={"chore_instance_id": str(instance.id), "chore_id": str(chore.id)},
+                defer_push=True,
             )
+            if notification is not None:
+                pending_pushes.append(notification)
+        send_expo_push_bulk(pending_pushes)
 
         if reward_points is not None:
             chore.default_request_points = reward_points
