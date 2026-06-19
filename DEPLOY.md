@@ -317,6 +317,14 @@ heroku pg:backups:capture --app "$APP"       # capture pre-rollback
 heroku pg:backups:restore <backup-id> --app "$APP"
 ```
 
+> **This restore only works if a recent-enough backup exists.** The release
+> phase runs `migrate --noinput` with no automatic pre-migrate snapshot, so a
+> destructive migration that lands mid-deploy is recoverable only back to the
+> last scheduled backup (hours stale on `essential-0`). That's why the
+> **backup-before-migrate gate** in §11 step 2 is mandatory, not optional —
+> it's what guarantees the `<backup-id>` above is from immediately before the
+> migration.
+
 ---
 
 ## 11. Release cycle — canonical flow
@@ -352,6 +360,20 @@ reverting to a known-good state all break.
    batch unless there are multiple PRs ready. Body lists every bundled
    PR with a one-line summary. Note any backend migrations that will
    auto-apply via `Procfile`. Leke merges via squash.
+
+   > **🔒 Backup-before-migrate gate (mandatory — not optional).** If the
+   > release PR carries ANY schema or data migration (a new file under
+   > `backend/apps/*/migrations/`), capture a fresh Postgres backup **before
+   > merging** and confirm it completed:
+   > ```bash
+   > heroku pg:backups:capture --app househeld-prod-api
+   > heroku pg:backups --app househeld-prod-api   # confirm the new backup shows "Completed"
+   > ```
+   > The release phase applies the migration automatically on merge (step 3)
+   > with no pre-migrate snapshot of its own, so this capture is the only
+   > guaranteed clean restore point if the migration corrupts data. It is the
+   > backup the §10 `pg:backups:restore` recovery relies on. Releases with no
+   > migration may skip this.
 
 3. **Heroku deploy (backend only).** From the post-merge `main` — plain
    full-repo push; the subdir buildpack builds `backend/` (see §4). **Not**

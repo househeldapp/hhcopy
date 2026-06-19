@@ -20,6 +20,7 @@ from apps.chores.models import ChoreInstance
 from apps.notifications.models import Notification
 from apps.notifications.scheduling import household_now
 from apps.notifications.services import notify
+from apps.scheduling.observability import scheduled_job
 from apps.users.models import Household
 
 DEFAULT_SEND_HOUR = 8
@@ -31,37 +32,38 @@ class Command(BaseCommand):
     help = "Send the morning Daily Check-In (hourly; fires per household at local send-hour)."
 
     def handle(self, *args, **options) -> None:
-        send_hour = getattr(settings, "DAILY_CHECKIN_HOUR", DEFAULT_SEND_HOUR)
-        sent = 0
-        for household in Household.objects.prefetch_related("profiles"):
-            now = household_now(household)
-            # Fire on the first hourly run at-or-after the local send-hour; the
-            # per-profile/day dedupe key (below) makes the later runs no-ops, so
-            # a missed/late tick at exactly send_hour still delivers that day.
-            if now.hour < send_hour:
-                continue
-            local_today = now.date()
-            for profile in household.profiles.all():
-                if not profile.is_active:
+        with scheduled_job(self, heartbeat_env="HEALTHCHECK_URL_DAILY_CHECKIN"):
+            send_hour = getattr(settings, "DAILY_CHECKIN_HOUR", DEFAULT_SEND_HOUR)
+            sent = 0
+            for household in Household.objects.prefetch_related("profiles"):
+                now = household_now(household)
+                # Fire on the first hourly run at-or-after the local send-hour; the
+                # per-profile/day dedupe key (below) makes the later runs no-ops, so
+                # a missed/late tick at exactly send_hour still delivers that day.
+                if now.hour < send_hour:
                     continue
-                count = ChoreInstance.objects.filter(
-                    assigned_to=profile,
-                    due_date=local_today,
-                    status__in=OWED_STATUSES,
-                ).count()
-                if count == 1:
-                    body = f"{profile.name} - You have 1 chore due today."
-                else:
-                    number = "no" if count == 0 else str(count)
-                    body = f"{profile.name} - You have {number} chores due today."
-                result = notify(
-                    profile,
-                    type=Notification.Type.DAILY_OVERVIEW,
-                    title="Daily Check-In",
-                    body=body,
-                    data={"due_today": count},
-                    dedupe_key=f"daily_checkin:{profile.id}:{local_today.isoformat()}",
-                )
-                if result is not None:
-                    sent += 1
-        self.stdout.write(self.style.SUCCESS(f"Daily Check-In: {sent} notification(s) sent."))
+                local_today = now.date()
+                for profile in household.profiles.all():
+                    if not profile.is_active:
+                        continue
+                    count = ChoreInstance.objects.filter(
+                        assigned_to=profile,
+                        due_date=local_today,
+                        status__in=OWED_STATUSES,
+                    ).count()
+                    if count == 1:
+                        body = f"{profile.name} - You have 1 chore due today."
+                    else:
+                        number = "no" if count == 0 else str(count)
+                        body = f"{profile.name} - You have {number} chores due today."
+                    result = notify(
+                        profile,
+                        type=Notification.Type.DAILY_OVERVIEW,
+                        title="Daily Check-In",
+                        body=body,
+                        data={"due_today": count},
+                        dedupe_key=f"daily_checkin:{profile.id}:{local_today.isoformat()}",
+                    )
+                    if result is not None:
+                        sent += 1
+            self.stdout.write(self.style.SUCCESS(f"Daily Check-In: {sent} notification(s) sent."))
