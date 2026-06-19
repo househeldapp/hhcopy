@@ -129,11 +129,25 @@ class CheckoutSessionView(APIView):
         success_url = data.get("success_url") or _success_url_default()
         cancel_url = data.get("cancel_url") or _cancel_url_default()
 
-        # QA Wave 3 Phase 3 B6: setup flow opts into the $1 trial fee
-        # by passing with_trial_fee=true. We resolve to the configured
-        # price id here so callers don't need to know the env var name.
+        # R1 (server-owned trial policy, folds PAYMENTS #2): the client no longer
+        # chooses trial_days / with_trial_fee — they're ignored. A never-subscribed
+        # household gets the mandatory $1 + 7-day trial (the consent checkout);
+        # a repeat subscriber gets neither. "Never subscribed" = no prior
+        # subscription start AND no prior SUBSCRIPTION_CREATED event.
+        is_new = existing is None or (
+            existing.started_at is None
+            and not SubscriptionEvent.objects.filter(
+                household=household, type=SubscriptionEvent.Type.SUBSCRIPTION_CREATED
+            ).exists()
+        )
+        trial_days: int | None = None
         trial_fee_price_id: str | None = None
-        if data.get("with_trial_fee"):
+        # Promo codes are disabled on the consent checkout: a 100%-off promo would
+        # zero the $1 invoice and void the monetary-transaction VPC (item 7).
+        allow_promotion_codes = True
+        if is_new:
+            trial_days = 7
+            allow_promotion_codes = False
             trial_fee_price_id = (settings.STRIPE_PRICE_ID_TRIAL_FEE or "").strip() or None
             if trial_fee_price_id is None:
                 return Response(
@@ -147,8 +161,9 @@ class CheckoutSessionView(APIView):
                 plan=plan,
                 success_url=success_url,
                 cancel_url=cancel_url,
-                trial_days=data.get("trial_days"),
+                trial_days=trial_days,
                 trial_fee_price_id=trial_fee_price_id,
+                allow_promotion_codes=allow_promotion_codes,
             )
         except SubscriptionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)

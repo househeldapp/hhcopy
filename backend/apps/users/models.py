@@ -96,6 +96,13 @@ class Household(models.Model):
     # automatically — one verifying action covers all kids in the home.
     coppa_consent_at = models.DateTimeField(null=True, blank=True)
     coppa_consent_method = models.CharField(max_length=32, blank=True, default="")
+    # R1 (signup re-arch): household-level external proof token for the consent
+    # charge — the $1 invoice's PaymentIntent id, stamped by the invoice.paid
+    # webhook. Under-13 member profiles copy this onto their own
+    # coppa_verification_ref at creation (commit-setup / inheritance), so the
+    # kid rows carry a real charge ref instead of the "" / "household_inherited"
+    # placeholder. Additive, blank default — Profile already has this field.
+    coppa_verification_ref = models.CharField(max_length=255, blank=True, default="")
 
     # Stamped when the parent completes (or explicitly skips through) the
     # post-signup onboarding setup flow — chore setup, reward setup,

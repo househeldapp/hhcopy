@@ -18,7 +18,9 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from apps.users.models import Household
+from apps.compliance.models import ConsentAuditEntry
+from apps.compliance.services import log_audit
+from apps.users.models import Household, Profile
 
 from .models import HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
 
@@ -82,6 +84,7 @@ def create_checkout_session(
     cancel_url: str,
     trial_days: int | None = None,
     trial_fee_price_id: str | None = None,
+    allow_promotion_codes: bool = True,
 ) -> dict[str, str]:
     """Create a Stripe Checkout session and return the URL + id.
 
@@ -126,7 +129,7 @@ def create_checkout_session(
         success_url=success_url,
         cancel_url=cancel_url,
         subscription_data=subscription_data,
-        allow_promotion_codes=True,
+        allow_promotion_codes=allow_promotion_codes,
         metadata={
             "household_id": str(household.id),
             "plan_id": str(plan.id),
@@ -288,6 +291,10 @@ def handle_webhook_event(event: dict[str, Any]) -> None:
         return
 
     if event_type == "invoice.paid":
+        # R1 (COPPA): the $1 first-invoice (billing_reason=subscription_create)
+        # is the verifiable parental consent — stamp the household here. Guarded
+        # + row-locked so a webhook retry or a second arrival is a no-op (VPC #12).
+        _stamp_consent_from_invoice(household=household, invoice=obj)
         created = _log_event(
             household=household,
             stripe_event_id=event_id,
@@ -517,6 +524,44 @@ def _apply_subscription_state(*, household: Household, stripe_sub: dict[str, Any
     sub.cancel_at_period_end = bool(stripe_sub.get("cancel_at_period_end"))
     sub.canceled_at = _from_ts(stripe_sub.get("canceled_at"))
     sub.save()
+
+
+def _stamp_consent_from_invoice(*, household: Household, invoice: dict[str, Any]) -> None:
+    """Stamp household COPPA consent off the $1 first invoice (R1, COPPA #2).
+
+    Only the ``subscription_create`` invoice (the one carrying the $1 one-time
+    item) is a consent event — renewal ``subscription_cycle`` invoices are
+    ignored. Idempotent + row-locked (VPC #12): re-read the household under
+    ``select_for_update`` and no-op if consent is already stamped, so a Stripe
+    redelivery (same event) OR a second arrival (e.g. a direct-confirm landing
+    after the webhook) never re-stamps, never duplicates the audit, never
+    re-captures. The lock is held only across local writes — no Stripe/network
+    call sits inside it. The disclosure attestation is captured at signup-lite;
+    here we record the payment-backed verification.
+    """
+    if (invoice.get("billing_reason") or "") != "subscription_create":
+        return
+    ref = invoice.get("payment_intent") or invoice.get("id") or ""
+
+    with transaction.atomic():
+        locked = Household.objects.select_for_update().get(pk=household.pk)
+        if locked.coppa_consent_at is not None:
+            return  # already stamped — idempotent no-op
+        now = timezone.now()
+        locked.coppa_consent_at = now
+        locked.coppa_consent_method = Profile.VerificationMethod.STRIPE_CHARGE
+        locked.coppa_verification_ref = ref
+        locked.save(update_fields=["coppa_consent_at", "coppa_consent_method", "coppa_verification_ref"])
+        # Append-only verification audit, deduped on the charge ref.
+        if not ConsentAuditEntry.objects.filter(
+            action=ConsentAuditEntry.Action.VPC_VERIFIED, metadata__payment_intent=ref
+        ).exists():
+            log_audit(
+                action=ConsentAuditEntry.Action.VPC_VERIFIED,
+                actor=locked.owner,
+                scope={"method": "payment_intent", "amount_cents": int(invoice.get("amount_paid") or 0)},
+                metadata={"payment_intent": ref, "invoice_id": invoice.get("id") or ""},
+            )
 
 
 def _resolve_household(obj: dict[str, Any]) -> Household | None:

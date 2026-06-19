@@ -190,9 +190,14 @@ class TestCheckoutEndpointWithTrialFee:
         household_with_admin,
         plan,
     ):
-        """Default False — re-subscribe / legacy callers still get the
-        single-line-item checkout. trial_fee_price_id is never passed."""
+        """R1 server-owned policy: a re-subscribe (a household that has subscribed
+        before — started_at set) gets the single-line-item checkout with NO trial
+        fee, regardless of any client with_trial_fee/trial_days. The client flags
+        are ignored; subscription history decides."""
+        from django.utils import timezone
         from rest_framework.test import APIClient
+
+        from apps.subscriptions.models import HouseholdSubscription
 
         mock_view_settings.STRIPE_PRICE_ID_TRIAL_FEE = "price_trial_fee_100_configured"
         mock_view_settings.PAYMENT_WEBSITE_URL = "https://app.example"
@@ -200,13 +205,21 @@ class TestCheckoutEndpointWithTrialFee:
         mock_customer.return_value = MagicMock(id="cus_test123")
         mock_session.return_value = MagicMock(id="cs_test_no_fee", url="https://checkout.example/no_fee")
 
+        # Previously subscribed (then canceled) → not a new household → no fee.
+        HouseholdSubscription.objects.create(
+            household=household_with_admin,
+            status=HouseholdSubscription.Status.CANCELED,
+            started_at=timezone.now(),
+        )
+
         client = self._login(APIClient(), household_with_admin)
         resp = client.post(
             "/api/subscriptions/checkout/",
             {
                 "stripe_price_id": "price_monthly_799",
+                # Client still sends trial intent; server ignores it on re-subscribe.
                 "trial_days": 7,
-                # with_trial_fee omitted — defaults to False
+                "with_trial_fee": True,
                 "success_url": "https://app.example/success",
                 "cancel_url": "https://app.example/cancel",
             },
