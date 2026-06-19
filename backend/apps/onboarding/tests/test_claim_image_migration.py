@@ -81,3 +81,39 @@ def test_missing_temp_object_lands_reward_imageless_without_blocking_claim():
     assert resp.status_code == 201
     reward = Reward.objects.get(name="Movie Night")
     assert reward.image_url == ""
+
+
+def test_foreign_session_setup_key_is_not_migrated():
+    # Vuln #8: the claim must scope the setup→reward migration to the CLAIMING
+    # session's OWN setup/{session_id}/ segment. A real object under ANOTHER
+    # session's segment must NOT be migrated (or it'd disclose/steal a foreign
+    # family's draft image), and the foreign object must remain untouched.
+    foreign_session = AnonymousSession.objects.create(data=_session_data())
+    foreign_key = default_storage.save(build_setup_image_key(foreign_session.id), ContentFile(b"foreign-image"))
+
+    data = _session_data()
+    data["rewards"][0]["image_key"] = foreign_key  # points at another session's segment
+    session = AnonymousSession.objects.create(data=data)
+
+    try:
+        resp = APIClient().post(URL, _payload(session.id), format="json")
+        assert resp.status_code == 201
+        reward = Reward.objects.get(name="Movie Night")
+        assert reward.image_url == ""  # refused — reward lands imageless
+        assert default_storage.exists(foreign_key)  # foreign object untouched
+    finally:
+        if default_storage.exists(foreign_key):
+            default_storage.delete(foreign_key)
+
+
+def test_http_url_image_key_is_not_stored():
+    # Vuln #9: the legacy http(s):// passthrough is removed — an arbitrary
+    # external URL supplied as image_key must NOT be stored as the reward image.
+    data = _session_data()
+    data["rewards"][0]["image_key"] = "https://evil.example.com/tracker.jpg"
+    session = AnonymousSession.objects.create(data=data)
+
+    resp = APIClient().post(URL, _payload(session.id), format="json")
+    assert resp.status_code == 201
+    reward = Reward.objects.get(name="Movie Night")
+    assert reward.image_url == ""

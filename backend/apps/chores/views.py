@@ -28,7 +28,7 @@ from apps.users.models import Household, Profile
 from apps.users.permissions import IsAdminProfile
 
 from .models import Chore, ChoreInstance
-from .photo_storage import build_photo_key
+from .photo_storage import build_photo_key, validate_image_signature
 from .services import generate_instances_for_chore
 
 logger = logging.getLogger(__name__)
@@ -60,6 +60,8 @@ class UploadPhotoView(APIView):
         if upload.size > settings.CHORE_PHOTO_MAX_BYTES:
             max_mb = settings.CHORE_PHOTO_MAX_BYTES // (1024 * 1024)
             raise ValidationError({"photo": f"File too large (max {max_mb} MB)."})
+        # Vuln #3: don't trust the client Content-Type — sniff the real bytes.
+        validate_image_signature(upload, field="photo")
 
         household = Household.objects.filter(owner=request.user).first()
         if household is None:
