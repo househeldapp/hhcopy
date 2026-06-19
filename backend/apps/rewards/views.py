@@ -17,6 +17,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.allowance.models import PointTransaction
+from apps.chores.photo_storage import validate_image_signature
 from apps.notifications.models import Notification
 from apps.notifications.services import notify, notify_admins
 from apps.subscriptions.permissions import IsHouseholdEntitled
@@ -100,6 +101,8 @@ class RewardImageUploadView(APIView):
         if upload.size > settings.CHORE_PHOTO_MAX_BYTES:
             max_mb = settings.CHORE_PHOTO_MAX_BYTES // (1024 * 1024)
             raise ValidationError({"image": f"File too large (max {max_mb} MB)."})
+        # Vuln #3: don't trust the client Content-Type — sniff the real bytes.
+        validate_image_signature(upload, field="image")
 
         household = Household.objects.filter(owner=request.user).first()
         if household is None:

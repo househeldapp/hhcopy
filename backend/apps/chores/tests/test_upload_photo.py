@@ -30,8 +30,14 @@ def entitled_client(api_client, household):
     return api_client
 
 
+# Real JPEG magic bytes (FF D8 FF …) so the Vuln #3 signature sniff accepts the
+# body; padded to `size`. Tests that need a rejected body pass their own content.
+_JPEG_MAGIC = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00"
+
+
 def _jpeg(name="proof.jpg", size=1024, content_type="image/jpeg"):
-    return SimpleUploadedFile(name, b"x" * size, content_type=content_type)
+    body = _JPEG_MAGIC + b"\x00" * max(0, size - len(_JPEG_MAGIC))
+    return SimpleUploadedFile(name, body, content_type=content_type)
 
 
 class TestUploadPhoto:
