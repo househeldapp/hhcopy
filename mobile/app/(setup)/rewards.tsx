@@ -22,7 +22,7 @@ import {
   type SetupRewardDraft,
 } from '../../src/components/setup/SetupRewardEditor';
 import { rewardTemplates, type RewardTemplate } from '../../src/constants/rewardTemplates';
-import { uploadSetupRewardImage, type SetupReward } from '../../src/services/setup';
+import { type SetupReward } from '../../src/services/setup';
 import { useSetupStore } from '../../src/stores';
 
 function templateToDraft(template: RewardTemplate): SetupRewardDraft {
@@ -45,7 +45,6 @@ export default function SetupRewards() {
   const members = useSetupStore(s => s.members);
   const weeklyResetDay = useSetupStore(s => s.weeklyResetDay);
   const monthlyResetDay = useSetupStore(s => s.monthlyResetDay);
-  const ensureSession = useSetupStore(s => s.ensureSession);
   const patch = useSetupStore(s => s.patch);
 
   const [editorVisible, setEditorVisible] = useState(false);
@@ -237,6 +236,12 @@ export default function SetupRewards() {
         <Button title="Continue" fullWidth onPress={handleContinue} disabled={rewards.length < 3} />
       </View>
 
+      {/* R2 (Q5): no custom reward image during setup — there's no anonymous
+          session credential to authorize a pre-account upload, and reward
+          images aren't child PII or consent-critical. Rewards are created at
+          commit without a custom image; users add images in the in-app editor
+          after onboarding. Omitting onUploadImage hides the editor's image
+          picker. */}
       <SetupRewardEditor
         visible={editorVisible}
         initial={editorInitial}
@@ -246,12 +251,6 @@ export default function SetupRewards() {
         monthlyResetDay={monthlyResetDay}
         onChangeWeeklyResetDay={day => patch({ weeklyResetDay: day })}
         onChangeMonthlyResetDay={day => patch({ monthlyResetDay: day })}
-        onUploadImage={async localUri => {
-          // Lazily mint the session if needed, then upload to the anon
-          // endpoint (returns the temp key migrated at claim).
-          const sessionId = await ensureSession();
-          return uploadSetupRewardImage(localUri, sessionId);
-        }}
         onSave={handleEditorSave}
         onDelete={handleEditorDelete}
         onClose={() => {

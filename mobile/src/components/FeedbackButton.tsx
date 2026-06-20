@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Shadows } from '../constants';
 import { Button, Modal, Text } from './ui';
 import { feedback } from '../services';
-import { useAuthStore, useSetupStore, useKeyboardDoneBarHandlers } from '../stores';
+import { useAuthStore, useKeyboardDoneBarHandlers } from '../stores';
 
 type State = 'idle' | 'submitting' | 'success' | 'error';
 
@@ -22,10 +22,10 @@ const TAB_BAR_ROUTES: readonly string[] = ['/', '/chores', '/rewards', '/profile
 
 export function FeedbackButton() {
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
-  // Phase 3 hotfix 4: the setup flow needs to file feedback before
-  // signup-and-claim runs, so we also surface the FAB to unauthenticated
-  // visitors and tag the submission with their AnonymousSession UUID.
-  const anonSessionId = useSetupStore(s => s.uuid);
+  // The FAB is also shown to unauthenticated setup visitors so they can file
+  // feedback pre-account. R2 retired the AnonymousSession, so there's no
+  // session id to tag — pre-account feedback is submitted without one (the
+  // backend accepts a null anonSessionId).
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState('');
   const [state, setState] = useState<State>('idle');
@@ -69,7 +69,7 @@ export function FeedbackButton() {
       await feedback.submitFeedback({
         body: trimmed,
         pageUrl,
-        anonSessionId: !isAuthenticated ? anonSessionId : undefined,
+        anonSessionId: undefined,
       });
       setState('success');
       setBody('');
