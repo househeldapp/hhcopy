@@ -36,7 +36,7 @@ import { apiErrorAlert, extractApiErrorMessage } from '../../src/utils/apiErrorA
 
 export default function SetupAccount() {
   const router = useRouter();
-  const claim = useSetupStore(s => s.claim);
+  const signupLite = useSetupStore(s => s.signupLite);
   const loading = useSetupStore(s => s.loading);
   // Phase 3 hotfix 10 Item 3: detect post-claim state so back navigation
   // from payment lands on a "✓ Account created" confirmation rather than
@@ -64,7 +64,10 @@ export default function SetupAccount() {
     if (!canSubmit) return;
     setError(null);
     try {
-      await claim({
+      // R2: signup-lite creates the User + Household ONLY (no child data). The
+      // buffered members/chores/rewards/allowance commit AFTER the $1 confirms,
+      // on /(setup)/payment.
+      await signupLite({
         email: email.trim().toLowerCase(),
         password,
         coppa_consent: coppaConsent,
@@ -178,6 +181,26 @@ export default function SetupAccount() {
             />
           </View>
 
+          {/* R2 / COPPA §312.4: the direct notice MUST precede the consent
+              action. Anchored here, before the checkboxes below. COPY IS A
+              PLACEHOLDER — the COPPA attorney finalizes the wording (2025 rule:
+              name the third parties, the separate-consent option, the retention
+              policy) before launch; the swap is a trivial OTA and is gated by
+              the same counsel/privacy-policy launch gate. Structure is locked
+              now; words are not. */}
+          <View style={styles.noticeCard}>
+            <Text variant="caption" color={Colors.textSecondary} style={styles.consentHeading}>
+              Before you consent — what we collect
+            </Text>
+            <Text variant="caption" color={Colors.textSecondary}>
+              [PLACEHOLDER — pending COPPA counsel] We collect each child&apos;s name and date of
+              birth to run their chores, points, and rewards. We do not sell children&apos;s
+              personal information. Limited data may be shared with the third parties listed in our
+              Privacy Policy, only as needed to operate the service. You can review, delete, or
+              withdraw consent at any time in Settings. See the full notice in our Privacy Policy.
+            </Text>
+          </View>
+
           <View style={styles.consentGroup}>
             <Text variant="caption" color={Colors.textSecondary} style={styles.consentHeading}>
               Parental consent
@@ -230,6 +253,13 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   fieldGroup: { gap: Spacing.xs },
+  noticeCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.sm,
+    padding: Spacing.md,
+    gap: Spacing.xs,
+    marginTop: Spacing.xs,
+  },
   consentGroup: {
     gap: Spacing.sm,
     marginTop: Spacing.xs,

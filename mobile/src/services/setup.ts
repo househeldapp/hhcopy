@@ -217,3 +217,59 @@ export async function signupAndClaim(
   await setTokens(resp.data.tokens.access, resp.data.tokens.refresh);
   return resp.data;
 }
+
+// ---------------------------------------------------------------------------
+// R2 — signup-lite + commit-setup (the new client-buffered flow)
+// ---------------------------------------------------------------------------
+
+export interface SignupLitePayload {
+  email: string;
+  password: string;
+  household_name: string;
+  master_pin: string;
+  coppa_consent: boolean;
+  parental_disclosure_consent: boolean;
+}
+
+/**
+ * R2: create the User + Household ONLY (no child data, no consent stamp). The
+ * dual-consent checkboxes are the parent's attestation (audited server-side);
+ * the verification is the $1 charge stamped by the webhook. Returns + stores
+ * the JWT pair so the subsequent $1 checkout + commit-setup are authenticated.
+ */
+export async function signupLite(payload: SignupLitePayload): Promise<SignupAndClaimResponse> {
+  const resp = await api.post<SignupAndClaimResponse>('/auth/signup-lite/', payload);
+  await setTokens(resp.data.tokens.access, resp.data.tokens.refresh);
+  return resp.data;
+}
+
+export interface CommitSetupPayload {
+  members: SetupMember[];
+  chores: SetupChore[];
+  rewards: SetupReward[];
+  allowance: SetupAllowance;
+}
+
+/**
+ * R2: commit the buffered setup payload after the $1 confirms. Consent-gated
+ * server-side — three outcomes the caller treats distinctly:
+ *   - 'committed'         — 201, profiles created.
+ *   - 'consent_pending'   — 409, the webhook hasn't stamped consent yet; the
+ *                           caller should keep polling (NOT an error).
+ *   - 'already_committed' — 409, a prior commit succeeded (crash-recovery
+ *                           replay); the caller treats it as success.
+ * Any other error rejects.
+ */
+export type CommitSetupOutcome = 'committed' | 'consent_pending' | 'already_committed';
+
+export async function commitSetup(payload: CommitSetupPayload): Promise<CommitSetupOutcome> {
+  try {
+    await api.post('/onboarding/commit-setup/', payload);
+    return 'committed';
+  } catch (err) {
+    const resp = (err as { response?: { status?: number; data?: { code?: string } } }).response;
+    if (resp?.status === 409 && resp.data?.code === 'consent_pending') return 'consent_pending';
+    if (resp?.status === 409 && resp.data?.code === 'already_committed') return 'already_committed';
+    throw err;
+  }
+}
