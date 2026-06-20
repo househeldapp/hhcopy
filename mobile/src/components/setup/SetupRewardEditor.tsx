@@ -381,68 +381,77 @@ export function SetupRewardEditor({
                   an ActionSheet. The ActionSheet (a Modal) dismiss raced the
                   iOS picker presentation and the gallery failed silently —
                   worse here, nested inside the editor's PortalSafeModal.
-                  Direct buttons match the working chore PhotoCapture. Uploads
-                  to setup/{session}/…; migrated to rewards/{household}/… at
-                  claim. */}
-              <View style={styles.imagePicker}>
-                {imageUploading ? (
-                  <Text variant="caption" color={Colors.textTertiary}>
-                    Uploading…
-                  </Text>
-                ) : imageUri ? (
-                  <Image source={{ uri: imageUri }} style={styles.imagePreview} />
-                ) : imageKey ? (
-                  <View style={styles.imageAttached}>
-                    <Ionicons name="checkmark-circle" size={28} color={Colors.primary} />
-                    <Text variant="caption" color={Colors.textSecondary}>
-                      Image added
-                    </Text>
+                  Direct buttons match the working chore PhotoCapture.
+                  R2 (Q5): only shown when an upload handler is wired — the
+                  setup flow omits it (no anonymous upload pre-account; images
+                  are added in the in-app editor after onboarding). */}
+              {onUploadImage ? (
+                <>
+                  <View style={styles.imagePicker}>
+                    {imageUploading ? (
+                      <Text variant="caption" color={Colors.textTertiary}>
+                        Uploading…
+                      </Text>
+                    ) : imageUri ? (
+                      <Image source={{ uri: imageUri }} style={styles.imagePreview} />
+                    ) : imageKey ? (
+                      <View style={styles.imageAttached}>
+                        <Ionicons name="checkmark-circle" size={28} color={Colors.primary} />
+                        <Text variant="caption" color={Colors.textSecondary}>
+                          Image added
+                        </Text>
+                      </View>
+                    ) : (
+                      <>
+                        <Ionicons name="camera-outline" size={32} color={Colors.textTertiary} />
+                        <Text
+                          variant="caption"
+                          color={Colors.textTertiary}
+                          style={styles.imageHint}
+                        >
+                          No image
+                        </Text>
+                      </>
+                    )}
                   </View>
-                ) : (
-                  <>
-                    <Ionicons name="camera-outline" size={32} color={Colors.textTertiary} />
-                    <Text variant="caption" color={Colors.textTertiary} style={styles.imageHint}>
-                      No image
-                    </Text>
-                  </>
-                )}
-              </View>
-              <View style={styles.imageButtonRow}>
-                <Pressable
-                  style={styles.imageButton}
-                  onPress={pickImage('camera')}
-                  accessibilityRole="button"
-                  accessibilityLabel="Take photo"
-                >
-                  <Ionicons name="camera-outline" size={18} color={Colors.primary} />
-                  <Text variant="caption" weight="semiBold" color={Colors.primary}>
-                    Take Photo
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={styles.imageButton}
-                  onPress={pickImage('library')}
-                  accessibilityRole="button"
-                  accessibilityLabel="Choose from gallery"
-                >
-                  <Ionicons name="images-outline" size={18} color={Colors.primary} />
-                  <Text variant="caption" weight="semiBold" color={Colors.primary}>
-                    Choose from Gallery
-                  </Text>
-                </Pressable>
-              </View>
-              {imageUri || imageKey ? (
-                <Pressable
-                  style={styles.removeImageRow}
-                  onPress={removeImage}
-                  accessibilityRole="button"
-                  accessibilityLabel="Remove image"
-                >
-                  <Ionicons name="trash-outline" size={16} color={Colors.error} />
-                  <Text variant="caption" color={Colors.error}>
-                    Remove Image
-                  </Text>
-                </Pressable>
+                  <View style={styles.imageButtonRow}>
+                    <Pressable
+                      style={styles.imageButton}
+                      onPress={pickImage('camera')}
+                      accessibilityRole="button"
+                      accessibilityLabel="Take photo"
+                    >
+                      <Ionicons name="camera-outline" size={18} color={Colors.primary} />
+                      <Text variant="caption" weight="semiBold" color={Colors.primary}>
+                        Take Photo
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      style={styles.imageButton}
+                      onPress={pickImage('library')}
+                      accessibilityRole="button"
+                      accessibilityLabel="Choose from gallery"
+                    >
+                      <Ionicons name="images-outline" size={18} color={Colors.primary} />
+                      <Text variant="caption" weight="semiBold" color={Colors.primary}>
+                        Choose from Gallery
+                      </Text>
+                    </Pressable>
+                  </View>
+                  {imageUri || imageKey ? (
+                    <Pressable
+                      style={styles.removeImageRow}
+                      onPress={removeImage}
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove image"
+                    >
+                      <Ionicons name="trash-outline" size={16} color={Colors.error} />
+                      <Text variant="caption" color={Colors.error}>
+                        Remove Image
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </>
               ) : null}
 
               {/* ---- Point Cost ---- */}

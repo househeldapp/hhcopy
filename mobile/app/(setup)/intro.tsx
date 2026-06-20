@@ -63,28 +63,22 @@ const STEPS: IntroStep[] = [
 
 export default function SetupIntro() {
   const router = useRouter();
-  const ensureSession = useSetupStore(s => s.ensureSession);
   const loading = useSetupStore(s => s.loading);
-  // QA-3 Item 4: only returning visitors with a live session see "Start
-  // over". A fresh visitor has uuid === null until Continue mints one.
-  const uuid = useSetupStore(s => s.uuid);
+  // R2: setup state is buffered locally (no server session). "Start over" shows
+  // only when a local draft exists — a fresh visitor has an empty store.
+  const hasDraft = useSetupStore(s => s.householdName.trim().length > 0 || s.members.length > 0);
   const discard = useSetupStore(s => s.discard);
   const [confirmVisible, setConfirmVisible] = useState(false);
 
-  const handleContinue = async () => {
-    try {
-      await ensureSession();
-      router.push('/(setup)/members' as Href);
-    } catch {
-      // ensureSession sets state.error on failure; show inline below if needed.
-      // Soft no-op here — user can retry. Error UI is in the store state.
-    }
+  const handleContinue = () => {
+    // R2: no server session to mint — setup is buffered locally as the user goes.
+    router.push('/(setup)/members' as Href);
   };
 
   const handleStartOver = async () => {
     setConfirmVisible(false);
     await discard();
-    // Session + state are wiped; bounce to the top of the flow. replace()
+    // Local draft + state are wiped; bounce to the top of the flow. replace()
     // (not push) so Back can't return to this now-empty intro.
     router.replace('/(setup)/welcome' as Href);
   };
@@ -141,7 +135,7 @@ export default function SetupIntro() {
           disabled={loading}
           onPress={handleContinue}
         />
-        {uuid ? (
+        {hasDraft ? (
           <Button
             title="Start over"
             variant="ghost"

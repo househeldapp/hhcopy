@@ -46,6 +46,17 @@ export function nextRouteAfterAuth(
   if (!household) {
     return { href: '/profile-select' as Href, shouldStampCompletion: false };
   }
+  // R2 resume branch: a household with ZERO profiles is mid-onboarding in the
+  // new flow — signup-lite created the User + Household but no profiles exist
+  // until commit-setup (the admin profile is created there). Route back to
+  // payment; it self-corrects — if the $1 already cleared (entitled), payment
+  // jumps straight to /(setup)/complete to commit the buffered draft; if not,
+  // it shows the $1 checkout. Closes the pay-then-quit-before-commit hole.
+  // (Legacy + fully-onboarded households always have >= 1 profile, so they
+  // never hit this branch.)
+  if (profiles.length === 0) {
+    return { href: '/(setup)/payment' as Href, shouldStampCompletion: false };
+  }
   if (household.onboardingCompletedAt) {
     return { href: '/profile-select' as Href, shouldStampCompletion: false };
   }

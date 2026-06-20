@@ -30,6 +30,7 @@ import { Href, useRouter } from 'expo-router';
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
 import { Button, Text } from '../../src/components/ui';
 import { useSubscriptionStore } from '../../src/stores';
+import { getMySubscription } from '../../src/services/subscriptions';
 
 function buildReturnUrl(path: string): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -53,6 +54,28 @@ export default function SetupPayment() {
 
   useEffect(() => {
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // R2 resume self-correct: a user routed here by the login/index gate (0
+  // profiles) who has ALREADY paid (entitled) shouldn't re-checkout — jump
+  // straight to /(setup)/complete to commit the buffered draft. A fresh
+  // signup-lite arrival is not entitled yet, so this is a no-op for them.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const sub = await getMySubscription();
+        if (!cancelled && sub?.isEntitled) {
+          router.replace('/(setup)/complete' as Href);
+        }
+      } catch {
+        // No subscription yet / transient — stay on the pay screen.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

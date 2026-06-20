@@ -1,7 +1,7 @@
 /**
- * QA-3 Item 4 — the "Start over" button on the intro screen is gated on
- * an in-progress session (uuid set) and calls setupStore.discard() after
- * the confirm dialog.
+ * QA-3 Item 4 / R2 — the "Start over" button on the intro screen is gated on
+ * an in-progress LOCAL draft (householdName/members present, R2 client-buffered;
+ * no server session) and calls setupStore.discard() after the confirm dialog.
  *
  * ConfirmDialog is stubbed to a simple visible-gated pressable so the
  * test isn't confused by the dialog's own "Start over" confirm label.
@@ -26,15 +26,15 @@ import SetupIntro from '../../app/(setup)/intro';
 import { useSetupStore } from '../../src/stores';
 
 describe('Setup intro — Start over (QA-3 Item 4)', () => {
-  it('hides "Start over" when there is no in-progress session', () => {
-    useSetupStore.setState({ uuid: null });
+  it('hides "Start over" when there is no in-progress draft', () => {
+    useSetupStore.setState({ householdName: '', members: [] });
     render(<SetupIntro />);
     expect(screen.queryByText('Start over')).toBeNull();
   });
 
-  it('shows "Start over" for a returning session and discards on confirm', async () => {
+  it('shows "Start over" for a returning draft and discards on confirm', async () => {
     const discard = jest.fn(() => Promise.resolve());
-    useSetupStore.setState({ uuid: 'session-abc', discard });
+    useSetupStore.setState({ householdName: 'Smith Family', members: [], discard });
     render(<SetupIntro />);
 
     fireEvent.press(screen.getByText('Start over')); // opens confirm dialog
