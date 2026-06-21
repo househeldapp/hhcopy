@@ -28,11 +28,20 @@ def notify(
     data: dict[str, Any] | None = None,
     dedupe_key: str = "",
     defer_push: bool = False,
+    prefix_recipient_name: bool = True,
 ) -> Notification | None:
     # Drop at creation time when the recipient has notifications disabled.
     # Returning None (rather than raising) lets call sites stay simple.
     if not profile.notifications_enabled:
         return None
+    # Notif refresh (v2): per-person notifications carry the recipient's name on
+    # the TITLE as well as the body ("[user name] - <label>"). Because notify()
+    # runs once per recipient, prefixing here renders the right name for every
+    # path — direct sends AND notify_admins/notify_household fan-outs (each
+    # admin's own name). Call sites pass the bare label. Account-level notices
+    # (e.g. "Trial Ends In 3 Days") opt out via prefix_recipient_name=False.
+    if prefix_recipient_name and title:
+        title = f"{profile.name} - {title}"
     if dedupe_key:
         notification, created = Notification.objects.get_or_create(
             profile=profile,
@@ -83,10 +92,21 @@ def notify_admins(
     body: str,
     data: dict[str, Any] | None = None,
     dedupe_key: str = "",
+    prefix_recipient_name: bool = True,
 ) -> list[Notification]:
     notifications: list[Notification] = []
     for admin in household.profiles.filter(role=Profile.Role.ADMIN, is_active=True):
-        result = notify(admin, type=type, title=title, body=body, data=data, dedupe_key=dedupe_key)
+        # notify() renders the title with THIS admin's own name ("[parent's
+        # name] - <label>") when prefix_recipient_name is set.
+        result = notify(
+            admin,
+            type=type,
+            title=title,
+            body=body,
+            data=data,
+            dedupe_key=dedupe_key,
+            prefix_recipient_name=prefix_recipient_name,
+        )
         if result is not None:
             notifications.append(result)
     return notifications
@@ -100,6 +120,7 @@ def notify_household(
     body: str,
     data: dict[str, Any] | None = None,
     dedupe_key: str = "",
+    prefix_recipient_name: bool = True,
 ) -> list[Notification]:
     """Fan a notification out to EVERY active profile (parents + kids).
 
@@ -111,7 +132,15 @@ def notify_household(
     """
     notifications: list[Notification] = []
     for profile in household.profiles.filter(is_active=True):
-        result = notify(profile, type=type, title=title, body=body, data=data, dedupe_key=dedupe_key)
+        result = notify(
+            profile,
+            type=type,
+            title=title,
+            body=body,
+            data=data,
+            dedupe_key=dedupe_key,
+            prefix_recipient_name=prefix_recipient_name,
+        )
         if result is not None:
             notifications.append(result)
     return notifications

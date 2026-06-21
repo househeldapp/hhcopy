@@ -62,7 +62,7 @@ class TestDailyCheckin:
         kid = ProfileFactory(household=hh, name="Sam")
         self._run(hh, datetime(2026, 6, 16, 8, 0, tzinfo=UTC))
         n = Notification.objects.get(profile=kid, type=Notification.Type.DAILY_OVERVIEW)
-        assert n.title == "Daily Check-In"
+        assert n.title == "Sam - Daily Check-In"
         assert n.body == "Sam - You have no chores due today."
 
     def test_exactly_one(self):
@@ -140,7 +140,7 @@ class TestOverdueSweep:
         _instance(hh, kid, due_date=date(2026, 6, 16), due_time=time(9, 0), name="Dishes")
         self._run(datetime(2026, 6, 16, 14, 0, tzinfo=UTC))
         n = Notification.objects.get(profile=kid, type=Notification.Type.CHORE_OVERDUE)
-        assert n.title == "Chore Deadline Missed"
+        assert n.title == "Sam - Missed Deadline"
         assert n.body == 'Sam - "Dishes" was due today at 9:00 AM and is now overdue.'
 
     def test_sentinel_excluded(self):
@@ -210,7 +210,7 @@ class TestRewardDue:
         self._redemption(hh, kid)
         self._run(datetime(2026, 6, 16, 10, 0, tzinfo=UTC))
         n = Notification.objects.get(profile=kid, type=Notification.Type.REWARD_DUE)
-        assert n.title == "Reward Due"
+        assert n.title == "Sam - Reward Due"
         assert n.body == 'Sam - "Movie Night" is scheduled for now.'
         kid.refresh_from_db()
         assert kid.points_balance == 100  # reminder only — no point movement

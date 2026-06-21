@@ -96,12 +96,13 @@ class TestChoreRejectedNoteSplit:
         body = _body(inst.assigned_to, Notification.Type.CHORE_REJECTED)
         assert body == 'Sam - "Take Out Trash" was rejected. Bin is still full'
 
-    def test_without_note_is_bare_sentence(self, admin_client, household):
+    def test_without_note_adds_try_again_nudge(self, admin_client, household):
+        # Notif refresh (v2): no-note redo gains a "Please try again." nudge.
         inst = _awaiting(household, name="Sweep Floor", kid_name="Ada", reward_points=10)
         resp = admin_client.post(f"/api/chores/instances/{inst.id}/reject/", {}, format="json")
         assert resp.status_code == 200
         body = _body(inst.assigned_to, Notification.Type.CHORE_REJECTED)
-        assert body == 'Ada - "Sweep Floor" was rejected.'
+        assert body == 'Ada - "Sweep Floor" was rejected. Please try again.'
 
 
 class TestRequestDeclinedNoteSplit:
