@@ -56,6 +56,9 @@ SUPPORT_EMAIL = env("SUPPORT_EMAIL", default="support@househeld.app")
 PRIVACY_EMAIL = env("PRIVACY_EMAIL", default="privacy@househeld.app")
 COMPANY_NAME = env("COMPANY_NAME", default="HouseHeld LLC")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@househeld.app")
+# Password-reset token validity. The reset email copy promises "valid for 24
+# hours" — pin the token TTL to match (Django's default is 3 days).
+PASSWORD_RESET_TIMEOUT = 86400  # 24 hours, in seconds
 
 # Compliance-related config
 PRIVACY_POLICY_VERSION = env("PRIVACY_POLICY_VERSION", default="1.0.0")

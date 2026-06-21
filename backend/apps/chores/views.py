@@ -906,11 +906,12 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         if instance.rejection_feedback:
             rejected_body = f'{kid_name} - "{instance.chore.name}" was rejected. {instance.rejection_feedback}'
         else:
-            rejected_body = f'{kid_name} - "{instance.chore.name}" was rejected.'
+            # Notif refresh (v2): no-note redo gains a "Please try again." nudge.
+            rejected_body = f'{kid_name} - "{instance.chore.name}" was rejected. Please try again.'
         notify(
             instance.assigned_to,
             type=Notification.Type.CHORE_REJECTED,
-            title="Chore Needs Redo",
+            title="Redo Requested",
             body=rejected_body,
             data={"chore_instance_id": str(instance.id)},
             dedupe_key=f"chore_instance:{instance.id}:rejected",

@@ -89,7 +89,7 @@ class Command(BaseCommand):
                     result = notify(
                         profile,
                         type=Notification.Type.CHORE_OVERDUE,
-                        title="Chore Deadline Missed",
+                        title="Missed Deadline",
                         body=body,
                         data={"chore_instance_ids": [str(i.id) for i in newly], "count": len(newly)},
                         dedupe_key=_overdue_key(earliest.id),
@@ -104,7 +104,7 @@ class Command(BaseCommand):
                             dedupe_key=_overdue_key(inst.id),
                             defaults={
                                 "type": Notification.Type.CHORE_OVERDUE,
-                                "title": "Chore Deadline Missed",
+                                "title": "Missed Deadline",
                                 "body": body,
                                 "data": {"grouped_with": str(earliest.id)},
                                 "is_read": True,
