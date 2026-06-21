@@ -367,6 +367,8 @@ def _notify_trial_will_end(household: Household, *, stripe_sub: dict[str, Any]) 
             "trial_end": trial_end_ts,
         },
         dedupe_key=dedupe_key,
+        # Account-level notice — stays prefix-less (no "[name] -"), per the v2 list.
+        prefix_recipient_name=False,
     )
 
     # Email to the household owner. Stripe sends this 3 days before trial_end

@@ -113,7 +113,7 @@ def generate_instances_for_chore(
             notify(
                 profile,
                 type=Notification.Type.CHORE_ASSIGNED,
-                title="New Chore Assignment",
+                title="New Chore Assigned",
                 body=(
                     f'{profile.name} - You have been assigned to "{chore.name}" '
                     f"and it’s due by {_format_due_time(instance.due_time)}."
