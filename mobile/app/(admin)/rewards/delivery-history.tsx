@@ -55,7 +55,12 @@ export default function DeliveryHistory() {
       <StatusBar barStyle="dark-content" />
       <ScreenHero
         title="Delivery History"
-        onBack={() => router.navigate('/(admin)/approvals' as Href)}
+        // Pop the stack so back is context-relative: returns to Approvals or
+        // admin Settings depending on the entry point. Fall back to Approvals
+        // only when there is nothing to pop (deep-link / cold open).
+        onBack={() =>
+          router.canGoBack() ? router.back() : router.navigate('/(admin)/approvals' as Href)
+        }
       />
 
       {delivered.length === 0 ? (
