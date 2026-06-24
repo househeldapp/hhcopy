@@ -306,6 +306,7 @@ export default function AdminLayout() {
         <Stack.Screen name="rewards/index" />
         <Stack.Screen name="rewards/create" />
         <Stack.Screen name="rewards/edit/[id]" />
+        <Stack.Screen name="rewards/delivery-history" />
         <Stack.Screen name="requests/index" />
         <Stack.Screen name="requests/[choreId]" />
         <Stack.Screen name="requests/[choreId]/new" />
