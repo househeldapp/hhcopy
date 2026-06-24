@@ -12,6 +12,8 @@ export interface AllowanceConfig {
   autoPayout: boolean;
   perUserAmounts: Record<string, number>; // profileId → point amount
   lastPaymentDate: string | null; // ISO date string
+  // Computed server-side from the cadence (read-only; never sent on writes).
+  nextPaymentDate?: string | null;
 }
 
 export interface AllowancePayment {
@@ -23,6 +25,7 @@ export interface AllowancePayment {
   periodLabel: string;
   createdAt: string;
   processedAt: string | null;
+  isEarly: boolean; // true = ad-hoc early ("Pay Now") payout, not a scheduled one
 }
 
 export interface PointAdjustment {
@@ -46,6 +49,7 @@ export const mockAllowanceConfig: AllowanceConfig = {
     'p-004': 40, // Jack gets 40 pts ($4.00) per week
   },
   lastPaymentDate: '2026-03-24T10:00:00Z',
+  nextPaymentDate: '2026-03-31T10:00:00Z',
 };
 
 export const mockPendingPayments: AllowancePayment[] = [
@@ -58,6 +62,7 @@ export const mockPendingPayments: AllowancePayment[] = [
     periodLabel: 'Week of Feb 24',
     createdAt: '2026-02-24T07:00:00Z',
     processedAt: null,
+    isEarly: false,
   },
   {
     id: 'ap-002',
@@ -68,6 +73,7 @@ export const mockPendingPayments: AllowancePayment[] = [
     periodLabel: 'Week of Feb 24',
     createdAt: '2026-02-24T07:00:00Z',
     processedAt: null,
+    isEarly: false,
   },
 ];
 
@@ -81,6 +87,7 @@ export const mockPaymentHistory: AllowancePayment[] = [
     periodLabel: 'Week of Feb 17',
     createdAt: '2026-02-17T07:00:00Z',
     processedAt: '2026-02-17T08:00:00Z',
+    isEarly: false,
   },
   {
     id: 'ap-011',
@@ -91,6 +98,7 @@ export const mockPaymentHistory: AllowancePayment[] = [
     periodLabel: 'Week of Feb 17',
     createdAt: '2026-02-17T07:00:00Z',
     processedAt: '2026-02-17T08:30:00Z',
+    isEarly: false,
   },
   {
     id: 'ap-012',
@@ -101,6 +109,7 @@ export const mockPaymentHistory: AllowancePayment[] = [
     periodLabel: 'Week of Feb 10',
     createdAt: '2026-02-10T07:00:00Z',
     processedAt: '2026-02-10T09:00:00Z',
+    isEarly: false,
   },
   {
     id: 'ap-013',
@@ -111,6 +120,7 @@ export const mockPaymentHistory: AllowancePayment[] = [
     periodLabel: 'Week of Feb 10',
     createdAt: '2026-02-10T07:00:00Z',
     processedAt: '2026-02-10T09:00:00Z',
+    isEarly: false,
   },
 ];
 

@@ -72,7 +72,8 @@ export default function AllowanceDistribution() {
       {config.autoPayout ? (
         <View style={[styles.banner, { backgroundColor: Colors.infoLight }]}>
           <Text variant="bodySmall" style={styles.bannerText}>
-            Auto-payout enabled. Allowances distributed automatically.
+            Auto-payout is set, but scheduled payouts aren&apos;t sent automatically yet — review
+            and pay below, or use Pay Now.
           </Text>
         </View>
       ) : hasPending ? (
