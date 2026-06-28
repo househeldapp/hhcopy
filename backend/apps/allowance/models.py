@@ -69,6 +69,11 @@ class AllowancePayment(models.Model):
     # exists with that key, the view returns the existing row instead of
     # creating a new one. Empty key = idempotency disabled (legacy rows).
     idempotency_key = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    # Allowance pay-now (Bryson #3/#4): True when this payment was an ad-hoc
+    # early payout (a parent tapped "Pay Now" ahead of schedule) rather than a
+    # normal scheduled distribution. Surfaced as "(early)" in the last-payment
+    # text. Additive, defaults False — existing rows read as not-early.
+    is_early = models.BooleanField(default=False)
 
     class Meta:
         db_table = "allowance_payments"

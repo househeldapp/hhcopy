@@ -3,25 +3,11 @@ import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { format, parseISO, addDays, addWeeks, addMonths } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useAllowanceStore, useProfileStore } from '../../../src/stores';
 import { Avatar, Chip, ScreenHero, Text } from '../../../src/components/ui';
-import { AllowancePeriod } from '../../../src/mocks/allowance';
-
-function computeNextPaymentDate(lastDate: Date, period: AllowancePeriod): Date {
-  switch (period) {
-    case 'daily':
-      return addDays(lastDate, 1);
-    case 'weekly':
-      return addWeeks(lastDate, 1);
-    case 'monthly':
-      return addMonths(lastDate, 1);
-    default:
-      return lastDate;
-  }
-}
 
 export default function AllowanceLandingScreen() {
   const router = useRouter();
@@ -44,15 +30,21 @@ export default function AllowanceLandingScreen() {
   // first by allowanceStore.payUser/declineUser via [paid, ...history].
   const latestPaid = paymentHistory.find(p => p.status === 'paid');
   const lastPayment = latestPaid?.createdAt ? parseISO(latestPaid.createdAt) : null;
-  const nextPayment =
-    lastPayment && config.period !== 'disabled'
-      ? computeNextPaymentDate(lastPayment, config.period)
-      : null;
+  const lastPaymentEarly = latestPaid?.isEarly ?? false;
+  // next_payment_date is computed server-side from the cadence (honors
+  // day_of_week / monthly_days / custom_rules), so the displayed weekday is
+  // correct — no longer a naive "+1 period" off the last payment.
+  const nextPayment = config.nextPaymentDate ? parseISO(config.nextPaymentDate) : null;
 
   const periodLabel =
     config.period === 'disabled'
       ? 'Disabled'
       : config.period.charAt(0).toUpperCase() + config.period.slice(1);
+
+  // Pay Now is only meaningful when at least one member has a configured
+  // allowance amount (D1) and the household isn't disabled.
+  const canPayNow =
+    config.period !== 'disabled' && members.some(m => (config.perUserAmounts[m.id] ?? 0) > 0);
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -130,10 +122,10 @@ export default function AllowanceLandingScreen() {
           <View style={styles.card}>
             <View style={styles.scheduleRow}>
               <Text variant="body" color={Colors.textSecondary}>
-                Last Payment
+                Period
               </Text>
               <Text variant="body" weight="medium">
-                {lastPayment ? format(lastPayment, 'MMM d, yyyy') : 'None yet'}
+                {periodLabel}
               </Text>
             </View>
             <View style={styles.scheduleDivider} />
@@ -146,16 +138,31 @@ export default function AllowanceLandingScreen() {
                 weight={nextPayment ? 'semiBold' : 'medium'}
                 color={nextPayment ? Colors.info : Colors.textPrimary}
               >
-                {nextPayment ? format(nextPayment, 'MMM d, yyyy') : '—'}
+                {nextPayment ? format(nextPayment, 'EEE, MMM d, yyyy') : '—'}
               </Text>
             </View>
+            {canPayNow && (
+              <Pressable
+                style={({ pressed }) => [styles.payNowButton, pressed && styles.navCardPressed]}
+                onPress={() => router.push('/(admin)/allowance/pay-now' as Href)}
+                accessibilityRole="button"
+                accessibilityLabel="Pay allowance now"
+              >
+                <Ionicons name="flash" size={18} color={Colors.white} />
+                <Text variant="bodySmall" weight="semiBold" color={Colors.white}>
+                  Pay Now
+                </Text>
+              </Pressable>
+            )}
             <View style={styles.scheduleDivider} />
             <View style={styles.scheduleRow}>
               <Text variant="body" color={Colors.textSecondary}>
-                Period
+                Last Payment
               </Text>
               <Text variant="body" weight="medium">
-                {periodLabel}
+                {lastPayment
+                  ? `${format(lastPayment, 'EEE, MMM d, yyyy')}${lastPaymentEarly ? ' (early)' : ''}`
+                  : 'None yet'}
               </Text>
             </View>
           </View>
@@ -292,6 +299,17 @@ const styles = StyleSheet.create({
   scheduleDivider: {
     height: 1,
     backgroundColor: Colors.border,
+  },
+  payNowButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    backgroundColor: Colors.primary,
+    borderRadius: BorderRadius.md,
+    paddingVertical: 10,
+    marginTop: Spacing.xs,
+    minHeight: 44,
   },
   navCard: {
     flexDirection: 'row',

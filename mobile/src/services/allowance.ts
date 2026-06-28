@@ -12,6 +12,7 @@ interface ApiConfig {
   auto_payout: boolean;
   per_user_amounts: Record<string, number>;
   last_payment_date: string | null;
+  next_payment_date: string | null;
 }
 
 interface ApiPayment {
@@ -24,6 +25,7 @@ interface ApiPayment {
   processed_by: string | null;
   created_at: string;
   processed_at: string | null;
+  is_early: boolean;
 }
 
 interface ApiAdjustment {
@@ -61,6 +63,8 @@ export interface AllowanceConfig {
   autoPayout: boolean;
   perUserAmounts: Record<string, number>;
   lastPaymentDate: string | null;
+  // Computed server-side from the cadence (read-only; never sent on writes).
+  nextPaymentDate?: string | null;
 }
 
 export interface AllowancePayment {
@@ -72,6 +76,7 @@ export interface AllowancePayment {
   periodLabel: string;
   createdAt: string;
   processedAt: string | null;
+  isEarly: boolean;
 }
 
 export interface PointAdjustment {
@@ -111,6 +116,21 @@ function mapApiConfig(c: ApiConfig): AllowanceConfig {
     autoPayout: c.auto_payout,
     perUserAmounts: c.per_user_amounts,
     lastPaymentDate: c.last_payment_date,
+    nextPaymentDate: c.next_payment_date ?? null,
+  };
+}
+
+function mapApiPayment(p: ApiPayment): AllowancePayment {
+  return {
+    id: p.id,
+    profileId: p.profile,
+    profileName: p.profile_name,
+    amount: p.amount,
+    status: p.status,
+    periodLabel: p.period_label,
+    createdAt: p.created_at,
+    processedAt: p.processed_at,
+    isEarly: p.is_early ?? false,
   };
 }
 
@@ -137,16 +157,7 @@ export async function listPayments(
   status?: 'pending' | 'paid' | 'declined'
 ): Promise<AllowancePayment[]> {
   const data = await getAll<ApiPayment>('/allowance/payments/', status ? { status } : undefined);
-  return data.map(p => ({
-    id: p.id,
-    profileId: p.profile,
-    profileName: p.profile_name,
-    amount: p.amount,
-    status: p.status,
-    periodLabel: p.period_label,
-    createdAt: p.created_at,
-    processedAt: p.processed_at,
-  }));
+  return data.map(mapApiPayment);
 }
 
 export async function payPayment(
@@ -158,30 +169,31 @@ export async function payPayment(
     processor_profile_id: processorProfileId,
     idempotency_key: idempotencyKey,
   });
-  return {
-    id: resp.data.id,
-    profileId: resp.data.profile,
-    profileName: resp.data.profile_name,
-    amount: resp.data.amount,
-    status: resp.data.status,
-    periodLabel: resp.data.period_label,
-    createdAt: resp.data.created_at,
-    processedAt: resp.data.processed_at,
-  };
+  return mapApiPayment(resp.data);
 }
 
 export async function declinePayment(id: string): Promise<AllowancePayment> {
   const resp = await api.post<ApiPayment>(`/allowance/payments/${id}/decline/`);
-  return {
-    id: resp.data.id,
-    profileId: resp.data.profile,
-    profileName: resp.data.profile_name,
-    amount: resp.data.amount,
-    status: resp.data.status,
-    periodLabel: resp.data.period_label,
-    createdAt: resp.data.created_at,
-    processedAt: resp.data.processed_at,
-  };
+  return mapApiPayment(resp.data);
+}
+
+/**
+ * Ad-hoc early payout to several members at once (Bryson #3). `batchId` is one
+ * id per submission — the backend derives a per-user idempotency key from it, so
+ * a double-tap of the same submission credits once; a fresh submission (new
+ * batchId) is a new payout.
+ */
+export async function payNow(
+  batchId: string,
+  payments: { profileId: string; amount: number }[],
+  processorProfileId?: string
+): Promise<AllowancePayment[]> {
+  const resp = await api.post<ApiPayment[]>('/allowance/payments/pay-now/', {
+    batch_id: batchId,
+    processor_profile_id: processorProfileId,
+    payments: payments.map(p => ({ profile_id: p.profileId, amount: p.amount })),
+  });
+  return resp.data.map(mapApiPayment);
 }
 
 export async function listAdjustments(profileId?: string): Promise<PointAdjustment[]> {

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 from datetime import UTC, datetime
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.db.models.functions import Greatest
 from django.shortcuts import get_object_or_404
@@ -41,6 +42,49 @@ def _household(request):
     return get_object_or_404(Household, owner=request.user)
 
 
+def _credit_allowance_payment(payment: AllowancePayment, idempotency_key: str) -> None:
+    """Credit a PAID AllowancePayment: balance + ledger entry + notification.
+
+    Shared by the per-id ``pay`` action and the multi-user ``pay_now`` action so
+    the money path is identical — one credit implementation, one set of
+    integrity guards (atomic F() balance update + the unique idempotency_key on
+    PointTransaction). The caller owns the row/idempotency guard and must have
+    set the payment to PAID (and saved it) before calling.
+    """
+    profile = payment.profile
+    # Atomic credit so concurrent allowance pays for the same profile don't lose
+    # increments.
+    Profile.objects.filter(pk=profile.pk).update(points_balance=F("points_balance") + payment.amount)
+    PointTransaction.objects.create(
+        profile=profile,
+        type=PointTransaction.Type.ALLOWANCE_PAID,
+        description=payment.period_label or "Allowance payout",
+        amount=payment.amount,
+        reference_id=payment.id,
+        idempotency_key=idempotency_key,
+    )
+    # Bryson copy overhaul: period phrasing keyed off the household's allowance
+    # cadence (daily -> today, weekly -> this week, monthly -> this month).
+    # Custom/disabled/missing config falls back to no period clause.
+    config = AllowanceConfig.objects.filter(household=profile.household).first()
+    period_word = _ALLOWANCE_PERIOD_WORD.get(config.period if config else "", "")
+    if period_word:
+        paid_body = f"{profile.name} - You received {payment.amount} pts for allowance {period_word}."
+    else:
+        paid_body = f"{profile.name} - You received {payment.amount} pts for allowance."
+    notify(
+        profile,
+        type=Notification.Type.ALLOWANCE_PAID,
+        title="Allowance Paid",
+        body=paid_body,
+        data={
+            "payment_id": str(payment.id),
+            "amount_points": payment.amount,
+        },
+        dedupe_key=f"allowance_payment:{payment.id}:paid",
+    )
+
+
 class AllowanceConfigView(APIView):
     # Default to IsAuthenticated for GET (kids can read their household
     # allowance schedule); per-method override below applies IsAdminProfile
@@ -71,7 +115,7 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "head", "options"]
 
-    _ADMIN_ACTIONS = {"pay", "decline"}
+    _ADMIN_ACTIONS = {"pay", "decline", "pay_now"}
 
     def get_permissions(self):
         if self.action in self._ADMIN_ACTIONS:
@@ -127,39 +171,7 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
             payment.idempotency_key = idempotency_key
         payment.save()
 
-        # Atomic credit so concurrent allowance pays for the same profile
-        # don't lose increments.
-        profile = payment.profile
-        Profile.objects.filter(pk=profile.pk).update(points_balance=F("points_balance") + payment.amount)
-        PointTransaction.objects.create(
-            profile=profile,
-            type=PointTransaction.Type.ALLOWANCE_PAID,
-            description=payment.period_label or "Allowance payout",
-            amount=payment.amount,
-            reference_id=payment.id,
-            idempotency_key=idempotency_key,
-        )
-        # Bryson copy overhaul: period phrasing keyed off the household's
-        # allowance cadence (daily -> today, weekly -> this week, monthly ->
-        # this month). Custom/disabled/missing config falls back to no period
-        # clause — flagged in PR notes as unspecified by Bryson.
-        config = AllowanceConfig.objects.filter(household=profile.household).first()
-        period_word = _ALLOWANCE_PERIOD_WORD.get(config.period if config else "", "")
-        if period_word:
-            paid_body = f"{profile.name} - You received {payment.amount} pts for allowance {period_word}."
-        else:
-            paid_body = f"{profile.name} - You received {payment.amount} pts for allowance."
-        notify(
-            profile,
-            type=Notification.Type.ALLOWANCE_PAID,
-            title="Allowance Paid",
-            body=paid_body,
-            data={
-                "payment_id": str(payment.id),
-                "amount_points": payment.amount,
-            },
-            dedupe_key=f"allowance_payment:{payment.id}:paid",
-        )
+        _credit_allowance_payment(payment, idempotency_key)
         return Response(AllowancePaymentSerializer(payment).data)
 
     @action(detail=True, methods=["post"])
@@ -188,6 +200,103 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
             dedupe_key=f"allowance_payment:{payment.id}:declined",
         )
         return Response(AllowancePaymentSerializer(payment).data)
+
+    @action(detail=False, methods=["post"], url_path="pay-now")
+    def pay_now(self, request: Request) -> Response:
+        """Ad-hoc early payout to several members at once (Bryson #3).
+
+        There is no allowance scheduler today, so this is the manual payout
+        path. Per user it CREATES a PAID AllowancePayment (is_early=True) and
+        credits the balance + ledger through the SAME _credit_allowance_payment
+        path as the per-id `pay` action — one credit implementation, one set of
+        integrity guards.
+
+        Idempotency (D4): the client supplies one `batch_id` per submission; the
+        per-user key = sha256(batch_id:profile_id). A double-tap of the same
+        submission collides on unique_allowance_payment_idempotency_key and
+        credits once; a fresh deliberate submission (new batch_id) is a new
+        payout.
+
+        Stamps AllowanceConfig.last_payment_date so a *future* scheduler treats
+        the period as already satisfied (forward-compatible; nothing consumes it
+        yet — there is no scheduler to double-pay).
+        """
+        household = _household(request)
+        config = AllowanceConfig.objects.filter(household=household).first()
+        per_user = (config.per_user_amounts if config else {}) or {}
+
+        batch_id = str(request.data.get("batch_id") or "").strip()
+        if not batch_id:
+            raise ValidationError("batch_id is required.")
+        items = request.data.get("payments")
+        if not isinstance(items, list) or not items:
+            raise ValidationError("payments must be a non-empty list.")
+
+        # Validate the whole batch up front — no partial credit on a bad item.
+        parsed: list[tuple[Profile, int]] = []
+        for item in items:
+            if not isinstance(item, dict):
+                raise ValidationError("Each payment must be an object.")
+            profile_id = str(item.get("profile_id") or "")
+            # D1: only members WITH a configured allowance amount are payable.
+            if profile_id not in per_user:
+                raise ValidationError("Profile has no configured allowance amount.")
+            # Household isolation — the profile must belong to the requester's household.
+            profile = get_object_or_404(Profile, id=profile_id, household=household)
+            amount = item.get("amount")
+            # Reject 0/negative/non-int (bool is an int subclass — exclude it).
+            if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
+                raise ValidationError("amount must be a positive integer.")
+            parsed.append((profile, amount))
+
+        processor_id = request.data.get("processor_profile_id")
+        processor = None
+        if processor_id:
+            processor = get_object_or_404(Profile, id=processor_id, household__owner=request.user)
+
+        now = datetime.now(UTC)
+        results: list[AllowancePayment] = []
+        for profile, amount in parsed:
+            idem = hashlib.sha256(f"{batch_id}:{profile.id}".encode()).hexdigest()
+            # Idempotency short-circuit: a prior submit with this exact key
+            # already booked the payout — return it instead of double-crediting.
+            existing = AllowancePayment.objects.filter(idempotency_key=idem).first()
+            if existing:
+                results.append(existing)
+                continue
+            payment: AllowancePayment | None
+            try:
+                # Per-user transaction so one user's failure doesn't roll back
+                # the others' credits.
+                with transaction.atomic():
+                    payment = AllowancePayment.objects.create(
+                        profile=profile,
+                        amount=amount,
+                        status=AllowancePayment.Status.PAID,
+                        is_early=True,
+                        period_label="Early allowance payout",
+                        processed_by=processor,
+                        processed_at=now,
+                        idempotency_key=idem,
+                    )
+                    _credit_allowance_payment(payment, idem)
+            except IntegrityError:
+                # A concurrent same-batch submit raced us to the unique key; the
+                # other request booked it — return that row (credited once).
+                payment = AllowancePayment.objects.filter(idempotency_key=idem).first()
+            if payment is not None:
+                results.append(payment)
+
+        # Advance the period (D3): stamp last_payment_date. No period-cursor —
+        # the displayed last/next dates derive from this + the paid records.
+        if config and results:
+            config.last_payment_date = now
+            config.save(update_fields=["last_payment_date"])
+
+        return Response(
+            AllowancePaymentSerializer(results, many=True).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class PointAdjustmentViewSet(viewsets.ModelViewSet):

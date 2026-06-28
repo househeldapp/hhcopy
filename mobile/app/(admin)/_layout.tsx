@@ -299,6 +299,7 @@ export default function AdminLayout() {
         <Stack.Screen name="subscription/subscribe" />
         <Stack.Screen name="subscription/history" />
         <Stack.Screen name="allowance/index" />
+        <Stack.Screen name="allowance/pay-now" />
         <Stack.Screen name="allowance/distribute" />
         <Stack.Screen name="allowance/adjust" />
         <Stack.Screen name="allowance/settings" />

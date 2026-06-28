@@ -3,9 +3,16 @@ from __future__ import annotations
 from rest_framework import serializers
 
 from .models import AllowanceConfig, AllowancePayment, PointAdjustment, PointTransaction
+from .services import compute_next_payment_date
 
 
 class AllowanceConfigSerializer(serializers.ModelSerializer):
+    # Computed, read-only: the next scheduled payout date derived from the
+    # cadence (period + day_of_week / monthly_days / custom_rules) via the
+    # shared recurrence evaluator. Replaces the naive frontend "+1 period"
+    # computation so the displayed date honors the actual schedule.
+    next_payment_date = serializers.SerializerMethodField()
+
     class Meta:
         model = AllowanceConfig
         fields = [
@@ -19,8 +26,13 @@ class AllowanceConfigSerializer(serializers.ModelSerializer):
             "auto_payout",
             "per_user_amounts",
             "last_payment_date",
+            "next_payment_date",
         ]
         read_only_fields = ["id", "household"]
+
+    def get_next_payment_date(self, obj: AllowanceConfig) -> str | None:
+        next_date = compute_next_payment_date(obj)
+        return next_date.isoformat() if next_date else None
 
 
 class AllowancePaymentSerializer(serializers.ModelSerializer):
@@ -38,8 +50,9 @@ class AllowancePaymentSerializer(serializers.ModelSerializer):
             "processed_by",
             "created_at",
             "processed_at",
+            "is_early",
         ]
-        read_only_fields = ["id", "status", "processed_by", "created_at", "processed_at"]
+        read_only_fields = ["id", "status", "processed_by", "created_at", "processed_at", "is_early"]
 
 
 class PointAdjustmentSerializer(serializers.ModelSerializer):

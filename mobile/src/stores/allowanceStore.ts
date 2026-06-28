@@ -25,6 +25,7 @@ interface AllowanceState {
   updateConfig: (config: AllowanceConfig) => Promise<void>;
   payUser: (paymentId: string) => Promise<void>;
   declineUser: (paymentId: string) => Promise<void>;
+  payNow: (payments: { profileId: string; amount: number }[]) => Promise<void>;
   adjustPoints: (
     profileId: string,
     profileName: string,
@@ -66,6 +67,7 @@ const EMPTY_CONFIG: AllowanceConfig = {
   autoPayout: true,
   perUserAmounts: {},
   lastPaymentDate: null,
+  nextPaymentDate: null,
 };
 
 export const useAllowanceStore = create<AllowanceState>((set, get) => ({
@@ -132,6 +134,17 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
       pendingPayments: state.pendingPayments.filter(p => p.id !== paymentId),
       paymentHistory: [declined, ...state.paymentHistory],
     }));
+  },
+
+  payNow: async payments => {
+    // One batch id per submission; the backend derives a per-user idempotency
+    // key from it so an in-flight retry credits once. The screen guards against
+    // a deliberate double-tap with a submitting flag. After payout, reload so
+    // last/next payment dates + balances reflect the new paid records.
+    const activeProfile = useProfileStore.getState().activeProfile;
+    const batchId = makeIdempotencyKey();
+    await allowanceApi.payNow(batchId, payments, activeProfile?.id);
+    await get().loadFromApi();
   },
 
   adjustPoints: async (profileId, _profileName, amount, reason) => {
