@@ -66,10 +66,10 @@ class Command(BaseCommand):
                         status__in=OWED_STATUSES,
                     ).count()
                     if count == 1:
-                        body = f"{profile.name} - You have 1 chore due today."
+                        body = "You have 1 chore due today."
                     else:
                         number = "no" if count == 0 else str(count)
-                        body = f"{profile.name} - You have {number} chores due today."
+                        body = f"You have {number} chores due today."
                     result = notify(
                         profile,
                         type=Notification.Type.DAILY_OVERVIEW,

@@ -51,7 +51,7 @@ class Command(BaseCommand):
                         redemption.profile,
                         type=Notification.Type.REWARD_DUE,
                         title="Reward Due",
-                        body=f'{redemption.profile.name} - "{redemption.reward.name}" is scheduled for now.',
+                        body=f'"{redemption.reward.name}" is scheduled for now.',
                         data={"redemption_id": str(redemption.id), "reward_id": str(redemption.reward.id)},
                         dedupe_key=f"redemption:{redemption.id}:due",
                     )

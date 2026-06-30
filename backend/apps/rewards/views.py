@@ -304,7 +304,7 @@ class RedemptionViewSet(viewsets.ModelViewSet):
             redemption.profile,
             type=Notification.Type.REWARD_APPROVED,
             title="Reward Approved",
-            body=f'{redemption.profile.name} - Your "{redemption.reward.name}" redemption has been approved.',
+            body=f'Your "{redemption.reward.name}" redemption has been approved.',
             data={
                 "redemption_id": str(redemption.id),
                 "reward_id": str(redemption.reward.id),

@@ -69,9 +69,9 @@ def _credit_allowance_payment(payment: AllowancePayment, idempotency_key: str) -
     config = AllowanceConfig.objects.filter(household=profile.household).first()
     period_word = _ALLOWANCE_PERIOD_WORD.get(config.period if config else "", "")
     if period_word:
-        paid_body = f"{profile.name} - You received {payment.amount} pts for allowance {period_word}."
+        paid_body = f"You received {payment.amount} pts for allowance {period_word}."
     else:
-        paid_body = f"{profile.name} - You received {payment.amount} pts for allowance."
+        paid_body = f"You received {payment.amount} pts for allowance."
     notify(
         profile,
         type=Notification.Type.ALLOWANCE_PAID,
@@ -195,7 +195,7 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
             payment.profile,
             type=Notification.Type.ALLOWANCE_DECLINED,
             title="Allowance Declined",
-            body=f"{payment.profile.name} - Your allowance payment was declined. Contact your parent.",
+            body="Your allowance payment was declined. Contact your parent(s).",
             data={"payment_id": str(payment.id)},
             dedupe_key=f"allowance_payment:{payment.id}:declined",
         )
