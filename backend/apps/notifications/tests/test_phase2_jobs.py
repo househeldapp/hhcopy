@@ -63,14 +63,14 @@ class TestDailyCheckin:
         self._run(hh, datetime(2026, 6, 16, 8, 0, tzinfo=UTC))
         n = Notification.objects.get(profile=kid, type=Notification.Type.DAILY_OVERVIEW)
         assert n.title == "Sam - Daily Check-In"
-        assert n.body == "Sam - You have no chores due today."
+        assert n.body == "You have no chores due today."
 
     def test_exactly_one(self):
         hh = HouseholdFactory(timezone="UTC")
         kid = ProfileFactory(household=hh, name="Sam")
         _instance(hh, kid, due_date=date(2026, 6, 16), due_time=time(9, 0))
         self._run(hh, datetime(2026, 6, 16, 8, 0, tzinfo=UTC))
-        assert Notification.objects.get(profile=kid).body == "Sam - You have 1 chore due today."
+        assert Notification.objects.get(profile=kid).body == "You have 1 chore due today."
 
     def test_many(self):
         hh = HouseholdFactory(timezone="UTC")
@@ -78,7 +78,7 @@ class TestDailyCheckin:
         for _ in range(3):
             _instance(hh, kid, due_date=date(2026, 6, 16), due_time=time(9, 0))
         self._run(hh, datetime(2026, 6, 16, 8, 0, tzinfo=UTC))
-        assert Notification.objects.get(profile=kid).body == "Ada - You have 3 chores due today."
+        assert Notification.objects.get(profile=kid).body == "You have 3 chores due today."
 
     def test_awaiting_approval_not_counted(self):
         hh = HouseholdFactory(timezone="UTC")
@@ -87,7 +87,7 @@ class TestDailyCheckin:
             hh, kid, due_date=date(2026, 6, 16), due_time=time(9, 0), status=ChoreInstance.Status.AWAITING_APPROVAL
         )
         self._run(hh, datetime(2026, 6, 16, 8, 0, tzinfo=UTC))
-        assert Notification.objects.get(profile=kid).body == "Sam - You have no chores due today."
+        assert Notification.objects.get(profile=kid).body == "You have no chores due today."
 
     def test_before_send_hour_does_not_fire(self):
         # DATA_INTEGRITY #5: the gate is now `local hour >= send_hour`, so only
@@ -141,7 +141,7 @@ class TestOverdueSweep:
         self._run(datetime(2026, 6, 16, 14, 0, tzinfo=UTC))
         n = Notification.objects.get(profile=kid, type=Notification.Type.CHORE_OVERDUE)
         assert n.title == "Sam - Missed Deadline"
-        assert n.body == 'Sam - "Dishes" was due today at 9:00 AM and is now overdue.'
+        assert n.body == '"Dishes" was due today at 9:00 AM and is now overdue.'
 
     def test_sentinel_excluded(self):
         hh = HouseholdFactory(timezone="UTC")
@@ -164,7 +164,7 @@ class TestOverdueSweep:
         assert unread.count() == 1
         msg = unread.first()
         assert msg is not None
-        assert msg.body == "Sam - 2 chores were due today at 9:00 AM and are now overdue."
+        assert msg.body == "2 chores were due today at 9:00 AM and are now overdue."
         assert Notification.objects.filter(profile=kid, type=Notification.Type.CHORE_OVERDUE).count() == 2
 
     def test_one_shot_no_renag(self):
@@ -211,7 +211,7 @@ class TestRewardDue:
         self._run(datetime(2026, 6, 16, 10, 0, tzinfo=UTC))
         n = Notification.objects.get(profile=kid, type=Notification.Type.REWARD_DUE)
         assert n.title == "Sam - Reward Due"
-        assert n.body == 'Sam - "Movie Night" is scheduled for now.'
+        assert n.body == '"Movie Night" is scheduled for now.'
         kid.refresh_from_db()
         assert kid.points_balance == 100  # reminder only — no point movement
 

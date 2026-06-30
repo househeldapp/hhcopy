@@ -287,7 +287,7 @@ class ChoreViewSet(viewsets.ModelViewSet):
                 profile,
                 type=Notification.Type.CHORE_REQUEST_ASSIGNED,
                 title="New Chore Request",
-                body=f"{profile.name} - You have been asked to ‘{chore.name}.’",
+                body=f"You have been asked to ‘{chore.name}.’",
                 data={"chore_instance_id": str(instance.id), "chore_id": str(chore.id)},
                 defer_push=True,
             )
@@ -746,11 +746,9 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         # Bryson copy overhaul: split on points. Most chores are 0 pts now
         # (paid-chore re-default), so they take the no-points line.
         if instance.xp_awarded:
-            approved_body = (
-                f'{profile.name} - "{instance.chore.name}" has been approved. You earned {instance.xp_awarded} pts.'
-            )
+            approved_body = f'"{instance.chore.name}" has been approved. You earned {instance.xp_awarded} pts.'
         else:
-            approved_body = f'{profile.name} - "{instance.chore.name}" has been approved.'
+            approved_body = f'"{instance.chore.name}" has been approved.'
         notify(
             profile,
             type=Notification.Type.CHORE_APPROVED,
@@ -764,10 +762,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 profile,
                 type=Notification.Type.BADGE_EARNED,
                 title="New Badge",
-                body=(
-                    f"{profile.name} - You have earned a "
-                    f"{tier_name(summary['tier_reached'])} badge for ‘{instance.chore.name}.’"
-                ),
+                body=(f"You have earned a {tier_name(summary['tier_reached'])} badge for ‘{instance.chore.name}.’"),
                 data={"chore_id": str(instance.chore.id), "tier": summary["tier_reached"]},
             )
         if summary.get("level_up"):
@@ -775,7 +770,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 profile,
                 type=Notification.Type.LEVEL_UP,
                 title="Level Up",
-                body=f"{profile.name} - You have reached level {summary['new_level']}.",
+                body=f"You have reached level {summary['new_level']}.",
                 data={"level": summary["new_level"]},
             )
         return Response(ChoreInstanceSerializer(instance).data)
@@ -854,7 +849,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             instance.assigned_to,
             type=Notification.Type.CHORE_REQUEST_ACCEPTED,
             title="Request Accepted",
-            body=f"{instance.assigned_to.name} - You have been assigned to ‘{instance.chore.name}.’",
+            body=f"You have been assigned to ‘{instance.chore.name}.’",
             data={"chore_instance_id": str(instance.id)},
         )
         return Response(ChoreInstanceSerializer(instance).data)
@@ -872,9 +867,9 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         # Bryson copy overhaul: split on note, mirroring Chore Needs Redo —
         # no-note keeps the bare sentence, with-note appends the parent's reason.
         if feedback:
-            declined_body = f'{profile.name} - Your request to "{chore_name}" was declined. {feedback}'
+            declined_body = f'Your request to "{chore_name}" was declined. {feedback}'
         else:
-            declined_body = f'{profile.name} - Your request to "{chore_name}" was declined.'
+            declined_body = f'Your request to "{chore_name}" was declined.'
         notify(
             profile,
             type=Notification.Type.CHORE_REQUEST_DECLINED,
@@ -902,12 +897,11 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         instance.rejection_feedback = serializer.validated_data.get("feedback", "")
         instance.save()
         # Bryson copy overhaul: split on note (parent's rejection feedback).
-        kid_name = instance.assigned_to.name
         if instance.rejection_feedback:
-            rejected_body = f'{kid_name} - "{instance.chore.name}" was rejected. {instance.rejection_feedback}'
+            rejected_body = f'"{instance.chore.name}" was rejected. {instance.rejection_feedback}'
         else:
             # Notif refresh (v2): no-note redo gains a "Please try again." nudge.
-            rejected_body = f'{kid_name} - "{instance.chore.name}" was rejected. Please try again.'
+            rejected_body = f'"{instance.chore.name}" was rejected. Please try again.'
         notify(
             instance.assigned_to,
             type=Notification.Type.CHORE_REJECTED,

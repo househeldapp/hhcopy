@@ -81,11 +81,9 @@ class Command(BaseCommand):
                     earliest = newly[0]
                     time_str = format_due_time(earliest.due_time)
                     if len(newly) == 1:
-                        body = (
-                            f'{profile.name} - "{earliest.chore.name}" was due today at {time_str} and is now overdue.'
-                        )
+                        body = f'"{earliest.chore.name}" was due today at {time_str} and is now overdue.'
                     else:
-                        body = f"{profile.name} - {len(newly)} chores were due today at {time_str} and are now overdue."
+                        body = f"{len(newly)} chores were due today at {time_str} and are now overdue."
                     result = notify(
                         profile,
                         type=Notification.Type.CHORE_OVERDUE,
