@@ -23,13 +23,15 @@ describe('WelcomeHero (UR animated welcome)', () => {
 });
 
 describe('SetupWelcome — hero does not disturb the screen', () => {
-  it('keeps the headline, trial copy, and both CTAs intact', () => {
+  it('keeps the headline, subhead copy, and both CTAs intact', () => {
     render(<SetupWelcome />);
     expect(screen.getByText('Welcome to HouseHeld')).toBeTruthy();
-    // Conversion-critical client copy must remain verbatim.
+    // Bryson UR #9: subhead ends at "…a few minutes" — the 7-day-trial line
+    // was explicitly cut and must NOT reappear.
     expect(
-      screen.getByText(/Start your\s+7-day trial for \$1 — you can cancel anytime/)
+      screen.getByText('Set up chores, rewards, and allowance for your family in a few minutes.')
     ).toBeTruthy();
+    expect(screen.queryByText(/7-day trial/)).toBeNull();
     expect(screen.getByText('Get Started')).toBeTruthy();
     expect(screen.getByText('Log in')).toBeTruthy();
   });

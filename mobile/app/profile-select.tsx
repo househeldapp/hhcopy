@@ -446,6 +446,25 @@ export default function ProfileSelect() {
     <LinearGradient colors={[Colors.primaryDark, Colors.primary]} style={styles.gradient}>
       <StatusBar style="light" />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        {/* Bryson UR #7/#8: Household Settings top-LEFT, Sign out top-RIGHT as
+            simple text labels — the old bottom placement was undiscoverable
+            once a household has many profiles. */}
+        <View style={styles.topBar}>
+          <Pressable
+            onPress={handleHouseholdSettings}
+            accessibilityRole="button"
+            style={styles.topBarLink}
+          >
+            <Text variant="body" color={Colors.whiteHigh}>
+              Household Settings
+            </Text>
+          </Pressable>
+          <Pressable onPress={handleLogout} accessibilityRole="button" style={styles.topBarLink}>
+            <Text variant="body" color={Colors.whiteHigh}>
+              Sign out
+            </Text>
+          </Pressable>
+        </View>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -492,25 +511,6 @@ export default function ProfileSelect() {
                 {row.length === 1 && <View style={styles.gridCell} />}
               </View>
             ))}
-          </View>
-
-          {/* Bottom Links */}
-          <View style={styles.bottomSection}>
-            <Pressable
-              onPress={handleHouseholdSettings}
-              accessibilityRole="button"
-              style={styles.bottomLink}
-            >
-              <Text variant="body" color={Colors.whiteHigh} style={styles.centered}>
-                Household Settings
-              </Text>
-            </Pressable>
-
-            <Pressable onPress={handleLogout} accessibilityRole="button" style={styles.bottomLink}>
-              <Text variant="body" color={Colors.whiteLow} style={styles.centered}>
-                Sign out of household
-              </Text>
-            </Pressable>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -802,17 +802,15 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
   },
 
-  // Bottom links
-  bottomSection: {
-    marginTop: Spacing.xl,
-    alignItems: 'center',
-    paddingBottom: Spacing.md,
-    gap: Spacing.sm,
-  },
-  bottomLink: {
-    minHeight: 44,
-    justifyContent: 'center',
+  // Top bar links (Bryson UR #7/#8)
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: Spacing.md,
+  },
+  topBarLink: {
+    minHeight: 44,
+    justifyContent: 'center',
   },
 });

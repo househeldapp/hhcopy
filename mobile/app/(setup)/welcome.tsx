@@ -98,8 +98,8 @@ export default function SetupWelcome() {
           {/* TODO(bryson): proposed headline copy — pending approval. Swap to
               "Chores, made fun for the whole family." + subhead
               "Earn points, unlock rewards, build streaks." only on sign-off.
-              The $1 / 7-day trial line below is conversion-critical client
-              copy and must stay verbatim unless explicitly changed. */}
+              Bryson UR #9 (Jun-26 QA batch) explicitly cut the 7-day-trial
+              line from the subhead — it now ends at "…a few minutes". */}
           <Animated.View style={[styles.textBlock, headlineStyle]}>
             <Text variant="h1" style={styles.headline}>
               Welcome to HouseHeld
@@ -108,8 +108,7 @@ export default function SetupWelcome() {
 
           <Animated.View style={[styles.textBlock, subheadStyle]}>
             <Text variant="body" color={Colors.textSecondary} style={styles.subhead}>
-              Set up chores, rewards, and allowance for your family in a few minutes. Start your
-              7-day trial for $1 — you can cancel anytime before it ends.
+              Set up chores, rewards, and allowance for your family in a few minutes.
             </Text>
           </Animated.View>
         </View>

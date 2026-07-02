@@ -119,7 +119,7 @@ export default function SetupIntro() {
                 <Text variant="body" weight="semiBold">
                   {idx + 1}. {step.title}
                 </Text>
-                <Text variant="bodySmall" color={Colors.textSecondary}>
+                <Text variant="bodySmall" color={Colors.textSecondary} style={styles.stepBodyText}>
                   {step.body}
                 </Text>
               </View>
@@ -205,7 +205,15 @@ const styles = StyleSheet.create({
   },
   stepBody: {
     flex: 1,
+    flexShrink: 1,
     gap: Spacing.xxs,
+  },
+  // Bryson UR #10: the allowance step's description clipped at "if you" on
+  // device instead of wrapping — pin the text to the column width so it
+  // always wraps to multiple lines.
+  stepBodyText: {
+    width: '100%',
+    flexShrink: 1,
   },
   cta: {
     paddingHorizontal: Spacing.md,

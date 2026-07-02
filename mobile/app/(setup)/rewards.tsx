@@ -81,6 +81,15 @@ export default function SetupRewards() {
     setEditorVisible(true);
   }, []);
 
+  // Bryson UR #14: "Create your own" path — mirrors (setup)/chores.tsx
+  // openEditorForBlank. Null initial renders the editor's blank "Add
+  // reward" form; save lands on the same new-reward push path.
+  const openEditorForBlank = useCallback(() => {
+    setEditorInitial(null);
+    setEditingIndex(null);
+    setEditorVisible(true);
+  }, []);
+
   const handleEditorSave = useCallback(
     (draft: SetupRewardDraft) => {
       if (editingIndex !== null) {
@@ -192,6 +201,34 @@ export default function SetupRewards() {
             </View>
           </View>
         ) : null}
+
+        {/* Bryson UR #14: blank-slate entry — mirrors the chores screen's
+            "Create your own" card. Dashed outline + primary "+" so it reads
+            as "create", its own row above the category sections. */}
+        <View style={styles.section}>
+          <Text variant="caption" color={Colors.textSecondary} style={styles.sectionLabel}>
+            Add a reward
+          </Text>
+          <View style={styles.grid}>
+            <Pressable
+              style={styles.createCard}
+              onPress={openEditorForBlank}
+              accessibilityRole="button"
+              accessibilityLabel="Create your own reward"
+            >
+              <Ionicons name="add" size={28} color={Colors.primary} />
+              <Text
+                variant="caption"
+                weight="semiBold"
+                color={Colors.primary}
+                numberOfLines={2}
+                style={styles.cardLabel}
+              >
+                Create your own
+              </Text>
+            </Pressable>
+          </View>
+        </View>
 
         {/* Suggestions grouped by category — one titled section per category. */}
         {suggestedByCategory.map(({ category, templates }) => (
@@ -335,6 +372,23 @@ const styles = StyleSheet.create({
     gap: 4,
     borderWidth: 1,
     borderColor: Colors.primary,
+  },
+  // Bryson UR #14: "Create your own" card — same dashed treatment as the
+  // chores screen so the two flows read identically.
+  createCard: {
+    flexBasis: '30%',
+    flexGrow: 1,
+    minWidth: CARD_MIN_WIDTH,
+    minHeight: CARD_MIN_WIDTH,
+    backgroundColor: Colors.background,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    borderStyle: 'dashed',
   },
   cardLabel: {
     textAlign: 'center',

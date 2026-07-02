@@ -312,6 +312,13 @@ export default function SetupChores() {
           setEditorInitial(null);
           setEditingIndex(null);
         }}
+        // Bryson UR #13: from the blank editor, drop back to this screen's
+        // suggestions grid so the user can grab a preset instead.
+        onStartFromSuggestion={() => {
+          setEditorVisible(false);
+          setEditorInitial(null);
+          setEditingIndex(null);
+        }}
       />
 
       <ConfirmDialog
