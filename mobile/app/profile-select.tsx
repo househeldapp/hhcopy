@@ -31,6 +31,7 @@ import { shouldShowNotificationPrompt } from '../src/services/push';
 import type { Profile } from '../src/types';
 import { sortProfilesParentsFirst } from '../src/utils/sortProfiles';
 import { PinLockoutError, formatLockoutMessage } from '../src/utils/pinLockout';
+import { usePressScale } from '../src/hooks/usePressScale';
 
 const CARD_GAP = Spacing.sm;
 
@@ -44,25 +45,11 @@ function ProfileCard({
   onPress: () => void;
   needsConsent?: boolean;
 }) {
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-
-  const handlePressIn = () => {
-    Animated.spring(scaleAnim, {
-      toValue: 0.95,
-      speed: 50,
-      bounciness: 4,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const handlePressOut = () => {
-    Animated.spring(scaleAnim, {
-      toValue: 1,
-      speed: 50,
-      bounciness: 4,
-      useNativeDriver: true,
-    }).start();
-  };
+  const {
+    scale: scaleAnim,
+    onPressIn: handlePressIn,
+    onPressOut: handlePressOut,
+  } = usePressScale();
 
   const avatarBg = profile.avatarColor ?? Colors.primary;
   const initial = profile.name.charAt(0).toUpperCase();
@@ -158,25 +145,11 @@ function ProfileCard({
 
 // --- Add User Card ---
 function AddUserCard({ onPress }: { onPress: () => void }) {
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-
-  const handlePressIn = () => {
-    Animated.spring(scaleAnim, {
-      toValue: 0.95,
-      speed: 50,
-      bounciness: 4,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const handlePressOut = () => {
-    Animated.spring(scaleAnim, {
-      toValue: 1,
-      speed: 50,
-      bounciness: 4,
-      useNativeDriver: true,
-    }).start();
-  };
+  const {
+    scale: scaleAnim,
+    onPressIn: handlePressIn,
+    onPressOut: handlePressOut,
+  } = usePressScale();
 
   return (
     <Pressable onPress={onPress} onPressIn={handlePressIn} onPressOut={handlePressOut}>

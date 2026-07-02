@@ -9,22 +9,17 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  TextInput as RNTextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import {
-  useChoreStore,
-  useRewardStore,
-  useProfileStore,
-  useKeyboardDoneBarHandlers,
-} from '../../../src/stores';
+import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
 import {
   Avatar,
   PortalSafeModal,
+  SearchBar,
   Text,
   Toast,
   EmptyState,
@@ -68,7 +63,6 @@ export default function ApprovalsScreen() {
   const [activeTab, setActiveTab] = useState<Tab>('chores');
   // Decision 5: client-side search over the active tab's pending lists.
   const [searchQuery, setSearchQuery] = useState('');
-  const searchBarHandlers = useKeyboardDoneBarHandlers();
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   // QA-9 #5a/#5b: proof-photo viewer state. Opened in-place over the chore
@@ -401,30 +395,15 @@ export default function ApprovalsScreen() {
       </View>
 
       {/* Decision 5: search over the active tab's pending lists (by name). */}
-      <View style={styles.searchContainer}>
-        <Ionicons name="search" size={18} color={Colors.textTertiary} />
-        <RNTextInput
-          style={styles.searchInput}
-          placeholder={activeTab === 'chores' ? 'Search chores…' : 'Search rewards…'}
-          placeholderTextColor={Colors.textTertiary}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          autoCapitalize="none"
-          autoCorrect={false}
-          onFocus={searchBarHandlers.onFocus}
-          onBlur={searchBarHandlers.onBlur}
-        />
-        {searchQuery.length > 0 && (
-          <Pressable
-            onPress={() => setSearchQuery('')}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Clear search"
-          >
-            <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
-          </Pressable>
-        )}
-      </View>
+      <SearchBar
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        placeholder={activeTab === 'chores' ? 'Search chores…' : 'Search rewards…'}
+        containerStyle={styles.searchContainer}
+        inputStyle={styles.searchInput}
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {activeTab === 'chores' ? (

@@ -1,23 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  View,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput as RNTextInput,
-  ViewStyle,
-} from 'react-native';
+import { View, Pressable, ScrollView, StyleSheet, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Swipeable } from 'react-native-gesture-handler';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useChoreStore, useKeyboardDoneBarHandlers } from '../../../src/stores';
+import { useChoreStore } from '../../../src/stores';
 import { EffortDots, ChoreStatusText } from '../../../src/components/chores';
 import {
   ConfirmDialog,
   EmptyState,
+  SearchBar,
   ScreenHero,
   SegmentedToggle,
   Text,
@@ -46,7 +40,6 @@ export default function ManageChoresScreen() {
   const [filterTab, setFilterTab] = useState<FilterTab>('all');
   const [typeTab, setTypeTab] = useState<TypeTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const searchBarHandlers = useKeyboardDoneBarHandlers();
   const [suggestionsExpanded, setSuggestionsExpanded] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
   const [pendingDelete, setPendingDelete] = useState<Chore | null>(null);
@@ -125,31 +118,16 @@ export default function ManageChoresScreen() {
   };
 
   const renderSearchBar = () => (
-    <View style={styles.searchContainer}>
-      <Ionicons name="search" size={18} color={Colors.textTertiary} />
-      <RNTextInput
-        style={styles.searchInput}
-        placeholder="Search chores..."
-        placeholderTextColor={Colors.textTertiary}
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        autoCapitalize="none"
-        autoCorrect={false}
-        onFocus={searchBarHandlers.onFocus}
-        onBlur={searchBarHandlers.onBlur}
-      />
-      {searchQuery.length > 0 && (
-        <Pressable
-          onPress={() => setSearchQuery('')}
-          hitSlop={8}
-          style={styles.clearButton}
-          accessibilityRole="button"
-          accessibilityLabel="Clear search"
-        >
-          <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
-        </Pressable>
-      )}
-    </View>
+    <SearchBar
+      value={searchQuery}
+      onChangeText={setSearchQuery}
+      placeholder="Search chores..."
+      containerStyle={styles.searchContainer}
+      inputStyle={styles.searchInput}
+      clearButtonStyle={styles.clearButton}
+      autoCapitalize="none"
+      autoCorrect={false}
+    />
   );
 
   const renderScheduleBadge = (scheduleType: ScheduleType) => {
