@@ -22,6 +22,7 @@ from apps.allowance.models import PointTransaction
 from apps.gamification.models import XPTransaction, tier_name
 from apps.gamification.services import award_for_chore_completion
 from apps.notifications.models import Notification
+from apps.notifications.scheduling import household_zone
 from apps.notifications.services import notify, notify_admins, send_expo_push_bulk
 from apps.subscriptions.permissions import IsHouseholdEntitled
 from apps.users.models import Household, Profile
@@ -84,12 +85,51 @@ def _instance_reward_points(instance) -> int:
     return instance.chore.reward_points
 
 
-def _log_chore_reward(profile, chore, instance) -> None:
+def _effective_reward_points(instance, now) -> int:
+    """Latest-due-only guard (Bryson UR #6): a past-due backlog earns no
+    POINTS for its older instances — per (chore, assignee), only the instance
+    with the LATEST due date among those due-by-now earns points. POINTS
+    ONLY, per Bryson's literal wording — XP is deliberately NOT guarded and
+    credits normally on every completed instance (see _credit_completion).
+
+    "Latest" is decided by due date, never by resolution order: a sibling
+    with a later due date that is itself already due blocks this instance's
+    credit whether that sibling is still pending, was completed first, or is
+    awaiting approval. On-time completions are unaffected by construction —
+    an instance completed at/before its due moment has no later sibling that
+    is already due. Due-ness uses household-local time, mirroring
+    sweep_overdue_chores (day-of-week math is untouched — tz landmine safe).
+
+    The (chore, assigned_to, due_date) unique constraint means "later
+    sibling" reduces to due_date > this one's. Zero-point outcome keeps the
+    normal credit pipeline (APPROVED status, 0-amount transactions) — the
+    same shape as an ordinary 0-point chore, so the one-credit-per-instance
+    constraints and ledger stay intact.
+    """
+    points = _instance_reward_points(instance)
+    if points == 0:
+        return 0
+    local_now = now.astimezone(household_zone(instance.chore.household))
+    later_sibling_already_due = (
+        ChoreInstance.objects.filter(
+            chore_id=instance.chore_id,
+            assigned_to_id=instance.assigned_to_id,
+            due_date__gt=instance.due_date,
+        )
+        .filter(Q(due_date__lt=local_now.date()) | Q(due_date=local_now.date(), due_time__lte=local_now.time()))
+        .exists()
+    )
+    return 0 if later_sibling_already_due else points
+
+
+def _log_chore_reward(profile, chore, instance, amount) -> None:
+    # `amount` is the EFFECTIVE credit (post latest-due guard) — recomputing
+    # _instance_reward_points here would skew the ledger vs the balance.
     PointTransaction.objects.create(
         profile=profile,
         type=PointTransaction.Type.CHORE_REWARD,
         description=f"Completed: {chore.name}",
-        amount=_instance_reward_points(instance),
+        amount=amount,
         reference_id=instance.id,
     )
 
@@ -103,7 +143,12 @@ def _credit_completion(instance, now) -> None:
     instance, ever) are the declarative backstop behind the status guard +
     row lock.
     """
-    points = _instance_reward_points(instance)
+    # UR #6 split: POINTS take the latest-due guard; XP is ungated and
+    # credits the full instance value on every completion (Bryson's wording
+    # covers points only). xp_awarded carries the POINTS figure — it's the
+    # user-facing "pts" number (approve notification + catch-up toast).
+    points = _effective_reward_points(instance, now)
+    xp = _instance_reward_points(instance)
     instance.status = ChoreInstance.Status.APPROVED
     instance.approved_at = now
     instance.xp_awarded = points
@@ -112,7 +157,7 @@ def _credit_completion(instance, now) -> None:
     # increments under concurrent completes for the same profile.
     Profile.objects.filter(pk=instance.assigned_to_id).update(
         points_balance=F("points_balance") + points,
-        total_xp=F("total_xp") + points,
+        total_xp=F("total_xp") + xp,
     )
     # Refetch so award_for_chore_completion sees the updated total_xp when
     # computing level-up.
@@ -120,13 +165,13 @@ def _credit_completion(instance, now) -> None:
     summary = award_for_chore_completion(
         profile,
         instance.chore,
-        points,
+        xp,
         completion_date=now.date(),
         reference_id=instance.id,
     )
     instance.current_streak = summary["current_streak"]
     instance.save(update_fields=["current_streak"])
-    _log_chore_reward(profile, instance.chore, instance)
+    _log_chore_reward(profile, instance.chore, instance, points)
 
 
 # Flat XP bonus credited to the admin profile that approves a kid's chore
@@ -708,7 +753,12 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         # see complete() for the full rationale.
         try:
             with transaction.atomic():
-                points = _instance_reward_points(instance)
+                # UR #6: latest-due-only POINTS — approving a backlog credits
+                # points only on the latest-due instance; older siblings
+                # approve at 0 pts but still earn their full XP (the guard is
+                # points-only, per Bryson's wording).
+                points = _effective_reward_points(instance, now)
+                xp = _instance_reward_points(instance)
                 instance.status = ChoreInstance.Status.APPROVED
                 instance.approved_at = now
                 instance.approved_by = approver
@@ -717,7 +767,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 # Atomic SQL UPDATE — see complete() for rationale.
                 Profile.objects.filter(pk=instance.assigned_to_id).update(
                     points_balance=F("points_balance") + points,
-                    total_xp=F("total_xp") + points,
+                    total_xp=F("total_xp") + xp,
                 )
                 if approver and approver.id != instance.assigned_to_id:
                     Profile.objects.filter(pk=approver.id).update(
@@ -734,13 +784,13 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 summary = award_for_chore_completion(
                     profile,
                     instance.chore,
-                    points,
+                    xp,
                     completion_date=now.date(),
                     reference_id=instance.id,
                 )
                 instance.current_streak = summary["current_streak"]
                 instance.save(update_fields=["current_streak"])
-                _log_chore_reward(profile, instance.chore, instance)
+                _log_chore_reward(profile, instance.chore, instance, points)
         except IntegrityError:
             raise ValidationError("This chore has already been credited.") from None
         # Bryson copy overhaul: split on points. Most chores are 0 pts now

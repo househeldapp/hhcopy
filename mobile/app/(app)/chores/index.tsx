@@ -455,9 +455,10 @@ export default function MyChoresScreen() {
         <View style={styles.contentArea}>{renderTabContent()}</View>
       </ScrollView>
 
-      {/* PR-CATCHUP confirm — per-chore approval routing surfaced in copy:
-          approval-required chores go to the parent queue, others credit
-          immediately (mirrors the backend's routing). */}
+      {/* PR-CATCHUP confirm — approval-required chores surface the parent
+          queue in copy. UR #6: the "points are credited right away" line is
+          gone — past-due backlogs only credit the latest-due instance, so
+          promising immediate points per instance was wrong. */}
       <ConfirmDialog
         visible={catchUpGroup !== null}
         title="You're all caught up?"
@@ -466,7 +467,7 @@ export default function MyChoresScreen() {
             ? `Mark all ${catchUpGroup.instances.length} missed "${catchUpGroup.choreName}" as complete?` +
               (catchUpGroup.instances[0]?.requiresApproval
                 ? " They'll be sent for parent approval."
-                : ' Points are credited right away.')
+                : '')
             : ''
         }
         confirmLabel="Mark all done"

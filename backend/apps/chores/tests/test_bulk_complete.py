@@ -76,11 +76,14 @@ class TestBulkComplete:
         resp = admin_client.post(BULK_URL, {"instance_ids": ids}, format="json")
         assert resp.status_code == 200
 
+        # UR #6 latest-due-only: `direct` is a 2-instance past-due backlog of
+        # ONE chore, so only the latest-due sibling credits; the older one
+        # completes at 0. (Was 10+10=20 before the guard.)
         for inst in direct:
             inst.refresh_from_db()
             assert inst.status == ChoreInstance.Status.APPROVED
-            assert inst.xp_awarded == 10
-        assert Profile.objects.get(pk=direct[0].assigned_to_id).points_balance == 20
+        assert [i.xp_awarded for i in direct] == [0, 10]
+        assert Profile.objects.get(pk=direct[0].assigned_to_id).points_balance == 10
 
         queued[0].refresh_from_db()
         assert queued[0].status == ChoreInstance.Status.AWAITING_APPROVAL
