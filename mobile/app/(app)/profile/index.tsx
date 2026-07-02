@@ -135,6 +135,29 @@ export default function ProfileTab() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {/* Switch Profile — soft sign-out: clear active profile, keep household
+            session. Bryson UR #4: moved from the bottom nav list to the top of
+            the screen with danger-red text so it stands out. */}
+        <View style={styles.switchTopWrap}>
+          <Pressable
+            style={({ pressed }) => [styles.navCard, pressed && styles.navCardPressed]}
+            onPress={() => {
+              profileStore.clearActiveProfile();
+              router.replace('/profile-select' as Href);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Switch profile"
+          >
+            <View style={styles.switchIconWrap}>
+              <Ionicons name="swap-horizontal-outline" size={20} color={Colors.error} />
+            </View>
+            <Text variant="body" weight="semiBold" color={Colors.error} style={styles.navLabel}>
+              Switch Profile
+            </Text>
+            <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
+          </Pressable>
+        </View>
+
         {/* Rich hero */}
         <View style={styles.hero}>
           <Avatar
@@ -169,13 +192,18 @@ export default function ProfileTab() {
 
         {/* Stats surface: level progress + points balance + stats grid */}
         <View style={styles.statsCard}>
-          <LevelProgress
-            level={levelInfo.level}
-            currentXpInLevel={levelInfo.currentXpInLevel}
-            xpForNextLevel={levelInfo.xpForNextLevel}
-            progress={levelInfo.progress}
-            totalXp={totalXp}
-          />
+          {/* Bryson UR #5: inset the level progress bar from the card edges so
+              it isn't full parent width — same Spacing.md inset the divider
+              and stats grid already use. */}
+          <View style={styles.levelProgressWrap}>
+            <LevelProgress
+              level={levelInfo.level}
+              currentXpInLevel={levelInfo.currentXpInLevel}
+              xpForNextLevel={levelInfo.xpForNextLevel}
+              progress={levelInfo.progress}
+              totalXp={totalXp}
+            />
+          </View>
           <View style={styles.divider} />
           <PointsBalanceBar points={activeProfile?.pointsBalance ?? 0} />
           <Pressable
@@ -264,25 +292,6 @@ export default function ProfileTab() {
             ) : (
               <Chip variant="subtle" size="sm" label="Not set" />
             )}
-            <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
-          </Pressable>
-
-          {/* Switch Profile — soft sign-out: clear active profile, keep household session */}
-          <Pressable
-            style={({ pressed }) => [styles.navCard, pressed && styles.navCardPressed]}
-            onPress={() => {
-              profileStore.clearActiveProfile();
-              router.replace('/profile-select' as Href);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Switch profile"
-          >
-            <View style={styles.switchIconWrap}>
-              <Ionicons name="swap-horizontal-outline" size={20} color={Colors.textPrimary} />
-            </View>
-            <Text variant="body" weight="semiBold" style={styles.navLabel}>
-              Switch Profile
-            </Text>
             <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
           </Pressable>
 
@@ -390,6 +399,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 'auto',
+  },
+
+  // Bryson UR #4: top-of-screen placement for Switch Profile.
+  switchTopWrap: {
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+  },
+  levelProgressWrap: {
+    paddingHorizontal: Spacing.md,
   },
 
   // Stats card wrapping level + balance + grid
