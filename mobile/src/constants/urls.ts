@@ -6,5 +6,8 @@
  * Page CONTENT is owned/maintained separately (not by the app); the app only
  * links to them.
  */
-export const PRIVACY_URL = 'https://househeld.app/privacy';
-export const TERMS_URL = 'https://househeld.app/terms';
+// www form, trailing slash: the GoDaddy apex forwarder drops paths (bare
+// househeld.app/privacy 404s), and only the trailing-slash URL is a direct
+// 200 (slash-less 301s through Django APPEND_SLASH).
+export const PRIVACY_URL = 'https://www.househeld.app/privacy/';
+export const TERMS_URL = 'https://www.househeld.app/terms/';
