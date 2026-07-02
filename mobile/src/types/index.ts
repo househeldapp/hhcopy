@@ -36,6 +36,12 @@ export interface Household {
   masterPin: string;
   createdAt: string;
   onboardingCompletedAt: string | null; // ISO datetime; null = onboarding not yet finished
+  // UR #3: IANA zone + whether a parent pinned it manually (auto-capture
+  // skips when true), and the household-local hour (0-23) for the Daily
+  // Check-In. Server is the source of truth; see auth.updateHouseholdSettings.
+  timezone: string;
+  timezoneManuallySet: boolean;
+  dailyCheckinHour: number;
 }
 
 export type ChoreStatus =

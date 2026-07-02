@@ -11,6 +11,10 @@ export interface ApiHousehold {
   created_at: string;
   updated_at: string;
   onboarding_completed_at: string | null;
+  // UR #3 (backend #435): tz + manual pin + daily check-in hour.
+  timezone: string;
+  timezone_manually_set: boolean;
+  daily_checkin_hour: number;
   profiles: ApiProfile[];
 }
 
@@ -99,7 +103,27 @@ export function mapApiHouseholdToHousehold(h: ApiHousehold): Household {
     masterPin: '',
     createdAt: h.created_at,
     onboardingCompletedAt: h.onboarding_completed_at ?? null,
+    // Fallbacks mirror the backend defaults so a cached pre-#435 payload
+    // can't produce undefined in the settings UI.
+    timezone: h.timezone ?? 'UTC',
+    timezoneManuallySet: h.timezone_manually_set ?? false,
+    dailyCheckinHour: h.daily_checkin_hour ?? 8,
   };
+}
+
+/**
+ * UR #3: manual household schedule settings — PATCH /household/ with either
+ * or both of {timezone (IANA), daily_checkin_hour (0-23)}. Setting timezone
+ * flips timezone_manually_set server-side, which stops the login
+ * auto-capture (reportTimezone) from overwriting it. Returns the full
+ * updated household for the store.
+ */
+export async function updateHouseholdSettings(payload: {
+  timezone?: string;
+  daily_checkin_hour?: number;
+}): Promise<Household> {
+  const resp = await api.patch<ApiHousehold>('/household/', payload);
+  return mapApiHouseholdToHousehold(resp.data);
 }
 
 export async function completeOnboarding(): Promise<Household> {
