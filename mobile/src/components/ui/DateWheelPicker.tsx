@@ -110,7 +110,7 @@ export function DateWheelPicker({
             style={{
               flex: 1,
               fontSize: 15,
-              color: '#111',
+              color: Colors.webInputInk,
               border: 'none',
               outline: 'none',
               background: 'transparent',

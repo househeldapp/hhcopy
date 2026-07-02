@@ -1167,7 +1167,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xs,
     borderRadius: BorderRadius.sm,
   },
-  assigneeRowActive: { backgroundColor: `${Colors.primary}10` },
+  assigneeRowActive: { backgroundColor: Colors.primaryTint10 },
   assigneeName: { flex: 1 },
   emptyAssignees: { fontStyle: 'italic', paddingVertical: Spacing.xs },
   assigneeOrderSection: { marginTop: Spacing.sm, gap: Spacing.xs },
