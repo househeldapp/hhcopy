@@ -40,6 +40,7 @@ import { pointsToDollars } from '../../src/utils/conversions';
 import type { SetupAllowance } from '../../src/services/setup';
 import type { MonthlyRule } from '../../src/types';
 import { useSetupStore } from '../../src/stores';
+import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
 
 type Period = NonNullable<SetupAllowance['period']>;
 
@@ -201,19 +202,7 @@ export default function SetupAllowanceScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => router.back()}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text variant="caption" color={Colors.textSecondary}>
-          Step 4 of 5
-        </Text>
-      </View>
+      <SetupStepHeader step={4} onBack={() => router.back()} />
 
       {/* KeyboardAvoidingView keeps the auto-payout toggle reachable
           above the iOS numeric keyboard when amount inputs are focused.
@@ -463,14 +452,6 @@ export default function SetupAllowanceScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
   kav: { flex: 1 },
-  header: {
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.xs,
-    paddingBottom: Spacing.xs,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   // PR-FIX-5: the scroll content is a full-height dismiss Pressable, so taps
   // on the blank area below the card also close the keyboard.
   scrollGrow: {

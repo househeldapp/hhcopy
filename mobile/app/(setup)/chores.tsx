@@ -34,6 +34,7 @@ import {
 import { choreTemplates, type ChoreTemplate } from '../../src/mocks/choreTemplates';
 import type { SetupChore } from '../../src/services/setup';
 import { useSetupStore } from '../../src/stores';
+import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
 
 function templateToDraft(template: ChoreTemplate): SetupChoreDraft {
   const isOnRequest = template.defaultScheduleType === 'on_request';
@@ -164,19 +165,7 @@ export default function SetupChores() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => router.back()}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text variant="caption" color={Colors.textSecondary}>
-          Step 2 of 5
-        </Text>
-      </View>
+      <SetupStepHeader step={2} onBack={() => router.back()} />
 
       <View style={styles.titleArea}>
         <Text variant="h2">Add chores</Text>
@@ -346,14 +335,6 @@ const CARD_MIN_WIDTH = 96;
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.xs,
-    paddingBottom: Spacing.xs,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   titleArea: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.sm,

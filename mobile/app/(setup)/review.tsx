@@ -9,12 +9,12 @@
 
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
 import { Avatar, Button, Text } from '../../src/components/ui';
 import { useSetupStore } from '../../src/stores';
+import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
 
 export default function SetupReview() {
   const router = useRouter();
@@ -28,19 +28,7 @@ export default function SetupReview() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => router.back()}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text variant="caption" color={Colors.textSecondary}>
-          Step 5 of 5
-        </Text>
-      </View>
+      <SetupStepHeader step={5} onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.content}>
         <Text variant="h2">Review your setup</Text>
@@ -170,14 +158,6 @@ function Section({ title, body, onEdit }: SectionProps) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.xs,
-    paddingBottom: Spacing.xs,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   content: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.lg,

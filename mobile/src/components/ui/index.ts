@@ -22,6 +22,7 @@ export { EmojiIcon } from './EmojiIcon';
 export { QuickActionCircle } from './QuickActionCircle';
 export { CustomTabBar } from './CustomTabBar';
 export { ScreenHero } from './ScreenHero';
+export { SearchBar } from './SearchBar';
 export { PortalSafeModal } from './PortalSafeModal';
 export { TabHeader } from './TabHeader';
 export { MasterPinGate } from './MasterPinGate';

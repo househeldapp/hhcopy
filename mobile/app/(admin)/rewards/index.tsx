@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { View, StyleSheet, ScrollView, Pressable, TextInput as RNTextInput } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useRewardStore, useKeyboardDoneBarHandlers } from '../../../src/stores';
+import { useRewardStore } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
-import { ConfirmDialog, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
+import { ConfirmDialog, EmptyState, ScreenHero, SearchBar, Text } from '../../../src/components/ui';
 import { RewardVisual } from '../../../src/components/rewards/RewardVisual';
 import { Reward } from '../../../src/mocks/rewards';
 
@@ -21,7 +21,6 @@ export default function ManageRewards() {
   }, []);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const searchBarHandlers = useKeyboardDoneBarHandlers();
   const [pendingDelete, setPendingDelete] = useState<Reward | null>(null);
   const filteredRewards = useMemo(() => {
     if (!searchQuery.trim()) return rewards;
@@ -56,24 +55,14 @@ export default function ManageRewards() {
       />
 
       <View style={styles.searchContainer}>
-        <View style={styles.searchBar}>
-          <Ionicons name="search" size={18} color={Colors.textTertiary} />
-          <RNTextInput
-            style={styles.searchInput}
-            placeholder="Search rewards..."
-            placeholderTextColor={Colors.textTertiary}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            returnKeyType="done"
-            onFocus={searchBarHandlers.onFocus}
-            onBlur={searchBarHandlers.onBlur}
-          />
-          {searchQuery.length > 0 && (
-            <Pressable onPress={() => setSearchQuery('')} hitSlop={8} accessibilityRole="button">
-              <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
-            </Pressable>
-          )}
-        </View>
+        <SearchBar
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Search rewards..."
+          containerStyle={styles.searchBar}
+          inputStyle={styles.searchInput}
+          returnKeyType="done"
+        />
       </View>
 
       {filteredRewards.length === 0 ? (

@@ -12,9 +12,8 @@
  */
 
 import { useCallback } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
 import { Colors, Spacing } from '../../src/constants';
@@ -23,6 +22,7 @@ import { Button, KeyboardDoneAccessory, Text, TextInput } from '../../src/compon
 const PIN_ACCESSORY_ID = 'setup-members-pin-done';
 import { MemberPicker } from '../../src/components/setup/MemberPicker';
 import { useSetupStore } from '../../src/stores';
+import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
 
 export default function SetupMembers() {
   const router = useRouter();
@@ -41,19 +41,7 @@ export default function SetupMembers() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => router.back()}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
-        </Pressable>
-        <Text variant="caption" color={Colors.textSecondary}>
-          Step 1 of 5
-        </Text>
-      </View>
+      <SetupStepHeader step={1} onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text variant="h2">Your household</Text>
@@ -114,14 +102,6 @@ export default function SetupMembers() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.xs,
-    paddingBottom: Spacing.xs,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   content: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.lg,
