@@ -27,6 +27,9 @@ interface SuggestionPickerProps {
     monthlyDays?: ChoreTemplate['monthlyDays'];
     monthlyRules?: ChoreTemplate['monthlyRules'];
     reminderInterval?: ChoreTemplate['reminderInterval'];
+    // Bryson UR #12: forward the preset's default assignment mode so the
+    // Create-Chore form seeds Rotate for the flagged presets.
+    defaultAssignmentMode?: ChoreTemplate['defaultAssignmentMode'];
   }) => void;
 }
 
@@ -59,6 +62,7 @@ export const SuggestionPicker: React.FC<SuggestionPickerProps> = ({ onSelect }) 
       monthlyDays: template.monthlyDays,
       monthlyRules: template.monthlyRules,
       reminderInterval: template.reminderInterval,
+      defaultAssignmentMode: template.defaultAssignmentMode,
     });
     setVisible(false);
   };

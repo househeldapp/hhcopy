@@ -73,6 +73,9 @@ export default function SetupChores() {
   const [editorInitial, setEditorInitial] = useState<SetupChoreDraft | null>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
+  // Bryson UR #12: assignment-mode seed for the editor when adding a preset
+  // (flagged presets open in Rotate). Reset to 'same' on other open paths.
+  const [editorRotationSeed, setEditorRotationSeed] = useState<'same' | 'rotate'>('same');
 
   // Suggestions grouped by Bryson's category titles. Each category renders as
   // its own titled section; categories whose presets are all already added are
@@ -91,6 +94,7 @@ export default function SetupChores() {
     (idx: number) => {
       setEditorInitial(chores[idx]);
       setEditingIndex(idx);
+      setEditorRotationSeed('same');
       setEditorVisible(true);
     },
     [chores]
@@ -105,6 +109,8 @@ export default function SetupChores() {
   const openEditorForPreset = useCallback((template: ChoreTemplate) => {
     setEditorInitial(templateToDraft(template));
     setEditingIndex(null);
+    // Bryson UR #12: flagged presets open the editor in Rotate mode.
+    setEditorRotationSeed(template.defaultAssignmentMode ?? 'same');
     setEditorVisible(true);
   }, []);
 
@@ -115,6 +121,7 @@ export default function SetupChores() {
   const openEditorForBlank = useCallback(() => {
     setEditorInitial(null);
     setEditingIndex(null);
+    setEditorRotationSeed('same');
     setEditorVisible(true);
   }, []);
 
@@ -305,6 +312,7 @@ export default function SetupChores() {
         initial={editorInitial}
         canDelete={editingIndex !== null}
         members={members}
+        initialRotationMode={editorRotationSeed}
         onSave={handleEditorSave}
         onDelete={handleEditorDelete}
         onClose={() => {

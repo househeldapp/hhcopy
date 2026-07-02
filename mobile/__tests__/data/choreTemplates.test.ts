@@ -46,6 +46,72 @@ describe('catalog shape', () => {
     expect(new Set(withPoints.map(t => t.name))).toEqual(new Set(Object.keys(PAID)));
     for (const t of withPoints) expect(t.suggestedPoints).toBe(PAID[t.name]);
   });
+
+  // Bryson UR #12: exactly his named list (am/pm variants expanded) defaults
+  // the assignment mode to Rotate; every other preset stays implicit 'same'.
+  it('exactly the UR #12 rotate set carries defaultAssignmentMode rotate', () => {
+    const ROTATE = [
+      'Garbage Day (AM)',
+      'Garbage Day (PM)',
+      'Replace A/C Filters',
+      'Feed Pet (AM)',
+      'Feed Pet (PM)',
+      'Refill Pet Water (AM)',
+      'Refill Pet Water (PM)',
+      'Walk Dog (AM)',
+      'Walk Dog (PM)',
+      'Clean Pet Area',
+      'Scoop Litter Box',
+      'Empty Litter Box',
+      'Set Table',
+      'Clear Table',
+      'Wipe Table',
+      'Wash Dishes',
+      'Load Dishwasher',
+      'Unload Dishwasher',
+      'Clean Counters',
+      'Clean Kitchen Sink',
+      'Sweep Kitchen Floor',
+      'Mop Kitchen Floor',
+      'Organize Pantry',
+      'Clean Microwave',
+      'Wipe Appliances',
+      'Clean Refrigerator Shelves',
+      'Check Mail',
+      'Clean Toilet',
+      'Wipe Counters',
+      'Sweep Bathroom Floor',
+      'Mop Bathroom Floor',
+      'Clean Mirror',
+      'Clean Bathtub',
+      'Organize Toiletries',
+      'Empty Bathroom Trash',
+      'Restock Toilet Paper',
+      'Wash Towels',
+      'Vacuum Living Room',
+      'Dust Surfaces',
+      'Tidy Couch Cushions',
+      'Organize Bookshelf',
+      'Vacuum Stairs',
+      'Take Out Trash',
+      'Take Out Recycling',
+      'Water Plants',
+      'Sweep Porch',
+      'Rake Leaves',
+      'Pick Up Yard Debris',
+      'Pull Weeds',
+      'Trim Plants',
+      'Mow the Lawn',
+      'Wash Car',
+    ];
+    expect(ROTATE).toHaveLength(52);
+    const flagged = ALL.filter(t => t.defaultAssignmentMode === 'rotate');
+    expect(new Set(flagged.map(t => t.name))).toEqual(new Set(ROTATE));
+    // Nothing outside the list carries any explicit mode.
+    for (const t of ALL) {
+      if (!ROTATE.includes(t.name)) expect(t.defaultAssignmentMode).toBeUndefined();
+    }
+  });
 });
 
 describe('schedule mapping (JS Sun=0)', () => {

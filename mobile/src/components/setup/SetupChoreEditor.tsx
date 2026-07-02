@@ -86,6 +86,10 @@ interface SetupChoreEditorProps {
   // suggestion" button at the top; the parent closes the editor back to
   // the suggestions grid so the user can grab a preset instead.
   onStartFromSuggestion?: () => void;
+  // Bryson UR #12: seed the assignment mode when opening a preset that has
+  // no assignments yet (flagged presets default to Rotate). Re-edits still
+  // derive the mode from the stored rotation_order values.
+  initialRotationMode?: 'same' | 'rotate';
 }
 
 type ScheduleType = 'recurring' | 'on_request';
@@ -164,6 +168,7 @@ export function SetupChoreEditor({
   onDelete,
   onClose,
   onStartFromSuggestion,
+  initialRotationMode,
 }: SetupChoreEditorProps) {
   // ---- Form state (mirrors create.tsx) ------------------------------------
   const [name, setName] = useState('');
@@ -278,7 +283,15 @@ export function SetupChoreEditor({
         (a, b) => a.rotation_order - b.rotation_order
       );
       setAssigneeNames(sortedAssignments.map(a => a.name));
-      setRotationMode(sortedAssignments.some(a => a.rotation_order > 0) ? 'rotate' : 'same');
+      // UR #12: no assignments yet (fresh preset add) → seed from the
+      // preset's default; otherwise derive from the stored rotation_order.
+      setRotationMode(
+        sortedAssignments.length === 0
+          ? (initialRotationMode ?? 'same')
+          : sortedAssignments.some(a => a.rotation_order > 0)
+            ? 'rotate'
+            : 'same'
+      );
     } else {
       setName('');
       setIcon(null);
@@ -304,7 +317,7 @@ export function SetupChoreEditor({
       setRotationMode('same');
     }
     setError(null);
-  }, [visible, initial]);
+  }, [visible, initial, initialRotationMode]);
 
   // QA-6 Issue 4 (telemetry only): breadcrumb open/close so the
   // intermittent "freeze after selecting a chore" is diagnosable.

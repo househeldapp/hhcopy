@@ -219,6 +219,7 @@ export default function CreateChoreScreen() {
       monthlyDays?: number[];
       monthlyRules?: MonthlyRule[];
       reminderInterval?: ReminderInterval;
+      defaultAssignmentMode?: 'same' | 'rotate';
     }) => {
       setName(template.name);
       setIcon(template.icon);
@@ -241,6 +242,9 @@ export default function CreateChoreScreen() {
       setRecurrenceInterval(draft.recurrenceInterval);
       setMonthlyDays(draft.monthlyDays);
       setMonthlyRules(draft.monthlyRules);
+      // Bryson UR #12: flagged presets default to Rotate. Seeded per pick so
+      // each selection is deterministic regardless of a prior pick.
+      setRotationMode(template.defaultAssignmentMode ?? 'same');
     },
     []
   );
