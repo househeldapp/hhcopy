@@ -20,13 +20,12 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
-import { BorderRadius, Colors, Spacing } from '../../src/constants';
-import { Button, ConfirmDialog, EmojiIcon, Text } from '../../src/components/ui';
+import { Colors, Spacing } from '../../src/constants';
+import { Button, ConfirmDialog, Text } from '../../src/components/ui';
 import {
   SetupChoreEditor,
   type SetupChoreDraft,
@@ -35,6 +34,8 @@ import { choreTemplates, type ChoreTemplate } from '../../src/mocks/choreTemplat
 import type { SetupChore } from '../../src/services/setup';
 import { useSetupStore } from '../../src/stores';
 import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
+import { PresetCardGrid } from '../../src/components/setup/PresetCardGrid';
+import { SetupTitleArea } from '../../src/components/setup/SetupTitleArea';
 
 function templateToDraft(template: ChoreTemplate): SetupChoreDraft {
   const isOnRequest = template.defaultScheduleType === 'on_request';
@@ -90,6 +91,18 @@ export default function SetupChores() {
       }))
       .filter(group => group.templates.length > 0);
   }, [chores]);
+
+  // Suggestion lookup for PresetCardGrid's data-driven onAddSuggestion
+  // (names are unique across the catalog — same key dedupe uses).
+  const templateByName = useMemo(
+    () =>
+      new Map(
+        Object.values(choreTemplates)
+          .flat()
+          .map(t => [t.name, t])
+      ),
+    []
+  );
 
   const openEditorForExisting = useCallback(
     (idx: number) => {
@@ -167,119 +180,34 @@ export default function SetupChores() {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <SetupStepHeader step={2} onBack={() => router.back()} />
 
-      <View style={styles.titleArea}>
-        <Text variant="h2">Add chores</Text>
-        <Text variant="body" color={Colors.textSecondary}>
-          Tap a suggestion to add and customize it. You can edit or remove anything later.
-        </Text>
-      </View>
+      <SetupTitleArea
+        title="Add chores"
+        subtitle="Tap a suggestion to add and customize it. You can edit or remove anything later."
+      />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {chores.length > 0 ? (
-          <View style={styles.section}>
-            <Text variant="caption" color={Colors.textSecondary} style={styles.sectionLabel}>
-              Your chores ({chores.length})
-            </Text>
-            <View style={styles.grid}>
-              {chores.map((chore, idx) => (
-                <Pressable
-                  key={`${chore.name}-${idx}`}
-                  style={styles.addedCard}
-                  onPress={() => openEditorForExisting(idx)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Edit ${chore.name}`}
-                >
-                  <View style={styles.checkmark}>
-                    <Ionicons name="checkmark" size={12} color={Colors.surface} />
-                  </View>
-                  <EmojiIcon
-                    emoji={chore.icon || '📋'}
-                    size="md"
-                    containerBg={Colors.emojiTintNeutral}
-                    containerRadius="md"
-                  />
-                  <Text
-                    variant="caption"
-                    weight="semiBold"
-                    numberOfLines={2}
-                    style={styles.cardLabel}
-                  >
-                    {chore.name}
-                  </Text>
-                  <Pressable
-                    onPress={e => {
-                      e.stopPropagation();
-                      setConfirmDeleteIdx(idx);
-                    }}
-                    style={styles.deleteChip}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove ${chore.name}`}
-                  >
-                    <Ionicons name="close" size={12} color={Colors.error} />
-                  </Pressable>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        ) : null}
-
-        {/* QA-3 Item 2: blank-slate entry — its own row above the category
-            sections. Dashed outline + primary "+" so it reads as "create". */}
-        <View style={styles.section}>
-          <Text variant="caption" color={Colors.textSecondary} style={styles.sectionLabel}>
-            Add a chore
-          </Text>
-          <View style={styles.grid}>
-            <Pressable
-              style={styles.createCard}
-              onPress={openEditorForBlank}
-              accessibilityRole="button"
-              accessibilityLabel="Create your own chore"
-            >
-              <Ionicons name="add" size={28} color={Colors.primary} />
-              <Text
-                variant="caption"
-                weight="semiBold"
-                color={Colors.primary}
-                numberOfLines={2}
-                style={styles.cardLabel}
-              >
-                Create your own
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Suggestions grouped by category — one titled section per category. */}
-        {suggestedByCategory.map(({ category, templates }) => (
-          <View key={category} style={styles.section}>
-            <Text variant="caption" color={Colors.textSecondary} style={styles.sectionLabel}>
-              {category}
-            </Text>
-            <View style={styles.grid}>
-              {templates.map(template => (
-                <Pressable
-                  key={template.name}
-                  style={styles.presetCard}
-                  onPress={() => openEditorForPreset(template)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Add ${template.name}`}
-                >
-                  <EmojiIcon
-                    emoji={template.icon || '📋'}
-                    size="md"
-                    containerBg={Colors.emojiTintNeutral}
-                    containerRadius="md"
-                  />
-                  <Text variant="caption" numberOfLines={2} style={styles.cardLabel}>
-                    {template.name}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        ))}
+        <PresetCardGrid
+          addedTitle={`Your chores (${chores.length})`}
+          addedItems={chores.map((chore, idx) => ({
+            key: `${chore.name}-${idx}`,
+            icon: chore.icon,
+            label: chore.name,
+          }))}
+          onEditAdded={openEditorForExisting}
+          onRemoveAdded={setConfirmDeleteIdx}
+          createTitle="Add a chore"
+          createAccessibilityLabel="Create your own chore"
+          onCreateOwn={openEditorForBlank}
+          suggestionSections={suggestedByCategory.map(({ category, templates }) => ({
+            title: category,
+            items: templates.map(t => ({ key: t.name, icon: t.icon, label: t.name })),
+          }))}
+          onAddSuggestion={item => {
+            const template = templateByName.get(item.key);
+            if (template) openEditorForPreset(template);
+          }}
+          fallbackIcon="📋"
+        />
       </ScrollView>
 
       <View style={styles.cta}>
@@ -331,106 +259,12 @@ export default function SetupChores() {
   );
 }
 
-const CARD_MIN_WIDTH = 96;
-
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
-  titleArea: {
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.sm,
-    gap: Spacing.xs,
-  },
   scrollContent: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.lg,
     gap: Spacing.md,
-  },
-  section: {
-    gap: Spacing.xs,
-  },
-  sectionLabel: {
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
-  },
-  // Phase 3 hotfix 8 Item 6: flexBasis + flexGrow so cards fill the
-  // row width instead of leaving a ~31px dead strip on the right.
-  // 3 per row on iPhone (343pt usable); min width keeps tablets from
-  // stretching cards too wide.
-  presetCard: {
-    flexBasis: '30%',
-    flexGrow: 1,
-    minWidth: CARD_MIN_WIDTH,
-    minHeight: CARD_MIN_WIDTH,
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.xs,
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    gap: 6,
-  },
-  addedCard: {
-    flexBasis: '30%',
-    flexGrow: 1,
-    minWidth: CARD_MIN_WIDTH,
-    minHeight: CARD_MIN_WIDTH,
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.xs,
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    gap: 6,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-  },
-  // QA-3 Item 2: "Create your own" card. Dashed outline + centered
-  // content distinguishes it from the solid-surface preset cards. Same
-  // flex sizing so it slots into the grid as a normal cell.
-  createCard: {
-    flexBasis: '30%',
-    flexGrow: 1,
-    minWidth: CARD_MIN_WIDTH,
-    minHeight: CARD_MIN_WIDTH,
-    backgroundColor: Colors.background,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.xs,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderWidth: 1.5,
-    borderColor: Colors.primary,
-    borderStyle: 'dashed',
-  },
-  cardLabel: {
-    textAlign: 'center',
-  },
-  checkmark: {
-    position: 'absolute',
-    top: 4,
-    left: 4,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  deleteChip: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.error,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   cta: {
     paddingHorizontal: Spacing.md,

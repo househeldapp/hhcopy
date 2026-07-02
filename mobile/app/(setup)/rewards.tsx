@@ -10,13 +10,12 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
-import { BorderRadius, Colors, Spacing } from '../../src/constants';
-import { Button, ConfirmDialog, EmojiIcon, Text } from '../../src/components/ui';
+import { Colors, Spacing } from '../../src/constants';
+import { Button, ConfirmDialog, Text } from '../../src/components/ui';
 import {
   SetupRewardEditor,
   type SetupRewardDraft,
@@ -25,6 +24,8 @@ import { rewardTemplates, type RewardTemplate } from '../../src/constants/reward
 import { type SetupReward } from '../../src/services/setup';
 import { useSetupStore } from '../../src/stores';
 import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
+import { PresetCardGrid } from '../../src/components/setup/PresetCardGrid';
+import { SetupTitleArea } from '../../src/components/setup/SetupTitleArea';
 
 function templateToDraft(template: RewardTemplate): SetupRewardDraft {
   return {
@@ -66,6 +67,18 @@ export default function SetupRewards() {
       }))
       .filter(group => group.templates.length > 0);
   }, [rewards]);
+
+  // Suggestion lookup for PresetCardGrid's data-driven onAddSuggestion
+  // (names are unique across the catalog — same key dedupe uses).
+  const templateByName = useMemo(
+    () =>
+      new Map(
+        Object.values(rewardTemplates)
+          .flat()
+          .map(t => [t.name, t])
+      ),
+    []
+  );
 
   const openEditorForExisting = useCallback(
     (idx: number) => {
@@ -131,126 +144,40 @@ export default function SetupRewards() {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <SetupStepHeader step={3} onBack={() => router.back()} />
 
-      <View style={styles.titleArea}>
-        <Text variant="h2">Add rewards</Text>
-        <Text variant="body" color={Colors.textSecondary}>
-          Kids redeem these with the points they earn. Tap a suggestion to add and customize.
-        </Text>
-      </View>
+      <SetupTitleArea
+        title="Add rewards"
+        subtitle="Kids redeem these with the points they earn. Tap a suggestion to add and customize."
+      />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {rewards.length > 0 ? (
-          <View style={styles.section}>
-            <Text variant="caption" color={Colors.textSecondary} style={styles.sectionLabel}>
-              Your rewards ({rewards.length})
-            </Text>
-            <View style={styles.grid}>
-              {rewards.map((reward, idx) => (
-                <Pressable
-                  key={`${reward.name}-${idx}`}
-                  style={styles.addedCard}
-                  onPress={() => openEditorForExisting(idx)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Edit ${reward.name}`}
-                >
-                  <View style={styles.checkmark}>
-                    <Ionicons name="checkmark" size={12} color={Colors.surface} />
-                  </View>
-                  <EmojiIcon
-                    emoji={reward.icon || '🎁'}
-                    size="md"
-                    containerBg={Colors.emojiTintNeutral}
-                    containerRadius="md"
-                  />
-                  <Text
-                    variant="caption"
-                    weight="semiBold"
-                    numberOfLines={2}
-                    style={styles.cardLabel}
-                  >
-                    {reward.name}
-                  </Text>
-                  <Text variant="caption" color={Colors.textSecondary}>
-                    {reward.price} pts
-                  </Text>
-                  <Pressable
-                    onPress={e => {
-                      e.stopPropagation();
-                      setConfirmDeleteIdx(idx);
-                    }}
-                    style={styles.deleteChip}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove ${reward.name}`}
-                  >
-                    <Ionicons name="close" size={12} color={Colors.error} />
-                  </Pressable>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        ) : null}
-
-        {/* Bryson UR #14: blank-slate entry — mirrors the chores screen's
-            "Create your own" card. Dashed outline + primary "+" so it reads
-            as "create", its own row above the category sections. */}
-        <View style={styles.section}>
-          <Text variant="caption" color={Colors.textSecondary} style={styles.sectionLabel}>
-            Add a reward
-          </Text>
-          <View style={styles.grid}>
-            <Pressable
-              style={styles.createCard}
-              onPress={openEditorForBlank}
-              accessibilityRole="button"
-              accessibilityLabel="Create your own reward"
-            >
-              <Ionicons name="add" size={28} color={Colors.primary} />
-              <Text
-                variant="caption"
-                weight="semiBold"
-                color={Colors.primary}
-                numberOfLines={2}
-                style={styles.cardLabel}
-              >
-                Create your own
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Suggestions grouped by category — one titled section per category. */}
-        {suggestedByCategory.map(({ category, templates }) => (
-          <View key={category} style={styles.section}>
-            <Text variant="caption" color={Colors.textSecondary} style={styles.sectionLabel}>
-              {category}
-            </Text>
-            <View style={styles.grid}>
-              {templates.map(template => (
-                <Pressable
-                  key={template.name}
-                  style={styles.presetCard}
-                  onPress={() => openEditorForPreset(template)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Add ${template.name}`}
-                >
-                  <EmojiIcon
-                    emoji={template.icon || '🎁'}
-                    size="md"
-                    containerBg={Colors.emojiTintNeutral}
-                    containerRadius="md"
-                  />
-                  <Text variant="caption" numberOfLines={2} style={styles.cardLabel}>
-                    {template.name}
-                  </Text>
-                  <Text variant="caption" color={Colors.textSecondary}>
-                    {template.suggestedPoints} pts
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        ))}
+        <PresetCardGrid
+          addedTitle={`Your rewards (${rewards.length})`}
+          addedItems={rewards.map((reward, idx) => ({
+            key: `${reward.name}-${idx}`,
+            icon: reward.icon,
+            label: reward.name,
+            caption: `${reward.price} pts`,
+          }))}
+          onEditAdded={openEditorForExisting}
+          onRemoveAdded={setConfirmDeleteIdx}
+          createTitle="Add a reward"
+          createAccessibilityLabel="Create your own reward"
+          onCreateOwn={openEditorForBlank}
+          suggestionSections={suggestedByCategory.map(({ category, templates }) => ({
+            title: category,
+            items: templates.map(t => ({
+              key: t.name,
+              icon: t.icon,
+              label: t.name,
+              caption: `${t.suggestedPoints} pts`,
+            })),
+          }))}
+          onAddSuggestion={item => {
+            const template = templateByName.get(item.key);
+            if (template) openEditorForPreset(template);
+          }}
+          fallbackIcon="🎁"
+        />
       </ScrollView>
 
       <View style={styles.cta}>
@@ -299,104 +226,12 @@ export default function SetupRewards() {
   );
 }
 
-const CARD_MIN_WIDTH = 96;
-
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
-  titleArea: {
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.sm,
-    gap: Spacing.xs,
-  },
   scrollContent: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.lg,
     gap: Spacing.md,
-  },
-  section: {
-    gap: Spacing.xs,
-  },
-  sectionLabel: {
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
-  },
-  // Phase 3 hotfix 8 Item 6: flex-fill cards instead of fixed-width
-  // — see (setup)/chores.tsx for the rationale. Same minWidth so cards
-  // don't collapse under tall reward names.
-  presetCard: {
-    flexBasis: '30%',
-    flexGrow: 1,
-    minWidth: CARD_MIN_WIDTH,
-    minHeight: CARD_MIN_WIDTH,
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.xs,
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    gap: 4,
-  },
-  addedCard: {
-    flexBasis: '30%',
-    flexGrow: 1,
-    minWidth: CARD_MIN_WIDTH,
-    minHeight: CARD_MIN_WIDTH,
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.xs,
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    gap: 4,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-  },
-  // Bryson UR #14: "Create your own" card — same dashed treatment as the
-  // chores screen so the two flows read identically.
-  createCard: {
-    flexBasis: '30%',
-    flexGrow: 1,
-    minWidth: CARD_MIN_WIDTH,
-    minHeight: CARD_MIN_WIDTH,
-    backgroundColor: Colors.background,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.xs,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderWidth: 1.5,
-    borderColor: Colors.primary,
-    borderStyle: 'dashed',
-  },
-  cardLabel: {
-    textAlign: 'center',
-  },
-  checkmark: {
-    position: 'absolute',
-    top: 4,
-    left: 4,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  deleteChip: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.error,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   cta: {
     paddingHorizontal: Spacing.md,
