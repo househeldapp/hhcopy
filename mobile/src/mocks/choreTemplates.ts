@@ -51,6 +51,11 @@ export type ChoreTemplate = {
   monthlyRules?: MonthlyRule[]; // custom — ordinal × weekday
   // On-request: nudge cadence.
   reminderInterval?: 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'never';
+  // Bryson UR #12: presets on his named list DEFAULT the editor's assignment
+  // mode to Rotate when the preset is added (setup flow + in-app create).
+  // Omitted => 'same'. Add-time seed only -- never rewrites existing chores
+  // (rotate is persisted per-chore as assignment rotation_order at save).
+  defaultAssignmentMode?: 'same' | 'rotate';
 };
 
 // Schedule-field builders. Explicit Pick return types so the spread provides
@@ -99,6 +104,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
   'Household Maintenance': [
     {
       name: 'Garbage Day (AM)',
+      defaultAssignmentMode: 'rotate',
       icon: '🗑️',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -109,6 +115,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Garbage Day (PM)',
+      defaultAssignmentMode: 'rotate',
       icon: '🗑️',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -119,6 +126,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Replace A/C Filters',
+      defaultAssignmentMode: 'rotate',
       icon: '🌬️',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -273,6 +281,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
   'Pet Care': [
     {
       name: 'Feed Pet (AM)',
+      defaultAssignmentMode: 'rotate',
       icon: '🐾',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -283,6 +292,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Feed Pet (PM)',
+      defaultAssignmentMode: 'rotate',
       icon: '🐾',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -293,6 +303,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Refill Pet Water (AM)',
+      defaultAssignmentMode: 'rotate',
       icon: '💧',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -303,6 +314,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Refill Pet Water (PM)',
+      defaultAssignmentMode: 'rotate',
       icon: '💧',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -313,6 +325,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Walk Dog (AM)',
+      defaultAssignmentMode: 'rotate',
       icon: '🐕',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -323,6 +336,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Walk Dog (PM)',
+      defaultAssignmentMode: 'rotate',
       icon: '🐕',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -333,6 +347,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Clean Pet Area',
+      defaultAssignmentMode: 'rotate',
       icon: '🧹',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -346,6 +361,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Scoop Litter Box',
+      defaultAssignmentMode: 'rotate',
       icon: '🐱',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -356,6 +372,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Empty Litter Box',
+      defaultAssignmentMode: 'rotate',
       icon: '🐱',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -450,6 +467,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
   'Kitchen & Dining Room': [
     {
       name: 'Set Table',
+      defaultAssignmentMode: 'rotate',
       icon: '🍽️',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -460,6 +478,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Clear Table',
+      defaultAssignmentMode: 'rotate',
       icon: '🍴',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -470,6 +489,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Wipe Table',
+      defaultAssignmentMode: 'rotate',
       icon: '🧽',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -480,6 +500,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Wash Dishes',
+      defaultAssignmentMode: 'rotate',
       icon: '🍽️',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -490,6 +511,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Load Dishwasher',
+      defaultAssignmentMode: 'rotate',
       icon: '🍴',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -500,6 +522,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Unload Dishwasher',
+      defaultAssignmentMode: 'rotate',
       icon: '🍽️',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -510,6 +533,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Clean Counters',
+      defaultAssignmentMode: 'rotate',
       icon: '🧽',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -520,6 +544,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Clean Kitchen Sink',
+      defaultAssignmentMode: 'rotate',
       icon: '🚰',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -530,6 +555,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Sweep Kitchen Floor',
+      defaultAssignmentMode: 'rotate',
       icon: '🧹',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -540,6 +566,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Mop Kitchen Floor',
+      defaultAssignmentMode: 'rotate',
       icon: '🧼',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -570,6 +597,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Organize Pantry',
+      defaultAssignmentMode: 'rotate',
       icon: '🥫',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -580,6 +608,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Clean Microwave',
+      defaultAssignmentMode: 'rotate',
       icon: '🍲',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -590,6 +619,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Wipe Appliances',
+      defaultAssignmentMode: 'rotate',
       icon: '🧽',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -603,6 +633,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Clean Refrigerator Shelves',
+      defaultAssignmentMode: 'rotate',
       icon: '🧊',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -613,6 +644,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Check Mail',
+      defaultAssignmentMode: 'rotate',
       icon: '📬',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -625,6 +657,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
   Bathroom: [
     {
       name: 'Clean Toilet',
+      defaultAssignmentMode: 'rotate',
       icon: '🚽',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -635,6 +668,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Wipe Counters',
+      defaultAssignmentMode: 'rotate',
       icon: '🧽',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -645,6 +679,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Sweep Bathroom Floor',
+      defaultAssignmentMode: 'rotate',
       icon: '🧹',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -655,6 +690,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Mop Bathroom Floor',
+      defaultAssignmentMode: 'rotate',
       icon: '🧼',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -665,6 +701,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Clean Mirror',
+      defaultAssignmentMode: 'rotate',
       icon: '🪞',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -675,6 +712,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Clean Bathtub',
+      defaultAssignmentMode: 'rotate',
       icon: '🛁',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -685,6 +723,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Organize Toiletries',
+      defaultAssignmentMode: 'rotate',
       icon: '🧴',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -695,6 +734,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Empty Bathroom Trash',
+      defaultAssignmentMode: 'rotate',
       icon: '🗑️',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -705,6 +745,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Restock Toilet Paper',
+      defaultAssignmentMode: 'rotate',
       icon: '🧻',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -839,6 +880,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Wash Towels',
+      defaultAssignmentMode: 'rotate',
       icon: '🧖',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -861,6 +903,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
   'Living Room & Common Areas': [
     {
       name: 'Vacuum Living Room',
+      defaultAssignmentMode: 'rotate',
       icon: '🧹',
       suggestedEffort: 3,
       suggestedPoints: 0,
@@ -871,6 +914,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Dust Surfaces',
+      defaultAssignmentMode: 'rotate',
       icon: '🧹',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -881,6 +925,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Tidy Couch Cushions',
+      defaultAssignmentMode: 'rotate',
       icon: '🛋️',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -891,6 +936,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Organize Bookshelf',
+      defaultAssignmentMode: 'rotate',
       icon: '📚',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -901,6 +947,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Vacuum Stairs',
+      defaultAssignmentMode: 'rotate',
       icon: '🧹',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -911,6 +958,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Take Out Trash',
+      defaultAssignmentMode: 'rotate',
       icon: '🗑️',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -921,6 +969,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Take Out Recycling',
+      defaultAssignmentMode: 'rotate',
       icon: '♻️',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -943,6 +992,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
   'Outdoor & Yard': [
     {
       name: 'Water Plants',
+      defaultAssignmentMode: 'rotate',
       icon: '🌱',
       suggestedEffort: 1,
       suggestedPoints: 0,
@@ -953,6 +1003,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Sweep Porch',
+      defaultAssignmentMode: 'rotate',
       icon: '🧹',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -963,6 +1014,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Rake Leaves',
+      defaultAssignmentMode: 'rotate',
       icon: '🍂',
       suggestedEffort: 3,
       suggestedPoints: 20,
@@ -973,6 +1025,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Pick Up Yard Debris',
+      defaultAssignmentMode: 'rotate',
       icon: '🍃',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -983,6 +1036,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Pull Weeds',
+      defaultAssignmentMode: 'rotate',
       icon: '🌿',
       suggestedEffort: 2,
       suggestedPoints: 10,
@@ -993,6 +1047,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Trim Plants',
+      defaultAssignmentMode: 'rotate',
       icon: '✂️',
       suggestedEffort: 2,
       suggestedPoints: 0,
@@ -1003,6 +1058,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Mow the Lawn',
+      defaultAssignmentMode: 'rotate',
       icon: '🌱',
       suggestedEffort: 3,
       suggestedPoints: 20,
@@ -1013,6 +1069,7 @@ export const choreTemplates: Record<string, ChoreTemplate[]> = {
     },
     {
       name: 'Wash Car',
+      defaultAssignmentMode: 'rotate',
       icon: '🚗',
       suggestedEffort: 3,
       suggestedPoints: 20,
