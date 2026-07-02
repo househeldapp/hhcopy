@@ -1,5 +1,10 @@
+// Base brand hue, shared with the derived alpha tint below so the tint can
+// never drift from primary (Componentize PR A — replaces the inline
+// `${Colors.primary}10` string hack).
+const PRIMARY = '#2563EB';
+
 export const Colors = {
-  primary: '#2563EB',
+  primary: PRIMARY,
   primaryLight: '#6b95f1',
   primaryDark: '#0e3b9c',
   secondary: '#ebad25',
@@ -17,6 +22,15 @@ export const Colors = {
   textTertiary: '#94A3B8',
   white: '#FFFFFF',
   black: '#000000',
+
+  // Selected/active row tint — primary at 0x10 (~6%) hex alpha. Same rendered
+  // value as the previous inline `${Colors.primary}10` concatenations.
+  primaryTint10: `${PRIMARY}10`,
+
+  // Text ink for the web `<input>` fallbacks in DateWheelPicker /
+  // CalendarDatePicker (was inline '#111' in both). Web-only surface —
+  // deliberately not textPrimary, matching the pre-token rendered value.
+  webInputInk: '#111',
 
   // White transparency variants (for dark/gradient backgrounds)
   whiteHigh: 'rgba(255,255,255,0.8)',
@@ -54,9 +68,6 @@ export const Colors = {
 
   // Chore row emoji icon tint (UR-1) — soft cream behind emoji
   emojiTintNeutral: '#FEF3C7',
-
-  // Week strip dot marker (UR-1) — subtle blue dot under days with chores
-  weekStripMarker: '#2563EB',
 
   // Nav bar (floating pill tab bar) — active tab pill fill
   navBarActiveBg: '#EEF2FF',

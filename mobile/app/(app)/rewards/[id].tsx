@@ -382,14 +382,14 @@ const styles = StyleSheet.create({
   costSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: Spacing.xs,
     marginBottom: Spacing.sm,
   },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
+    gap: Spacing.xs,
+    marginBottom: Spacing.xs,
   },
   redeemSection: {
     backgroundColor: Colors.surface,
@@ -421,12 +421,12 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   summaryLabelSpacing: {
-    marginTop: 8,
+    marginTop: Spacing.xs,
   },
   summaryDivider: {
     height: 1,
     backgroundColor: Colors.border,
-    marginVertical: 8,
+    marginVertical: Spacing.xs,
   },
   commentSpacing: {
     marginBottom: Spacing.sm,

@@ -1256,7 +1256,7 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.sm,
   },
   assigneeCheckRowActive: {
-    backgroundColor: `${Colors.primary}10`,
+    backgroundColor: Colors.primaryTint10,
   },
   assigneeOrderSection: {
     marginTop: Spacing.sm,
