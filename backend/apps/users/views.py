@@ -128,6 +128,20 @@ class MeView(APIView):
         return Response(UserSerializer(request.user).data)
 
 
+def _validate_iana_timezone(tz: str) -> None:
+    """Reject anything that isn't a real IANA zone — it's stored verbatim and
+    fed straight to ZoneInfo in the cron jobs. Shared by the manual PATCH
+    path and the device auto-capture (UR #3)."""
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    if not tz:
+        raise ValidationError({"timezone": "This field is required."})
+    try:
+        ZoneInfo(tz)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValidationError({"timezone": f"Unknown timezone '{tz}'."}) from exc
+
+
 class HouseholdView(APIView):
     """Read the current user's household (includes all profiles)."""
 
@@ -148,6 +162,20 @@ class HouseholdView(APIView):
         pin_changed = False
         if name is not None:
             household.name = name
+        # UR #3: manual timezone + daily check-in hour. Setting the timezone
+        # here flips timezone_manually_set so the login auto-capture
+        # (ReportTimezoneView) stops overwriting it.
+        tz = request.data.get("timezone")
+        if tz is not None:
+            tz = str(tz).strip()
+            _validate_iana_timezone(tz)
+            household.timezone = tz
+            household.timezone_manually_set = True
+        checkin_hour = request.data.get("daily_checkin_hour")
+        if checkin_hour is not None:
+            if not isinstance(checkin_hour, int) or isinstance(checkin_hour, bool) or not 0 <= checkin_hour <= 23:
+                return Response({"daily_checkin_hour": ["Must be an integer hour from 0 to 23."]}, status=400)
+            household.daily_checkin_hour = checkin_hour
         if master_pin is not None:
             try:
                 household.set_master_pin(master_pin)
@@ -193,8 +221,10 @@ class ReportTimezoneView(APIView):
     Phase-2 time-based notifications (Daily Check-In / Overdue / Reward Due)
     compute local-today / local-now / the morning send-hour against
     ``Household.timezone``. The client POSTs its device tz on launch/login;
-    household-level, last-write-wins (admin's device is effectively
-    authoritative). Idempotent and cheap — safe to call every launch.
+    household-level, last-write-wins UNLESS the parent has pinned the tz
+    manually via PATCH /household/ (``timezone_manually_set`` — UR #3), in
+    which case this endpoint no-ops. Idempotent and cheap — safe to call
+    every launch.
 
     Any authenticated member may stamp THEIR OWN household's tz (it's already
     hard-scoped to ``owner=request.user`` — no IDOR). Intentionally NOT
@@ -207,22 +237,18 @@ class ReportTimezoneView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request: Request) -> Response:
-        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-
         tz = (request.data.get("timezone") or "").strip()
-        if not tz:
-            raise ValidationError({"timezone": "This field is required."})
-        # Reject anything that isn't a real IANA zone — we store it verbatim and
-        # feed it straight to ZoneInfo in the cron jobs.
-        try:
-            ZoneInfo(tz)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValidationError({"timezone": f"Unknown timezone '{tz}'."}) from exc
+        _validate_iana_timezone(tz)
         household = get_object_or_404(Household, owner=request.user)
+        # UR #3: a manually-pinned timezone (PATCH /household/) wins over the
+        # device auto-report — server-enforced so the next login can't
+        # clobber the parent's explicit choice.
+        if household.timezone_manually_set:
+            return Response({"timezone": household.timezone, "timezone_manually_set": True})
         if household.timezone != tz:
             household.timezone = tz
             household.save(update_fields=["timezone"])
-        return Response({"timezone": household.timezone})
+        return Response({"timezone": household.timezone, "timezone_manually_set": False})
 
 
 def _enforce_pin_lockout(household: Household) -> None:

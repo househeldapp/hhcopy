@@ -33,9 +33,13 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options) -> None:
         with scheduled_job(self, heartbeat_env="HEALTHCHECK_URL_DAILY_CHECKIN"):
-            send_hour = getattr(settings, "DAILY_CHECKIN_HOUR", DEFAULT_SEND_HOUR)
+            # UR #3: per-household send hour (Household.daily_checkin_hour,
+            # parent-set, default 8). The global setting stays as the
+            # fallback default only.
+            global_default = getattr(settings, "DAILY_CHECKIN_HOUR", DEFAULT_SEND_HOUR)
             sent = 0
             for household in Household.objects.prefetch_related("profiles"):
+                send_hour = household.daily_checkin_hour if household.daily_checkin_hour is not None else global_default
                 now = household_now(household)
                 # Fire on the first hourly run at-or-after the local send-hour; the
                 # per-profile/day dedupe key (below) makes the later runs no-ops, so
