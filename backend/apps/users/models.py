@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.core.validators import MaxValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -118,6 +119,18 @@ class Household(models.Model):
     # safe before any device has reported. NOTE: deliberately NOT consulted by
     # generate_chore_instances or the chore evaluator — those stay UTC-day.
     timezone = models.CharField(max_length=64, default="UTC")
+
+    # UR #3: True once a parent has set the timezone manually via
+    # PATCH /household/ — the device auto-capture (POST /household/timezone/,
+    # fired on every login) is server-side SKIPPED from then on so a manual
+    # pin can't be clobbered by the next login's Intl report.
+    timezone_manually_set = models.BooleanField(default=False)
+
+    # UR #3: household-local hour (0-23) the hourly send_daily_checkin job
+    # fires at. Hour-only by design — the scheduler tick is hourly. Consumed
+    # EXCLUSIVELY by notification scheduling (household_now comparison);
+    # never by chore/allowance day-math (see the timezone note above).
+    daily_checkin_hour = models.PositiveSmallIntegerField(default=8, validators=[MaxValueValidator(23)])
 
     class Meta:
         db_table = "households"

@@ -125,6 +125,41 @@ class TestDailyCheckin:
         self._run(hh, datetime(2026, 6, 16, 12, 0, tzinfo=UTC))  # 08:00 EDT — fire
         assert Notification.objects.filter(profile=kid).exists()
 
+    # ---- UR #3: per-household daily_checkin_hour --------------------------
+
+    def test_per_household_send_hour_beats_global(self):
+        """An early-riser household (hour=6) fires at local 06:00 while a
+        default household (8) at the same instant stays quiet."""
+        early = HouseholdFactory(timezone="UTC", daily_checkin_hour=6)
+        early_kid = ProfileFactory(household=early, name="Sam")
+        default = HouseholdFactory(timezone="UTC")  # daily_checkin_hour default 8
+        default_kid = ProfileFactory(household=default, name="Ida")
+        self._run(early, datetime(2026, 6, 16, 6, 0, tzinfo=UTC))
+        assert Notification.objects.filter(profile=early_kid).exists()
+        assert not Notification.objects.filter(profile=default_kid).exists()
+
+    def test_late_send_hour_gates_past_default(self):
+        """hour=10 must NOT fire at 08:00 or 09:00 (the old global would
+        have); fires at 10:00. Dedupe still collapses later ticks."""
+        hh = HouseholdFactory(timezone="UTC", daily_checkin_hour=10)
+        kid = ProfileFactory(household=hh, name="Sam")
+        self._run(hh, datetime(2026, 6, 16, 8, 0, tzinfo=UTC))
+        self._run(hh, datetime(2026, 6, 16, 9, 0, tzinfo=UTC))
+        assert not Notification.objects.filter(profile=kid).exists()
+        self._run(hh, datetime(2026, 6, 16, 10, 0, tzinfo=UTC))
+        self._run(hh, datetime(2026, 6, 16, 11, 0, tzinfo=UTC))  # dedupe check
+        assert Notification.objects.filter(profile=kid, type=Notification.Type.DAILY_OVERVIEW).count() == 1
+
+    def test_per_household_hour_respects_timezone(self):
+        """hour=7 in New York: 06:00 EDT (10:00 UTC) skips, 07:00 EDT
+        (11:00 UTC) fires — per-household hour composes with household tz."""
+        hh = HouseholdFactory(timezone="America/New_York", daily_checkin_hour=7)
+        kid = ProfileFactory(household=hh, name="Sam")
+        self._run(hh, datetime(2026, 6, 16, 10, 0, tzinfo=UTC))
+        assert not Notification.objects.filter(profile=kid).exists()
+        self._run(hh, datetime(2026, 6, 16, 11, 0, tzinfo=UTC))
+        assert Notification.objects.filter(profile=kid).exists()
+
 
 # ---------------------------------------------------------------------------
 # Chore Overdue

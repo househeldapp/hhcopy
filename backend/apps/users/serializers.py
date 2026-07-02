@@ -79,9 +79,23 @@ class HouseholdSerializer(serializers.ModelSerializer):
             "updated_at",
             "onboarding_completed_at",
             "timezone",
+            "timezone_manually_set",
+            "daily_checkin_hour",
             "profiles",
         ]
-        read_only_fields = ["id", "created_at", "updated_at", "onboarding_completed_at", "timezone"]
+        # timezone/daily_checkin_hour are written via HouseholdView.patch's
+        # explicit field handling (validation + the manually-set flip live
+        # there), not through serializer writes — read-only here like `name`
+        # isn't. UR #3.
+        read_only_fields = [
+            "id",
+            "created_at",
+            "updated_at",
+            "onboarding_completed_at",
+            "timezone",
+            "timezone_manually_set",
+            "daily_checkin_hour",
+        ]
 
 
 class UserSerializer(serializers.ModelSerializer):

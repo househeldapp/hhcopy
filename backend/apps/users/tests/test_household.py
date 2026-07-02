@@ -36,6 +36,48 @@ class TestHouseholdPatch:
         resp = auth_client.patch("/api/household/", {"master_pin": "99"}, format="json")
         assert resp.status_code == 400
 
+    # ---- UR #3: manual timezone + daily check-in hour --------------------
+
+    def test_patch_timezone_flips_manually_set(self, auth_client, household):
+        resp = auth_client.patch("/api/household/", {"timezone": "Europe/London"}, format="json")
+        assert resp.status_code == 200
+        household.refresh_from_db()
+        assert household.timezone == "Europe/London"
+        assert household.timezone_manually_set is True
+        body = resp.json()
+        assert body["timezone"] == "Europe/London"
+        assert body["timezone_manually_set"] is True
+
+    def test_patch_daily_checkin_hour(self, auth_client, household):
+        resp = auth_client.patch("/api/household/", {"daily_checkin_hour": 6}, format="json")
+        assert resp.status_code == 200
+        household.refresh_from_db()
+        assert household.daily_checkin_hour == 6
+        # Setting the hour alone must NOT flip the timezone pin.
+        assert household.timezone_manually_set is False
+        assert resp.json()["daily_checkin_hour"] == 6
+
+    def test_patch_invalid_timezone_rejected(self, auth_client, household):
+        resp = auth_client.patch("/api/household/", {"timezone": "Mars/Olympus"}, format="json")
+        assert resp.status_code == 400
+        household.refresh_from_db()
+        assert household.timezone_manually_set is False
+
+    @pytest.mark.parametrize("bad", [24, -1, "8", 7.5, True])
+    def test_patch_invalid_checkin_hour_rejected(self, auth_client, household, bad):
+        resp = auth_client.patch("/api/household/", {"daily_checkin_hour": bad}, format="json")
+        assert resp.status_code == 400
+        household.refresh_from_db()
+        assert household.daily_checkin_hour == 8  # unchanged default
+
+
+class TestHouseholdGetExposesCheckinFields:
+    def test_get_returns_tz_flag_and_hour(self, auth_client, household):
+        body = auth_client.get("/api/household/").json()
+        assert body["timezone"] == household.timezone
+        assert body["timezone_manually_set"] is False
+        assert body["daily_checkin_hour"] == 8
+
 
 class TestReportTimezone:
     """Any authenticated member may stamp THEIR OWN household's tz (not
@@ -50,6 +92,27 @@ class TestReportTimezone:
     def test_invalid_timezone_rejected(self, auth_client, household):
         resp = auth_client.post(TIMEZONE_URL, {"timezone": "Not/A_Zone"}, format="json")
         assert resp.status_code == 400
+
+    def test_auto_capture_skipped_when_manually_set(self, auth_client, household):
+        # UR #3: a parent-pinned timezone must survive the next login's
+        # device auto-report — server-enforced skip.
+        household.timezone = "Europe/London"
+        household.timezone_manually_set = True
+        household.save(update_fields=["timezone", "timezone_manually_set"])
+        resp = auth_client.post(TIMEZONE_URL, {"timezone": "America/New_York"}, format="json")
+        assert resp.status_code == 200
+        assert resp.json() == {"timezone": "Europe/London", "timezone_manually_set": True}
+        household.refresh_from_db()
+        assert household.timezone == "Europe/London"
+
+    def test_auto_capture_still_writes_when_not_manually_set(self, auth_client, household):
+        assert household.timezone_manually_set is False
+        resp = auth_client.post(TIMEZONE_URL, {"timezone": "America/Chicago"}, format="json")
+        assert resp.status_code == 200
+        household.refresh_from_db()
+        assert household.timezone == "America/Chicago"
+        # Auto-capture never sets the manual pin.
+        assert household.timezone_manually_set is False
 
 
 class TestCompleteOnboarding:
