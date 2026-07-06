@@ -199,8 +199,8 @@ api.interceptors.response.use(
 //
 // Skip the prompt entirely for callers that opted out via the
 // `silentOnAdminRequired` config flag — background sync paths (loadFromApi,
-// generateInstancesIfNeeded, refreshProfile) should not pop a PIN overlay
-// out of nowhere.
+// generateInstancesIfNeeded, refreshProfilesFromServer) should not pop a
+// PIN overlay out of nowhere.
 api.interceptors.response.use(
   r => r,
   async (error: AxiosError) => {

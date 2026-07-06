@@ -4,6 +4,7 @@ import * as Sentry from '@sentry/react-native';
 import { Chore, ChoreInstance, ChoreStatus } from '../types';
 import { useProfileStore } from './profileStore';
 import { useAuthStore } from './authStore';
+import { refreshProfilesFromServer } from './profileRefresh';
 import * as choresApi from '../services/chores';
 
 const SYNC_TAGS = { area: 'background-sync', store: 'choreStore' } as const;
@@ -175,7 +176,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       set(state => ({
         choreInstances: state.choreInstances.map(ci => (ci.id === instanceId ? updated : ci)),
       }));
-      // Phase 3 hotfix 11 (Bug 1): no refreshActiveProfileIfMatch here — when
+      // Phase 3 hotfix 11 (Bug 1): no refreshProfilesFromServer here — when
       // a kid completes their own chore, the helper's checkStoredAuth() call
       // raced the local instance update and reverted status back to
       // 'incomplete' on the first tap. The API response above is the source
@@ -208,10 +209,11 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
     // PR-FIX-7 symmetric refresh: the confirm dialog promises "credited right
     // away", so the visible balance must move — mirror approveChore. Runs
     // AFTER the instance map above so the response instances stay the source
-    // of truth for chore state (hotfix-11 ordering). The helper no-ops unless
-    // the active profile is a credited assignee.
-    for (const assigneeId of new Set(creditedInstances.map(i => i.assignedTo))) {
-      await refreshActiveProfileIfMatch(assigneeId);
+    // of truth for chore state (hotfix-11 ordering). One household-wide
+    // refetch covers every credited assignee, active or not (Cluster B) —
+    // skipped entirely when the batch credited nothing.
+    if (creditedInstances.length > 0) {
+      await refreshProfilesFromServer();
     }
     return { credited: result.credited, queued: result.queued, creditedPoints, pendingPoints };
   },
@@ -251,7 +253,10 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       set(state => ({
         choreInstances: state.choreInstances.map(ci => (ci.id === instanceId ? updated : ci)),
       }));
-      await refreshActiveProfileIfMatch(updated.assignedTo);
+      // Approval credits the ASSIGNEE while the approver is active — refresh
+      // must run regardless of who is active (Cluster B). Re-pointing the
+      // active profile also freshens the approver's +5 XP bonus.
+      await refreshProfilesFromServer();
     } catch (err) {
       console.warn('approveChore failed', err);
       throw err;
@@ -543,23 +548,3 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
     return choreInstances.filter(ci => ci.dueDate >= start && ci.dueDate <= end);
   },
 }));
-
-// Helper: refresh the active profile from /auth/me/ after an XP/points event.
-// PR-FIX-7: was a lazy `await import('./authStore')` "to avoid import
-// cycles" — but this module already imports authStore statically (line 6,
-// no cycle exists; verified authStore's transitive deps never reach back
-// here), and the dynamic import threw under jest's VM, leaving this helper
-// untestable. Use the static binding.
-async function refreshActiveProfileIfMatch(assigneeId: string): Promise<void> {
-  const activeProfile = useProfileStore.getState().activeProfile;
-  if (!activeProfile) return;
-  if (activeProfile.id !== assigneeId) return;
-  try {
-    await useAuthStore.getState().checkStoredAuth();
-    // Re-sync activeProfile from the updated profiles list
-    const updated = useProfileStore.getState().profiles.find(p => p.id === assigneeId);
-    if (updated) useProfileStore.getState().setActiveProfile(updated);
-  } catch (err) {
-    Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
-  }
-}
