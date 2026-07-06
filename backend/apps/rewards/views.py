@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from django.conf import settings
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q, QuerySet
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -73,6 +73,107 @@ def _refund_redemption_if_debited(redemption: Redemption) -> None:
         amount=redemption.points_spent,
         reference_id=redemption.id,
     )
+
+
+_LIMIT_PERIOD_LABELS = {
+    Reward.LimitPeriod.DAILY: "day",
+    Reward.LimitPeriod.WEEKLY: "week",
+    Reward.LimitPeriod.MONTHLY: "month",
+    Reward.LimitPeriod.YEARLY: "year",
+}
+
+
+def _limit_window_start(period: str, moment: datetime) -> datetime | None:
+    """Start of the UTC calendar window containing ``moment``.
+
+    Standard UTC boundaries by scope-lock: day = UTC midnight, week = UTC
+    Monday 00:00, month = UTC 1st, year = UTC Jan 1. Monday-start matches
+    both existing conventions that could apply here — AllowanceConfig's
+    Python weekday (Monday=0) and the mobile checkLimit default
+    (weeklyResetDay=1 == Monday in JS getDay() terms). No household-tz
+    math: tz stays sealed to the notification jobs. Returns None for
+    UNLIMITED (no window).
+    """
+    day_start = moment.replace(hour=0, minute=0, second=0, microsecond=0)
+    if period == Reward.LimitPeriod.DAILY:
+        return day_start
+    if period == Reward.LimitPeriod.WEEKLY:
+        return day_start - timedelta(days=moment.weekday())
+    if period == Reward.LimitPeriod.MONTHLY:
+        return day_start.replace(day=1)
+    if period == Reward.LimitPeriod.YEARLY:
+        return day_start.replace(month=1, day=1)
+    return None
+
+
+def _limit_qs(reward: Reward, profile: Profile, window_start: datetime) -> QuerySet[Redemption]:
+    """Redemptions that consume a limit slot in the window.
+
+    Non-DENIED only: PENDING/APPROVED/FULFILLED all hold a live purchase
+    debit (see _DEBITED_UNREFUNDED); a DENIED redemption was refunded and
+    frees its slot. PER_USER scopes to the redeeming profile;
+    PER_HOUSEHOLD counts every profile's redemptions of this reward.
+    """
+    qs = Redemption.objects.filter(reward=reward, created_at__gte=window_start).exclude(status=Redemption.Status.DENIED)
+    if reward.limit_type == Reward.LimitType.PER_USER:
+        qs = qs.filter(profile=profile)
+    return qs
+
+
+def _limit_error(reward: Reward) -> ValidationError:
+    scope = "per member" if reward.limit_type == Reward.LimitType.PER_USER else "per household"
+    label = _LIMIT_PERIOD_LABELS.get(reward.limit_period, reward.limit_period)
+    return ValidationError(f"Limit reached: this reward allows {reward.limit_count} redemption(s) per {label} {scope}.")
+
+
+def _check_purchase_limit(reward: Reward, profile: Profile, now: datetime) -> None:
+    """Reject a purchase that would exceed the reward's redemption limit.
+
+    Caller MUST hold a row lock on ``reward`` inside the purchase's atomic
+    block: the count-then-create is only race-free because concurrent
+    purchases of the same reward serialise on that lock (the existing
+    profile lock covers PER_USER, but PER_HOUSEHOLD spans profiles).
+    limit_count=0 or UNLIMITED period → no limit (mirrors the mobile
+    checkLimit contract).
+    """
+    if reward.limit_count == 0 or reward.limit_period == Reward.LimitPeriod.UNLIMITED:
+        return
+    window_start = _limit_window_start(reward.limit_period, now)
+    if window_start is None:  # unreachable belt-and-braces for new periods
+        return
+    if _limit_qs(reward, profile, window_start).count() >= reward.limit_count:
+        raise _limit_error(reward)
+
+
+def _check_approval_limit(redemption: Redemption) -> None:
+    """Refuse to approve a redemption that sits beyond the reward's limit.
+
+    Defense-in-depth for PENDING rows that predate enforcement (or any
+    future gap): a redemption is approvable only if fewer than limit_count
+    non-DENIED siblings PRECEDE it — (created_at, pk) ordered — in its own
+    creation window. Ordering by creation (not approval order) makes the
+    outcome deterministic: the earliest redemptions own the slots, and
+    denying one (refund path, untouched) frees its slot for the next.
+    No points move on rejection — approve never moves points anyway.
+    """
+    reward = redemption.reward
+    if reward.limit_count == 0 or reward.limit_period == Reward.LimitPeriod.UNLIMITED:
+        return
+    window_start = _limit_window_start(reward.limit_period, redemption.created_at)
+    if window_start is None:
+        return
+    preceding = (
+        _limit_qs(reward, redemption.profile, window_start)
+        .exclude(pk=redemption.pk)
+        .filter(Q(created_at__lt=redemption.created_at) | Q(created_at=redemption.created_at, pk__lt=redemption.pk))
+        .count()
+    )
+    if preceding >= reward.limit_count:
+        raise ValidationError(
+            f"Cannot approve: this redemption exceeds the reward's limit of "
+            f"{reward.limit_count} per {_LIMIT_PERIOD_LABELS.get(reward.limit_period, reward.limit_period)}. "
+            "Deny it to refund the points."
+        )
 
 
 class RewardImageUploadView(APIView):
@@ -209,7 +310,13 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         data = serializer.validated_data
 
         household = _household(request)
-        reward = get_object_or_404(Reward, id=data["reward_id"], household=household)
+        # Row-lock the reward: the limit check below is count-then-create, and
+        # a PER_HOUSEHOLD limit spans profiles, so the profile lock alone
+        # can't serialise two kids racing for the last slot. Lock order is
+        # reward → profile, matching approve/deny/fulfill (whose
+        # select_for_update over the reward-joined queryset already locks
+        # the reward row alongside the redemption).
+        reward = get_object_or_404(Reward.objects.select_for_update(), id=data["reward_id"], household=household)
         # Row-lock the profile (SECURITY_SWEEP #6): two concurrent purchases that
         # each pass the balance check would otherwise both decrement and drive the
         # PositiveIntegerField below zero, surfacing a raw IntegrityError 500. With
@@ -220,6 +327,10 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         # Check eligibility
         if reward.assigned_users and str(profile.id) not in reward.assigned_users:
             raise ValidationError("This reward is not available to this profile.")
+        # Smoke #2: enforce the redemption limit server-side — the mobile
+        # "limit reached" state was display-only, so a stale/second device
+        # could redeem past it. Runs before any points move.
+        _check_purchase_limit(reward, profile, datetime.now(UTC))
         price = reward.price_for(profile.id)
         if price is None:
             raise ValidationError("No price configured for this profile.")
@@ -290,6 +401,10 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         redemption = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
         if redemption.status != Redemption.Status.PENDING:
             raise ValidationError("Only pending redemptions can be approved.")
+        # Smoke #2 defense-in-depth: a PENDING that slipped past the limit
+        # (pre-enforcement data) must not be approvable. Rejection moves no
+        # points; deny remains the refund path.
+        _check_approval_limit(redemption)
         approver_id = request.data.get("approver_profile_id")
         approver = None
         if approver_id:

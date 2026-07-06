@@ -24,7 +24,7 @@ export default function RewardDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const { rewards, checkLimit, redeemReward } = useRewardStore();
+  const { rewards, checkLimit, redeemReward, refreshRedemptions } = useRewardStore();
   const reward = rewards.find(r => r.id === id);
 
   const [step, setStep] = useState<Step>('details');
@@ -69,8 +69,14 @@ export default function RewardDetail() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const handleProceed = () => {
+  const handleProceed = async () => {
     if (!canAfford || !limitCheck.allowed) return;
+    // Smoke #2: refresh the redemptions cache so the limit gate isn't
+    // acting on stale data from another device, then re-check. The backend
+    // now rejects over-limit purchases regardless — this just surfaces the
+    // block before the confirm step instead of as a redeem error.
+    await refreshRedemptions();
+    if (!checkLimit(reward.id, activeProfile?.id ?? '').allowed) return;
     if (usesScheduling && step === 'details') {
       setStep('schedule');
     } else if (step === 'details' || step === 'schedule') {

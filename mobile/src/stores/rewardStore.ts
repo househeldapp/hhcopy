@@ -26,6 +26,10 @@ interface RewardState {
 
   load: () => void;
   loadFromApi: () => Promise<void>;
+  // Smoke #2: cheap pre-confirm hardening — refresh the redemptions cache
+  // so checkLimit isn't acting on stale data from another device. The
+  // backend now enforces limits authoritatively either way.
+  refreshRedemptions: () => Promise<void>;
   setSortBy: (sort: SortBy) => void;
   setFilterBy: (filter: FilterBy) => void;
   setWeeklyResetDay: (day: number) => void;
@@ -106,6 +110,16 @@ export const useRewardStore = create<RewardState>((set, get) => ({
     } catch (err) {
       Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
       set({ loading: false });
+    }
+  },
+
+  refreshRedemptions: async () => {
+    try {
+      const redemptions = await rewardsApi.listRedemptions();
+      set({ redemptions });
+    } catch (err) {
+      // Best-effort: the server rejects over-limit purchases regardless.
+      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
     }
   },
 
