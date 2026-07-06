@@ -8,6 +8,7 @@ import {
 } from '../mocks/allowance';
 import { useProfileStore } from './profileStore';
 import { useAuthStore } from './authStore';
+import { refreshProfilesFromServer } from './profileRefresh';
 import * as allowanceApi from '../services/allowance';
 
 const SYNC_TAGS = { area: 'background-sync', store: 'allowanceStore' } as const;
@@ -40,19 +41,6 @@ interface AllowanceState {
 // uniqueness within a single client process. Timestamp + base36 random.
 function makeIdempotencyKey(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 11)}`;
-}
-
-async function refreshProfile(profileId: string): Promise<void> {
-  const activeProfile = useProfileStore.getState().activeProfile;
-  if (activeProfile?.id !== profileId) return;
-  try {
-    const { useAuthStore } = await import('./authStore');
-    await useAuthStore.getState().checkStoredAuth();
-    const updated = useProfileStore.getState().profiles.find(p => p.id === profileId);
-    if (updated) useProfileStore.getState().setActiveProfile(updated);
-  } catch (err) {
-    Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
-  }
 }
 
 const EMPTY_CONFIG: AllowanceConfig = {
@@ -125,7 +113,9 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
       pendingPayments: state.pendingPayments.filter(p => p.id !== paymentId),
       paymentHistory: [paid, ...state.paymentHistory],
     }));
-    await refreshProfile(paid.profileId);
+    // Paying credits the KID's balance; the payer (parent) is active, so the
+    // refresh must run regardless of who is active.
+    await refreshProfilesFromServer();
   },
 
   declineUser: async paymentId => {
@@ -145,6 +135,9 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
     const batchId = makeIdempotencyKey();
     await allowanceApi.payNow(batchId, payments, activeProfile?.id);
     await get().loadFromApi();
+    // loadFromApi reloads allowance records only — the credited kids'
+    // balances live in profileStore and need their own refetch.
+    await refreshProfilesFromServer();
   },
 
   adjustPoints: async (profileId, _profileName, amount, reason) => {
@@ -157,7 +150,8 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
       makeIdempotencyKey()
     );
     set(state => ({ adjustments: [created, ...state.adjustments] }));
-    await refreshProfile(profileId);
+    // Adjustments target a kid while the parent is active — refresh always.
+    await refreshProfilesFromServer();
   },
 
   getTransactionsForProfile: (profileId: string) => {

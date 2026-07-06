@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/react-native';
 import { Reward, Redemption, RedemptionStatus } from '../mocks/rewards';
 import { useProfileStore } from './profileStore';
 import { useAuthStore } from './authStore';
+import { refreshProfilesFromServer } from './profileRefresh';
 import * as rewardsApi from '../services/rewards';
 
 const SYNC_TAGS = { area: 'background-sync', store: 'rewardStore' } as const;
@@ -75,19 +76,6 @@ function getPeriodStart(period: string, weeklyResetDay: number, monthlyResetDay:
       return new Date(now.getFullYear(), 0, 1);
     default:
       return new Date(0);
-  }
-}
-
-async function refreshProfile(profileId: string): Promise<void> {
-  const activeProfile = useProfileStore.getState().activeProfile;
-  if (activeProfile?.id !== profileId) return;
-  try {
-    const { useAuthStore } = await import('./authStore');
-    await useAuthStore.getState().checkStoredAuth();
-    const updated = useProfileStore.getState().profiles.find(p => p.id === profileId);
-    if (updated) useProfileStore.getState().setActiveProfile(updated);
-  } catch (err) {
-    Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
   }
 }
 
@@ -179,7 +167,7 @@ export const useRewardStore = create<RewardState>((set, get) => ({
         kidComment
       );
       set(state => ({ redemptions: [...state.redemptions, created] }));
-      await refreshProfile(profileId);
+      await refreshProfilesFromServer();
     } catch (err) {
       console.warn('redeemReward failed', err);
       throw err;
@@ -217,7 +205,10 @@ export const useRewardStore = create<RewardState>((set, get) => ({
       set(state => ({
         redemptions: state.redemptions.map(r => (r.id === redemptionId ? updated : r)),
       }));
-      await refreshProfile(updated.profileId);
+      // Deny refunds the KID's points server-side; the parent is the active
+      // profile here, so the refresh must run regardless of who is active
+      // (the old guard skipped it and the refund never showed on-screen).
+      await refreshProfilesFromServer();
     } catch (err) {
       console.warn('denyRedemption failed', err);
       throw err;
