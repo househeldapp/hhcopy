@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Pressable, ScrollView, StyleSheet, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Swipeable } from 'react-native-gesture-handler';
+// Smoke nav Item B: RNGH's supported swipeable on the new architecture —
+// the legacy `Swipeable` (deprecated) + RN Pressable combination is a
+// documented onPress double-fire vector under Fabric. Reanimated is already
+// in the binary, so this stays OTA-safe. Same props, same actions.
+import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -186,7 +190,7 @@ export default function ManageChoresScreen() {
   const renderChoreItem = (chore: Chore) => {
     const assigneeCount = chore.assignments.length;
     return (
-      <Swipeable
+      <ReanimatedSwipeable
         key={chore.id}
         renderRightActions={() => renderSwipeActions(chore)}
         overshootRight={false}
@@ -229,7 +233,7 @@ export default function ManageChoresScreen() {
             )}
           </View>
         </Pressable>
-      </Swipeable>
+      </ReanimatedSwipeable>
     );
   };
 

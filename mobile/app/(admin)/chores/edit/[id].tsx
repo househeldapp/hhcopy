@@ -434,6 +434,31 @@ export default function EditChoreScreen() {
   }
 
   // =========================================================================
+  // Pre-fill gate (smoke nav, NAV_DOUBLE_TRANSITION_RECON Item A)
+  // =========================================================================
+  // The pre-fill effect above populates ~20 fields AFTER first paint, so the
+  // screen used to present the EMPTY form and then snap to the loaded chore
+  // mid-push — reading as a second transition. Hold the form off until
+  // `loaded`: the pushed frame shows the stable header chrome, and the first
+  // meaningful paint is the populated form in one frame. Nothing about what
+  // loads (or the state shape) changes — only when it first paints. The
+  // create screen has no pre-fill/loaded gate and is untouched.
+  if (!loaded) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <StatusBar barStyle="dark-content" />
+        <View style={styles.header}>
+          <Pressable onPress={() => router.back()} style={styles.headerButton} hitSlop={8}>
+            <Ionicons name="close" size={24} color={Colors.textPrimary} />
+          </Pressable>
+          <Text style={styles.headerTitle}>Edit Chore</Text>
+          <View style={styles.headerButton} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // =========================================================================
   // Render
   // =========================================================================
   return (
