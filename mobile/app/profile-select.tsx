@@ -330,10 +330,24 @@ export default function ProfileSelect() {
   }, []);
 
   const handleConfirmNewPinComplete = useCallback(
-    (pin: string) => {
+    async (pin: string) => {
       if (!pinProfile) return;
       if (pin === newPinValue) {
-        profileStore.setProfilePin(pinProfile.id, pin);
+        // Fix A (PIN_POST_RESET_RECON): the new PIN must LAND server-side
+        // before we enter. The old fire-and-forget write left a window
+        // where the server still validated the OLD pin and rejected the
+        // NEW one (the smoke's "old didn't show incorrect / new showed
+        // incorrect but let me in"), and a failed PATCH rolled back
+        // silently while the user was already in.
+        try {
+          await profileStore.setProfilePin(pinProfile.id, pin);
+        } catch {
+          pinErrorCounter.current += 1;
+          setConfirmPinError('Could not save the new PIN. Check your connection and try again.');
+          setShowConfirmNewPin(false);
+          setNewPinValue('');
+          return;
+        }
         const updated = { ...pinProfile, pin, hasPinSet: true };
         setShowSetNewPin(false);
         setShowConfirmNewPin(false);
