@@ -13,6 +13,8 @@ import {
   TERMS_URL,
 } from '../../../src/constants';
 import { useProfileStore, useGamificationStore, useToastStore } from '../../../src/stores';
+import * as auth from '../../../src/services/auth';
+import { PinLockoutError, formatLockoutMessage } from '../../../src/utils/pinLockout';
 import { Avatar, Button, Chip, EmojiIcon, Modal, PinInput, Text } from '../../../src/components/ui';
 import { LevelProgress } from '../../../src/components/gamification/LevelProgress';
 import { StatsCard } from '../../../src/components/gamification/StatsCard';
@@ -86,10 +88,31 @@ export default function ProfileTab() {
   }, [hasPin]);
 
   const handlePinStepComplete = useCallback(
-    (pin: string) => {
+    async (pin: string) => {
       if (!activeProfile) return;
       if (pinStep === 'current') {
-        if (profileStore.validateProfilePin(activeProfile.id, pin)) {
+        // Fix B (PIN_POST_RESET_RECON): server-first. The old local check
+        // compared against session ghosts — profile.pin / masterPin are
+        // never returned by the backend, so on a cold session it rejected
+        // every correct PIN. Catch discipline mirrors profile/edit.tsx
+        // exactly (S-1): lockout → formatted message, no local fallback;
+        // network error → the intentional offline local fallback.
+        let ok = false;
+        try {
+          ok = await auth.verifyProfilePin(activeProfile.id, pin);
+        } catch (e) {
+          if (e instanceof PinLockoutError) {
+            setPinAttempt(prev => prev + 1);
+            setPinError(formatLockoutMessage(e.retryAfterSeconds));
+            return;
+          }
+          // Offline / dev fallback only — local validators have no
+          // master_pin / pin in production (backend never returns them).
+          ok =
+            profileStore.validateProfilePin(activeProfile.id, pin) ||
+            profileStore.validateMasterPin(pin);
+        }
+        if (ok) {
           setPinStep('new');
           setPinError(undefined);
         } else {
@@ -102,7 +125,19 @@ export default function ProfileTab() {
         setPinError(undefined);
       } else if (pinStep === 'confirm') {
         if (pin === newPinVal) {
-          profileStore.setProfilePin(activeProfile.id, pin);
+          // Fix A (PIN_POST_RESET_RECON): the write must LAND before we
+          // report success — the old fire-and-forget left a window where
+          // the server still validated the old PIN, and a failed PATCH
+          // rolled back silently after "PIN updated" had already shown.
+          try {
+            await profileStore.setProfilePin(activeProfile.id, pin);
+          } catch {
+            setPinAttempt(prev => prev + 1);
+            setPinError('Could not save the new PIN. Check your connection and try again.');
+            setPinStep('new');
+            setNewPinVal('');
+            return;
+          }
           setPinModalVisible(false);
           // Non-blocking confirmation via the global toast bridge.
           // Was previously a modal alert that required dismissal.
