@@ -18,6 +18,10 @@ export interface Profile {
   totalXp: number;
   currentLevel: number;
   pointsBalance: number;
+  // Smoke #4: points earned in the current UTC day, computed server-side
+  // from the same PointTransaction ledger that moves pointsBalance — the
+  // "+X today" figure can no longer drift from the balance.
+  earnedToday: number;
   isActive: boolean;
   coppaConsentGiven: boolean;
   coppaVerificationMethod?: CoppaVerificationMethod;

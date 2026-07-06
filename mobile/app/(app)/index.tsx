@@ -85,6 +85,9 @@ export default function Home() {
   const activeProfileId = activeProfile?.id;
 
   const todayStats = useTodayStats(activeProfileId);
+  // Smoke #4: server-computed ledger sum (UTC day), same source as the
+  // balance — replaces the old client-side chore-default sum.
+  const earnedToday = activeProfile?.earnedToday ?? 0;
   const pendingApprovals = useTotalPendingApprovals();
   const pendingRequests = useTotalPendingRequests();
 
@@ -143,7 +146,7 @@ export default function Home() {
           <Text variant="bodyLarge" color={Colors.textPrimary}>
             {todayStats.completed}/{todayStats.total} chores today
             {familyStreak.currentStreak >= 1 ? ` · 🔥${familyStreak.currentStreak}` : ''}
-            {todayStats.pointsEarnedToday > 0 ? ` · ${todayStats.pointsEarnedToday} pts` : ''}
+            {earnedToday > 0 ? ` · ${earnedToday} pts` : ''}
           </Text>
           <Chip
             variant="warning"
@@ -152,8 +155,9 @@ export default function Home() {
             // Mirrors the per-profile dual-axis from PR #145 — the
             // earned-today number alone (previous label) read "0 pts"
             // for kids with all today's chores still pending, which
-            // Bryson reported as a wallet display.
-            label={`${activeProfile?.pointsBalance ?? 0} pts  ·  +${todayStats.pointsEarnedToday} today`}
+            // Bryson reported as a wallet display. Both figures come from
+            // the same server ledger (smoke #4), so they can't drift.
+            label={`${activeProfile?.pointsBalance ?? 0} pts  ·  +${earnedToday} today`}
           />
         </View>
 

@@ -3,6 +3,8 @@ from __future__ import annotations
 from django.db import transaction
 from rest_framework import serializers
 
+from apps.allowance.models import earned_points_today
+
 from .models import Household, Profile, User
 
 
@@ -10,6 +12,10 @@ class ProfileSerializer(serializers.ModelSerializer):
     has_pin_set = serializers.BooleanField(read_only=True)
     is_admin = serializers.BooleanField(read_only=True)
     pin = serializers.CharField(write_only=True, required=False, allow_blank=True, allow_null=True)
+    # Smoke #4: points earned in the current UTC day, from the same
+    # PointTransaction ledger that moves points_balance — the mobile
+    # "+X today" reads this instead of its old client-side chore sum.
+    earned_today = serializers.SerializerMethodField()
 
     class Meta:
         model = Profile
@@ -28,6 +34,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             "total_xp",
             "current_level",
             "points_balance",
+            "earned_today",
             "allowance_amount",
             "notifications_enabled",
             "has_seen_notification_prompt",
@@ -49,6 +56,9 @@ class ProfileSerializer(serializers.ModelSerializer):
             "coppa_verification_method",
             "coppa_consent_date",
         ]
+
+    def get_earned_today(self, obj: Profile) -> int:
+        return earned_points_today(obj.pk)
 
     def create(self, validated_data):
         raw_pin = validated_data.pop("pin", "") or ""

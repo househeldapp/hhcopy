@@ -345,6 +345,7 @@ export function SetupChoreEditor({
         totalXp: 0,
         currentLevel: 1,
         pointsBalance: 0,
+        earnedToday: 0,
         isActive: true,
         coppaConsentGiven: false,
         notificationsEnabled: false,

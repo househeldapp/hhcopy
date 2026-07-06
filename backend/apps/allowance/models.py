@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from django.db import models
+from django.db.models import Sum
 
 
 class AllowanceConfig(models.Model):
@@ -146,3 +148,37 @@ class PointTransaction(models.Model):
                 name="unique_chore_reward_credit_per_instance",
             ),
         ]
+
+
+# Smoke #4: transaction types that count as points EARNED (not net movement).
+# CHORE_REWARD = chore credit/approve; ALLOWANCE_PAID = allowance payout;
+# MANUAL_ADJUSTMENT = parent adjustment (positive rows only — the amount>0
+# filter in earned_points_today drops deductions). Deliberately excluded:
+# REWARD_REDEEMED (a spend), REWARD_REFUNDED (a returned spend, not new
+# earnings), ALLOWANCE_DECLINED (a 0-amount audit record).
+EARNED_POINT_TYPES = (
+    PointTransaction.Type.CHORE_REWARD,
+    PointTransaction.Type.ALLOWANCE_PAID,
+    PointTransaction.Type.MANUAL_ADJUSTMENT,
+)
+
+
+def earned_points_today(profile_id) -> int:
+    """Points earned so far in the current UTC day, summed from the ledger.
+
+    Same source as points_balance (every balance mutation writes a
+    PointTransaction), so the two cannot structurally drift — the recon's
+    core finding against the old client-side chore-default sum. Window is
+    the UTC calendar day (00:00–24:00 UTC), consistent with the reward-limit
+    windows and created_at storage; NOT household-tz (tz stays sealed to
+    the notification jobs). Summing the ledger amount means the latest-due
+    guard's 0-point credits contribute 0, not the chore default.
+    """
+    day_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    total = PointTransaction.objects.filter(
+        profile_id=profile_id,
+        type__in=EARNED_POINT_TYPES,
+        amount__gt=0,
+        created_at__gte=day_start,
+    ).aggregate(total=Sum("amount"))["total"]
+    return total or 0
