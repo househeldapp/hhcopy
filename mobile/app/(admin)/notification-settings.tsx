@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -25,10 +25,17 @@ import * as auth from '../../src/services/auth';
 import { sortProfilesParentsFirst } from '../../src/utils/sortProfiles';
 import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
 
-/** Hour (0-23) -> a Date the time wheel can display (date part is inert). */
-function hourToDate(hour: number): Date {
+/** Hour (0-23) -> a Date the time wheel can display (date part is inert).
+ * Local wall-clock constructor, symmetric with getHours() readback — the
+ * check-in hour is a 0-23 int, never a tz-shifted instant (landmine:
+ * exported so the test can pin the no-tz symmetry). */
+export function hourToDate(hour: number): Date {
   return new Date(2000, 0, 1, hour, 0, 0, 0);
 }
+
+// Smoke #3: one commit per deliberate change, shortly after the wheel
+// settles — not one PATCH per spinner detent.
+const CHECKIN_COMMIT_DEBOUNCE_MS = 600;
 
 export default function NotificationSettings() {
   const router = useRouter();
@@ -40,6 +47,18 @@ export default function NotificationSettings() {
 
   const [tzModalVisible, setTzModalVisible] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // Smoke #3 (CHECKIN_PICKER_RECON): the wheel is driven by LOCAL state,
+  // seeded from the store once per mount — never re-derived from the store
+  // mid-gesture. The old shape PATCHed per spinner detent; the raced
+  // responses persisted arbitrary intermediate hours (Leke's landed on 1)
+  // and the setSaving re-renders handed the controlled wheel its stale
+  // store hour, snapping the gesture back so nothing deliberate landed.
+  const [checkinDate, setCheckinDate] = useState<Date>(() =>
+    hourToDate(useProfileStore.getState().household?.dailyCheckinHour ?? 8)
+  );
+  const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingHour = useRef<number | null>(null);
 
   const handleToggle = async (profileId: string, next: boolean) => {
     try {
@@ -67,13 +86,43 @@ export default function NotificationSettings() {
     }
   };
 
-  const handleCheckinTimeChange = (date: Date) => {
-    // Hour-only by design: the backend job ticks hourly, so minutes are
-    // floored — picking 8:30 means 8:00 and the wheel snaps back to :00.
-    const hour = date.getHours();
-    if (hour === household?.dailyCheckinHour) return;
+  const commitCheckinHour = (hour: number) => {
+    pendingHour.current = null;
+    if (hour === useProfileStore.getState().household?.dailyCheckinHour) return;
     void saveHouseholdSettings({ daily_checkin_hour: hour });
   };
+
+  const handleCheckinTimeChange = (date: Date) => {
+    // Local echo: the wheel follows the finger. Hour-only by design — the
+    // backend job ticks hourly, so the COMMIT floors to date.getHours()
+    // (picking 8:30 saves 8:00; the helper text below says so). The local
+    // wall-clock readback stays symmetric with hourToDate — no tz math on
+    // the hour (landmine).
+    setCheckinDate(date);
+    const hour = date.getHours();
+    pendingHour.current = hour;
+    if (commitTimer.current) clearTimeout(commitTimer.current);
+    commitTimer.current = setTimeout(() => {
+      commitTimer.current = null;
+      commitCheckinHour(hour);
+    }, CHECKIN_COMMIT_DEBOUNCE_MS);
+  };
+
+  // Flush a still-pending pick if the user backs out before the debounce
+  // fires — fire-and-forget: an error alert on an unmounted screen is worse
+  // than silence, and the next visit re-seeds from the server value anyway.
+  useEffect(() => {
+    return () => {
+      if (commitTimer.current) clearTimeout(commitTimer.current);
+      const hour = pendingHour.current;
+      if (hour != null && hour !== useProfileStore.getState().household?.dailyCheckinHour) {
+        auth
+          .updateHouseholdSettings({ daily_checkin_hour: hour })
+          .then(updated => useProfileStore.getState().setHousehold(updated))
+          .catch(() => {});
+      }
+    };
+  }, []);
 
   const handleSelectTimezone = (tz: string) => {
     setTzModalVisible(false);
@@ -90,8 +139,6 @@ export default function NotificationSettings() {
       tzOptions.unshift({ label: extra, value: extra });
     }
   }
-
-  const currentHour = household?.dailyCheckinHour ?? 8;
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -161,7 +208,7 @@ export default function NotificationSettings() {
 
         <View style={styles.pickerRow}>
           <DateWheelPicker
-            value={hourToDate(currentHour)}
+            value={checkinDate}
             onChange={handleCheckinTimeChange}
             mode="time"
             label="Daily check-in time"
