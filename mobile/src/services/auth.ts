@@ -38,6 +38,8 @@ export interface ApiProfile {
   total_xp: number;
   current_level: number;
   points_balance: number;
+  // Optional: a cached pre-rollout payload won't carry it yet.
+  earned_today?: number;
   allowance_amount: number;
   notifications_enabled: boolean;
   has_seen_notification_prompt: boolean;
@@ -83,6 +85,7 @@ export function mapApiProfileToProfile(p: ApiProfile): Profile {
     totalXp: p.total_xp,
     currentLevel: p.current_level,
     pointsBalance: p.points_balance,
+    earnedToday: p.earned_today ?? 0,
     isActive: p.is_active,
     coppaConsentGiven: p.coppa_consent_given,
     coppaVerificationMethod: p.coppa_verification_method ?? 'none',

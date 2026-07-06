@@ -5,10 +5,13 @@ import { useChoreStore } from '../stores';
 interface TodayStats {
   completed: number;
   total: number;
-  pointsEarnedToday: number;
-  dollarsEarnedToday: number;
 }
 
+// Chore-completion counts for today's list. Points-earned-today no longer
+// lives here (smoke #4): it summed chore DEFAULTS for chores DUE today,
+// which drifted from the balance (missed backlog/allowance/adjustments,
+// showed the default instead of the credited amount). The figure now comes
+// from the server ledger via Profile.earnedToday.
 export function useTodayStats(profileId?: string): TodayStats {
   const choreInstances = useChoreStore(s => s.choreInstances);
 
@@ -20,12 +23,9 @@ export function useTodayStats(profileId?: string): TodayStats {
       return true;
     });
     const approved = todayInstances.filter(i => i.status === 'approved');
-    const pointsEarnedToday = approved.reduce((sum, i) => sum + (i.rewardPoints ?? 0), 0);
     return {
       completed: approved.length,
       total: todayInstances.length,
-      pointsEarnedToday,
-      dollarsEarnedToday: pointsEarnedToday / 10,
     };
   }, [choreInstances, profileId]);
 }
