@@ -99,3 +99,26 @@ describe('EditChoreScreen (QA-5)', () => {
     await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
   });
 });
+
+/**
+ * Smoke nav Item A (NAV_DOUBLE_TRANSITION_RECON) — the form's first
+ * meaningful paint is the POPULATED form, never the empty one. The pre-fill
+ * effect used to land after first paint, so the pushed screen presented
+ * empty then snapped to the loaded chore — reading as a second transition.
+ * (The one-frame gate itself is a paint-order property — device gate; these
+ * pin the user-visible contract jest can see.)
+ */
+describe('EditChoreScreen — pre-fill gate (smoke nav Item A)', () => {
+  it('renders the populated form, fields carrying the chore values', () => {
+    render(<EditChoreScreen />);
+    expect(screen.getByDisplayValue('Wash Car')).toBeTruthy();
+    expect(screen.getByDisplayValue('Treehouse')).toBeTruthy();
+  });
+
+  it('an unknown id shows the not-found state, not an empty form', () => {
+    useChoreStore.setState({ chores: [] });
+    render(<EditChoreScreen />);
+    expect(screen.getByText('Chore not found')).toBeTruthy();
+    expect(screen.queryByText('Save Changes')).toBeNull();
+  });
+});
