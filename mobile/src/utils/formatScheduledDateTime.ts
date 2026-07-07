@@ -16,6 +16,9 @@ import { format, parseISO } from 'date-fns';
 
 const DATE_TIME = 'MMMM d, yyyy • h:mm a';
 const DATE_ONLY = 'MMMM d, yyyy';
+// Bryson QA — redemption/delivery history rows read the long form with the
+// day of week: "Sat, Jul 4, 2026 at 7:00 AM".
+const LONG_DATE_TIME = "EEE, MMM d, yyyy 'at' h:mm a";
 
 /**
  * Format a separate `YYYY-MM-DD` date and `HH:mm` 24-hour time into the
@@ -35,6 +38,28 @@ export function formatScheduledIso(iso: string | null | undefined): string {
   if (!iso) return '';
   try {
     return format(parseISO(iso), DATE_TIME);
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Long-form variant of formatScheduledDateTime for history rows:
+ * "Sat, Jul 4, 2026 at 7:00 AM". Same input shapes and fallbacks.
+ */
+export function formatLongDateTime(dateStr: string, timeStr?: string): string {
+  try {
+    return format(parseISO(`${dateStr}T${timeStr || '23:59'}:00`), LONG_DATE_TIME);
+  } catch {
+    return `${dateStr}${timeStr ? ` ${timeStr}` : ''}`.trim();
+  }
+}
+
+/** Long-form variant of formatScheduledIso: "Sat, Jul 4, 2026 at 7:00 AM". */
+export function formatLongIso(iso: string | null | undefined): string {
+  if (!iso) return '';
+  try {
+    return format(parseISO(iso), LONG_DATE_TIME);
   } catch {
     return '';
   }

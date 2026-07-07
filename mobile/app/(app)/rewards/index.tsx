@@ -64,12 +64,9 @@ export default function RewardShop() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={[0, 3]}
-      >
+      {/* Fixed header — greeting, search, and filters never scroll off;
+          only the reward list below scrolls (Bryson QA). */}
+      <View style={styles.header}>
         <TabHeader />
 
         {/* Hero */}
@@ -119,8 +116,8 @@ export default function RewardShop() {
           )}
         </View>
 
-        {/* Sticky filter region — sort + filter toggles */}
-        <View style={styles.stickyFilters}>
+        {/* Sort + filter toggles */}
+        <View style={styles.filters}>
           <SegmentedToggle options={SORT_OPTIONS} value={sortBy} onChange={setSortBy} size="sm" />
           <SegmentedToggle
             options={FILTER_OPTIONS}
@@ -129,8 +126,14 @@ export default function RewardShop() {
             size="sm"
           />
         </View>
+      </View>
 
-        {/* Reward rows */}
+      {/* Reward list — the only scrolling region */}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         {rewards.length === 0 ? (
           <EmptyState
             icon={searchQuery ? 'search-outline' : 'gift-outline'}
@@ -219,8 +222,11 @@ export default function RewardShop() {
             })}
           </View>
         )}
+      </ScrollView>
 
-        {/* History link */}
+      {/* Sticky footer — always-visible history link; the tab bar below it
+          carries the bottom safe-area inset. */}
+      <View style={styles.footer}>
         <Pressable
           style={styles.historyLink}
           onPress={() => router.push('/(app)/rewards/history' as Href)}
@@ -232,7 +238,7 @@ export default function RewardShop() {
           </Text>
           <Ionicons name="arrow-forward" size={16} color={Colors.primary} />
         </Pressable>
-      </ScrollView>
+      </View>
       <TutorialPopup tutorialId="reward_shop" />
     </SafeAreaView>
   );
@@ -243,12 +249,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
+  header: {
+    backgroundColor: Colors.background,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.sm,
+    gap: Spacing.smPlus,
+  },
   scroll: {
     flex: 1,
   },
   content: {
     paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.sm,
+    paddingTop: Spacing.xs,
     paddingBottom: Spacing.lg,
     gap: Spacing.smPlus,
   },
@@ -281,9 +293,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
 
-  // Sticky filter region — opaque so scrolled content doesn't bleed through.
-  stickyFilters: {
-    backgroundColor: Colors.background,
+  filters: {
     gap: Spacing.smPlus,
     paddingBottom: Spacing.xs,
   },
@@ -321,7 +331,14 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
 
-  // History link
+  // Sticky footer — opaque with a hairline divider so the list visibly
+  // scrolls beneath it.
+  footer: {
+    backgroundColor: Colors.background,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+    paddingHorizontal: Spacing.md,
+  },
   historyLink: {
     flexDirection: 'row',
     alignItems: 'center',

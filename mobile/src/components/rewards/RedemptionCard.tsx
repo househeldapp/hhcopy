@@ -2,7 +2,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants';
 import { Redemption, RedemptionStatus } from '../../mocks/rewards';
-import { formatScheduledDateTime, formatScheduledIso } from '../../utils/formatScheduledDateTime';
+import { formatLongDateTime, formatLongIso } from '../../utils/formatScheduledDateTime';
 
 const STATUS_CONFIG: Record<RedemptionStatus, { label: string; color: string; bg: string }> = {
   pending: { label: 'Pending', color: Colors.warning, bg: Colors.warningLight },
@@ -19,7 +19,7 @@ interface Props {
 
 export function RedemptionCard({ redemption, profileName }: Props) {
   const config = STATUS_CONFIG[redemption.status];
-  const date = new Date(redemption.createdAt).toLocaleDateString();
+  const date = formatLongIso(redemption.createdAt);
 
   return (
     <View style={styles.container}>
@@ -36,14 +36,11 @@ export function RedemptionCard({ redemption, profileName }: Props) {
           {redemption.scheduledDate && (
             <Text style={styles.meta}>
               Scheduled:{' '}
-              {formatScheduledDateTime(
-                redemption.scheduledDate,
-                redemption.scheduledTime ?? undefined
-              )}
+              {formatLongDateTime(redemption.scheduledDate, redemption.scheduledTime ?? undefined)}
             </Text>
           )}
           {redemption.deliveredAt && (
-            <Text style={styles.meta}>Delivered: {formatScheduledIso(redemption.deliveredAt)}</Text>
+            <Text style={styles.meta}>Delivered: {formatLongIso(redemption.deliveredAt)}</Text>
           )}
           {redemption.status === 'denied' && redemption.denialReason !== '' && (
             <Text style={styles.denialReason}>{redemption.denialReason}</Text>
