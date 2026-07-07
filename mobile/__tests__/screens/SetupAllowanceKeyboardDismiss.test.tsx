@@ -1,42 +1,32 @@
 /**
- * Allowance setup — keyboard dismiss (PR-FIX-5).
+ * Allowance setup — keyboard dismiss (smoke keyboard-gap,
+ * KEYBOARD_DONE_BAR_RECON).
  *
- * The per-kid amount inputs shared one inputAccessoryViewID, which hits a
- * known RN ≥0.76 regression (facebook/react-native#47865): the native Done
- * bar disappears when focus moves between inputs sharing an ID. The screen
- * now uses the keyboard-listener in-tree Done bar instead (the #198 pattern
- * proven in SetupRewardEditor) plus a tap-outside Keyboard.dismiss fallback.
+ * The per-kid amount inputs now use NumericTextInput: one native
+ * InputAccessoryView per input via useId() — no two inputs ever share an
+ * inputAccessoryViewID, so the RN ≥0.76 shared-ID vanishing-bar regression
+ * (facebook/react-native#47865) cannot apply. This replaced PR-FIX-5's
+ * keyboard-listener in-tree Done bar (which floated above the keyboard
+ * instead of attaching). The tap-outside Keyboard.dismiss fallback stays.
  */
-import { render, screen, fireEvent, act } from '@testing-library/react-native';
-import { Keyboard, Platform } from 'react-native';
+import { render, screen, fireEvent } from '@testing-library/react-native';
+import { Keyboard } from 'react-native';
 
 import SetupAllowanceScreen from '../../app/(setup)/allowance';
 import { useSetupStore } from '../../src/stores';
 
-type KeyboardCallback = () => void;
-
-function seed() {
+function seed(members = [{ name: 'Kid', role: 'member' as const }]) {
   useSetupStore.setState({
     allowance: { period: 'monthly', auto_payout: true, per_user_amounts: {} },
-    members: [{ name: 'Kid', role: 'member' }],
+    members,
     patch: jest.fn(),
   });
 }
 
-describe('Setup allowance — keyboard dismiss (PR-FIX-5)', () => {
-  let keyboardListeners: Record<string, KeyboardCallback>;
+describe('Setup allowance — native per-instance Done accessories', () => {
   let dismissSpy: jest.SpyInstance;
 
   beforeEach(() => {
-    keyboardListeners = {};
-    jest.spyOn(Keyboard, 'addListener').mockImplementation(((
-      event: string,
-      cb: KeyboardCallback
-    ) => {
-      keyboardListeners[event] = cb;
-      return { remove: jest.fn() };
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    }) as any);
     dismissSpy = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
     seed();
   });
@@ -45,26 +35,42 @@ describe('Setup allowance — keyboard dismiss (PR-FIX-5)', () => {
     jest.restoreAllMocks();
   });
 
-  it('amount inputs are NOT wired to the broken shared-ID InputAccessoryView', () => {
+  it('criterion 1: each amount input carries a native InputAccessoryView Done bar', () => {
     render(<SetupAllowanceScreen />);
     const amount = screen.getByPlaceholderText('0');
-    expect(amount.props.inputAccessoryViewID).toBeUndefined();
+    expect(amount.props.inputAccessoryViewID).toBeTruthy();
+    // The paired accessory renders its Done control up front (the OS shows
+    // it only with the keyboard; in the test tree it's always present).
+    expect(screen.getByLabelText('Dismiss keyboard')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Dismiss keyboard'));
+    expect(dismissSpy).toHaveBeenCalled();
   });
 
-  it('shows an in-tree Done bar while the keyboard is open (iOS) and dismisses on press', () => {
-    if (Platform.OS !== 'ios') return;
+  it('criterion 2: no two amount inputs share an inputAccessoryViewID', () => {
+    seed([
+      { name: 'Kid A', role: 'member' },
+      { name: 'Kid B', role: 'member' },
+    ]);
     render(<SetupAllowanceScreen />);
+    const ids = screen.getAllByPlaceholderText('0').map(i => i.props.inputAccessoryViewID);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBeTruthy();
+    expect(ids[0]).not.toBe(ids[1]);
+  });
 
-    expect(screen.queryByText('Done')).toBeNull();
-
-    act(() => keyboardListeners.keyboardDidShow?.());
-    const done = screen.getByText('Done');
-
-    fireEvent.press(done);
-    expect(dismissSpy).toHaveBeenCalled();
-
-    act(() => keyboardListeners.keyboardDidHide?.());
-    expect(screen.queryByText('Done')).toBeNull();
+  it('criterion 3: the listener-driven in-tree Done bar is gone (no didShow listeners)', () => {
+    // The old bar subscribed to keyboardDidShow/keyboardDidHide; the native
+    // accessories need none. The KeyboardAvoidingView (kept — it's the
+    // Bryson toggle-reachability fix, not bar machinery) registers its own
+    // keyboardWill* listeners internally, so assert on the Did* pair the
+    // bar owned. (A "Done" text node still exists in the tree — it's the
+    // per-input accessory's label.)
+    const addListenerSpy = jest.spyOn(Keyboard, 'addListener');
+    render(<SetupAllowanceScreen />);
+    const events = addListenerSpy.mock.calls.map(c => c[0]);
+    expect(events).not.toContain('keyboardDidShow');
+    expect(events).not.toContain('keyboardDidHide');
   });
 
   it('tap outside the inputs dismisses the keyboard (cross-platform fallback)', () => {

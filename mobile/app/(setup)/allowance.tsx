@@ -11,7 +11,7 @@
  * Continue.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -29,9 +29,9 @@ import { BorderRadius, Colors, Spacing } from '../../src/constants';
 import {
   Avatar,
   Button,
+  NumericTextInput,
   SegmentedToggle,
   Text,
-  TextInput,
   Toast,
   ToggleSwitch,
 } from '../../src/components/ui';
@@ -124,20 +124,10 @@ export default function SetupAllowanceScreen() {
     allowance.monthly_days && allowance.monthly_days.length > 0 ? allowance.monthly_days : [1]
   );
 
-  // PR-FIX-5: keyboard-listener Done bar (the PR #198 SetupRewardEditor
-  // pattern). Do NOT switch back to InputAccessoryView here: the per-kid
-  // amount inputs would share one inputAccessoryViewID, which hits a known
-  // RN ≥0.76 regression (facebook/react-native#47865 — the native bar
-  // vanishes when focus moves between inputs sharing an ID).
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-  useEffect(() => {
-    const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
-    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
+  // Keyboard-gap fix (KEYBOARD_DONE_BAR_RECON): the per-kid amounts use
+  // NumericTextInput — one InputAccessoryView per input via useId(), so no
+  // shared inputAccessoryViewID and no RN #47865 exposure. This retires
+  // PR-FIX-5's keyboard-listener in-tree Done bar (and its floating gap).
 
   const toggleMonthDay = useCallback((day: number) => {
     setMonthlyDays(prev => {
@@ -364,11 +354,10 @@ export default function SetupAllowanceScreen() {
                               {kid.name}
                             </Text>
                             <View style={styles.amountInputWrap}>
-                              <TextInput
+                              <NumericTextInput
                                 value={displayValue(kid.name)}
                                 onChangeText={value => handleAmountChange(kid.name, value)}
                                 placeholder="0"
-                                keyboardType="numeric"
                               />
                               <Text
                                 variant="caption"
@@ -412,31 +401,10 @@ export default function SetupAllowanceScreen() {
             PR-FIX-5: keyboard-aware — while the keyboard is up the CTA is no
             longer at the screen bottom, so the home-indicator inset would just
             be dead space above the keyboard; pad by the small base only. */}
-        <View
-          style={[
-            styles.cta,
-            { paddingBottom: keyboardOpen ? Spacing.xs : insets.bottom + Spacing.xs },
-          ]}
-        >
+        <View style={[styles.cta, { paddingBottom: insets.bottom + Spacing.xs }]}>
           <Button title="Continue" fullWidth onPress={handleContinue} />
           <Button title="Set up later" variant="ghost" fullWidth onPress={handleSkip} />
         </View>
-
-        {/* PR-FIX-5: in-tree Done bar, sits directly above the open keyboard
-            (iOS numeric keypads have no return key; see listener note above
-            for why this is not an InputAccessoryView). */}
-        {Platform.OS === 'ios' && keyboardOpen ? (
-          <Pressable
-            onPress={() => Keyboard.dismiss()}
-            style={styles.keyboardDoneBar}
-            accessibilityRole="button"
-            accessibilityLabel="Dismiss keyboard"
-          >
-            <Text variant="button" color={Colors.primary}>
-              Done
-            </Text>
-          </Pressable>
-        ) : null}
       </KeyboardAvoidingView>
       {/* QA-9 #15: Custom-with-no-rules prompt (same voice as editor errors). */}
       <Toast
@@ -561,12 +529,4 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
   },
   // PR-FIX-5: mirrors SetupRewardEditor's keyboardDoneBar (PR #198).
-  keyboardDoneBar: {
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    backgroundColor: Colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.border,
-    alignItems: 'flex-end',
-  },
 });

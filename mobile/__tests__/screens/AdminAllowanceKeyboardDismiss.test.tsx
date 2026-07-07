@@ -1,15 +1,15 @@
 /**
- * PR-FIX-6 — Admin → Allowance → Settings had the identical shared-ID
- * InputAccessoryView defect PR-FIX-5 fixed on the setup allowance screen
- * (facebook/react-native#47865: the native Done bar vanishes when focus
- * moves between inputs sharing one inputAccessoryViewID). Same proven fix:
- * keyboard-listener in-tree Done bar — here keyboard-height-positioned,
- * since this screen has no KeyboardAvoidingView to sit in. Tap-outside
- * dismissal already works on this screen (ScrollView default
- * keyboardShouldPersistTaps).
+ * Admin → Allowance → Settings — keyboard dismiss (smoke keyboard-gap,
+ * KEYBOARD_DONE_BAR_RECON).
+ *
+ * The per-kid amount inputs now use NumericTextInput: one native
+ * InputAccessoryView per input via useId() — no shared inputAccessoryViewID,
+ * so the RN ≥0.76 vanishing-bar regression (facebook/react-native#47865)
+ * cannot apply. This replaced PR-FIX-6's keyboard-height-positioned Done
+ * bar and its keyboardDidShow listeners.
  */
-import { render, screen, fireEvent, act } from '@testing-library/react-native';
-import { Keyboard, Platform } from 'react-native';
+import { render, screen, fireEvent } from '@testing-library/react-native';
+import { Keyboard } from 'react-native';
 
 import AllowanceSettingsScreen from '../../app/(admin)/allowance/settings';
 import { useProfileStore } from '../../src/stores';
@@ -21,8 +21,6 @@ jest.mock('../../src/hooks', () => {
   const actual = jest.requireActual('../../src/hooks');
   return { __esModule: true, ...actual, useUnsavedChangesGuard: jest.fn() };
 });
-
-type ShowCallback = (e: { endCoordinates: { height: number } }) => void;
 
 const mkProfile = (over: Record<string, unknown> = {}) =>
   ({
@@ -38,17 +36,10 @@ const mkProfile = (over: Record<string, unknown> = {}) =>
     ...over,
   }) as never;
 
-describe('Admin allowance settings — keyboard dismiss (PR-FIX-6)', () => {
-  let listeners: Record<string, ShowCallback>;
+describe('Admin allowance settings — native per-instance Done accessories', () => {
   let dismissSpy: jest.SpyInstance;
 
   beforeEach(() => {
-    listeners = {};
-    jest.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, cb: ShowCallback) => {
-      listeners[event] = cb;
-      return { remove: jest.fn() };
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    }) as any);
     dismissSpy = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
     const profile = mkProfile();
     useProfileStore.setState({ profiles: [profile], activeProfile: profile });
@@ -58,23 +49,33 @@ describe('Admin allowance settings — keyboard dismiss (PR-FIX-6)', () => {
     jest.restoreAllMocks();
   });
 
-  it('amount inputs are NOT wired to the broken shared-ID InputAccessoryView', () => {
+  it('criterion 1: each amount input carries a native InputAccessoryView Done bar', () => {
     render(<AllowanceSettingsScreen />);
     const amount = screen.getByPlaceholderText('0');
-    expect(amount.props.inputAccessoryViewID).toBeUndefined();
+    expect(amount.props.inputAccessoryViewID).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Dismiss keyboard'));
+    expect(dismissSpy).toHaveBeenCalled();
   });
 
-  it('shows an in-tree Done bar while the keyboard is open (iOS) and dismisses on press', () => {
-    if (Platform.OS !== 'ios') return;
+  it('criterion 2: no two amount inputs share an inputAccessoryViewID', () => {
+    useProfileStore.setState({
+      profiles: [mkProfile(), mkProfile({ id: 'p2', name: 'Kid B' })],
+      activeProfile: mkProfile(),
+    });
     render(<AllowanceSettingsScreen />);
+    const ids = screen.getAllByPlaceholderText('0').map(i => i.props.inputAccessoryViewID);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBeTruthy();
+    expect(ids[0]).not.toBe(ids[1]);
+  });
 
-    expect(screen.queryByText('Done')).toBeNull();
-
-    act(() => listeners.keyboardDidShow?.({ endCoordinates: { height: 300 } }));
-    fireEvent.press(screen.getByText('Done'));
-    expect(dismissSpy).toHaveBeenCalled();
-
-    act(() => listeners.keyboardDidHide?.({ endCoordinates: { height: 0 } }));
-    expect(screen.queryByText('Done')).toBeNull();
+  it('criterion 3: the keyboard-height listener bar is gone (no keyboard listeners)', () => {
+    // The old bar subscribed to keyboardDidShow/keyboardDidHide; the native
+    // accessories need no keyboard listeners at all. (A "Done" text node
+    // still exists in the tree — it's the per-input accessory's label.)
+    const addListenerSpy = jest.spyOn(Keyboard, 'addListener');
+    render(<AllowanceSettingsScreen />);
+    expect(addListenerSpy).not.toHaveBeenCalled();
   });
 });

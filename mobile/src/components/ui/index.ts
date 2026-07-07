@@ -1,5 +1,6 @@
 export { Button } from './Button';
 export { TextInput } from './TextInput';
+export { NumericTextInput } from './NumericTextInput';
 export { Card } from './Card';
 export { Avatar } from './Avatar';
 export { CachedImage } from './CachedImage';
