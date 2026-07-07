@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import * as Sentry from '@sentry/react-native';
+import { addBreadcrumb } from '../services/telemetry';
 
 import { showAlert } from './apiErrorAlert';
 
@@ -18,7 +18,7 @@ import { showAlert } from './apiErrorAlert';
 export async function pickRewardImage(source: 'camera' | 'library'): Promise<string | null> {
   // QA-7 PR-C hotfix-2: breadcrumb the picker so the intermittent
   // "gallery does nothing" is diagnosable from a device smoke if it recurs.
-  Sentry.addBreadcrumb({
+  addBreadcrumb({
     category: 'reward.image',
     message: `pick:${source}:start`,
     level: 'info',
@@ -36,7 +36,7 @@ export async function pickRewardImage(source: 'camera' | 'library'): Promise<str
       quality: 0.7,
     });
     const uri = !result.canceled && result.assets[0] ? result.assets[0].uri : null;
-    Sentry.addBreadcrumb({
+    addBreadcrumb({
       category: 'reward.image',
       message: `pick:camera:${uri ? 'selected' : 'canceled'}`,
       level: 'info',
@@ -50,7 +50,7 @@ export async function pickRewardImage(source: 'camera' | 'library'): Promise<str
     quality: 0.7,
   });
   const uri = !result.canceled && result.assets[0] ? result.assets[0].uri : null;
-  Sentry.addBreadcrumb({
+  addBreadcrumb({
     category: 'reward.image',
     message: `pick:library:${uri ? 'selected' : 'canceled'}`,
     level: 'info',

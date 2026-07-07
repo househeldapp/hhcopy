@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import * as Sentry from '@sentry/react-native';
+import { captureException } from '../services/telemetry';
 import * as auth from '../services/auth';
 import { getAccessToken } from '../services/api';
 import type { ApiUser } from '../services/auth';
@@ -78,7 +78,7 @@ export const useAuthStore = create<AuthState>(set => ({
       set({ isAuthenticated: true, user, loading: false });
       void auth.reportTimezone();
     } catch (err) {
-      Sentry.captureException(err, {
+      captureException(err, {
         level: 'warning',
         tags: { area: 'background-sync', store: 'authStore' },
       });

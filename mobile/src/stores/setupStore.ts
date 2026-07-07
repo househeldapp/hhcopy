@@ -25,7 +25,7 @@
  */
 
 import { create } from 'zustand';
-import * as Sentry from '@sentry/react-native';
+import { captureException } from '../services/telemetry';
 import * as authService from '../services/auth';
 import * as setupService from '../services/setup';
 import type {
@@ -160,7 +160,7 @@ export const useSetupStore = create<SetupState>((set, get) => ({
       }
     } catch (err) {
       // A corrupt/unreadable draft must not wedge the welcome screen — start fresh.
-      Sentry.captureException(err, { tags: { area: 'setupStore.hydrate' }, level: 'warning' });
+      captureException(err, { tags: { area: 'setupStore.hydrate' }, level: 'warning' });
       set({ hydrated: true });
     }
   },
@@ -180,7 +180,7 @@ export const useSetupStore = create<SetupState>((set, get) => ({
     } catch (err) {
       // Best-effort local persistence — a failed write only costs cross-restart
       // resume, not the in-memory flow.
-      Sentry.captureException(err, { tags: { area: 'setupStore.flush' }, level: 'warning' });
+      captureException(err, { tags: { area: 'setupStore.flush' }, level: 'warning' });
     }
   },
 
@@ -229,7 +229,7 @@ export const useSetupStore = create<SetupState>((set, get) => ({
       useProfileStore.getState().loadFromApiUser(user);
       useAuthStore.setState({ user });
     } catch (err) {
-      Sentry.captureException(err, {
+      captureException(err, {
         tags: { area: 'setupStore.commitSetup.refresh' },
         level: 'warning',
       });
@@ -245,7 +245,7 @@ export const useSetupStore = create<SetupState>((set, get) => ({
       debounceTimer = null;
     }
     await clearDraft().catch(err =>
-      Sentry.captureException(err, { tags: { area: 'setupStore.discard' }, level: 'warning' })
+      captureException(err, { tags: { area: 'setupStore.discard' }, level: 'warning' })
     );
     set({ hydrated: true, ...EMPTY_STATE_FIELDS });
   },
@@ -256,7 +256,7 @@ export const useSetupStore = create<SetupState>((set, get) => ({
       debounceTimer = null;
     }
     await clearDraft().catch(err =>
-      Sentry.captureException(err, { tags: { area: 'setupStore.clearLocal' }, level: 'warning' })
+      captureException(err, { tags: { area: 'setupStore.clearLocal' }, level: 'warning' })
     );
     set({ ...EMPTY_STATE_FIELDS });
   },

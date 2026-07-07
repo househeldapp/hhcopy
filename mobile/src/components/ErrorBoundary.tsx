@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
-import * as Sentry from '@sentry/react-native';
+import { captureException } from '../services/telemetry';
 import * as Updates from 'expo-updates';
 
 import { Colors, Spacing } from '../constants';
@@ -17,7 +17,7 @@ interface ErrorBoundaryState {
 
 // Root error boundary. Catches render-time throws inside any screen and
 // renders a recoverable fallback instead of the React Native red-screen
-// (dev) or blank screen (prod). Sentry.wrap (applied at the default
+// (dev) or blank screen (prod). wrapRoot (applied at the default
 // export of _layout) handles telemetry for the React tree as a whole;
 // this boundary adds an explicit captureException with the React
 // componentStack so we get the failing screen in the dashboard, plus a
@@ -35,7 +35,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    Sentry.captureException(error, {
+    captureException(error, {
       contexts: { react: { componentStack: info.componentStack ?? '' } },
       tags: { source: 'ErrorBoundary' },
     });

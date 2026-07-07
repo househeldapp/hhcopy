@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import * as Sentry from '@sentry/react-native';
+import { captureException } from '../services/telemetry';
 import { Reward, Redemption, RedemptionStatus } from '../mocks/rewards';
 import { useProfileStore } from './profileStore';
 import { useAuthStore } from './authStore';
@@ -108,7 +108,7 @@ export const useRewardStore = create<RewardState>((set, get) => ({
       ]);
       set({ rewards, redemptions, loading: false });
     } catch (err) {
-      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
+      captureException(err, { level: 'warning', tags: SYNC_TAGS });
       set({ loading: false });
     }
   },
@@ -119,7 +119,7 @@ export const useRewardStore = create<RewardState>((set, get) => ({
       set({ redemptions });
     } catch (err) {
       // Best-effort: the server rejects over-limit purchases regardless.
-      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
+      captureException(err, { level: 'warning', tags: SYNC_TAGS });
     }
   },
 

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import * as Sentry from '@sentry/react-native';
+import { captureException } from '../services/telemetry';
 import {
   ChoreProgress,
   BadgeAward,
@@ -151,7 +151,7 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
         loading: false,
       });
     } catch (err) {
-      Sentry.captureException(err, {
+      captureException(err, {
         level: 'warning',
         tags: { area: 'background-sync', store: 'gamificationStore' },
       });

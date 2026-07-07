@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import * as Sentry from '@sentry/react-native';
+import { captureException } from '../services/telemetry';
 import {
   AllowanceConfig,
   AllowancePayment,
@@ -92,7 +92,7 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
         loading: false,
       });
     } catch (err) {
-      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
+      captureException(err, { level: 'warning', tags: SYNC_TAGS });
       set({ loading: false });
     }
   },

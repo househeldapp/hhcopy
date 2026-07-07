@@ -10,7 +10,7 @@
  */
 
 import * as Notifications from 'expo-notifications';
-import * as Sentry from '@sentry/react-native';
+import { addBreadcrumb, captureException, captureMessage } from './telemetry';
 import { Platform } from 'react-native';
 import { registerDeviceToken, deregisterDeviceToken } from './notifications';
 
@@ -48,7 +48,7 @@ export async function registerForPushNotificationsAsync(
   // Breadcrumb on every attempt. Push died silently for the whole life of
   // the app because nothing measured registration — this makes the next
   // silent break visible in Sentry instead of via a confused smoke test.
-  Sentry.addBreadcrumb({
+  addBreadcrumb({
     category: 'push',
     level: 'info',
     message: 'push-register attempt',
@@ -75,14 +75,14 @@ export async function registerForPushNotificationsAsync(
     if (!token) {
       // Permission granted but no token came back — a silent-failure surface.
       // Capture so it's visible rather than swallowed.
-      Sentry.captureMessage('push: token fetch returned empty', 'warning');
+      captureMessage('push: token fetch returned empty', 'warning');
       return { granted: false, token: null };
     }
 
     await registerDeviceToken(profileId, token, platform);
     return { granted: true, token };
   } catch (err) {
-    Sentry.captureException(err, {
+    captureException(err, {
       level: 'warning',
       tags: { area: 'push-registration', platform: platform ?? 'unknown' },
     });
@@ -137,7 +137,7 @@ export async function deregisterDevicePush(): Promise<void> {
       await deregisterDeviceToken(tokenResp.data);
     }
   } catch (err) {
-    Sentry.captureException(err, {
+    captureException(err, {
       level: 'warning',
       tags: { area: 'push-deregistration', platform: platform ?? 'unknown' },
     });
