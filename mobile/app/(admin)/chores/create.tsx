@@ -120,9 +120,14 @@ export default function CreateChoreScreen() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   // Raw multiline/custom inputs on this screen register with the shared
-  // <KeyboardDoneBar> via this hook (the chore-name field uses the wrapper,
-  // which registers itself).
-  const rawBarHandlers = useKeyboardDoneBarHandlers();
+  // <KeyboardDoneBar> (the chore-name field uses the wrapper, which registers
+  // itself). ONE hook instance PER input: the hook's focusedRef is
+  // per-instance, so a shared instance drops the count to 0 on direct focus
+  // moves between these fields and hides the bar mid-focus
+  // (KEYBOARD_DONE_BAR_RECON bonus defect).
+  const descriptionBarHandlers = useKeyboardDoneBarHandlers();
+  const customRoomBarHandlers = useKeyboardDoneBarHandlers();
+  const customCategoryBarHandlers = useKeyboardDoneBarHandlers();
   const [room, setRoom] = useState('');
   const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
@@ -528,8 +533,8 @@ export default function CreateChoreScreen() {
                 multiline
                 numberOfLines={3}
                 textAlignVertical="top"
-                onFocus={rawBarHandlers.onFocus}
-                onBlur={rawBarHandlers.onBlur}
+                onFocus={descriptionBarHandlers.onFocus}
+                onBlur={descriptionBarHandlers.onBlur}
               />
             </View>
           </View>
@@ -560,8 +565,8 @@ export default function CreateChoreScreen() {
                   value={customRoom}
                   onChangeText={setCustomRoom}
                   autoFocus
-                  onFocus={rawBarHandlers.onFocus}
-                  onBlur={rawBarHandlers.onBlur}
+                  onFocus={customRoomBarHandlers.onFocus}
+                  onBlur={customRoomBarHandlers.onBlur}
                 />
               </View>
             )}
@@ -595,8 +600,8 @@ export default function CreateChoreScreen() {
                   value={customCategory}
                   onChangeText={setCustomCategory}
                   autoFocus
-                  onFocus={rawBarHandlers.onFocus}
-                  onBlur={rawBarHandlers.onBlur}
+                  onFocus={customCategoryBarHandlers.onFocus}
+                  onBlur={customCategoryBarHandlers.onBlur}
                 />
               </View>
             )}
