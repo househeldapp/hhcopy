@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react-native';
+import { captureException } from '../services/telemetry';
 import { useAuthStore } from './authStore';
 import { useProfileStore } from './profileStore';
 
@@ -33,6 +33,6 @@ export async function refreshProfilesFromServer(): Promise<void> {
     const updated = profiles.find(p => p.id === activeProfile.id);
     if (updated) setActiveProfile(updated);
   } catch (err) {
-    Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
+    captureException(err, { level: 'warning', tags: SYNC_TAGS });
   }
 }

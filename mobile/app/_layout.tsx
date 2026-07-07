@@ -2,9 +2,7 @@ import { useEffect, useState } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import * as Sentry from '@sentry/react-native';
 import * as Notifications from 'expo-notifications';
-import Constants from 'expo-constants';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StripeProviderWrapper } from '../src/components/StripeProviderWrapper';
@@ -14,7 +12,7 @@ import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { GlobalToast } from '../src/components/GlobalToast';
 import { KeyboardDoneBar } from '../src/components/ui';
 import { useAuthStore } from '../src/stores';
-import { scrubSentryEvent } from '../src/utils/sentryScrub';
+import { initTelemetry, wrapRoot } from '../src/services/telemetry';
 import {
   useFonts,
   Nunito_400Regular,
@@ -24,27 +22,11 @@ import {
   Nunito_800ExtraBold,
 } from '@expo-google-fonts/nunito';
 
-// Only initialize Sentry if a real DSN is configured. Placeholder values
-// (the "https://...@sentry.io/..." stub in .env) would throw on init.
-const sentryDsn = process.env.EXPO_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN;
-if (sentryDsn && !sentryDsn.includes('...')) {
-  Sentry.init({
-    dsn: sentryDsn,
-    // EXPO_PUBLIC_ENV is set per Vercel deploy environment (development /
-    // preview / production). Absence falls back to 'development' so local
-    // dev doesn't fill the production Sentry project.
-    environment: process.env.EXPO_PUBLIC_ENV ?? 'development',
-    release: Constants.expoConfig?.version,
-    // PR-PERF-1: 100% tracing in production burns quota + per-transaction
-    // instrumentation overhead on every session. Sample prod at 10%; keep
-    // full tracing in dev/preview where volume is low and traces are useful.
-    tracesSampleRate: process.env.EXPO_PUBLIC_ENV === 'production' ? 0.1 : 1.0,
-    sendDefaultPii: false,
-    // PII redaction — keep in sync with backend/config/sentry_scrub.py.
-    beforeSend: scrubSentryEvent,
-    integrations: [Sentry.reactNavigationIntegration({ enableTimeToInitialDisplay: true })],
-  });
-}
+// Telemetry (Sentry) init + the fail-closed EXPO_PUBLIC_TELEMETRY_ENABLED
+// gate live in src/services/telemetry.ts — the single module allowed to
+// touch the SDK. No-op unless the gate is explicitly 'true' AND a real
+// DSN is bundled.
+initTelemetry();
 
 SplashScreen.preventAutoHideAsync();
 
@@ -120,8 +102,8 @@ function RootLayout() {
             throws inside any screen surface a recoverable fallback
             instead of a blank/red-screen. AdminPinPrompt + GlobalToast
             + FeedbackButton render inside the boundary so they're
-            replaced by the fallback if THEY throw too. Sentry.wrap on
-            the default export adds telemetry around this whole tree. */}
+            replaced by the fallback if THEY throw too. wrapRoot on the
+            default export adds telemetry around this whole tree. */}
           <ErrorBoundary>
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="index" />
@@ -149,4 +131,4 @@ function RootLayout() {
   );
 }
 
-export default Sentry.wrap(RootLayout);
+export default wrapRoot(RootLayout);

@@ -2,7 +2,7 @@ import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'ax
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
-import * as Sentry from '@sentry/react-native';
+import { addBreadcrumb } from './telemetry';
 import { clearAdminToken, getAdminToken } from './adminToken';
 import { useAdminPinPromptStore } from '../stores/adminPinPromptStore';
 import { useEntitlementStore } from '../stores/entitlementStore';
@@ -140,7 +140,7 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
 // re-prompt interceptors so it always fires, including on success.
 api.interceptors.response.use(
   response => {
-    Sentry.addBreadcrumb({
+    addBreadcrumb({
       category: 'http',
       type: 'http',
       level: response.status >= 400 ? 'warning' : 'info',
@@ -154,7 +154,7 @@ api.interceptors.response.use(
   },
   error => {
     if (axios.isAxiosError(error)) {
-      Sentry.addBreadcrumb({
+      addBreadcrumb({
         category: 'http',
         type: 'http',
         level: 'warning',

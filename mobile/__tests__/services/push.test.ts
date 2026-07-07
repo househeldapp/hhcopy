@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications';
-import * as Sentry from '@sentry/react-native';
+import * as Sentry from '../../src/services/telemetry';
 import {
   registerForPushNotificationsAsync,
   registerActiveProfileForPush,

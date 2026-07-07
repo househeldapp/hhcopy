@@ -46,7 +46,8 @@ jest.mock('expo-notifications', () => ({
 jest.mock('@sentry/react-native', () => ({
   __esModule: true,
   init: jest.fn(),
-  wrap: (c: unknown) => c,
+  wrap: jest.fn((c: unknown) => c),
+  reactNavigationIntegration: jest.fn(() => ({ name: 'ReactNavigation' })),
   addBreadcrumb: jest.fn(),
   captureException: jest.fn(),
   captureMessage: jest.fn(),

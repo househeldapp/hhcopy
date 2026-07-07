@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import * as Sentry from '@sentry/react-native';
+import { captureException } from '../services/telemetry';
 import { AppNotification } from '../types';
 import * as notificationsApi from '../services/notifications';
 
@@ -38,7 +38,7 @@ export const useNotificationStore = create<NotificationState>(set => ({
     try {
       await notificationsApi.markRead(id);
     } catch (err) {
-      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
+      captureException(err, { level: 'warning', tags: SYNC_TAGS });
     }
   },
 
@@ -50,7 +50,7 @@ export const useNotificationStore = create<NotificationState>(set => ({
     try {
       await notificationsApi.markAllRead(profileId);
     } catch (err) {
-      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
+      captureException(err, { level: 'warning', tags: SYNC_TAGS });
     }
   },
 
@@ -64,7 +64,7 @@ export const useNotificationStore = create<NotificationState>(set => ({
         loading: false,
       });
     } catch (err) {
-      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
+      captureException(err, { level: 'warning', tags: SYNC_TAGS });
       set({ loading: false });
     }
   },
