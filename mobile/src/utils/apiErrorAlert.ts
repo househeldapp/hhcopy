@@ -1,5 +1,5 @@
 import { Alert, Platform } from 'react-native';
-import * as Sentry from '@sentry/react-native';
+import { captureException } from '../services/telemetry';
 
 import { useToastStore } from '../stores/toastStore';
 
@@ -136,7 +136,7 @@ export function apiErrorAlert(
   // automatically; the tags let us filter the dashboard by surface
   // (apiErrorAlert vs other capture sites) and by the human-readable
   // title the call site supplied.
-  Sentry.captureException(err, {
+  captureException(err, {
     tags: { source: 'apiErrorAlert', title },
     level: 'error',
   });

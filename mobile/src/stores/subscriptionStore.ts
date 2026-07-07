@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import * as Sentry from '@sentry/react-native';
+import { captureException } from '../services/telemetry';
 import { Subscription, SubscriptionPlan, Transaction, BillingCycle } from '../types';
 import * as subscriptionsService from '../services/subscriptions';
 import { useEntitlementStore } from './entitlementStore';
@@ -128,7 +128,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
         useEntitlementStore.getState().markEntitled();
       }
     } catch (err) {
-      Sentry.captureException(err, {
+      captureException(err, {
         level: 'warning',
         tags: { area: 'background-sync', store: 'subscriptionStore' },
       });

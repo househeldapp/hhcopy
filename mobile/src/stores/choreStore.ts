@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { format, addDays, subDays, parseISO } from 'date-fns';
-import * as Sentry from '@sentry/react-native';
+import { captureException } from '../services/telemetry';
 import { Chore, ChoreInstance, ChoreStatus } from '../types';
 import { useProfileStore } from './profileStore';
 import { useAuthStore } from './authStore';
@@ -157,7 +157,7 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       ]);
       set({ chores, choreInstances, loading: false });
     } catch (err) {
-      Sentry.captureException(err, { level: 'warning', tags: SYNC_TAGS });
+      captureException(err, { level: 'warning', tags: SYNC_TAGS });
       set({ loading: false });
     }
   },

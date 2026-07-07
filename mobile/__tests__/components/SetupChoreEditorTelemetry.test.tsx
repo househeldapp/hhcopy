@@ -5,7 +5,7 @@
  * breadcrumb is recorded.
  */
 import { render } from '@testing-library/react-native';
-import * as Sentry from '@sentry/react-native';
+import * as Sentry from '../../src/services/telemetry';
 
 import { SetupChoreEditor } from '../../src/components/setup/SetupChoreEditor';
 import type { SetupChore } from '../../src/services/setup';
