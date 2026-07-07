@@ -43,6 +43,12 @@ interface SearchBarProps {
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   autoCorrect?: boolean;
   returnKeyType?: ReturnKeyTypeOptions;
+  // Leading-icon treatment — defaults reproduce the pre-extraction admin
+  // rendering exactly; only sites whose hand-rolled copy diverged (rewards:
+  // search-outline/20/textSecondary) pass these.
+  iconName?: React.ComponentProps<typeof Ionicons>['name'];
+  iconSize?: number;
+  iconColor?: string;
 }
 
 export function SearchBar({
@@ -55,11 +61,14 @@ export function SearchBar({
   autoCapitalize,
   autoCorrect,
   returnKeyType,
+  iconName = 'search',
+  iconSize = 18,
+  iconColor = Colors.textTertiary,
 }: SearchBarProps) {
   const barHandlers = useKeyboardDoneBarHandlers();
   return (
     <View style={containerStyle}>
-      <Ionicons name="search" size={18} color={Colors.textTertiary} />
+      <Ionicons name={iconName} size={iconSize} color={iconColor} />
       <RNTextInput
         style={inputStyle}
         placeholder={placeholder}
