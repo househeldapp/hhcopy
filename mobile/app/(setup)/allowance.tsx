@@ -36,6 +36,7 @@ import {
   ToggleSwitch,
 } from '../../src/components/ui';
 import { AllowanceCustomRules } from '../../src/components/allowance/AllowanceCustomRules';
+import { useKeyboardVisible } from '../../src/hooks';
 import { pointsToDollars } from '../../src/utils/conversions';
 import type { SetupAllowance } from '../../src/services/setup';
 import type { MonthlyRule } from '../../src/types';
@@ -89,6 +90,9 @@ const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
 export default function SetupAllowanceScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // Keyboard-aware CTA padding (see the CTA comment below). Visibility
+  // boolean only — the Done bar itself is the per-input native accessory.
+  const keyboardOpen = useKeyboardVisible();
   const members = useSetupStore(s => s.members);
   const allowance = useSetupStore(s => s.allowance);
   const patch = useSetupStore(s => s.patch);
@@ -398,10 +402,18 @@ export default function SetupAllowanceScreen() {
             bottom edge; the CTA pads itself by the device inset (+ a small base)
             so notched devices clear the home indicator without the old
             inset+paddingBottom double-stack, and non-notched stay snug.
-            PR-FIX-5: keyboard-aware — while the keyboard is up the CTA is no
-            longer at the screen bottom, so the home-indicator inset would just
-            be dead space above the keyboard; pad by the small base only. */}
-        <View style={[styles.cta, { paddingBottom: insets.bottom + Spacing.xs }]}>
+            Keyboard-aware (KEYBOARD_DONE_BAR_RECON Finding 2): while the
+            keyboard is up the KAV lifts the CTA off the screen bottom, so the
+            home-indicator inset would just be a dead band above the keyboard —
+            pad by the small base only. #457 removed this conditional along
+            with the screen-local keyboardOpen flag; useKeyboardVisible
+            restores the boolean without the retired listener bar. */}
+        <View
+          style={[
+            styles.cta,
+            { paddingBottom: keyboardOpen ? Spacing.xs : insets.bottom + Spacing.xs },
+          ]}
+        >
           <Button title="Continue" fullWidth onPress={handleContinue} />
           <Button title="Set up later" variant="ghost" fullWidth onPress={handleSkip} />
         </View>

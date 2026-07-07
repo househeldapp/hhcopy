@@ -9,7 +9,7 @@
  * keyboard-listener in-tree Done bar (which floated above the keyboard
  * instead of attaching). The tap-outside Keyboard.dismiss fallback stays.
  */
-import { render, screen, fireEvent } from '@testing-library/react-native';
+import { render, screen, fireEvent, act } from '@testing-library/react-native';
 import { Keyboard } from 'react-native';
 
 import SetupAllowanceScreen from '../../app/(setup)/allowance';
@@ -59,18 +59,31 @@ describe('Setup allowance — native per-instance Done accessories', () => {
     expect(ids[0]).not.toBe(ids[1]);
   });
 
-  it('criterion 3: the listener-driven in-tree Done bar is gone (no didShow listeners)', () => {
-    // The old bar subscribed to keyboardDidShow/keyboardDidHide; the native
-    // accessories need none. The KeyboardAvoidingView (kept — it's the
-    // Bryson toggle-reachability fix, not bar machinery) registers its own
-    // keyboardWill* listeners internally, so assert on the Did* pair the
-    // bar owned. (A "Done" text node still exists in the tree — it's the
-    // per-input accessory's label.)
-    const addListenerSpy = jest.spyOn(Keyboard, 'addListener');
+  it('criterion 3: keyboard Did* listeners drive layout only — no listener Done bar', () => {
+    // This test originally asserted the screen registered NO keyboardDidShow/
+    // keyboardDidHide listeners, using registration as a proxy for "the
+    // listener-driven in-tree Done bar is gone". The CTA-gap fix
+    // (KEYBOARD_DONE_BAR_RECON Finding 2) legitimately reinstated that Did*
+    // pair via useKeyboardVisible — a padding boolean, not bar machinery — so
+    // the #457 invariant is now asserted directly: firing keyboardDidShow
+    // must not ADD a dismiss control to the tree. The only "Dismiss keyboard"
+    // nodes are the per-input native accessories, present before and after.
+    const listeners: Record<string, () => void> = {};
+    jest.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, cb: () => void) => {
+      listeners[event] = cb;
+      return { remove: jest.fn() };
+    }) as unknown as typeof Keyboard.addListener);
+
     render(<SetupAllowanceScreen />);
-    const events = addListenerSpy.mock.calls.map(c => c[0]);
-    expect(events).not.toContain('keyboardDidShow');
-    expect(events).not.toContain('keyboardDidHide');
+    const before = screen.getAllByLabelText('Dismiss keyboard').length;
+
+    // The layout boolean subscribes to the Did* pair…
+    expect(listeners['keyboardDidShow']).toBeDefined();
+    expect(listeners['keyboardDidHide']).toBeDefined();
+
+    // …but opening the keyboard renders no additional dismiss bar.
+    act(() => listeners['keyboardDidShow']());
+    expect(screen.getAllByLabelText('Dismiss keyboard')).toHaveLength(before);
   });
 
   it('tap outside the inputs dismisses the keyboard (cross-platform fallback)', () => {
