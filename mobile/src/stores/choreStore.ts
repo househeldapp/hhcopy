@@ -97,6 +97,17 @@ interface ChoreState {
     creditedPoints: number;
     pendingPoints: number;
   }>;
+  // CATCHUP-BATCH Part 2: kid "mark all done" — batch-submit for parent
+  // approval. Never credits; server rejects proof-required chores.
+  bulkSubmitOverdue: (instanceIds: string[]) => Promise<{ queued: number }>;
+  // CATCHUP-BATCH Part 3: parent "Approve all N" over awaiting siblings.
+  // Partial-failure tolerant: `failed` rows stayed un-approved server-side.
+  bulkApproveChores: (instanceIds: string[]) => Promise<{
+    approved: number;
+    failed: number;
+    points: number;
+    approverXpGranted: boolean;
+  }>;
   markIncomplete: (instanceId: string) => Promise<void>;
   unmarkChore: (instanceId: string) => Promise<void>;
   redoChore: (instanceId: string) => Promise<void>;
@@ -216,6 +227,39 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       await refreshProfilesFromServer();
     }
     return { credited: result.credited, queued: result.queued, creditedPoints, pendingPoints };
+  },
+
+  bulkSubmitOverdue: async instanceIds => {
+    // Kid batch: everything routes to AWAITING_APPROVAL server-side — no
+    // credit moves, so no profile refresh needed (mirrors completeChore's
+    // hotfix-11 rule: the response instances are the source of truth).
+    const result = await choresApi.bulkSubmitInstances(instanceIds);
+    const byId = new Map(result.instances.map(i => [i.id, i]));
+    set(state => ({
+      choreInstances: state.choreInstances.map(ci => byId.get(ci.id) ?? ci),
+    }));
+    return { queued: result.queued };
+  },
+
+  bulkApproveChores: async instanceIds => {
+    const activeProfile = useProfileStore.getState().activeProfile;
+    const result = await choresApi.bulkApproveInstances(instanceIds, activeProfile?.id);
+    const byId = new Map(result.approved.map(i => [i.id, i]));
+    set(state => ({
+      choreInstances: state.choreInstances.map(ci => byId.get(ci.id) ?? ci),
+    }));
+    // Symmetric refresh (Cluster B): batch approval credits assignees +
+    // approver bonus — one household-wide refetch covers them all.
+    if (result.approved.length > 0) {
+      await refreshProfilesFromServer();
+    }
+    const points = result.approved.reduce((sum, i) => sum + (i.xpAwarded || 0), 0);
+    return {
+      approved: result.approved.length,
+      failed: result.failed.length,
+      points,
+      approverXpGranted: result.approverXpGranted,
+    };
   },
 
   markIncomplete: async instanceId => {

@@ -61,6 +61,16 @@ const SORT_OPTIONS: { value: SortMode; label: string }[] = [
 // Grouping helpers
 // ---------------------------------------------------------------------------
 
+// CATCHUP-BATCH Part 2 (option b): a kid may batch-submit an overdue group
+// only when its chore carries no proof requirement — photo/checklist chores
+// keep the per-instance complete flow, whose proof gate (client + server)
+// the batch must not bypass. A group is one chore, so the first instance
+// speaks for all of them.
+function isKidBatchable(group: OverdueGroup): boolean {
+  const first = group.instances[0];
+  return !!first && !first.requiresPhoto && first.checklist.length === 0;
+}
+
 function groupBy(instances: ChoreInstance[], key: 'room' | 'category') {
   const map = new Map<string, ChoreInstance[]>();
   for (const inst of instances) {
@@ -226,8 +236,11 @@ export default function MyChoresScreen() {
 
   // PR-CATCHUP: "you're all caught up?" — the popup is screen-owned so the
   // memoized OverdueGroupCard only receives a stable handler (PERF-2
-  // discipline). Admin-only: the bulk endpoint is admin-gated server-side.
+  // discipline). CATCHUP-BATCH: parents bulk-COMPLETE (direct credit, option
+  // d — implicit approval); kids bulk-SUBMIT (everything routes to parent
+  // approval, proof-free chores only — option b).
   const bulkCompleteOverdue = useChoreStore(s => s.bulkCompleteOverdue);
+  const bulkSubmitOverdue = useChoreStore(s => s.bulkSubmitOverdue);
   const [catchUpGroup, setCatchUpGroup] = useState<OverdueGroup | null>(null);
   const handleCatchUp = useCallback((group: OverdueGroup) => setCatchUpGroup(group), []);
   const handleConfirmCatchUp = useCallback(async () => {
@@ -235,29 +248,29 @@ export default function MyChoresScreen() {
     if (!group) return;
     setCatchUpGroup(null);
     try {
-      const { credited, queued, creditedPoints, pendingPoints } = await bulkCompleteOverdue(
-        group.instances.map(i => i.id)
-      );
-      // PR-FIX-7: surface the point split — credited figures only when the
-      // batch actually carried points (non-approval chores are usually
-      // 0-point under the points>0 ⇒ approval derivation).
-      const creditedPart =
-        credited > 0
-          ? creditedPoints > 0
-            ? `${credited} marked done (+${creditedPoints} pts)`
-            : `${credited} marked done`
-          : '';
-      const pendingPart =
-        queued > 0
-          ? `${queued} sent for approval${pendingPoints > 0 ? ` (${pendingPoints} pts pending)` : ''}`
-          : '';
-      useToastStore
-        .getState()
-        .show([creditedPart, pendingPart].filter(Boolean).join(' — '), 'success');
+      if (isAdmin) {
+        const { credited, creditedPoints } = await bulkCompleteOverdue(
+          group.instances.map(i => i.id)
+        );
+        // Option d: every instance direct-credits (queued is always 0), so
+        // the toast only needs the credited figure — points shown when the
+        // batch actually carried any (UR #6: latest-due-only).
+        useToastStore
+          .getState()
+          .show(
+            creditedPoints > 0
+              ? `${credited} marked done (+${creditedPoints} pts)`
+              : `${credited} marked done`,
+            'success'
+          );
+      } else {
+        const { queued } = await bulkSubmitOverdue(group.instances.map(i => i.id));
+        useToastStore.getState().show(`${queued} sent for parent approval`, 'success');
+      }
     } catch (err) {
       apiErrorAlert(err, 'Could not catch up');
     }
-  }, [catchUpGroup, bulkCompleteOverdue]);
+  }, [catchUpGroup, bulkCompleteOverdue, bulkSubmitOverdue, isAdmin]);
 
   // PERF-2: section grouping (incl. the QA-9 #6+#7 overdue collapse) runs
   // only when the underlying instances or sort mode change, not on every
@@ -297,7 +310,10 @@ export default function MyChoresScreen() {
                     group={group}
                     onCardPress={handleCardPress}
                     showAssignee={isAdmin}
-                    onCatchUp={isAdmin ? handleCatchUp : undefined}
+                    // CATCHUP-BATCH Part 2: kids get the affordance too, but
+                    // only on proof-free groups (option b) — photo/checklist
+                    // chores keep the per-instance flow, which enforces proof.
+                    onCatchUp={isAdmin || isKidBatchable(group) ? handleCatchUp : undefined}
                   />
                 ))
               : section.data.map(instance => (
@@ -455,19 +471,18 @@ export default function MyChoresScreen() {
         <View style={styles.contentArea}>{renderTabContent()}</View>
       </ScrollView>
 
-      {/* PR-CATCHUP confirm — approval-required chores surface the parent
-          queue in copy. UR #6: the "points are credited right away" line is
-          gone — past-due backlogs only credit the latest-due instance, so
-          promising immediate points per instance was wrong. */}
+      {/* PR-CATCHUP confirm. CATCHUP-BATCH copy split: the parent batch
+          direct-credits everything (option d — no approval line, even for
+          approval-required chores); the kid batch ALWAYS routes to parent
+          approval. UR #6: no "points credited right away" promise — past-due
+          backlogs only credit the latest-due instance. */}
       <ConfirmDialog
         visible={catchUpGroup !== null}
         title="You're all caught up?"
         message={
           catchUpGroup
             ? `Mark all ${catchUpGroup.instances.length} missed "${catchUpGroup.choreName}" as complete?` +
-              (catchUpGroup.instances[0]?.requiresApproval
-                ? " They'll be sent for parent approval."
-                : '')
+              (isAdmin ? '' : " They'll be sent for parent approval.")
             : ''
         }
         confirmLabel="Mark all done"

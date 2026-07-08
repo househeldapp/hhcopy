@@ -1,13 +1,15 @@
 """PR-CATCHUP backend — bulk-complete endpoint + server-side proof validation.
 
 The catch-up popup marks a group of overdue instances complete in ONE
-admin-authorized, atomic request: completable statuses only, per-instance
-approval routing (requires_approval -> parent queue, else direct credit), one
-group notification per catch-up (not N), and photo/checklist-required
-instances INCLUDED — the parent's catch-up + approval substitutes for proof
-(photo option (b), Bryson). The same PR adds the previously-missing
-server-side photo/checklist validation to the single-instance complete path;
-the bulk path is exempt by construction (admin authz).
+admin-authorized, atomic request. CATCHUP-BATCH (Bryson option d): a
+parent-initiated catch-up is implicit approval, so EVERY instance —
+approval-required or not — direct-credits via _credit_completion; no
+AWAITING_APPROVAL rows are created and the approver-XP bonus (approve()-only)
+never fires. Photo/checklist-required instances stay INCLUDED — the parent's
+catch-up substitutes for proof (photo option (b), Bryson). Pushes: one admin
+summary + ONE summary per credited kid, never a per-instance fan-out. The
+single-instance complete path keeps its server-side photo/checklist
+validation; the bulk path is exempt by construction (admin authz).
 
 Sits on the approved-is-final + one-credit-per-instance floor (PR-INTEGRITY).
 """
@@ -63,37 +65,76 @@ def _instances(household, n, *, requires_approval=False, requires_photo=False, p
 
 
 class TestBulkComplete:
-    def test_mixed_routing_one_notification_and_credits(self, admin_client, household):
-        # One admin recipient so the notification count is meaningful:
-        # per-instance fan-out would create 1 row per instance (3); the
-        # bulk catch-up must create exactly 1.
-        ProfileFactory(household=household, role=Profile.Role.ADMIN)
-        direct = _instances(household, 2, requires_approval=False, points=10)
-        queued = _instances(household, 1, requires_approval=True)
-        ids = [str(i.id) for i in direct + queued]
-        notif_before = Notification.objects.count()
+    def test_parent_catchup_direct_credits_approval_required(self, admin_client, household):
+        """Criterion 1: parent catch-up of an APPROVAL-REQUIRED chore credits
+        directly — no approval rows created — with the UR #6 latest-due-only
+        points guard applied through the direct path."""
+        backlog = _instances(household, 2, requires_approval=True, points=10)
+        ids = [str(i.id) for i in backlog]
 
         resp = admin_client.post(BULK_URL, {"instance_ids": ids}, format="json")
         assert resp.status_code == 200
 
-        # UR #6 latest-due-only: `direct` is a 2-instance past-due backlog of
-        # ONE chore, so only the latest-due sibling credits; the older one
-        # completes at 0. (Was 10+10=20 before the guard.)
-        for inst in direct:
+        # Every instance direct-credits; none await approval.
+        for inst in backlog:
             inst.refresh_from_db()
             assert inst.status == ChoreInstance.Status.APPROVED
-        assert [i.xp_awarded for i in direct] == [0, 10]
-        assert Profile.objects.get(pk=direct[0].assigned_to_id).points_balance == 10
+        assert not ChoreInstance.objects.filter(status=ChoreInstance.Status.AWAITING_APPROVAL).exists()
 
-        queued[0].refresh_from_db()
-        assert queued[0].status == ChoreInstance.Status.AWAITING_APPROVAL
+        # UR #6: a 2-instance past-due backlog of ONE chore credits points on
+        # the latest-due sibling only; XP is ungated and credits per instance.
+        assert [i.xp_awarded for i in backlog] == [0, 10]
+        kid = Profile.objects.get(pk=backlog[0].assigned_to_id)
+        assert kid.points_balance == 10
+        assert kid.total_xp == 20  # XP ungated: full value per instance
 
-        # ONE group notification per catch-up — not one per instance.
-        assert Notification.objects.count() == notif_before + 1
+        assert resp.data["credited"] == 2
+        assert resp.data["queued"] == 0
 
-        body = resp.data
-        assert body["credited"] == 2
-        assert body["queued"] == 1
+    def test_parent_catchup_mixed_all_credit_directly(self, admin_client, household):
+        # Approval-required and no-approval chores route identically now:
+        # parent catch-up = implicit approval (option d).
+        direct = _instances(household, 2, requires_approval=False, points=10)
+        approval = _instances(household, 1, requires_approval=True)
+        ids = [str(i.id) for i in direct + approval]
+
+        resp = admin_client.post(BULK_URL, {"instance_ids": ids}, format="json")
+        assert resp.status_code == 200
+        for inst in direct + approval:
+            inst.refresh_from_db()
+            assert inst.status == ChoreInstance.Status.APPROVED
+        assert resp.data["credited"] == 3
+        assert resp.data["queued"] == 0
+
+    def test_parent_catchup_one_kid_summary_push_not_n(self, admin_client, household):
+        """Criterion 1: the kid gets ONE summary notification for the whole
+        catch-up — never a per-instance CHORE_APPROVED fan-out. Admins get
+        their one group record as before."""
+        ProfileFactory(household=household, role=Profile.Role.ADMIN)
+        backlog = _instances(household, 3, requires_approval=True, points=10)
+        kid_id = backlog[0].assigned_to_id
+        notif_before = Notification.objects.count()
+
+        resp = admin_client.post(BULK_URL, {"instance_ids": [str(i.id) for i in backlog]}, format="json")
+        assert resp.status_code == 200
+
+        kid_notifs = Notification.objects.filter(profile_id=kid_id)
+        assert kid_notifs.count() == 1
+        assert kid_notifs.get().type == Notification.Type.CHORE_APPROVED
+        # 1 admin summary + 1 kid summary — not 1 per instance (would be 4+).
+        assert Notification.objects.count() == notif_before + 2
+
+    def test_parent_catchup_no_approver_xp_pileup(self, admin_client, household):
+        """Criterion 1: the direct-credit path never grants the +5 approver
+        bonus — no XPTransaction BONUS rows, N instances or not."""
+        from apps.gamification.models import XPTransaction
+
+        backlog = _instances(household, 3, requires_approval=True, points=10)
+        bonus_before = XPTransaction.objects.filter(source=XPTransaction.Source.BONUS).count()
+
+        resp = admin_client.post(BULK_URL, {"instance_ids": [str(i.id) for i in backlog]}, format="json")
+        assert resp.status_code == 200
+        assert XPTransaction.objects.filter(source=XPTransaction.Source.BONUS).count() == bonus_before
 
     def test_atomic_rejects_when_any_instance_not_completable(self, admin_client, household):
         good = _instances(household, 1, requires_approval=False)
