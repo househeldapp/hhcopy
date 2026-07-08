@@ -234,7 +234,8 @@ class RejectInstanceSerializer(serializers.Serializer):
 
 
 class BulkCompleteSerializer(serializers.Serializer):
-    """PR-CATCHUP — payload for the admin catch-up bulk completion.
+    """PR-CATCHUP — payload for the catch-up bulk endpoints (parent
+    bulk-complete and the kid bulk-submit share the shape).
 
     Capped at 100: an overdue group is bounded by the instance-generation
     horizon, so the cap is a request-sanity guard, not a pagination scheme.
@@ -245,6 +246,21 @@ class BulkCompleteSerializer(serializers.Serializer):
         min_length=1,
         max_length=100,
     )
+
+
+class BulkApproveSerializer(serializers.Serializer):
+    """CATCHUP-BATCH Part 3 — payload for the parent "Approve all N" batch.
+
+    approver_profile_id mirrors approve()'s optional field; the view
+    validates household membership + admin role exactly like approve().
+    """
+
+    instance_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        min_length=1,
+        max_length=100,
+    )
+    approver_profile_id = serializers.UUIDField(required=False, allow_null=True)
 
 
 class GenerateOnRequestSerializer(serializers.Serializer):

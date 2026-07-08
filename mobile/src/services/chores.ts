@@ -337,6 +337,54 @@ export async function bulkCompleteInstances(instanceIds: string[]): Promise<Bulk
   };
 }
 
+export interface BulkSubmitResult {
+  queued: number;
+  instances: ChoreInstance[];
+}
+
+// CATCHUP-BATCH Part 2: kid "mark all done" — batch-SUBMITS missed instances
+// for parent approval (never credits; no admin token). The server rejects
+// photo/checklist-proof chores outright (option b) — the client only offers
+// the affordance for proof-free groups, this is the backstop.
+export async function bulkSubmitInstances(instanceIds: string[]): Promise<BulkSubmitResult> {
+  const resp = await api.post<{
+    queued: number;
+    instances: ApiChoreInstance[];
+  }>('/chores/instances/bulk-submit/', { instance_ids: instanceIds });
+  return {
+    queued: resp.data.queued,
+    instances: resp.data.instances.map(mapApiInstanceToInstance),
+  };
+}
+
+export interface BulkApproveResult {
+  approved: ChoreInstance[];
+  failed: { id: string; detail: string }[];
+  approverXpGranted: boolean;
+}
+
+// CATCHUP-BATCH Part 3: parent "Approve all N" — batch approval with
+// per-instance failure tolerance server-side (a stale row fails alone; the
+// rest still credit). Approver XP +5 fires once per batch, not N×.
+export async function bulkApproveInstances(
+  instanceIds: string[],
+  approverProfileId?: string
+): Promise<BulkApproveResult> {
+  const resp = await api.post<{
+    approved: ApiChoreInstance[];
+    failed: { id: string; detail: string }[];
+    approver_xp_granted: boolean;
+  }>('/chores/instances/bulk-approve/', {
+    instance_ids: instanceIds,
+    approver_profile_id: approverProfileId,
+  });
+  return {
+    approved: resp.data.approved.map(mapApiInstanceToInstance),
+    failed: resp.data.failed,
+    approverXpGranted: resp.data.approver_xp_granted,
+  };
+}
+
 export async function approveInstance(
   id: string,
   approverProfileId?: string

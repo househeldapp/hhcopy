@@ -1,8 +1,9 @@
 /**
  * PR-CATCHUP frontend — the "you're all caught up?" popup off the
- * OverdueGroupCard summary row. Admin-only affordance; confirms with the
- * missed count; wires to the bulk-complete endpoint (mark-complete reading);
- * per-chore approval routing surfaced in the dialog copy. Props passed to the
+ * OverdueGroupCard summary row. CATCHUP-BATCH split: parents bulk-COMPLETE
+ * (direct credit, Bryson option d); kids get the affordance too but only on
+ * proof-free groups (option b) and their batch bulk-SUBMITs — every instance
+ * routes to parent approval, surfaced in the dialog copy. Props passed to the
  * memoized cards stay reference-stable (PERF-2 discipline).
  */
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react-native';
@@ -15,7 +16,12 @@ import type { ChoreInstance } from '../../src/types';
 
 jest.mock('../../src/services/chores', () => {
   const actual = jest.requireActual('../../src/services/chores');
-  return { __esModule: true, ...actual, bulkCompleteInstances: jest.fn() };
+  return {
+    __esModule: true,
+    ...actual,
+    bulkCompleteInstances: jest.fn(),
+    bulkSubmitInstances: jest.fn(),
+  };
 });
 
 const YESTERDAY = format(subDays(new Date(), 1), 'yyyy-MM-dd');
@@ -63,13 +69,13 @@ const mkProfile = (over: Record<string, unknown> = {}) =>
     ...over,
   }) as never;
 
-function seed(role: 'admin' | 'member') {
+function seed(role: 'admin' | 'member', over: Partial<ChoreInstance> = {}) {
   const profile = mkProfile({ role });
   useProfileStore.setState({ profiles: [profile], activeProfile: profile });
   useChoreStore.setState({
     choreInstances: [
-      mkInstance({ id: 'i1', dueDate: YESTERDAY }),
-      mkInstance({ id: 'i2', dueDate: format(subDays(new Date(), 2), 'yyyy-MM-dd') }),
+      mkInstance({ id: 'i1', dueDate: YESTERDAY, ...over }),
+      mkInstance({ id: 'i2', dueDate: format(subDays(new Date(), 2), 'yyyy-MM-dd'), ...over }),
     ],
     loading: false,
     activeTab: 'today',
@@ -89,11 +95,66 @@ describe('Overdue catch-up popup (PR-CATCHUP)', () => {
     expect(screen.getByLabelText('Mark all 2 missed Trash done')).toBeTruthy();
   });
 
-  it('kids do not get the affordance', () => {
+  it('kid sees the affordance on a proof-free group (CATCHUP-BATCH Part 2)', () => {
     seed('member');
     render(<MyChoresScreen />);
     expect(screen.getByText(/2 missed/i)).toBeTruthy();
+    expect(screen.getByLabelText('Mark all 2 missed Trash done')).toBeTruthy();
+  });
+
+  it('kid does NOT get the affordance on a photo-proof group (option b)', () => {
+    seed('member', { requiresPhoto: true });
+    render(<MyChoresScreen />);
+    expect(screen.getByText(/2 missed/i)).toBeTruthy();
     expect(screen.queryByLabelText(/Mark all .* done/i)).toBeNull();
+  });
+
+  it('kid does NOT get the affordance on a checklist group (option b)', () => {
+    seed('member', {
+      checklist: [{ id: 'cl1', description: 'step', order: 0 }] as ChoreInstance['checklist'],
+    });
+    render(<MyChoresScreen />);
+    expect(screen.queryByLabelText(/Mark all .* done/i)).toBeNull();
+  });
+
+  it('admin still sees the affordance on proof-required groups (parent authority substitutes)', () => {
+    seed('admin', { requiresPhoto: true });
+    render(<MyChoresScreen />);
+    expect(screen.getByLabelText('Mark all 2 missed Trash done')).toBeTruthy();
+  });
+
+  it('kid confirm copy promises parent approval and the batch bulk-SUBMITs', async () => {
+    (choresApi.bulkSubmitInstances as jest.Mock).mockResolvedValue({
+      queued: 2,
+      instances: [
+        mkInstance({ id: 'i1', status: 'awaiting_approval' }),
+        mkInstance({
+          id: 'i2',
+          status: 'awaiting_approval',
+          dueDate: format(subDays(new Date(), 2), 'yyyy-MM-dd'),
+        }),
+      ],
+    });
+    seed('member');
+    render(<MyChoresScreen />);
+
+    fireEvent.press(screen.getByLabelText('Mark all 2 missed Trash done'));
+    // Criterion 2: the kid batch never auto-completes — the copy says so.
+    expect(screen.getByText(/sent for parent approval/i)).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByText('Mark all done'));
+    });
+
+    await waitFor(() => {
+      expect(choresApi.bulkSubmitInstances).toHaveBeenCalledWith(
+        expect.arrayContaining(['i1', 'i2'])
+      );
+    });
+    // The kid path must never hit the parent (direct-credit) endpoint.
+    expect(choresApi.bulkCompleteInstances).not.toHaveBeenCalled();
+    // Instances now awaiting approval — the overdue group is gone.
+    expect(screen.queryByText(/2 missed/i)).toBeNull();
   });
 
   it('confirming the popup calls bulk-complete with the group ids and toasts the result', async () => {

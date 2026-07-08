@@ -97,6 +97,7 @@ export default function ApprovalsScreen() {
 
   const choreInstances = useChoreStore(s => s.choreInstances);
   const approveChore = useChoreStore(s => s.approveChore);
+  const bulkApproveChores = useChoreStore(s => s.bulkApproveChores);
   const rejectChore = useChoreStore(s => s.rejectChore);
   const acceptKidRequest = useChoreStore(s => s.acceptKidRequest);
   const declineKidRequest = useChoreStore(s => s.declineKidRequest);
@@ -152,6 +153,22 @@ export default function ApprovalsScreen() {
   const filteredPendingChores = query
     ? pendingChores.filter(ci => ci.choreName.toLowerCase().includes(query))
     : pendingChores;
+
+  // CATCHUP-BATCH Part 3: awaiting siblings of the same (chore, kid) render
+  // as one group with an "Approve all N" action. pending_request rows never
+  // batch (different action — accept, not approve) and stay singles. Group
+  // order follows first appearance so the list order is undisturbed.
+  const pendingChoreGroups = (() => {
+    const map = new Map<string, typeof filteredPendingChores>();
+    for (const ci of filteredPendingChores) {
+      const key =
+        ci.status === 'awaiting_approval' ? `${ci.choreId}:${ci.assignedTo}` : `single:${ci.id}`;
+      const existing = map.get(key);
+      if (existing) existing.push(ci);
+      else map.set(key, [ci]);
+    }
+    return Array.from(map.values());
+  })();
   const filteredPendingRedemptions = query
     ? pendingRedemptions.filter(r => r.rewardName.toLowerCase().includes(query))
     : pendingRedemptions;
@@ -217,6 +234,44 @@ export default function ApprovalsScreen() {
       acceptKidRequest,
       updateXp,
       activeProfile,
+      inFlight,
+      markInFlight,
+      clearInFlight,
+    ]
+  );
+
+  // CATCHUP-BATCH Part 3: approve a whole (chore, kid) group in one call.
+  // Server-side the batch is partial-failure tolerant (per-instance
+  // savepoints); on any failure we toast the split and force a refetch so
+  // the surviving rows reflect reality. Approver XP is +5 ONCE per batch —
+  // mirrored optimistically only when the server says it granted it.
+  const handleApproveAll = useCallback(
+    async (group: (typeof choreInstances)[0][]) => {
+      const ids = group.map(ci => ci.id);
+      if (ids.some(id => inFlight.has(id))) return;
+      ids.forEach(markInFlight);
+      try {
+        const result = await bulkApproveChores(ids);
+        if (activeProfile && result.approverXpGranted) {
+          updateXp(activeProfile.id, APPROVER_XP_BONUS);
+        }
+        if (result.failed > 0) {
+          showToast(`${result.approved} approved — ${result.failed} could not be approved`);
+          await loadChoresFromApi();
+        } else {
+          showToast(`${result.approved} chores approved! +5 XP for review`);
+        }
+      } catch (err) {
+        apiErrorAlert(err, 'Could not approve all');
+      } finally {
+        ids.forEach(clearInFlight);
+      }
+    },
+    [
+      bulkApproveChores,
+      activeProfile,
+      updateXp,
+      loadChoresFromApi,
       inFlight,
       markInFlight,
       clearInFlight,
@@ -414,35 +469,66 @@ export default function ApprovalsScreen() {
               message={query ? 'Try a different search.' : 'All chores have been reviewed'}
             />
           ) : (
-            filteredPendingChores.map(ci => {
-              const profile = getProfile(ci.assignedTo);
+            // CATCHUP-BATCH Part 3: awaiting siblings of the same (chore,
+            // kid) render inside one group card with an "Approve all N"
+            // header; singles render exactly as before.
+            pendingChoreGroups.map(group => {
+              const rows = group.map(ci => {
+                const profile = getProfile(ci.assignedTo);
+                return (
+                  <Pressable
+                    key={ci.id}
+                    style={styles.listRow}
+                    onPress={() => {
+                      setSelectedChore(ci);
+                      setChoreRejectMode(false);
+                    }}
+                  >
+                    <View style={styles.listRowIcon}>
+                      {/* Phase 3 hotfix 11 (Bug 2): emoji fallback matches
+                          home + ChoreCard pattern. The previous Ionicons
+                          checkbox-outline made any null-icon chore look
+                          broken vs the 📋 clipboard glyph the rest of the
+                          app shows. */}
+                      <Text style={styles.listRowEmoji}>{ci.icon || '📋'}</Text>
+                    </View>
+                    <View style={styles.listRowInfo}>
+                      <Text style={styles.listRowTitle} numberOfLines={1}>
+                        {ci.choreName}
+                      </Text>
+                      <Text style={styles.listRowSub} numberOfLines={1} ellipsizeMode="tail">
+                        {profile?.name ?? 'Unknown'} · {formatTime(ci.completedAt)}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
+                  </Pressable>
+                );
+              });
+              if (group.length < 2) return rows;
+              const first = group[0];
+              const groupBusy = group.some(ci => inFlight.has(ci.id));
               return (
-                <Pressable
-                  key={ci.id}
-                  style={styles.listRow}
-                  onPress={() => {
-                    setSelectedChore(ci);
-                    setChoreRejectMode(false);
-                  }}
+                <View
+                  key={`group:${first.choreId}:${first.assignedTo}`}
+                  style={styles.approveAllGroup}
                 >
-                  <View style={styles.listRowIcon}>
-                    {/* Phase 3 hotfix 11 (Bug 2): emoji fallback matches
-                        home + ChoreCard pattern. The previous Ionicons
-                        checkbox-outline made any null-icon chore look
-                        broken vs the 📋 clipboard glyph the rest of the
-                        app shows. */}
-                    <Text style={styles.listRowEmoji}>{ci.icon || '📋'}</Text>
-                  </View>
-                  <View style={styles.listRowInfo}>
-                    <Text style={styles.listRowTitle} numberOfLines={1}>
-                      {ci.choreName}
+                  <View style={styles.approveAllHeader}>
+                    <Text style={styles.approveAllTitle} numberOfLines={1}>
+                      {group.length} × {first.choreName}
                     </Text>
-                    <Text style={styles.listRowSub} numberOfLines={1} ellipsizeMode="tail">
-                      {profile?.name ?? 'Unknown'} · {formatTime(ci.completedAt)}
-                    </Text>
+                    <Pressable
+                      style={[styles.approveAllButton, groupBusy && styles.actionButtonDisabled]}
+                      disabled={groupBusy}
+                      onPress={() => handleApproveAll(group)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Approve all ${group.length} ${first.choreName}`}
+                    >
+                      <Ionicons name="checkmark-done" size={14} color={Colors.white} />
+                      <Text style={styles.approveAllButtonText}>Approve all {group.length}</Text>
+                    </Pressable>
                   </View>
-                  <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
-                </Pressable>
+                  {rows}
+                </View>
               );
             })
           )
@@ -1127,6 +1213,45 @@ const styles = StyleSheet.create({
     // sibling content. If smoke still shows overflow we'll get a
     // screenshot and dig deeper.
     flexShrink: 1,
+  },
+
+  // CATCHUP-BATCH Part 3: (chore, kid) group with "Approve all N".
+  approveAllGroup: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.xs,
+    marginBottom: Spacing.xs,
+  },
+  approveAllHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.xs,
+    paddingBottom: Spacing.xs,
+  },
+  approveAllTitle: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Nunito_600SemiBold',
+    color: Colors.textSecondary,
+  },
+  approveAllButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: Colors.success,
+    borderRadius: BorderRadius.md,
+    paddingHorizontal: Spacing.sm,
+    minHeight: 32,
+  },
+  approveAllButtonText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: 'Nunito_600SemiBold',
+    color: Colors.white,
   },
 
   // Rewards tab — keep existing card styles
