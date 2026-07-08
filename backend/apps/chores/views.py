@@ -183,6 +183,7 @@ APPROVER_XP_BONUS = 5
 
 
 from .serializers import (
+    BulkApproveSerializer,
     BulkCompleteSerializer,
     ChoreInstanceSerializer,
     ChoreSerializer,
@@ -517,6 +518,10 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         # parent's authority is the substitute, so the parent's token is
         # required.
         "bulk_complete",
+        # CATCHUP-BATCH Part 3: batch approval credits points — parent token
+        # required, exactly like approve(). (bulk_submit is deliberately NOT
+        # here: it's the kid-facing batch and never credits.)
+        "bulk_approve",
     }
 
     def get_permissions(self):
@@ -622,14 +627,20 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         """PR-CATCHUP: mark a batch of missed instances complete in one
         atomic, admin-authorized request (the OverdueGroupCard catch-up).
 
-        Per-instance approval routing mirrors complete(): requires_approval
-        -> parent queue, else direct credit (on the approved-is-final +
-        one-credit-per-instance floor). Photo/checklist-required instances
-        are INCLUDED with no proof — photo option (b): the parent's catch-up
-        + approval substitutes for it. ONE summary notification fires per
-        catch-up; the per-instance CHORE_PENDING fan-out is deliberately
-        suppressed (N pushes per catch-up was the spam this endpoint exists
-        to avoid).
+        CATCHUP-BATCH (Bryson option d): parent-initiated catch-up is
+        implicit approval — EVERY instance direct-credits via
+        _credit_completion, approval-required or not. No AWAITING_APPROVAL
+        rows are created and the approver-XP bonus never fires (it lives
+        only in approve()). Photo/checklist-required instances are INCLUDED
+        with no proof — photo option (b): the parent's catch-up substitutes
+        for it. The UR #6 latest-due-only POINTS guard is inside
+        _credit_completion, so a backlog still credits points on the
+        latest-due sibling only. `queued` stays in the response for client
+        compat and is always 0 on this path.
+
+        Pushes: ONE admin summary (record for co-parents) + ONE summary to
+        each credited kid — never a per-instance CHORE_APPROVED fan-out (N
+        pushes per catch-up was the spam this endpoint exists to avoid).
         """
         serializer = BulkCompleteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -653,19 +664,11 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             # completing a subset.
             raise ValidationError(f"Not completable (already finished or pending): {', '.join(blocked)}")
         now = datetime.now(UTC)
-        credited = 0
-        queued = 0
         try:
             with transaction.atomic():
                 for instance in instances:
                     instance.completed_at = now
-                    if instance.chore.requires_approval:
-                        instance.status = ChoreInstance.Status.AWAITING_APPROVAL
-                        instance.save()
-                        queued += 1
-                    else:
-                        _credit_completion(instance, now)
-                        credited += 1
+                    _credit_completion(instance, now)
         except IntegrityError:
             raise ValidationError("One of these chores has already been credited.") from None
 
@@ -676,13 +679,237 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             type=Notification.Type.CHORE_PENDING,
             title="Missed Chores Caught Up",
             body=f'{", ".join(kid_names)} caught up on "{", ".join(chore_names)}" - {len(instances)} missed.',
-            data={"catch_up": True, "credited": credited, "queued": queued},
+            data={"catch_up": True, "credited": len(instances), "queued": 0},
+        )
+        # ONE summary per kid: the direct-credit path sends no per-instance
+        # CHORE_APPROVED pushes, so this is the kid's only signal that a
+        # parent cleared their backlog. xp_awarded carries the effective
+        # POINTS figure (UR #6 gotcha: points, not XP).
+        by_kid: dict[str, list[ChoreInstance]] = {}
+        for instance in instances:
+            by_kid.setdefault(instance.assigned_to_id, []).append(instance)
+        for kid_instances in by_kid.values():
+            points = sum(i.xp_awarded for i in kid_instances)
+            kid_chores = sorted({i.chore.name for i in kid_instances})
+            body = f'A parent marked {len(kid_instances)} missed "{", ".join(kid_chores)}" complete.'
+            if points:
+                body += f" You earned {points} pts."
+            notify(
+                kid_instances[0].assigned_to,
+                type=Notification.Type.CHORE_APPROVED,
+                title="Chores Caught Up",
+                body=body,
+                data={"catch_up": True, "credited": len(kid_instances)},
+            )
+        return Response(
+            {
+                "credited": len(instances),
+                "queued": 0,
+                "instances": ChoreInstanceSerializer(instances, many=True).data,
+            }
+        )
+
+    @action(detail=False, methods=["post"], url_path="bulk-submit")
+    @transaction.atomic
+    def bulk_submit(self, request: Request) -> Response:
+        """CATCHUP-BATCH Part 2: kid "mark all done" — batch-SUBMIT missed
+        instances for parent approval in one request.
+
+        Deliberately NOT the parent endpoint: no admin token required (same
+        authz as complete() — household-scoped queryset), and it never
+        credits. EVERY instance routes to AWAITING_APPROVAL — including
+        chores that wouldn't normally require approval — so a kid can never
+        clear their own backlog without the parent reviewing it (the
+        safeguard behind this endpoint's existence). Credit happens later in
+        approve()/bulk_approve(), where the UR #6 latest-due-only guard
+        applies via _effective_reward_points.
+
+        Proof enforcement — option (b): instances whose chore requires a
+        photo or has a checklist are REJECTED here (400, all-or-nothing) and
+        must go through the per-instance complete() flow, which validates
+        proof server-side. The batch therefore cannot bypass the
+        photo/checklist validation. ONE summary CHORE_PENDING push to the
+        parents, not N.
+        """
+        serializer = BulkCompleteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ids = serializer.validated_data["instance_ids"]
+        instances = list(
+            ChoreInstance.objects.select_for_update(of=("self",))
+            .select_related("chore", "assigned_to")
+            .filter(id__in=ids, chore__household__owner=request.user)
+        )
+        if len(instances) != len(set(ids)):
+            raise ValidationError("One or more instances were not found in your household.")
+        completable = (
+            ChoreInstance.Status.UPCOMING,
+            ChoreInstance.Status.INCOMPLETE,
+            ChoreInstance.Status.REJECTED,
+        )
+        blocked = [str(i.id) for i in instances if i.status not in completable]
+        if blocked:
+            raise ValidationError(f"Not completable (already finished or pending): {', '.join(blocked)}")
+        needs_proof = [str(i.id) for i in instances if i.chore.requires_photo or i.chore.checklist_items.exists()]
+        if needs_proof:
+            raise ValidationError(
+                "These chores require photo or checklist proof and must be "
+                f"completed one at a time: {', '.join(needs_proof)}"
+            )
+        now = datetime.now(UTC)
+        for instance in instances:
+            instance.completed_at = now
+            instance.status = ChoreInstance.Status.AWAITING_APPROVAL
+            instance.save()
+
+        kid_names = sorted({i.assigned_to.name for i in instances})
+        chore_names = sorted({i.chore.name for i in instances})
+        notify_admins(
+            instances[0].chore.household,
+            type=Notification.Type.CHORE_PENDING,
+            title="Chores Awaiting Approval",
+            body=(
+                f"{', '.join(kid_names)} marked {len(instances)} missed "
+                f'"{", ".join(chore_names)}" done and needs your approval.'
+            ),
+            data={"catch_up": True, "queued": len(instances)},
         )
         return Response(
             {
-                "credited": credited,
-                "queued": queued,
+                "queued": len(instances),
                 "instances": ChoreInstanceSerializer(instances, many=True).data,
+            }
+        )
+
+    @action(detail=False, methods=["post"], url_path="bulk-approve")
+    @transaction.atomic
+    def bulk_approve(self, request: Request) -> Response:
+        """CATCHUP-BATCH Part 3: parent "Approve all N" — approve a batch of
+        awaiting siblings in one admin-authorized request.
+
+        Each instance runs approve()'s exact credit block (status guard,
+        UR #6 latest-due-only points via _effective_reward_points, full XP,
+        streak, ledger row) inside a PER-INSTANCE savepoint: a stale row
+        (approved from another device) or constraint hit fails that instance
+        alone and the rest still process — the server-side analogue of the
+        Promise.allSettled convention. Two batch-specific deviations from
+        approve():
+        - Approver XP: +5 ONCE per batch (not N×5), only when at least one
+          instance credited someone other than the approver.
+        - Pushes: ONE CHORE_APPROVED summary per kid, not N; badge pushes
+          fire per tier actually crossed and level-up once per kid (highest
+          level reached in the batch).
+        """
+        serializer = BulkApproveSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ids = serializer.validated_data["instance_ids"]
+        approver = None
+        if approver_id := serializer.validated_data.get("approver_profile_id"):
+            approver = self._profile_in_household(approver_id)
+            if not approver.is_admin:
+                raise PermissionDenied("Only admin profiles can approve chores.")
+        instances = list(
+            ChoreInstance.objects.select_for_update(of=("self",))
+            .select_related("chore", "assigned_to")
+            .filter(id__in=ids, chore__household__owner=request.user)
+        )
+        if len(instances) != len(set(ids)):
+            raise ValidationError("One or more instances were not found in your household.")
+        now = datetime.now(UTC)
+        approved: list[tuple[ChoreInstance, dict]] = []
+        failed: list[dict[str, str]] = []
+        for instance in instances:
+            if instance.status not in (
+                ChoreInstance.Status.AWAITING_APPROVAL,
+                ChoreInstance.Status.REJECTED,
+            ):
+                failed.append(
+                    {"id": str(instance.id), "detail": "Only awaiting_approval/rejected instances can be approved."}
+                )
+                continue
+            try:
+                with transaction.atomic():
+                    points = _effective_reward_points(instance, now)
+                    xp = _instance_reward_points(instance)
+                    instance.status = ChoreInstance.Status.APPROVED
+                    instance.approved_at = now
+                    instance.approved_by = approver
+                    instance.xp_awarded = points
+                    instance.save()
+                    Profile.objects.filter(pk=instance.assigned_to_id).update(
+                        points_balance=F("points_balance") + points,
+                        total_xp=F("total_xp") + xp,
+                    )
+                    profile = Profile.objects.get(pk=instance.assigned_to_id)
+                    summary = award_for_chore_completion(
+                        profile,
+                        instance.chore,
+                        xp,
+                        completion_date=now.date(),
+                        reference_id=instance.id,
+                    )
+                    instance.current_streak = summary["current_streak"]
+                    instance.save(update_fields=["current_streak"])
+                    _log_chore_reward(profile, instance.chore, instance, points)
+            except IntegrityError:
+                failed.append({"id": str(instance.id), "detail": "This chore has already been credited."})
+                continue
+            approved.append((instance, summary))
+
+        approver_xp_granted = False
+        if approver and any(i.assigned_to_id != approver.id for i, _ in approved):
+            Profile.objects.filter(pk=approver.id).update(
+                total_xp=F("total_xp") + APPROVER_XP_BONUS,
+            )
+            XPTransaction.objects.create(
+                profile=approver,
+                amount=APPROVER_XP_BONUS,
+                source=XPTransaction.Source.BONUS,
+                description=f"Approved {len(approved)} chores",
+            )
+            approver_xp_granted = True
+
+        by_kid: dict[str, list[tuple[ChoreInstance, dict]]] = {}
+        for instance, summary in approved:
+            by_kid.setdefault(instance.assigned_to_id, []).append((instance, summary))
+        for kid_id, kid_results in by_kid.items():
+            profile = Profile.objects.get(pk=kid_id)
+            points = sum(i.xp_awarded for i, _ in kid_results)
+            kid_chores = sorted({i.chore.name for i, _ in kid_results})
+            body = f'{len(kid_results)} "{", ".join(kid_chores)}" have been approved.'
+            if points:
+                body += f" You earned {points} pts."
+            notify(
+                profile,
+                type=Notification.Type.CHORE_APPROVED,
+                title="Chores Approved",
+                body=body,
+                data={"catch_up": True, "approved": len(kid_results)},
+            )
+            for instance, summary in kid_results:
+                if summary.get("tier_reached"):
+                    notify(
+                        profile,
+                        type=Notification.Type.BADGE_EARNED,
+                        title="New Badge",
+                        body=(
+                            f"You have earned a {tier_name(summary['tier_reached'])} badge for ‘{instance.chore.name}.’"
+                        ),
+                        data={"chore_id": str(instance.chore.id), "tier": summary["tier_reached"]},
+                    )
+            top_level = max((s["new_level"] for _, s in kid_results if s.get("level_up")), default=None)
+            if top_level is not None:
+                notify(
+                    profile,
+                    type=Notification.Type.LEVEL_UP,
+                    title="Level Up",
+                    body=f"You have reached level {top_level}.",
+                    data={"level": top_level},
+                )
+        return Response(
+            {
+                "approved": ChoreInstanceSerializer([i for i, _ in approved], many=True).data,
+                "failed": failed,
+                "approver_xp_granted": approver_xp_granted,
             }
         )
 
