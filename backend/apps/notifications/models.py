@@ -50,6 +50,7 @@ class Notification(models.Model):
         REWARD_DENIED = "reward_denied", "Reward Denied"
         ALLOWANCE_PAID = "allowance_paid", "Allowance Paid"
         ALLOWANCE_DECLINED = "allowance_declined", "Allowance Declined"
+        POINTS_ADJUSTED = "points_adjusted", "Points Adjusted"
         DAILY_OVERVIEW = "daily_overview", "Daily Overview"
         # Phase 2 time-based notifications. DAILY_OVERVIEW carries the Daily
         # Check-In (title "Daily Check-In"); these two are new so the client

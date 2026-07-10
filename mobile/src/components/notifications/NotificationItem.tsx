@@ -27,6 +27,7 @@ const ICON_MAP: Record<NotificationType, IconConfig> = {
   reward_denied: { name: 'gift', color: Colors.error },
   allowance_paid: { name: 'wallet', color: Colors.secondary },
   allowance_declined: { name: 'wallet', color: Colors.error },
+  points_adjusted: { name: 'swap-vertical', color: Colors.secondary },
   daily_overview: { name: 'sunny', color: Colors.primary },
   custom_alert: { name: 'megaphone', color: Colors.accent },
   chore_request_received: { name: 'hand-left', color: Colors.secondary },
