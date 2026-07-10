@@ -7,15 +7,14 @@ import {
   StyleSheet,
   ViewStyle,
   BackHandler,
-  TextInput as RNTextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useChoreStore, useProfileStore, useKeyboardDoneBarHandlers } from '../../../src/stores';
+import { useChoreStore, useProfileStore } from '../../../src/stores';
 import { AssignmentGrid } from '../../../src/components/chores';
-import { ConfirmDialog, EmojiIcon, Toast } from '../../../src/components/ui';
+import { ConfirmDialog, EmojiIcon, TextInput, Toast } from '../../../src/components/ui';
 import { extractApiErrorMessage } from '../../../src/utils/apiErrorAlert';
 import type { Chore, ChoreAssignment } from '../../../src/types';
 import type { Href } from 'expo-router';
@@ -82,7 +81,6 @@ export default function AssignChoresScreen() {
   const [sortBy, setSortBy] = useState<SortKey>('alpha');
   // Decision 5: client-side search over the active tab's chore list.
   const [searchQuery, setSearchQuery] = useState('');
-  const searchBarHandlers = useKeyboardDoneBarHandlers();
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
@@ -395,16 +393,14 @@ export default function AssignChoresScreen() {
       {/* Search (decision 5) */}
       <View style={styles.searchContainer}>
         <Ionicons name="search" size={18} color={Colors.textTertiary} />
-        <RNTextInput
+        <TextInput
+          bare
           style={styles.searchInput}
           placeholder="Search chores…"
-          placeholderTextColor={Colors.textTertiary}
           value={searchQuery}
           onChangeText={setSearchQuery}
           autoCapitalize="none"
           autoCorrect={false}
-          onFocus={searchBarHandlers.onFocus}
-          onBlur={searchBarHandlers.onBlur}
         />
         {searchQuery.length > 0 && (
           <Pressable

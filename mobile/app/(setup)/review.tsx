@@ -12,7 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Href, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
-import { Avatar, Button, Text } from '../../src/components/ui';
+import { Avatar, Button, ScreenFooter, Text } from '../../src/components/ui';
 import { useSetupStore } from '../../src/stores';
 import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
 
@@ -27,7 +27,7 @@ export default function SetupReview() {
   const allowanceEnabled = (allowance.period ?? 'disabled') !== 'disabled';
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <SetupStepHeader step={5} onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.content}>
@@ -121,13 +121,13 @@ export default function SetupReview() {
         />
       </ScrollView>
 
-      <View style={styles.cta}>
+      <ScreenFooter style={styles.cta}>
         <Button
           title="Continue to signup"
           fullWidth
           onPress={() => router.push('/(setup)/account' as Href)}
         />
-      </View>
+      </ScreenFooter>
     </SafeAreaView>
   );
 }
@@ -194,6 +194,6 @@ const styles = StyleSheet.create({
   },
   cta: {
     paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.md,
+    // paddingBottom owned by ScreenFooter (keyboard-aware inset)
   },
 });

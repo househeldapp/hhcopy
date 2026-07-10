@@ -28,7 +28,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
-import { Button, Text } from '../../src/components/ui';
+import { Button, ScreenFooter, Text } from '../../src/components/ui';
 import { useSubscriptionStore } from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
 
@@ -127,7 +127,7 @@ export default function SetupPayment() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       {/* Phase 3 hotfix 7 (Item 5): back from payment skips the now-
           stale (setup)/account.tsx (user is authenticated post-
           signup-and-claim, can't resubmit) and lands on (setup)/review
@@ -193,7 +193,7 @@ export default function SetupPayment() {
         ) : null}
       </View>
 
-      <View style={styles.cta}>
+      <ScreenFooter style={styles.cta}>
         <Button
           title={
             step === 'redirecting'
@@ -206,7 +206,7 @@ export default function SetupPayment() {
           disabled={!monthlyPlan || step !== 'idle'}
           onPress={handleStart}
         />
-      </View>
+      </ScreenFooter>
     </SafeAreaView>
   );
 }
@@ -255,6 +255,6 @@ const styles = StyleSheet.create({
   },
   cta: {
     paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.md,
+    // paddingBottom owned by ScreenFooter (keyboard-aware inset)
   },
 });

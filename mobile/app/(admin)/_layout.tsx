@@ -7,16 +7,15 @@ import axios from 'axios';
 
 import { Colors, Spacing, BorderRadius } from '../../src/constants';
 import { useProfileStore, useToastStore } from '../../src/stores';
-import { Button, KeyboardDoneAccessory, PinInput, Text, TextInput } from '../../src/components/ui';
+import { Button, PinInput, Text, TextInput } from '../../src/components/ui';
 import { SubscriptionLapsedBanner } from '../../src/components/subscription/SubscriptionLapsedBanner';
 import * as auth from '../../src/services/auth';
 import { getAdminToken } from '../../src/services/adminToken';
 import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
 import { PinLockoutError, formatLockoutMessage } from '../../src/utils/pinLockout';
 
-// Bryson UR #11: number-pad has no Return key on iOS, so the 6-digit
-// recovery-code field needs the Done accessory to dismiss.
-const RECOVERY_TOKEN_ACCESSORY_ID = 'admin-recovery-token-done';
+// Bryson UR #11: number-pad has no Return key on iOS — the shared TextInput
+// wrapper mints the per-instance Done accessory automatically.
 
 // True network failure (no `response` on the axios error) — the request
 // never reached the server. Falling back to local cache is correct in
@@ -238,7 +237,6 @@ export default function AdminLayout() {
                   placeholder="123456"
                   keyboardType="number-pad"
                   maxLength={6}
-                  inputAccessoryViewID={RECOVERY_TOKEN_ACCESSORY_ID}
                 />
                 <View style={styles.recoveryButtonWrap}>
                   <Button
@@ -278,8 +276,6 @@ export default function AdminLayout() {
             </View>
           </View>
         </View>
-
-        <KeyboardDoneAccessory nativeID={RECOVERY_TOKEN_ACCESSORY_ID} />
       </SafeAreaView>
     );
   }

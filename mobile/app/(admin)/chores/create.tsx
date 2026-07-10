@@ -5,7 +5,6 @@ import {
   Text,
   Pressable,
   ScrollView,
-  TextInput as RNTextInput,
   StyleSheet,
   StatusBar,
   ViewStyle,
@@ -20,7 +19,7 @@ import {
   Shadows,
   CHORE_ICON_CATEGORIES,
 } from '../../../src/constants';
-import { useChoreStore, useProfileStore, useKeyboardDoneBarHandlers } from '../../../src/stores';
+import { useChoreStore, useProfileStore } from '../../../src/stores';
 import { useUnsavedChangesGuard } from '../../../src/hooks';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { Avatar } from '../../../src/components/ui';
@@ -119,15 +118,6 @@ export default function CreateChoreScreen() {
   // ---- Form state ----------------------------------------------------------
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  // Raw multiline/custom inputs on this screen register with the shared
-  // <KeyboardDoneBar> (the chore-name field uses the wrapper, which registers
-  // itself). ONE hook instance PER input: the hook's focusedRef is
-  // per-instance, so a shared instance drops the count to 0 on direct focus
-  // moves between these fields and hides the bar mid-focus
-  // (KEYBOARD_DONE_BAR_RECON bonus defect).
-  const descriptionBarHandlers = useKeyboardDoneBarHandlers();
-  const customRoomBarHandlers = useKeyboardDoneBarHandlers();
-  const customCategoryBarHandlers = useKeyboardDoneBarHandlers();
   const [room, setRoom] = useState('');
   const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
@@ -524,17 +514,15 @@ export default function CreateChoreScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Description</Text>
             <View style={styles.textAreaContainer}>
-              <RNTextInput
+              <TextInput
+                bare
                 style={styles.textArea}
                 value={description}
                 onChangeText={setDescription}
                 placeholder="Add steps or details..."
-                placeholderTextColor={Colors.textTertiary}
                 multiline
                 numberOfLines={3}
                 textAlignVertical="top"
-                onFocus={descriptionBarHandlers.onFocus}
-                onBlur={descriptionBarHandlers.onBlur}
               />
             </View>
           </View>
@@ -558,15 +546,13 @@ export default function CreateChoreScreen() {
             </View>
             {room === 'Custom' && (
               <View style={styles.textInputContainer}>
-                <RNTextInput
+                <TextInput
+                  bare
                   style={styles.textInput}
                   placeholder="Enter custom room..."
-                  placeholderTextColor={Colors.textTertiary}
                   value={customRoom}
                   onChangeText={setCustomRoom}
                   autoFocus
-                  onFocus={customRoomBarHandlers.onFocus}
-                  onBlur={customRoomBarHandlers.onBlur}
                 />
               </View>
             )}
@@ -593,15 +579,13 @@ export default function CreateChoreScreen() {
             </View>
             {category === 'Custom' && (
               <View style={styles.textInputContainer}>
-                <RNTextInput
+                <TextInput
+                  bare
                   style={styles.textInput}
                   placeholder="Enter custom category..."
-                  placeholderTextColor={Colors.textTertiary}
                   value={customCategory}
                   onChangeText={setCustomCategory}
                   autoFocus
-                  onFocus={customCategoryBarHandlers.onFocus}
-                  onBlur={customCategoryBarHandlers.onBlur}
                 />
               </View>
             )}
