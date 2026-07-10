@@ -362,6 +362,24 @@ class PointAdjustmentViewSet(viewsets.ModelViewSet):
             reference_id=adjustment.id,
             idempotency_key=idempotency_key,
         )
+        # Bryson #8: tell the adjusted profile. Copy is verbatim Bryson —
+        # "For: ..." is omitted entirely when the parent gave no reason.
+        # notify() prefixes "{profile.name} - " onto the title (the app-wide
+        # per-recipient convention) and owns the push + disabled-notifications
+        # gate; the dedupe key keeps replays to one push per adjustment
+        # (mirrors ALLOWANCE_PAID).
+        verb = "added" if amount >= 0 else "removed"
+        body = f"{abs(amount)} pts have been {verb} from your profile."
+        if adjustment.reason:
+            body += f" For: {adjustment.reason}"
+        notify(
+            profile,
+            type=Notification.Type.POINTS_ADJUSTED,
+            title="Points Adjusted",
+            body=body,
+            data={"adjustment_id": str(adjustment.id), "amount": amount},
+            dedupe_key=f"point_adjustment:{adjustment.id}",
+        )
         return Response(self.get_serializer(adjustment).data, status=status.HTTP_201_CREATED)
 
 
