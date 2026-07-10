@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useId } from 'react';
 import {
   ActivityIndicator,
   View,
@@ -20,10 +20,10 @@ import {
   Shadows,
   CHORE_ICON_CATEGORIES,
 } from '../../../src/constants';
-import { useChoreStore, useProfileStore, useKeyboardDoneBarHandlers } from '../../../src/stores';
+import { useChoreStore, useProfileStore } from '../../../src/stores';
 import { useUnsavedChangesGuard } from '../../../src/hooks';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
-import { Avatar } from '../../../src/components/ui';
+import { Avatar, KeyboardDoneAccessory } from '../../../src/components/ui';
 import {
   SuggestionPicker,
   RecurrenceConfig,
@@ -119,15 +119,10 @@ export default function CreateChoreScreen() {
   // ---- Form state ----------------------------------------------------------
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  // Raw multiline/custom inputs on this screen register with the shared
-  // <KeyboardDoneBar> (the chore-name field uses the wrapper, which registers
-  // itself). ONE hook instance PER input: the hook's focusedRef is
-  // per-instance, so a shared instance drops the count to 0 on direct focus
-  // moves between these fields and hides the bar mid-focus
-  // (KEYBOARD_DONE_BAR_RECON bonus defect).
-  const descriptionBarHandlers = useKeyboardDoneBarHandlers();
-  const customRoomBarHandlers = useKeyboardDoneBarHandlers();
-  const customCategoryBarHandlers = useKeyboardDoneBarHandlers();
+  // The multiline description has no iOS Return "Done" key, so it pairs with
+  // its own per-instance native Done accessory (never a shared ID — RN #47865).
+  // The single-line custom fields dismiss via their "done" return key.
+  const descriptionAccessoryId = useId();
   const [room, setRoom] = useState('');
   const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
@@ -533,9 +528,9 @@ export default function CreateChoreScreen() {
                 multiline
                 numberOfLines={3}
                 textAlignVertical="top"
-                onFocus={descriptionBarHandlers.onFocus}
-                onBlur={descriptionBarHandlers.onBlur}
+                inputAccessoryViewID={descriptionAccessoryId}
               />
+              <KeyboardDoneAccessory nativeID={descriptionAccessoryId} />
             </View>
           </View>
 
@@ -565,8 +560,7 @@ export default function CreateChoreScreen() {
                   value={customRoom}
                   onChangeText={setCustomRoom}
                   autoFocus
-                  onFocus={customRoomBarHandlers.onFocus}
-                  onBlur={customRoomBarHandlers.onBlur}
+                  returnKeyType="done"
                 />
               </View>
             )}
@@ -600,8 +594,7 @@ export default function CreateChoreScreen() {
                   value={customCategory}
                   onChangeText={setCustomCategory}
                   autoFocus
-                  onFocus={customCategoryBarHandlers.onFocus}
-                  onBlur={customCategoryBarHandlers.onBlur}
+                  returnKeyType="done"
                 />
               </View>
             )}
