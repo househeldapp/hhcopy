@@ -203,6 +203,7 @@ export default function CreateChoreScreen() {
     (template: {
       name: string;
       icon: string;
+      description: string;
       effort: 1 | 2 | 3;
       points: number;
       room: string;
@@ -218,6 +219,10 @@ export default function CreateChoreScreen() {
     }) => {
       setName(template.name);
       setIcon(template.icon);
+      // Bryson #4: seed the preset's authored description — deterministic per
+      // pick like the schedule/rotation seeds, so re-picking REPLACES it (no
+      // stale carry-over from a prior pick or typed text).
+      setDescription(template.description);
       setEffortLevel(template.effort);
       setRewardPoints(template.points);
       setRoom(template.room);
@@ -462,7 +467,7 @@ export default function CreateChoreScreen() {
       >
         {/* Suggestion Picker */}
         <View style={styles.formSection}>
-          <SuggestionPicker onSelect={handleSuggestionSelect} />
+          <SuggestionPicker onSelect={handleSuggestionSelect} onBlank={() => setDescription('')} />
         </View>
 
         {/* ---- Section 1: Name & Description ---- */}
