@@ -23,7 +23,6 @@ import {
   Text,
   Toast,
   EmptyState,
-  KeyboardDoneAccessory,
 } from '../../../src/components/ui';
 import { TextInput } from '../../../src/components/ui/TextInput';
 import { RewardVisual } from '../../../src/components/rewards/RewardVisual';
@@ -53,8 +52,6 @@ type Tab = 'chores' | 'rewards';
 // gives them no Return "Done" key. Each lives in its own (mutually
 // exclusive) popup, so a per-popup accessory id avoids the RN ≥0.76
 // shared-id regression (facebook/react-native#47865).
-const CHORE_REJECT_ACCESSORY_ID = 'approvals-chore-reject-done';
-const REWARD_DENY_ACCESSORY_ID = 'approvals-reward-deny-done';
 
 const EFFORT_LABELS: Record<number, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
 
@@ -727,9 +724,7 @@ export default function ApprovalsScreen() {
                           onChangeText={setChoreRejectFeedback}
                           placeholder="Reason for rejection (optional)..."
                           multiline
-                          inputAccessoryViewID={CHORE_REJECT_ACCESSORY_ID}
                         />
-                        <KeyboardDoneAccessory nativeID={CHORE_REJECT_ACCESSORY_ID} />
                         <Pressable
                           style={[
                             styles.submitRejectionButton,
@@ -988,9 +983,7 @@ export default function ApprovalsScreen() {
                           onChangeText={setDenyFeedback}
                           placeholder="Reason for denial (optional)..."
                           multiline
-                          inputAccessoryViewID={REWARD_DENY_ACCESSORY_ID}
                         />
-                        <KeyboardDoneAccessory nativeID={REWARD_DENY_ACCESSORY_ID} />
                         <Pressable
                           style={[
                             styles.submitRejectionButton,

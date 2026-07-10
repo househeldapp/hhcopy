@@ -1,14 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  TextInput as RNTextInput,
-  StyleSheet,
-  StatusBar,
-  ViewStyle,
-} from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, StatusBar, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,7 +10,7 @@ import {
   Shadows,
   CHORE_ICON_CATEGORIES,
 } from '../../../../src/constants';
-import { useChoreStore, useProfileStore, useKeyboardDoneBarHandlers } from '../../../../src/stores';
+import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import {
   EffortDots,
   RecurrenceConfig,
@@ -32,6 +23,7 @@ import {
   ConfirmDialog,
   Modal,
   PointStepper,
+  TextInput,
   Toast,
   EmojiPicker,
   ToggleSwitch,
@@ -188,9 +180,6 @@ export default function ChoreDetailEditScreen() {
   // -- Form state -----------------------------------------------------------
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  // Legacy raw inputs on this accordion screen register with the shared
-  // <KeyboardDoneBar> via this hook.
-  const rawBarHandlers = useKeyboardDoneBarHandlers();
   const [room, setRoom] = useState('');
   const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
@@ -450,14 +439,12 @@ export default function ChoreDetailEditScreen() {
         {/* ▸ Name & Description */}
         <AccordionSection title="Name & Description" summary={name}>
           <Text style={styles.fieldLabel}>Name</Text>
-          <RNTextInput
+          <TextInput
+            bare
             style={styles.textInput}
             value={name}
             onChangeText={setName}
             placeholder="Chore name"
-            placeholderTextColor={Colors.textTertiary}
-            onFocus={rawBarHandlers.onFocus}
-            onBlur={rawBarHandlers.onBlur}
           />
 
           <Text style={styles.fieldLabel}>Icon</Text>
@@ -482,17 +469,15 @@ export default function ChoreDetailEditScreen() {
           </View>
 
           <Text style={styles.fieldLabel}>Description</Text>
-          <RNTextInput
+          <TextInput
+            bare
             style={[styles.textInput, styles.textArea]}
             value={description}
             onChangeText={setDescription}
             placeholder="Add steps or details..."
-            placeholderTextColor={Colors.textTertiary}
             multiline
             numberOfLines={3}
             textAlignVertical="top"
-            onFocus={rawBarHandlers.onFocus}
-            onBlur={rawBarHandlers.onBlur}
           />
 
           <Text style={styles.fieldLabel}>Room</Text>
@@ -515,15 +500,13 @@ export default function ChoreDetailEditScreen() {
           </ScrollView>
           {room === 'Custom' && (
             <View style={styles.customInputContainer}>
-              <RNTextInput
+              <TextInput
+                bare
                 style={styles.textInput}
                 placeholder="Enter custom room"
-                placeholderTextColor={Colors.textTertiary}
                 value={customRoom}
                 onChangeText={setCustomRoom}
                 autoFocus={roomCustomFocus}
-                onFocus={rawBarHandlers.onFocus}
-                onBlur={rawBarHandlers.onBlur}
               />
             </View>
           )}
@@ -550,15 +533,13 @@ export default function ChoreDetailEditScreen() {
           </ScrollView>
           {category === 'Custom' && (
             <View style={styles.customInputContainer}>
-              <RNTextInput
+              <TextInput
+                bare
                 style={styles.textInput}
                 placeholder="Enter custom category"
-                placeholderTextColor={Colors.textTertiary}
                 value={customCategory}
                 onChangeText={setCustomCategory}
                 autoFocus={categoryCustomFocus}
-                onFocus={rawBarHandlers.onFocus}
-                onBlur={rawBarHandlers.onBlur}
               />
             </View>
           )}

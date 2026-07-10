@@ -11,7 +11,6 @@ import {
   Button,
   CalendarDatePicker,
   DateWheelPicker,
-  KeyboardDoneAccessory,
   ScreenHero,
   Text,
   TextInput,
@@ -28,9 +27,8 @@ const ACTIVE_STATUSES: ChoreInstance['status'][] = [
   'rejected',
 ];
 
-// Bryson UR #11: number-pad has no Return key on iOS, so the points field
-// needs the Done accessory to dismiss (same pattern as (setup)/members.tsx).
-const POINTS_ACCESSORY_ID = 'request-points-done';
+// Bryson UR #11: number-pad has no Return key on iOS — the shared TextInput
+// wrapper mints the per-instance Done accessory automatically.
 
 export default function NewRequestScreen() {
   const router = useRouter();
@@ -145,7 +143,6 @@ export default function NewRequestScreen() {
             onChangeText={setRewardPoints}
             keyboardType="number-pad"
             placeholder="0"
-            inputAccessoryViewID={POINTS_ACCESSORY_ID}
           />
           <Text variant="caption" color={Colors.textTertiary}>
             Defaults to last value used for this chore. One value applies to everyone in this
@@ -212,8 +209,6 @@ export default function NewRequestScreen() {
           fullWidth
         />
       </View>
-
-      <KeyboardDoneAccessory nativeID={POINTS_ACCESSORY_ID} />
     </SafeAreaView>
   );
 }

@@ -43,7 +43,29 @@ module.exports = {
             message:
               'Import from src/services/telemetry instead — the single telemetry choke-point.',
           },
+          // Keyboard-Done wall (KEYBOARD_DONE_APPWIDE_RECON §5): every text
+          // input goes through the shared wrapper, which mints the
+          // per-instance attached Done accessory. Raw inputs regressed the
+          // double-bar/gap class screen-by-screen — never again.
+          {
+            name: 'react-native',
+            importNames: ['TextInput'],
+            message:
+              'Use the shared TextInput wrapper (src/components/ui/TextInput, `bare` for bespoke styling) — it carries the per-instance keyboard Done accessory.',
+          },
         ],
+      },
+    ],
+    // Keyboard-frame listeners are how hand-rolled "floating" Done bars and
+    // stale-height gaps happen. useKeyboardVisible is the only sanctioned
+    // consumer (boolean layout signal, never a positioned bar).
+    'no-restricted-syntax': [
+      'error',
+      {
+        selector:
+          "CallExpression[callee.object.name='Keyboard'][callee.property.name='addListener']",
+        message:
+          'Keyboard listeners live only in src/hooks/useKeyboardVisible.ts (boolean layout signal). Done bars are per-instance InputAccessoryViews, never listener-positioned views.',
       },
     ],
   },
@@ -51,6 +73,39 @@ module.exports = {
     {
       files: ['src/services/telemetry.ts'],
       rules: { 'no-restricted-imports': 'off' },
+    },
+    {
+      // The one door for raw RN TextInput: the shared wrapper itself, plus
+      // the two sanctioned per-instance-accessory owners that predate it
+      // (QA-5 #267 prod mileage; their editors share one accessory per
+      // component instance by design — do not convert).
+      files: [
+        'src/components/ui/TextInput.tsx',
+        'src/components/ui/PointStepper.tsx',
+        'src/components/chores/RecurrenceConfig.tsx',
+      ],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            paths: [
+              {
+                name: '@sentry/react-native',
+                message:
+                  'Import from src/services/telemetry instead — the single telemetry choke-point.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: ['src/hooks/useKeyboardVisible.ts'],
+      rules: { 'no-restricted-syntax': 'off' },
+    },
+    {
+      files: ['__tests__/**', 'jest.setup.js'],
+      rules: { 'no-restricted-imports': 'off', 'no-restricted-syntax': 'off' },
     },
   ],
   settings: {

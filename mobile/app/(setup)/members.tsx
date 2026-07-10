@@ -17,9 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Href, useRouter } from 'expo-router';
 
 import { Colors, Spacing } from '../../src/constants';
-import { Button, KeyboardDoneAccessory, Text, TextInput } from '../../src/components/ui';
-
-const PIN_ACCESSORY_ID = 'setup-members-pin-done';
+import { Button, ScreenFooter, Text, TextInput } from '../../src/components/ui';
 import { MemberPicker } from '../../src/components/setup/MemberPicker';
 import { useSetupStore } from '../../src/stores';
 import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
@@ -40,7 +38,7 @@ export default function SetupMembers() {
   }, [canContinue, router]);
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <SetupStepHeader step={1} onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -72,7 +70,6 @@ export default function SetupMembers() {
             keyboardType="numeric"
             secureTextEntry
             maxLength={4}
-            inputAccessoryViewID={PIN_ACCESSORY_ID}
           />
           <Text variant="caption" color={Colors.textTertiary}>
             Parents enter this to approve chores, redeem rewards, and edit household settings.
@@ -92,10 +89,9 @@ export default function SetupMembers() {
         </View>
       </ScrollView>
 
-      <View style={styles.cta}>
+      <ScreenFooter style={styles.cta}>
         <Button title="Continue" fullWidth disabled={!canContinue} onPress={handleContinue} />
-      </View>
-      <KeyboardDoneAccessory nativeID={PIN_ACCESSORY_ID} />
+      </ScreenFooter>
     </SafeAreaView>
   );
 }
@@ -112,6 +108,6 @@ const styles = StyleSheet.create({
   },
   cta: {
     paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.md,
+    // paddingBottom owned by ScreenFooter (keyboard-aware inset)
   },
 });

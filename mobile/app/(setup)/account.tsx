@@ -30,7 +30,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
 import { Colors, Spacing } from '../../src/constants';
-import { Button, Checkbox, Text, TextInput } from '../../src/components/ui';
+import { Button, Checkbox, ScreenFooter, Text, TextInput } from '../../src/components/ui';
 import { useAuthStore, useSetupStore } from '../../src/stores';
 import { apiErrorAlert, extractApiErrorMessage } from '../../src/utils/apiErrorAlert';
 
@@ -92,7 +92,7 @@ export default function SetupAccount() {
   // form so the user doesn't try to resubmit (which would 400).
   if (isAuthenticated) {
     return (
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.header}>
           <Pressable
             onPress={() => router.back()}
@@ -121,19 +121,19 @@ export default function SetupAccount() {
             </Text>
           </View>
         </View>
-        <View style={styles.cta}>
+        <ScreenFooter style={styles.cta}>
           <Button
             title="Continue"
             fullWidth
             onPress={() => router.replace('/(setup)/payment' as Href)}
           />
-        </View>
+        </ScreenFooter>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable
           onPress={() => router.back()}
@@ -148,7 +148,6 @@ export default function SetupAccount() {
       <KeyboardAvoidingView
         style={styles.kav}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 24 : 0}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text variant="h2">Create your account</Text>
@@ -226,14 +225,14 @@ export default function SetupAccount() {
           ) : null}
         </ScrollView>
 
-        <View style={styles.cta}>
+        <ScreenFooter style={styles.cta}>
           <Button
             title={loading ? 'Creating account…' : 'Continue'}
             fullWidth
             disabled={!canSubmit}
             onPress={handleSubmit}
           />
-        </View>
+        </ScreenFooter>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -270,7 +269,7 @@ const styles = StyleSheet.create({
   },
   cta: {
     paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.md,
+    // paddingBottom owned by ScreenFooter (keyboard-aware inset)
   },
   // Phase 3 hotfix 10 Item 3 — post-claim confirmation surface.
   confirmHero: {
