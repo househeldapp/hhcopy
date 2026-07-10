@@ -49,7 +49,6 @@ import {
   Button,
   ConfirmDialog,
   EmojiPicker,
-  KeyboardDoneAccessory,
   PointStepper,
   PortalSafeModal,
   SegmentedToggle,
@@ -105,9 +104,8 @@ interface LocalChecklistItem {
 // ---------------------------------------------------------------------------
 // Constants — mirror (admin)/chores/create.tsx exactly.
 // ---------------------------------------------------------------------------
-// PR-FIX-4: the multiline Description has no iOS Return "Done" key, so it gets
-// a keyboard-dismiss accessory (the pattern numeric fields already use).
-const DESCRIPTION_ACCESSORY_ID = 'setup-chore-description-done';
+// PR-FIX-4: the multiline Description has no iOS Return "Done" key — the
+// shared TextInput wrapper mints the per-instance Done accessory automatically.
 
 const ROOMS = [
   'Kitchen',
@@ -569,7 +567,6 @@ export function SetupChoreEditor({
                     placeholder="Add steps or details..."
                     autoCapitalize="sentences"
                     multiline
-                    inputAccessoryViewID={DESCRIPTION_ACCESSORY_ID}
                   />
                 </View>
 
@@ -1014,12 +1011,6 @@ export function SetupChoreEditor({
             visible={errorToastVisible}
             onHide={() => setErrorToastVisible(false)}
           />
-
-          {/* PR-FIX-4: keyboard-dismiss for the multiline Description (iOS has no
-              Return "Done" on multiline). Mounted inside the editor's
-              PortalSafeModal so the accessory attaches in the same native
-              window as the input. */}
-          <KeyboardDoneAccessory nativeID={DESCRIPTION_ACCESSORY_ID} />
         </SafeAreaView>
       </PortalSafeModal>
     </>

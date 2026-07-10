@@ -10,12 +10,12 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Href, useRouter } from 'expo-router';
 
 import { Colors, Spacing } from '../../src/constants';
-import { Button, ConfirmDialog, Text } from '../../src/components/ui';
+import { Button, ConfirmDialog, ScreenFooter, Text } from '../../src/components/ui';
 import {
   SetupRewardEditor,
   type SetupRewardDraft,
@@ -141,7 +141,7 @@ export default function SetupRewards() {
   }, [router]);
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <SetupStepHeader step={3} onBack={() => router.back()} />
 
       <SetupTitleArea
@@ -180,14 +180,14 @@ export default function SetupRewards() {
         />
       </ScrollView>
 
-      <View style={styles.cta}>
+      <ScreenFooter style={styles.cta}>
         <Text variant="caption" color={Colors.textSecondary} style={styles.summary}>
           {rewards.length < 3
             ? `Add at least 3 rewards to continue (${rewards.length}/3 added)`
             : `${rewards.length} rewards added`}
         </Text>
         <Button title="Continue" fullWidth onPress={handleContinue} disabled={rewards.length < 3} />
-      </View>
+      </ScreenFooter>
 
       {/* R2 (Q5): no custom reward image during setup — there's no anonymous
           session credential to authorize a pre-account upload, and reward
@@ -235,7 +235,7 @@ const styles = StyleSheet.create({
   },
   cta: {
     paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.md,
+    // paddingBottom owned by ScreenFooter (keyboard-aware inset)
     gap: Spacing.xs,
   },
   summary: {

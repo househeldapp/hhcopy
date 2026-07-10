@@ -1,24 +1,20 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import {
-  View,
-  ScrollView,
-  Pressable,
-  StyleSheet,
-  StatusBar,
-  TextInput as RNTextInput,
-} from 'react-native';
+import { View, ScrollView, Pressable, StyleSheet, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
-import { Card, Button, Modal, Text, ScreenHero, IconButton } from '../../../src/components/ui';
-import { EffortDots, ChecklistView, PhotoCapture } from '../../../src/components/chores';
 import {
-  useChoreStore,
-  useProfileStore,
-  getDisplayStatus,
-  useKeyboardDoneBarHandlers,
-} from '../../../src/stores';
+  Card,
+  Button,
+  Modal,
+  Text,
+  TextInput,
+  ScreenHero,
+  IconButton,
+} from '../../../src/components/ui';
+import { EffortDots, ChecklistView, PhotoCapture } from '../../../src/components/chores';
+import { useChoreStore, useProfileStore, getDisplayStatus } from '../../../src/stores';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import type { ChoreStatus } from '../../../src/types';
 
@@ -187,9 +183,6 @@ export default function ChoreDetailScreen() {
   const [completionModalVisible, setCompletionModalVisible] = useState(false);
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
   const [rejectFeedback, setRejectFeedback] = useState('');
-  // Raw multiline input → register with the shared <KeyboardDoneBar> (the
-  // wrapper does this automatically; this one isn't the shared wrapper).
-  const rejectBarHandlers = useKeyboardDoneBarHandlers();
   // Tracks chore-instance IDs whose action is in flight. Same shape as
   // (admin)/approvals/index.tsx — rapid taps were previously letting the
   // user fire two completes/approves before the first resolved.
@@ -663,17 +656,15 @@ export default function ChoreDetailScreen() {
         <Text variant="body" style={styles.rejectLabelSpacing}>
           Feedback for the assignee:
         </Text>
-        <RNTextInput
+        <TextInput
+          bare
           style={styles.rejectInput}
           value={rejectFeedback}
           onChangeText={setRejectFeedback}
           placeholder="What needs to be fixed?"
-          placeholderTextColor={Colors.textTertiary}
           multiline
           numberOfLines={3}
           textAlignVertical="top"
-          onFocus={rejectBarHandlers.onFocus}
-          onBlur={rejectBarHandlers.onBlur}
         />
         <View style={styles.modalActions}>
           <Button

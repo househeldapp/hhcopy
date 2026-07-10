@@ -1,14 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  TextInput as RNTextInput,
-  StyleSheet,
-  StatusBar,
-  ViewStyle,
-} from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, StatusBar, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,7 +10,7 @@ import {
   Shadows,
   CHORE_ICON_CATEGORIES,
 } from '../../../../src/constants';
-import { useChoreStore, useProfileStore, useKeyboardDoneBarHandlers } from '../../../../src/stores';
+import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import { useUnsavedChangesGuard } from '../../../../src/hooks';
 import { apiErrorAlert } from '../../../../src/utils/apiErrorAlert';
 import { shuffleDifferent } from '../../../../src/utils/shuffle';
@@ -115,9 +106,6 @@ export default function EditChoreScreen() {
   // ---- Form state ----------------------------------------------------------
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  // Raw multiline/custom inputs register with the shared <KeyboardDoneBar>;
-  // the chore-name field uses the wrapper, which registers itself.
-  const rawBarHandlers = useKeyboardDoneBarHandlers();
   const [room, setRoom] = useState('');
   const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
@@ -536,17 +524,15 @@ export default function EditChoreScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Description</Text>
             <View style={styles.textAreaContainer}>
-              <RNTextInput
+              <TextInput
+                bare
                 style={styles.textArea}
                 value={description}
                 onChangeText={setDescription}
                 placeholder="Add steps or details..."
-                placeholderTextColor={Colors.textTertiary}
                 multiline
                 numberOfLines={3}
                 textAlignVertical="top"
-                onFocus={rawBarHandlers.onFocus}
-                onBlur={rawBarHandlers.onBlur}
               />
             </View>
           </View>
@@ -571,15 +557,13 @@ export default function EditChoreScreen() {
             </View>
             {room === 'Custom' && (
               <View style={styles.textInputContainer}>
-                <RNTextInput
+                <TextInput
+                  bare
                   style={styles.textInput}
                   placeholder="Enter custom room"
-                  placeholderTextColor={Colors.textTertiary}
                   value={customRoom}
                   onChangeText={setCustomRoom}
                   autoFocus={roomCustomFocus}
-                  onFocus={rawBarHandlers.onFocus}
-                  onBlur={rawBarHandlers.onBlur}
                 />
               </View>
             )}
@@ -607,15 +591,13 @@ export default function EditChoreScreen() {
             </View>
             {category === 'Custom' && (
               <View style={styles.textInputContainer}>
-                <RNTextInput
+                <TextInput
+                  bare
                   style={styles.textInput}
                   placeholder="Enter custom category"
-                  placeholderTextColor={Colors.textTertiary}
                   value={customCategory}
                   onChangeText={setCustomCategory}
                   autoFocus={categoryCustomFocus}
-                  onFocus={rawBarHandlers.onFocus}
-                  onBlur={rawBarHandlers.onBlur}
                 />
               </View>
             )}

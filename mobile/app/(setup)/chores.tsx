@@ -20,12 +20,12 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Href, useRouter } from 'expo-router';
 
 import { Colors, Spacing } from '../../src/constants';
-import { Button, ConfirmDialog, Text } from '../../src/components/ui';
+import { Button, ConfirmDialog, ScreenFooter, Text } from '../../src/components/ui';
 import {
   SetupChoreEditor,
   type SetupChoreDraft,
@@ -177,7 +177,7 @@ export default function SetupChores() {
   }, [router]);
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <SetupStepHeader step={2} onBack={() => router.back()} />
 
       <SetupTitleArea
@@ -210,7 +210,7 @@ export default function SetupChores() {
         />
       </ScrollView>
 
-      <View style={styles.cta}>
+      <ScreenFooter style={styles.cta}>
         <Text variant="caption" color={Colors.textSecondary} style={styles.summary}>
           {chores.length === 0
             ? 'Add at least 1 chore to continue'
@@ -222,7 +222,7 @@ export default function SetupChores() {
           onPress={handleContinue}
           disabled={chores.length === 0}
         />
-      </View>
+      </ScreenFooter>
 
       <SetupChoreEditor
         visible={editorVisible}
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
   },
   cta: {
     paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.md,
+    // paddingBottom owned by ScreenFooter (keyboard-aware inset)
     gap: Spacing.xs,
   },
   summary: {
