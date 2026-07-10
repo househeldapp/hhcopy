@@ -24,7 +24,7 @@ export default function SetupLayout() {
   }, [hydrate]);
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
       <Stack.Screen name="welcome" />
       <Stack.Screen name="intro" />
       <Stack.Screen name="members" />

@@ -286,7 +286,7 @@ export default function AdminLayout() {
           store says we're lapsed. Mounted above the Stack so it persists
           across admin screens. Kids don't pass through this layout. */}
       <SubscriptionLapsedBanner />
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="placeholder" />
         <Stack.Screen name="chores/index" />
