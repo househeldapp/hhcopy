@@ -104,7 +104,7 @@ function RootLayout() {
             replaced by the fallback if THEY throw too. wrapRoot on the
             default export adds telemetry around this whole tree. */}
           <ErrorBoundary>
-            <Stack screenOptions={{ headerShown: false }}>
+            <Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
               <Stack.Screen name="index" />
               <Stack.Screen name="(setup)" />
               <Stack.Screen name="(auth)" />
