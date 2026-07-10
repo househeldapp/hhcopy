@@ -122,6 +122,7 @@ export function mapApiHouseholdToHousehold(h: ApiHousehold): Household {
  * updated household for the store.
  */
 export async function updateHouseholdSettings(payload: {
+  name?: string;
   timezone?: string;
   daily_checkin_hour?: number;
 }): Promise<Household> {

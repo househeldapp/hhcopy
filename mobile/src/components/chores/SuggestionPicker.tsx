@@ -133,7 +133,11 @@ export const SuggestionPicker: React.FC<SuggestionPickerProps> = ({ onSelect }) 
                       accessibilityRole="button"
                     >
                       <View style={styles.templateLeft}>
-                        <Text variant="body">{tmpl.name}</Text>
+                        {/* Bryson QA #9: the preset's own icon leads the card */}
+                        <Text variant="body">{tmpl.icon}</Text>
+                        <Text variant="body" style={styles.templateName} numberOfLines={1}>
+                          {tmpl.name}
+                        </Text>
                       </View>
                       <View style={styles.templateRight}>
                         <EffortDots level={tmpl.suggestedEffort} size={6} />
@@ -198,7 +202,14 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },
-  templateLeft: { flex: 1, marginRight: Spacing.xs },
+  templateLeft: {
+    flex: 1,
+    marginRight: Spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  templateName: { flexShrink: 1 },
   templateRight: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -43,9 +43,10 @@ export function RewardVisual({
   return (
     <View style={[box, styles.fallback, { backgroundColor: containerBg }]}>
       {icon ? (
-        <Text style={{ fontSize: Math.round(size * 0.55), lineHeight: Math.round(size * 0.62) }}>
-          {icon}
-        </Text>
+        // Bryson QA #6: no explicit lineHeight — emoji glyphs draw above the
+        // font ascent, so a tight lineHeight clips their tops; the natural
+        // line box centered by the container keeps the glyph whole.
+        <Text style={[styles.emoji, { fontSize: Math.round(size * 0.55) }]}>{icon}</Text>
       ) : (
         <Ionicons name="gift" size={Math.round(size * 0.55)} color={Colors.primary} />
       )}
@@ -56,4 +57,5 @@ export function RewardVisual({
 const styles = StyleSheet.create({
   image: { backgroundColor: Colors.surfaceSecondary },
   fallback: { alignItems: 'center', justifyContent: 'center' },
+  emoji: { textAlign: 'center' },
 });

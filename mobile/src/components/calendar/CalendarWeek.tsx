@@ -210,7 +210,9 @@ const styles = StyleSheet.create({
   choreCardTime: {
     fontSize: 9,
     fontFamily: 'Nunito_400Regular',
-    color: Colors.textSecondary,
+    // Bryson QA #3: due-by time reads in the error red so overdue-risk
+    // stands out on the calendar cards specifically (not other surfaces).
+    color: Colors.error,
     lineHeight: 12,
     marginTop: 1,
   },

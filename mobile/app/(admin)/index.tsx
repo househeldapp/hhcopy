@@ -12,7 +12,17 @@ import {
   useAllowanceStore,
   useAuthStore,
 } from '../../src/stores';
-import { Button, ConfirmDialog, PinInput, ScreenHero, Text, Toast } from '../../src/components/ui';
+import {
+  Button,
+  ConfirmDialog,
+  IconButton,
+  Modal,
+  PinInput,
+  ScreenHero,
+  Text,
+  TextInput,
+  Toast,
+} from '../../src/components/ui';
 import * as auth from '../../src/services/auth';
 import { deleteAccount } from '../../src/services/compliance';
 import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
@@ -43,7 +53,7 @@ const ADMIN_SECTIONS: AdminSection[] = [
 
 export default function AdminHome() {
   const router = useRouter();
-  const { household, changeMasterPin, validateMasterPin } = useProfileStore();
+  const { household, setHousehold, changeMasterPin, validateMasterPin } = useProfileStore();
   const logout = useAuthStore(s => s.logout);
   const [changePinStep, setChangePinStep] = useState<'idle' | 'current' | 'new' | 'confirm'>(
     'idle'
@@ -56,6 +66,35 @@ export default function AdminHome() {
   const [deleteStep, setDeleteStep] = useState<'idle' | 'pin' | 'confirm'>('idle');
   const [deletePinError, setDeletePinError] = useState<string | undefined>(undefined);
   const [deleting, setDeleting] = useState(false);
+  // Bryson QA #5: rename the household from the dashboard header. Reuses the
+  // existing PATCH /household/ (name has always been a writable field there);
+  // admin-gated by virtue of living behind the (admin) PIN gate.
+  const [renameVisible, setRenameVisible] = useState(false);
+  const [renameValue, setRenameValue] = useState('');
+  const [renameSaving, setRenameSaving] = useState(false);
+
+  const openRename = () => {
+    setRenameValue(household?.name ?? '');
+    setRenameVisible(true);
+  };
+
+  const handleRenameSave = async () => {
+    const name = renameValue.trim();
+    if (!name || name === household?.name) {
+      setRenameVisible(false);
+      return;
+    }
+    setRenameSaving(true);
+    try {
+      const updated = await auth.updateHouseholdSettings({ name });
+      setHousehold(updated);
+      setRenameVisible(false);
+    } catch (err) {
+      apiErrorAlert(err, 'Could not rename household');
+    } finally {
+      setRenameSaving(false);
+    }
+  };
 
   const handleConfirmDeleteAccount = async () => {
     setDeleting(true);
@@ -121,6 +160,15 @@ export default function AdminHome() {
         title="Household Settings"
         subtitle={household?.name ?? 'My Household'}
         onBack={() => router.back()}
+        trailing={
+          <IconButton
+            icon="pencil"
+            size={40}
+            color={Colors.textSecondary}
+            onPress={openRename}
+            accessibilityLabel="Rename household"
+          />
+        }
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -340,6 +388,29 @@ export default function AdminHome() {
         onConfirm={handleConfirmDeleteAccount}
         onCancel={() => !deleting && setDeleteStep('idle')}
       />
+      <Modal
+        visible={renameVisible}
+        onClose={() => !renameSaving && setRenameVisible(false)}
+        title="Rename household"
+      >
+        <TextInput
+          label="Household name"
+          value={renameValue}
+          onChangeText={setRenameValue}
+          placeholder="e.g. The Johnson Family"
+          autoCapitalize="words"
+          maxLength={100}
+          onSubmitEditing={handleRenameSave}
+        />
+        <View style={styles.renameActions}>
+          <Button
+            title={renameSaving ? 'Saving…' : 'Save'}
+            fullWidth
+            disabled={renameSaving || renameValue.trim().length === 0}
+            onPress={handleRenameSave}
+          />
+        </View>
+      </Modal>
       <Toast
         message="Master PIN updated"
         type="success"
@@ -351,6 +422,9 @@ export default function AdminHome() {
 }
 
 const styles = StyleSheet.create({
+  renameActions: {
+    marginTop: Spacing.md,
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,

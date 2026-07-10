@@ -365,7 +365,9 @@ const styles = StyleSheet.create({
   },
   iconLarge: {
     fontSize: 64,
-    lineHeight: 77,
+    // Bryson QA #6: no explicit lineHeight — a tight line box clips emoji
+    // tops; the centered container owns vertical placement.
+    textAlign: 'center',
   },
   detailImage: {
     width: 160,

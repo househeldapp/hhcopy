@@ -413,7 +413,7 @@ export default function RequestsScreen() {
             ? `Cancel "${pendingCancel.what}" for ${pendingCancel.who}? They won't be rewarded.`
             : ''
         }
-        confirmLabel="Cancel"
+        confirmLabel="Remove"
         cancelLabel="Keep"
         destructive
         onConfirm={handleCancelConfirm}
