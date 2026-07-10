@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
-import { useChoreStore, useProfileStore } from '../../../src/stores';
+import { useChoreStore, useProfileStore, useKeyboardDoneBarHandlers } from '../../../src/stores';
 import { AssignmentGrid } from '../../../src/components/chores';
 import { ConfirmDialog, EmojiIcon, Toast } from '../../../src/components/ui';
 import { extractApiErrorMessage } from '../../../src/utils/apiErrorAlert';
@@ -82,6 +82,7 @@ export default function AssignChoresScreen() {
   const [sortBy, setSortBy] = useState<SortKey>('alpha');
   // Decision 5: client-side search over the active tab's chore list.
   const [searchQuery, setSearchQuery] = useState('');
+  const searchBarHandlers = useKeyboardDoneBarHandlers();
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
@@ -402,7 +403,8 @@ export default function AssignChoresScreen() {
           onChangeText={setSearchQuery}
           autoCapitalize="none"
           autoCorrect={false}
-          returnKeyType="done"
+          onFocus={searchBarHandlers.onFocus}
+          onBlur={searchBarHandlers.onBlur}
         />
         {searchQuery.length > 0 && (
           <Pressable

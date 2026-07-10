@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useId } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   ScrollView,
@@ -11,17 +11,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
-import {
-  Card,
-  Button,
-  KeyboardDoneAccessory,
-  Modal,
-  Text,
-  ScreenHero,
-  IconButton,
-} from '../../../src/components/ui';
+import { Card, Button, Modal, Text, ScreenHero, IconButton } from '../../../src/components/ui';
 import { EffortDots, ChecklistView, PhotoCapture } from '../../../src/components/chores';
-import { useChoreStore, useProfileStore, getDisplayStatus } from '../../../src/stores';
+import {
+  useChoreStore,
+  useProfileStore,
+  getDisplayStatus,
+  useKeyboardDoneBarHandlers,
+} from '../../../src/stores';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import type { ChoreStatus } from '../../../src/types';
 
@@ -190,10 +187,9 @@ export default function ChoreDetailScreen() {
   const [completionModalVisible, setCompletionModalVisible] = useState(false);
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
   const [rejectFeedback, setRejectFeedback] = useState('');
-  // The multiline reject input has no iOS Return "Done" key, so it pairs with
-  // its own per-instance native Done accessory (attaches to the keyboard even
-  // over the RNModal window; never a shared ID — RN #47865).
-  const rejectAccessoryId = useId();
+  // Raw multiline input → register with the shared <KeyboardDoneBar> (the
+  // wrapper does this automatically; this one isn't the shared wrapper).
+  const rejectBarHandlers = useKeyboardDoneBarHandlers();
   // Tracks chore-instance IDs whose action is in flight. Same shape as
   // (admin)/approvals/index.tsx — rapid taps were previously letting the
   // user fire two completes/approves before the first resolved.
@@ -676,9 +672,9 @@ export default function ChoreDetailScreen() {
           multiline
           numberOfLines={3}
           textAlignVertical="top"
-          inputAccessoryViewID={rejectAccessoryId}
+          onFocus={rejectBarHandlers.onFocus}
+          onBlur={rejectBarHandlers.onBlur}
         />
-        <KeyboardDoneAccessory nativeID={rejectAccessoryId} />
         <View style={styles.modalActions}>
           <Button
             title="Submit Rejection"

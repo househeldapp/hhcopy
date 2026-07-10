@@ -1,8 +1,9 @@
 /**
  * SearchBar — shared search-input row: leading search icon, the raw RN
- * TextInput, and a clear (×) button that appears once there's a query
- * (Componentize PR B). Single-line, so the keyboard's own return key is the
- * dismiss affordance (defaulted to "done" below) — no Done bar needed.
+ * TextInput (wired to the global KeyboardDoneBar via
+ * useKeyboardDoneBarHandlers, exactly as the three previous hand-rolled
+ * copies were), and a clear (×) button that appears once there's a query
+ * (Componentize PR B).
  *
  * The three original copies — (admin)/chores/index, (admin)/rewards/index,
  * (admin)/approvals/index — shared this structure and behavior verbatim but
@@ -27,6 +28,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 
 import { Colors } from '../../constants';
+import { useKeyboardDoneBarHandlers } from '../../stores/keyboardBarStore';
 
 interface SearchBarProps {
   value: string;
@@ -63,6 +65,7 @@ export function SearchBar({
   iconSize = 18,
   iconColor = Colors.textTertiary,
 }: SearchBarProps) {
+  const barHandlers = useKeyboardDoneBarHandlers();
   return (
     <View style={containerStyle}>
       <Ionicons name={iconName} size={iconSize} color={iconColor} />
@@ -74,7 +77,9 @@ export function SearchBar({
         onChangeText={onChangeText}
         autoCapitalize={autoCapitalize}
         autoCorrect={autoCorrect}
-        returnKeyType={returnKeyType ?? 'done'}
+        returnKeyType={returnKeyType}
+        onFocus={barHandlers.onFocus}
+        onBlur={barHandlers.onBlur}
       />
       {value.length > 0 && (
         <Pressable
