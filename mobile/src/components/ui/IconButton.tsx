@@ -9,6 +9,7 @@ interface IconButtonProps {
   size?: number;
   color?: string;
   backgroundColor?: string;
+  accessibilityLabel?: string;
 }
 
 export const IconButton: React.FC<IconButtonProps> = ({
@@ -17,6 +18,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
   size = 44,
   color = Colors.textSecondary,
   backgroundColor,
+  accessibilityLabel,
 }) => {
   const iconSize = Math.round(size * 0.5);
 
@@ -35,6 +37,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
       style={({ pressed }) => [containerStyle, pressed && styles.pressed]}
       hitSlop={4}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
     >
       <Ionicons name={icon} size={iconSize} color={color} />
     </Pressable>
