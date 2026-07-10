@@ -1,6 +1,7 @@
 import React from 'react';
 import { Modal as RNModal, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { KeyboardDoneBar } from './KeyboardDoneBar';
 
 interface PortalSafeModalProps {
   visible: boolean;
@@ -55,7 +56,13 @@ export const PortalSafeModal: React.FC<PortalSafeModalProps> = ({
       animationType={animationType}
       onRequestClose={onRequestClose}
     >
-      <SafeAreaProvider>{children}</SafeAreaProvider>
+      <SafeAreaProvider>
+        {children}
+        {/* Modal inputs need their own bar — a root-level one can't layer
+            over this native modal window. Renders only while a text field
+            inside the modal is focused. */}
+        <KeyboardDoneBar />
+      </SafeAreaProvider>
     </RNModal>
   );
 };

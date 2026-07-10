@@ -10,6 +10,7 @@ import { FeedbackButton } from '../src/components/FeedbackButton';
 import { AdminPinPrompt } from '../src/components/AdminPinPrompt';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { GlobalToast } from '../src/components/GlobalToast';
+import { KeyboardDoneBar } from '../src/components/ui';
 import { useAuthStore } from '../src/stores';
 import { initTelemetry, wrapRoot } from '../src/services/telemetry';
 import {
@@ -118,6 +119,11 @@ function RootLayout() {
               local <Toast> would unmount before being seen. */}
             <GlobalToast />
             <FeedbackButton />
+            {/* Shared keyboard-dismiss bar for text fields on screens.
+                PortalSafeModal mounts its own for modal inputs (a root bar
+                can't layer over a native modal window). iOS-only; renders
+                only while a text field is focused. */}
+            <KeyboardDoneBar />
           </ErrorBoundary>
         </StripeProviderWrapper>
       </SafeAreaProvider>
