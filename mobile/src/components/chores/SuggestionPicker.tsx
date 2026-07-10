@@ -11,6 +11,9 @@ interface SuggestionPickerProps {
   onSelect: (template: {
     name: string;
     icon: string;
+    // Bryson #4: the preset's authored description — previously dropped on
+    // this path (the setup wizard always copied it).
+    description: string;
     effort: 1 | 2 | 3;
     points: number;
     room: string;
@@ -31,11 +34,14 @@ interface SuggestionPickerProps {
     // Create-Chore form seeds Rotate for the flagged presets.
     defaultAssignmentMode?: ChoreTemplate['defaultAssignmentMode'];
   }) => void;
+  // Bryson #4: "Blank Template" means start fresh — the host clears its
+  // description (a leftover from a prior pick shouldn't survive).
+  onBlank?: () => void;
 }
 
 const TEMPLATE_CATEGORIES = Object.keys(choreTemplates);
 
-export const SuggestionPicker: React.FC<SuggestionPickerProps> = ({ onSelect }) => {
+export const SuggestionPicker: React.FC<SuggestionPickerProps> = ({ onSelect, onBlank }) => {
   const [visible, setVisible] = useState(false);
   // Default every category to expanded so users see the actual templates
   // when the modal opens, not just collapsed category headers.
@@ -51,6 +57,7 @@ export const SuggestionPicker: React.FC<SuggestionPickerProps> = ({ onSelect }) 
     onSelect({
       name: template.name,
       icon: template.icon,
+      description: template.description,
       effort: template.suggestedEffort,
       points: template.suggestedPoints,
       room: template.room,
@@ -67,7 +74,10 @@ export const SuggestionPicker: React.FC<SuggestionPickerProps> = ({ onSelect }) 
     setVisible(false);
   };
 
-  const handleBlankTemplate = () => setVisible(false);
+  const handleBlankTemplate = () => {
+    onBlank?.();
+    setVisible(false);
+  };
 
   return (
     <View>
