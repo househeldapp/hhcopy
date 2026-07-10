@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useId } from 'react';
 import {
   View,
   Text,
@@ -19,7 +19,7 @@ import {
   Shadows,
   CHORE_ICON_CATEGORIES,
 } from '../../../../src/constants';
-import { useChoreStore, useProfileStore, useKeyboardDoneBarHandlers } from '../../../../src/stores';
+import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import { useUnsavedChangesGuard } from '../../../../src/hooks';
 import { apiErrorAlert } from '../../../../src/utils/apiErrorAlert';
 import { shuffleDifferent } from '../../../../src/utils/shuffle';
@@ -36,6 +36,7 @@ import {
   Button,
   ConfirmDialog,
   EmojiPicker,
+  KeyboardDoneAccessory,
   PointStepper,
   TextInput,
   Toast,
@@ -115,9 +116,10 @@ export default function EditChoreScreen() {
   // ---- Form state ----------------------------------------------------------
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  // Raw multiline/custom inputs register with the shared <KeyboardDoneBar>;
-  // the chore-name field uses the wrapper, which registers itself.
-  const rawBarHandlers = useKeyboardDoneBarHandlers();
+  // The multiline description has no iOS Return "Done" key, so it pairs with
+  // its own per-instance native Done accessory (never a shared ID — RN #47865).
+  // The single-line custom fields dismiss via their "done" return key.
+  const descriptionAccessoryId = useId();
   const [room, setRoom] = useState('');
   const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
@@ -545,9 +547,9 @@ export default function EditChoreScreen() {
                 multiline
                 numberOfLines={3}
                 textAlignVertical="top"
-                onFocus={rawBarHandlers.onFocus}
-                onBlur={rawBarHandlers.onBlur}
+                inputAccessoryViewID={descriptionAccessoryId}
               />
+              <KeyboardDoneAccessory nativeID={descriptionAccessoryId} />
             </View>
           </View>
 
@@ -578,8 +580,7 @@ export default function EditChoreScreen() {
                   value={customRoom}
                   onChangeText={setCustomRoom}
                   autoFocus={roomCustomFocus}
-                  onFocus={rawBarHandlers.onFocus}
-                  onBlur={rawBarHandlers.onBlur}
+                  returnKeyType="done"
                 />
               </View>
             )}
@@ -614,8 +615,7 @@ export default function EditChoreScreen() {
                   value={customCategory}
                   onChangeText={setCustomCategory}
                   autoFocus={categoryCustomFocus}
-                  onFocus={rawBarHandlers.onFocus}
-                  onBlur={rawBarHandlers.onBlur}
+                  returnKeyType="done"
                 />
               </View>
             )}

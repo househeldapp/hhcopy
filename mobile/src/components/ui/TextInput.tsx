@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import {
   View,
   TextInput as RNTextInput,
@@ -10,11 +10,13 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
-import { useKeyboardDoneBarHandlers } from '../../stores/keyboardBarStore';
+import { KeyboardDoneAccessory } from './KeyboardDoneAccessory';
 
-// Numeric keypads have no Return "Done" and keep their own native accessory
-// (PointStepper etc.), so text fields drive the shared <KeyboardDoneBar> and
-// numeric ones opt out — the two never coexist.
+// Multiline and numeric keyboards have no Return "Done" key on iOS, so those
+// inputs mint their own per-instance InputAccessoryView Done bar below —
+// OS-attached, so it rides the keyboard animation with no gap. Single-line
+// text fields already get a "Done" return key (see returnKeyType default)
+// and need no bar: exactly one Done affordance per field, always attached.
 const NUMERIC_KEYBOARDS = ['numeric', 'number-pad', 'decimal-pad', 'phone-pad'];
 
 interface TextInputProps {
@@ -28,16 +30,15 @@ interface TextInputProps {
   multiline?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   maxLength?: number;
-  // iOS-only — pairs the input with a sibling <KeyboardDoneAccessory>
-  // sharing the same nativeID so numeric keyboards get a Done button.
+  // iOS-only — pairs the input with a caller-rendered <KeyboardDoneAccessory>
+  // of the same nativeID. When omitted, multiline/numeric inputs mint their
+  // own per-instance accessory automatically.
   inputAccessoryViewID?: string;
   // QA-1 item 9: default single-line inputs to a "Done" return key so the
   // keyboard dismisses cleanly on submit. Multiline inputs keep the
   // platform default newline behavior so users can format descriptions.
   returnKeyType?: ReturnKeyTypeOptions;
   onSubmitEditing?: () => void;
-  // Passthrough so callers can drive a focus-scoped <KeyboardDoneBar> for
-  // multiline inputs (which have no iOS Return "Done" key).
   onFocus?: () => void;
   onBlur?: () => void;
 }
@@ -65,19 +66,15 @@ export const TextInput: React.FC<TextInputProps> = ({
     setIsPasswordVisible(prev => !prev);
   };
 
-  // Text inputs drive the shared <KeyboardDoneBar>; numeric ones (and inputs
-  // that already supply their own native accessory) opt out. Composed with
-  // any caller-supplied onFocus/onBlur below.
-  const drivesBar = !inputAccessoryViewID && !NUMERIC_KEYBOARDS.includes(keyboardType ?? 'default');
-  const barHandlers = useKeyboardDoneBarHandlers(drivesBar);
-  const handleFocus = () => {
-    barHandlers.onFocus();
-    onFocus?.();
-  };
-  const handleBlur = () => {
-    barHandlers.onBlur();
-    onBlur?.();
-  };
+  // Inputs whose keyboard lacks a Return "Done" key (multiline text, numeric
+  // keypads) get their own native Done accessory, one per instance via
+  // useId() — never shared, so the RN ≥0.76 shared-ID focus-move regression
+  // (facebook/react-native#47865) cannot apply. Callers that supply their own
+  // inputAccessoryViewID keep it.
+  const ownAccessoryId = useId();
+  const needsDoneAccessory =
+    !inputAccessoryViewID && (multiline || NUMERIC_KEYBOARDS.includes(keyboardType ?? 'default'));
+  const accessoryId = inputAccessoryViewID ?? (needsDoneAccessory ? ownAccessoryId : undefined);
 
   return (
     <View style={styles.container}>
@@ -102,11 +99,11 @@ export const TextInput: React.FC<TextInputProps> = ({
           multiline={multiline}
           numberOfLines={multiline ? 3 : 1}
           textAlignVertical={multiline ? 'top' : 'center'}
-          inputAccessoryViewID={inputAccessoryViewID}
+          inputAccessoryViewID={accessoryId}
           returnKeyType={returnKeyType ?? (multiline ? 'default' : 'done')}
           onSubmitEditing={onSubmitEditing}
-          onFocus={handleFocus}
-          onBlur={handleBlur}
+          onFocus={onFocus}
+          onBlur={onBlur}
         />
         {secureTextEntry ? (
           <Pressable onPress={togglePasswordVisibility} style={styles.eyeButton} hitSlop={8}>
@@ -119,6 +116,7 @@ export const TextInput: React.FC<TextInputProps> = ({
         ) : null}
       </View>
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {needsDoneAccessory ? <KeyboardDoneAccessory nativeID={ownAccessoryId} /> : null}
     </View>
   );
 };

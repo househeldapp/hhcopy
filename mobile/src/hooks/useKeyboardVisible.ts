@@ -6,8 +6,8 @@
  * drops its home-indicator inset while the keyboard is up (#457 removed the
  * screen-local keyboardOpen flag together with the retired listener Done
  * bar, which regressed that padding to unconditional). Deliberately NOT a
- * dismiss affordance: Done bars are the per-instance native accessories and
- * the shared <KeyboardDoneBar>; this hook only reports visibility.
+ * dismiss affordance: Done bars are the per-instance native accessories;
+ * this hook only reports visibility.
  */
 import { useEffect, useState } from 'react';
 import { Keyboard } from 'react-native';
