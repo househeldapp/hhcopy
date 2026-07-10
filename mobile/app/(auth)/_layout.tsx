@@ -6,7 +6,7 @@ import { Stack } from 'expo-router';
 // login is the only signup-flow entry point that survives here.
 export default function AuthLayout() {
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
       <Stack.Screen name="login" />
       <Stack.Screen name="create-profile" />
       <Stack.Screen name="direct-notice" />
