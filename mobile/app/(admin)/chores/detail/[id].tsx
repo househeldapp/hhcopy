@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useId } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -19,7 +19,7 @@ import {
   Shadows,
   CHORE_ICON_CATEGORIES,
 } from '../../../../src/constants';
-import { useChoreStore, useProfileStore } from '../../../../src/stores';
+import { useChoreStore, useProfileStore, useKeyboardDoneBarHandlers } from '../../../../src/stores';
 import {
   EffortDots,
   RecurrenceConfig,
@@ -30,7 +30,6 @@ import {
   Avatar,
   Button,
   ConfirmDialog,
-  KeyboardDoneAccessory,
   Modal,
   PointStepper,
   Toast,
@@ -189,10 +188,9 @@ export default function ChoreDetailEditScreen() {
   // -- Form state -----------------------------------------------------------
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  // The multiline description has no iOS Return "Done" key, so it pairs with
-  // its own per-instance native Done accessory (never a shared ID — RN #47865).
-  // The single-line raw fields dismiss via their "done" return key.
-  const descriptionAccessoryId = useId();
+  // Legacy raw inputs on this accordion screen register with the shared
+  // <KeyboardDoneBar> via this hook.
+  const rawBarHandlers = useKeyboardDoneBarHandlers();
   const [room, setRoom] = useState('');
   const [customRoom, setCustomRoom] = useState('');
   const [category, setCategory] = useState('');
@@ -458,7 +456,8 @@ export default function ChoreDetailEditScreen() {
             onChangeText={setName}
             placeholder="Chore name"
             placeholderTextColor={Colors.textTertiary}
-            returnKeyType="done"
+            onFocus={rawBarHandlers.onFocus}
+            onBlur={rawBarHandlers.onBlur}
           />
 
           <Text style={styles.fieldLabel}>Icon</Text>
@@ -492,9 +491,9 @@ export default function ChoreDetailEditScreen() {
             multiline
             numberOfLines={3}
             textAlignVertical="top"
-            inputAccessoryViewID={descriptionAccessoryId}
+            onFocus={rawBarHandlers.onFocus}
+            onBlur={rawBarHandlers.onBlur}
           />
-          <KeyboardDoneAccessory nativeID={descriptionAccessoryId} />
 
           <Text style={styles.fieldLabel}>Room</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -523,7 +522,8 @@ export default function ChoreDetailEditScreen() {
                 value={customRoom}
                 onChangeText={setCustomRoom}
                 autoFocus={roomCustomFocus}
-                returnKeyType="done"
+                onFocus={rawBarHandlers.onFocus}
+                onBlur={rawBarHandlers.onBlur}
               />
             </View>
           )}
@@ -557,7 +557,8 @@ export default function ChoreDetailEditScreen() {
                 value={customCategory}
                 onChangeText={setCustomCategory}
                 autoFocus={categoryCustomFocus}
-                returnKeyType="done"
+                onFocus={rawBarHandlers.onFocus}
+                onBlur={rawBarHandlers.onBlur}
               />
             </View>
           )}

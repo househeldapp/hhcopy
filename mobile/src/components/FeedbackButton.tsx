@@ -1,12 +1,12 @@
-import React, { useId, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Pressable, TextInput, StyleSheet, ActivityIndicator, Platform } from 'react-native';
 import { usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius, Shadows } from '../constants';
-import { Button, KeyboardDoneAccessory, Modal, Text } from './ui';
+import { Button, Modal, Text } from './ui';
 import { feedback } from '../services';
-import { useAuthStore } from '../stores';
+import { useAuthStore, useKeyboardDoneBarHandlers } from '../stores';
 
 type State = 'idle' | 'submitting' | 'success' | 'error';
 
@@ -29,10 +29,7 @@ export function FeedbackButton() {
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState('');
   const [state, setState] = useState<State>('idle');
-  // The multiline textarea has no iOS Return "Done" key, so it pairs with its
-  // own per-instance native Done accessory (attaches to the keyboard even
-  // over the RNModal window; never a shared ID — RN #47865).
-  const textareaAccessoryId = useId();
+  const barHandlers = useKeyboardDoneBarHandlers();
   const [error, setError] = useState<string | null>(null);
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
@@ -128,12 +125,13 @@ export function FeedbackButton() {
               placeholderTextColor={Colors.textTertiary}
               multiline
               numberOfLines={5}
+              returnKeyType="done"
               style={styles.textarea}
               editable={state !== 'submitting'}
-              inputAccessoryViewID={textareaAccessoryId}
+              onFocus={barHandlers.onFocus}
+              onBlur={barHandlers.onBlur}
               autoFocus
             />
-            <KeyboardDoneAccessory nativeID={textareaAccessoryId} />
             <Text variant="caption" color={Colors.textTertiary}>
               Sending from:{' '}
               <Text variant="caption" weight="medium" color={Colors.textSecondary}>
