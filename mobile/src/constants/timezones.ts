@@ -15,6 +15,8 @@ export interface TimezoneOption {
 }
 
 export const TIMEZONE_OPTIONS: TimezoneOption[] = [
+  // Bryson batch-2 #6: UTC leads the list, relabeled per his copy.
+  { label: 'UTC (Auto-Detect)', value: 'UTC' },
   { label: 'Eastern (US)', value: 'America/New_York' },
   { label: 'Central (US)', value: 'America/Chicago' },
   { label: 'Mountain (US)', value: 'America/Denver' },
@@ -32,7 +34,6 @@ export const TIMEZONE_OPTIONS: TimezoneOption[] = [
   { label: 'Japan', value: 'Asia/Tokyo' },
   { label: 'Australia (Sydney)', value: 'Australia/Sydney' },
   { label: 'New Zealand', value: 'Pacific/Auckland' },
-  { label: 'UTC', value: 'UTC' },
 ];
 
 /** Friendly label for an IANA zone — falls back to the raw zone string. */
