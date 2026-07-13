@@ -469,6 +469,8 @@ class ProfileViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def verify_pin(self, request: Request, pk=None) -> Response:
+        from .admin_token import issue_admin_token
+
         profile = self.get_object()
         household = profile.household
         _enforce_pin_lockout(household)
@@ -480,12 +482,37 @@ class ProfileViewSet(viewsets.ModelViewSet):
         # failed profile-verify counts toward the SAME household lockout as
         # the master-PIN endpoint (S1b) — otherwise this is a brute-force
         # bypass of the master-PIN lock.
-        valid = profile.check_pin(pin) or household.check_master_pin(pin)
-        if valid:
-            household.register_pin_success()
-        else:
+        #
+        # check_pin() returns True for a PINLESS profile (no gate to pass),
+        # so `valid` must distinguish the three ways it can be true:
+        # a real personal-PIN match, the pinless pass-through, or the
+        # master override. Only the first and last are *proven credentials*.
+        personal_ok = profile.has_pin_set and profile.check_pin(pin)
+        master_ok = False if personal_ok else household.check_master_pin(pin)
+        valid = personal_ok or (not profile.has_pin_set) or master_ok
+        if not valid:
             household.register_pin_failure()
-        return Response({"valid": valid})
+            return Response({"valid": False})
+        household.register_pin_success()
+        payload: dict[str, object] = {"valid": True}
+        # Bryson #7 — a proven ADMIN credential at a profile gate also mints
+        # the admin context token, reusing VerifyMasterPinView's discipline:
+        # _enforce_pin_lockout ran first, the shared S1b household counter
+        # was fed above, and issue_admin_token binds the token to owner_id +
+        # the current admin_token_version (so a master-PIN change/recovery
+        # atv bump still revokes it). Every condition is server-derived:
+        #   * admin-in-own-household: get_object() -> get_queryset() scopes
+        #     to household__owner=request.user, and the role comes from the
+        #     profile ROW — the client's activeProfile is never consulted;
+        #   * proven credential only: the pinless pass-through (valid but
+        #     nothing proven) must NEVER mint, or any JWT holder could
+        #     elevate by posting garbage at a pinless admin profile.
+        # A member/child profile never mints, whichever PIN matched.
+        if profile.is_admin and (personal_ok or master_ok):
+            admin_token, expires_at = issue_admin_token(household)
+            payload["admin_token"] = admin_token
+            payload["admin_token_expires_at"] = expires_at.isoformat()
+        return Response(payload)
 
 
 class ResetDemoView(APIView):

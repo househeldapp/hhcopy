@@ -179,6 +179,10 @@ export default function ProfileSelect() {
   const [newPinValue, setNewPinValue] = useState('');
   const [showConfirmNewPin, setShowConfirmNewPin] = useState(false);
   const [confirmPinError, setConfirmPinError] = useState<string | undefined>(undefined);
+  // Bryson #7: forced personal-PIN creation for a pinless admin. While true
+  // the PIN modal is not cancellable — the PIN is mandatory, so there is no
+  // skip path; the parent enters only after the PIN lands server-side.
+  const [mandatoryCreate, setMandatoryCreate] = useState(false);
   const [addUserGateVisible, setAddUserGateVisible] = useState(false);
   const [signOutVisible, setSignOutVisible] = useState(false);
   const pinErrorCounter = useRef(0);
@@ -211,6 +215,7 @@ export default function ProfileSelect() {
       setPinProfile(null);
       setPinError(undefined);
       setShowForgotPin(false);
+      setMandatoryCreate(false);
 
       if (shouldShowNotificationPrompt(profile)) {
         setShowNotificationPrompt(true);
@@ -243,6 +248,23 @@ export default function ProfileSelect() {
           child_names: profile.name,
         }).toString();
         router.push(`/(auth)/direct-notice?${query}` as Href);
+        return;
+      }
+      // Bryson #7: a personal PIN is mandatory for every parent. Absence of
+      // a PIN on an admin IS the "hasn't created it yet" signal (no flag
+      // needed — there is no opted-out state once the PIN is mandatory), so
+      // a pinless admin is routed into forced creation BEFORE entry. Existing
+      // pinless admins hit this on their next profile-select tap.
+      if (profile.role === 'admin' && !profile.hasPinSet) {
+        setPinProfile(profile);
+        setMandatoryCreate(true);
+        setShowSetNewPin(true);
+        setShowConfirmNewPin(false);
+        setNewPinValue('');
+        setConfirmPinError(undefined);
+        setPinError(undefined);
+        setShowForgotPin(false);
+        setShowPinModal(true);
         return;
       }
       if (profile.hasPinSet) {
@@ -279,12 +301,35 @@ export default function ProfileSelect() {
       }
       if (valid) {
         enterProfile(pinProfile);
-      } else {
-        pinErrorCounter.current += 1;
-        setPinError('Incorrect PIN');
+        return;
       }
+      // Bryson #7 (additive): the signed-in admin's PERSONAL PIN is accepted
+      // at every PIN gate. Try it only after the target/master check failed,
+      // and only when someone is actually signed in as an admin with a PIN.
+      // Same S1b discipline as above: lockout surfaces its wait and never
+      // falls back; profile-select has no local fallback at all.
+      const active = profileStore.activeProfile;
+      if (active && active.role === 'admin' && active.hasPinSet && active.id !== pinProfile.id) {
+        let adminOk = false;
+        try {
+          adminOk = await auth.verifyProfilePin(active.id, pin);
+        } catch (e) {
+          if (e instanceof PinLockoutError) {
+            pinErrorCounter.current += 1;
+            setPinError(formatLockoutMessage(e.retryAfterSeconds));
+            return;
+          }
+          adminOk = false;
+        }
+        if (adminOk) {
+          enterProfile(pinProfile);
+          return;
+        }
+      }
+      pinErrorCounter.current += 1;
+      setPinError('Incorrect PIN');
     },
-    [pinProfile, enterProfile]
+    [pinProfile, enterProfile, profileStore]
   );
 
   const handleForgotPin = useCallback(() => {
@@ -371,6 +416,7 @@ export default function ProfileSelect() {
     setShowConfirmNewPin(false);
     setNewPinValue('');
     setConfirmPinError(undefined);
+    setMandatoryCreate(false);
   }, []);
 
   const handleEnableNotifications = useCallback(() => {
@@ -522,7 +568,12 @@ export default function ProfileSelect() {
       />
 
       {/* PIN Entry Modal */}
-      <PortalSafeModal visible={showPinModal} animationType="fade" onRequestClose={handleCancelPin}>
+      <PortalSafeModal
+        visible={showPinModal}
+        animationType="fade"
+        // Mandatory personal-PIN creation cannot be dismissed (no skip path).
+        onRequestClose={mandatoryCreate ? () => undefined : handleCancelPin}
+      >
         <View style={styles.pinOverlay}>
           <View style={styles.pinCard}>
             {pinProfile && (
@@ -541,12 +592,22 @@ export default function ProfileSelect() {
             <Text variant="h4" color={Colors.textSecondary} style={styles.pinHeadingSpacing}>
               {showSetNewPin
                 ? showConfirmNewPin
-                  ? 'Confirm Your New PIN'
-                  : 'Set Your New PIN'
+                  ? mandatoryCreate
+                    ? 'Confirm Your Personal PIN'
+                    : 'Confirm Your New PIN'
+                  : mandatoryCreate
+                    ? 'Create Your Personal PIN'
+                    : 'Set Your New PIN'
                 : showForgotPin
                   ? 'Enter Household Master PIN'
                   : 'Enter PIN'}
             </Text>
+            {mandatoryCreate && (
+              <Text variant="bodySmall" color={Colors.textSecondary} style={styles.pinSubcopy}>
+                Every parent needs a personal PIN — this is your own PIN, different from your
+                household master PIN.
+              </Text>
+            )}
             {showSetNewPin ? (
               <PinInput
                 key={`newpin-${pinErrorCounter.current}-${showConfirmNewPin ? 'confirm' : 'set'}`}
@@ -586,9 +647,11 @@ export default function ProfileSelect() {
                   </Text>
                 </Pressable>
               )}
-              <View style={styles.pinCancelWrap}>
-                <Button title="Cancel" variant="ghost" fullWidth onPress={handleCancelPin} />
-              </View>
+              {!mandatoryCreate && (
+                <View style={styles.pinCancelWrap}>
+                  <Button title="Cancel" variant="ghost" fullWidth onPress={handleCancelPin} />
+                </View>
+              )}
             </View>
           </View>
         </View>
@@ -629,6 +692,11 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
   },
   pinHeadingSpacing: {
+    marginBottom: Spacing.md,
+  },
+  pinSubcopy: {
+    textAlign: 'center',
+    marginTop: -Spacing.xs,
     marginBottom: Spacing.md,
   },
   pinLinks: {
