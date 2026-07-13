@@ -81,10 +81,6 @@ interface SetupChoreEditorProps {
   onSave: (chore: SetupChoreDraft) => void;
   onDelete?: () => void;
   onClose: () => void;
-  // Bryson UR #13: blank "create your own" mode shows a "Start from
-  // suggestion" button at the top; the parent closes the editor back to
-  // the suggestions grid so the user can grab a preset instead.
-  onStartFromSuggestion?: () => void;
   // Bryson UR #12: seed the assignment mode when opening a preset that has
   // no assignments yet (flagged presets default to Rotate). Re-edits still
   // derive the mode from the stored rotation_order values.
@@ -165,7 +161,6 @@ export function SetupChoreEditor({
   onSave,
   onDelete,
   onClose,
-  onStartFromSuggestion,
   initialRotationMode,
 }: SetupChoreEditorProps) {
   // ---- Form state (mirrors create.tsx) ------------------------------------
@@ -487,22 +482,6 @@ export function SetupChoreEditor({
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
-              {/* Bryson UR #13: top-of-form escape hatch for the blank
-                  create-your-own flow — jump back to the preset suggestions. */}
-              {!initial && onStartFromSuggestion ? (
-                <Pressable
-                  onPress={onStartFromSuggestion}
-                  style={styles.startFromSuggestion}
-                  accessibilityRole="button"
-                  accessibilityLabel="Start from suggestion"
-                >
-                  <Ionicons name="bulb-outline" size={18} color={Colors.primary} />
-                  <Text variant="body" weight="semiBold" color={Colors.primary}>
-                    Start from suggestion
-                  </Text>
-                </Pressable>
-              ) : null}
-
               {/* ---- Section 1: Name & Description ---- */}
               <View style={styles.formSection}>
                 <Text variant="h3" style={styles.sectionTitle}>
@@ -1039,19 +1018,6 @@ const styles = StyleSheet.create({
   body: {
     padding: Spacing.md,
     gap: Spacing.sm,
-  },
-
-  // -- Start from suggestion (Bryson UR #13) ---------------------------------
-  startFromSuggestion: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.xs,
-    minHeight: 44,
-    borderRadius: BorderRadius.md,
-    borderWidth: 1.5,
-    borderColor: Colors.primary,
-    borderStyle: 'dashed',
   },
 
   // -- Section card (mirrors create.tsx formSection) ------------------------
