@@ -187,6 +187,62 @@ class ProfileDeletionView(APIView):
         return Response(DataDeletionRequestSerializer(req).data)
 
 
+class ConsentWithdrawalView(APIView):
+    """Parent-initiated COPPA consent withdrawal — DELETE semantics.
+
+    The consent email promises "withdrawing consent removes the child's
+    profile", so withdrawal IS deletion: this view records the withdrawal
+    (the CONSENT_WITHDRAWN audit action finally gets its writer) and then
+    delegates to the already-verified ``delete_profile_data`` pipeline —
+    ownership + last-admin guards, S3 photo sweep, hard cascade, deletion
+    evidence. No second deletion implementation.
+
+    Order inside one transaction: flip ``coppa_consent_given`` False (the
+    compliance pre_save signal clears the consent date), write the
+    CONSENT_WITHDRAWN audit, then delete. If the deletion service refuses
+    (e.g. last-admin guard), the whole transaction rolls back — we never
+    record a withdrawal whose promised deletion didn't happen.
+
+    Re-adding the same child later re-grants consent via household
+    inheritance (household.coppa_consent_at stays set) — locked product
+    decision: the withdrawing and re-adding actor is the same verified
+    parent, no fresh VPC required.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request, profile_id) -> Response:
+        from django.db import transaction
+
+        profile = _profile_in_household(request, profile_id)
+        try:
+            with transaction.atomic():
+                if profile.coppa_consent_given:
+                    profile.coppa_consent_given = False
+                    # pre_save signal clears coppa_consent_date; persist both.
+                    profile.save(update_fields=["coppa_consent_given", "coppa_consent_date"])
+                log_audit(
+                    action=ConsentAuditEntry.Action.CONSENT_WITHDRAWN,
+                    actor=request.user,
+                    subject_profile=profile,
+                    scope={
+                        "profile_id": str(profile.id),
+                        "withdrawal_semantics": "delete",
+                    },
+                    ip=_ip(request),
+                    user_agent=_ua(request),
+                )
+                req = delete_profile_data(
+                    actor=request.user,
+                    subject_profile=profile,
+                    ip=_ip(request),
+                    user_agent=_ua(request),
+                )
+        except VPCError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(DataDeletionRequestSerializer(req).data)
+
+
 class AccountDeletionView(APIView):
     """Parent-initiated full account/household deletion (COPPA sweep #2).
 

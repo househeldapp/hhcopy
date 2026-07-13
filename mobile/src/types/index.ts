@@ -24,6 +24,7 @@ export interface Profile {
   earnedToday: number;
   isActive: boolean;
   coppaConsentGiven: boolean;
+  coppaConsentDate?: string | null;
   coppaVerificationMethod?: CoppaVerificationMethod;
   consentThirdPartyDisclosure?: boolean;
   notificationsEnabled: boolean;
