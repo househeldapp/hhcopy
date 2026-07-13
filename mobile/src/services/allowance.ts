@@ -182,16 +182,23 @@ export async function declinePayment(id: string): Promise<AllowancePayment> {
  * id per submission — the backend derives a per-user idempotency key from it, so
  * a double-tap of the same submission credits once; a fresh submission (new
  * batchId) is a new payout.
+ *
+ * Bryson #7: `skipNext` = pay-early-AND-skip — the server also skips the
+ * upcoming scheduled payment (advances next_payment_date past the current
+ * period) so the early amounts don't double up. Rejected server-side for
+ * CUSTOM periods; the screen hides the option there.
  */
 export async function payNow(
   batchId: string,
   payments: { profileId: string; amount: number }[],
-  processorProfileId?: string
+  processorProfileId?: string,
+  skipNext?: boolean
 ): Promise<AllowancePayment[]> {
   const resp = await api.post<ApiPayment[]>('/allowance/payments/pay-now/', {
     batch_id: batchId,
     processor_profile_id: processorProfileId,
     payments: payments.map(p => ({ profile_id: p.profileId, amount: p.amount })),
+    skip_next: skipNext ?? false,
   });
   return resp.data.map(mapApiPayment);
 }

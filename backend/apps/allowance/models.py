@@ -41,6 +41,15 @@ class AllowanceConfig(models.Model):
     auto_payout = models.BooleanField(default=False)
     per_user_amounts = models.JSONField(default=dict, blank=True)
     last_payment_date = models.DateTimeField(null=True, blank=True)
+    # Bryson #7 "skip next payment": there is no stored next-payment pointer
+    # (the next date is computed on the fly), so this field records a skip —
+    # the end of the period containing the skipped payment date.
+    # compute_next_payment_date treats it as a floor: the next returned date
+    # is strictly after it, landing in the following period. Stale (past)
+    # values are ignored, never consumed forever. Set only by pay-now with
+    # skip_next=true; WEEKLY/MONTHLY/DAILY only (CUSTOM has no clean period
+    # boundary and is gated out).
+    skip_next_until = models.DateField(null=True, blank=True)
 
     class Meta:
         db_table = "allowance_configs"

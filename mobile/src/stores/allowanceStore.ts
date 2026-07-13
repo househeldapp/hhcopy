@@ -26,7 +26,12 @@ interface AllowanceState {
   updateConfig: (config: AllowanceConfig) => Promise<void>;
   payUser: (paymentId: string) => Promise<void>;
   declineUser: (paymentId: string) => Promise<void>;
-  payNow: (payments: { profileId: string; amount: number }[]) => Promise<void>;
+  // Bryson #7: options.skipNext = pay-early-AND-skip the upcoming scheduled
+  // payment (weekly/monthly/daily only — the screen hides it for custom).
+  payNow: (
+    payments: { profileId: string; amount: number }[],
+    options?: { skipNext?: boolean }
+  ) => Promise<void>;
   adjustPoints: (
     profileId: string,
     profileName: string,
@@ -126,14 +131,15 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
     }));
   },
 
-  payNow: async payments => {
+  payNow: async (payments, options) => {
     // One batch id per submission; the backend derives a per-user idempotency
     // key from it so an in-flight retry credits once. The screen guards against
     // a deliberate double-tap with a submitting flag. After payout, reload so
-    // last/next payment dates + balances reflect the new paid records.
+    // last/next payment dates + balances reflect the new paid records (incl.
+    // the post-skip next date when skipNext was set — Bryson #7).
     const activeProfile = useProfileStore.getState().activeProfile;
     const batchId = makeIdempotencyKey();
-    await allowanceApi.payNow(batchId, payments, activeProfile?.id);
+    await allowanceApi.payNow(batchId, payments, activeProfile?.id, options?.skipNext);
     await get().loadFromApi();
     // loadFromApi reloads allowance records only — the credited kids'
     // balances live in profileStore and need their own refetch.
