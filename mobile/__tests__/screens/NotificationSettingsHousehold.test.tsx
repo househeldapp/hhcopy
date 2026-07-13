@@ -1,27 +1,20 @@
 /**
  * UR #3 PR 2 — household schedule section on admin notification-settings:
  * timezone picker (settable; shows auto-detected vs set-manually state) and
- * the hour-only daily check-in time. Saves go through PATCH /household/
+ * the hour-only daily check-in dial. Saves go through PATCH /household/
  * (auth.updateHouseholdSettings) and the server response drives the store —
  * the server owns the timezone_manually_set flip.
+ *
+ * Bryson #5: the check-in control is now CheckinHourPicker — a single
+ * 24-entry "12 AM … 11 PM" wheel dealing directly in the stored 0-23 int
+ * (no minutes, no Date bridge; the 12h mapping is pinned in
+ * __tests__/utils/checkinHour.test.ts). The smoke-#3 commit discipline
+ * (local echo, single debounced PATCH, no snap-back, unmount flush) is
+ * unchanged and re-pinned below against the new control.
  */
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native';
 
-// Capture the native picker's props so tests can drive onChange like the
-// iOS spinner does (one event per detent) — smoke #3.
-let pickerProps: { value: Date; onChange: (e: unknown, d?: Date) => void } | null = null;
-jest.mock('@react-native-community/datetimepicker', () => {
-  const ReactNative = jest.requireActual('react-native');
-  return function MockDateTimePicker(props: {
-    value: Date;
-    onChange: (e: unknown, d?: Date) => void;
-  }) {
-    pickerProps = props;
-    return <ReactNative.View testID="mock-native-picker" />;
-  };
-});
-
-import NotificationSettings, { hourToDate } from '../../app/(admin)/notification-settings';
+import NotificationSettings from '../../app/(admin)/notification-settings';
 import * as auth from '../../src/services/auth';
 import { useProfileStore } from '../../src/stores';
 import type { Household } from '../../src/types';
@@ -46,6 +39,17 @@ function household(overrides: Partial<Household> = {}): Household {
   };
 }
 
+// Drive the wheel the accessible way — each entry is a Pressable
+// ("Check-in hour 3 PM"); a scroll gesture lands on the same onChange.
+const tapHour = (label: string) => {
+  act(() => {
+    fireEvent.press(screen.getByLabelText(`Check-in hour ${label}`));
+  });
+};
+
+const isSelected = (label: string): boolean =>
+  screen.getByLabelText(`Check-in hour ${label}`).props.accessibilityState?.selected === true;
+
 describe('Notification settings — household schedule (UR #3)', () => {
   beforeEach(() => {
     mockedUpdate.mockReset();
@@ -67,10 +71,15 @@ describe('Notification settings — household schedule (UR #3)', () => {
     expect(screen.getByText(/Set manually/)).toBeTruthy();
   });
 
-  it('renders the hour-only check-in time seeded from the household (8 -> 8:00 AM)', () => {
+  it('criterion 1: hour-only dial "12 AM … 11 PM", seeded from the household, no minutes', () => {
     render(<NotificationSettings />);
     expect(screen.getByText('Daily check-in time')).toBeTruthy();
-    expect(screen.getByText('8:00 AM')).toBeTruthy();
+    // Seeded selection: hour 8 → "8 AM".
+    expect(isSelected('8 AM')).toBe(true);
+    // All 24 hour-only entries, no minute rendering anywhere.
+    expect(screen.getByText('12 AM')).toBeTruthy();
+    expect(screen.getByText('11 PM')).toBeTruthy();
+    expect(screen.queryByText(/:\d\d/)).toBeNull();
   });
 
   it('selecting a timezone PATCHes it and reflects the server flip into the store', async () => {
@@ -100,25 +109,13 @@ describe('Notification settings — household schedule (UR #3)', () => {
 });
 
 /**
- * Smoke #3 (CHECKIN_PICKER_RECON) — the check-in wheel is local-echo +
+ * Smoke #3 (CHECKIN_PICKER_RECON) — the check-in dial is local-echo +
  * single debounced commit. The old shape PATCHed per spinner detent: raced
  * responses persisted arbitrary intermediate hours (Leke's household landed
  * on 1 AM) and store-derived re-renders snapped the wheel back mid-gesture.
+ * Criterion 4 (Bryson #5): all of it must survive the CheckinHourPicker swap.
  */
 describe('Notification settings — check-in hour local echo + commit (smoke #3)', () => {
-  // Accessor sidesteps TS narrowing pickerProps to null after reassignment
-  // (the mock mutates it during render, invisibly to control-flow analysis).
-  const picker = () => {
-    if (!pickerProps) throw new Error('native picker never rendered');
-    return pickerProps;
-  };
-
-  const detent = (hour: number, minute = 0) => {
-    act(() => {
-      picker().onChange({}, new Date(2000, 0, 1, hour, minute, 0, 0));
-    });
-  };
-
   beforeEach(() => {
     jest.useFakeTimers();
     mockedUpdate.mockReset();
@@ -126,7 +123,6 @@ describe('Notification settings — check-in hour local echo + commit (smoke #3)
     // even when a test only exercises the gesture — the real service always
     // returns a promise.
     mockedUpdate.mockResolvedValue(household());
-    pickerProps = null;
     useProfileStore.setState({ profiles: [], household: household() });
   });
 
@@ -134,69 +130,69 @@ describe('Notification settings — check-in hour local echo + commit (smoke #3)
     jest.useRealTimers();
   });
 
-  it('criterion 1: the wheel follows the gesture — no snap-back to the store value', () => {
+  it('criterion 1: the dial follows the gesture — no snap-back to the store value', () => {
     render(<NotificationSettings />);
-    detent(15, 30);
-    // Local echo drives the wheel immediately; the store still says 8 and
-    // nothing has been sent yet.
-    expect(picker().value.getHours()).toBe(15);
-    expect(screen.getByText('3:30 PM')).toBeTruthy();
+    tapHour('3 PM');
+    // Local echo drives the selection immediately; the store still says 8
+    // and nothing has been sent yet.
+    expect(isSelected('3 PM')).toBe(true);
+    expect(isSelected('8 AM')).toBe(false);
     expect(useProfileStore.getState().household?.dailyCheckinHour).toBe(8);
     expect(mockedUpdate).not.toHaveBeenCalled();
   });
 
-  it('criterion 2: exactly ONE PATCH per deliberate change, with the settled hour', async () => {
+  it('criterion 2: exactly ONE PATCH per deliberate change, with the settled hour (int mapping)', async () => {
     mockedUpdate.mockResolvedValue(household({ dailyCheckinHour: 15 }));
     render(<NotificationSettings />);
-    // A scroll passes through intermediate detents — the old bug PATCHed
+    // A scroll passes through intermediate entries — the old bug PATCHed
     // each of these and the last response to resolve won the store.
-    detent(9);
-    detent(11);
-    detent(15);
+    tapHour('9 AM');
+    tapHour('11 AM');
+    tapHour('3 PM');
     act(() => {
       jest.advanceTimersByTime(600);
     });
     await waitFor(() => expect(mockedUpdate).toHaveBeenCalledTimes(1));
+    // "3 PM" → 15 via the integer mapping (no Date round-trip).
     expect(mockedUpdate).toHaveBeenCalledWith({ daily_checkin_hour: 15 });
+  });
+
+  it('criterion 2b: the corner hours map exactly — "12 AM"→0 and "12 PM"→12', async () => {
+    mockedUpdate.mockResolvedValue(household({ dailyCheckinHour: 0 }));
+    render(<NotificationSettings />);
+    tapHour('12 AM');
+    act(() => {
+      jest.advanceTimersByTime(600);
+    });
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith({ daily_checkin_hour: 0 }));
+
+    mockedUpdate.mockClear();
+    mockedUpdate.mockResolvedValue(household({ dailyCheckinHour: 12 }));
+    tapHour('12 PM');
+    act(() => {
+      jest.advanceTimersByTime(600);
+    });
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith({ daily_checkin_hour: 12 }));
   });
 
   it('criterion 3: the committed hour round-trips into the store and re-seeds on next mount', async () => {
     mockedUpdate.mockResolvedValue(household({ dailyCheckinHour: 15 }));
     const first = render(<NotificationSettings />);
-    detent(15);
+    tapHour('3 PM');
     act(() => {
       jest.advanceTimersByTime(600);
     });
     await waitFor(() => expect(useProfileStore.getState().household?.dailyCheckinHour).toBe(15));
     first.unmount();
 
-    pickerProps = null;
     render(<NotificationSettings />);
-    expect(screen.getByText('3:00 PM')).toBeTruthy();
-    expect(picker().value.getHours()).toBe(15);
-  });
-
-  it('criterion 3b: minutes floor to the hour on commit (8:30 saves 8... i.e. 15:45 saves 15)', async () => {
-    mockedUpdate.mockResolvedValue(household({ dailyCheckinHour: 15 }));
-    render(<NotificationSettings />);
-    detent(15, 45);
-    act(() => {
-      jest.advanceTimersByTime(600);
-    });
-    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith({ daily_checkin_hour: 15 }));
-  });
-
-  it('criterion 4: wall-clock symmetry — every hour 0-23 seeds and reads back unshifted (no tz math)', () => {
-    for (let h = 0; h < 24; h++) {
-      expect(hourToDate(h).getHours()).toBe(h);
-      expect(hourToDate(h).getMinutes()).toBe(0);
-    }
+    expect(isSelected('3 PM')).toBe(true);
   });
 
   it('settling back on the stored hour commits nothing', () => {
     render(<NotificationSettings />);
-    detent(9);
-    detent(8); // wanders, then returns to the stored value
+    tapHour('9 AM');
+    tapHour('8 AM'); // wanders, then returns to the stored value
     act(() => {
       jest.advanceTimersByTime(600);
     });
@@ -206,7 +202,7 @@ describe('Notification settings — check-in hour local echo + commit (smoke #3)
   it('a pending pick flushes once on unmount (back-nav before the debounce fires)', async () => {
     mockedUpdate.mockResolvedValue(household({ dailyCheckinHour: 15 }));
     const view = render(<NotificationSettings />);
-    detent(15);
+    tapHour('3 PM');
     view.unmount(); // debounce never fired
     await waitFor(() => expect(mockedUpdate).toHaveBeenCalledTimes(1));
     expect(mockedUpdate).toHaveBeenCalledWith({ daily_checkin_hour: 15 });
