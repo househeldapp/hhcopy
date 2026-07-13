@@ -403,17 +403,17 @@ export default function EditReward() {
         </View>
 
         {limitPeriod !== 'unlimited' && (
-          <View style={[styles.stepperRow, { marginTop: Spacing.xs }]}>
-            <Pressable
-              style={styles.stepperButton}
-              onPress={() => setLimitCount(Math.max(1, limitCount - 1))}
-            >
-              <Ionicons name="remove" size={20} color={Colors.textPrimary} />
-            </Pressable>
-            <Text style={styles.stepperValueText}>{limitCount}</Text>
-            <Pressable style={styles.stepperButton} onPress={() => setLimitCount(limitCount + 1)}>
-              <Ionicons name="add" size={20} color={Colors.textPrimary} />
-            </Pressable>
+          <View style={{ marginTop: Spacing.xs }}>
+            {/* Bryson batch-2 #2: tap-to-type via the shared PointStepper
+                (same editable-stepper as points/pay-now); +/− kept. */}
+            <PointStepper
+              value={limitCount}
+              onChange={setLimitCount}
+              min={1}
+              max={999}
+              step={1}
+              showConversion={false}
+            />
           </View>
         )}
 
@@ -554,27 +554,6 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     marginTop: Spacing.md,
     marginBottom: Spacing.xs,
-  },
-  stepperRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.md,
-    marginVertical: Spacing.xs,
-  },
-  stepperButton: {
-    width: 44,
-    height: 44,
-    borderRadius: BorderRadius.circle,
-    backgroundColor: Colors.surfaceSecondary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  stepperValueText: {
-    fontSize: 20,
-    lineHeight: 28,
-    fontFamily: 'Nunito_600SemiBold',
-    color: Colors.textPrimary,
   },
   helperText: {
     fontSize: 11,

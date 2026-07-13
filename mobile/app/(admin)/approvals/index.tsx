@@ -34,6 +34,7 @@ import { CheckmarkAnimation } from '../../../src/components/subscription/Checkma
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { isAwaitingApproval, isAwaitingDelivery } from '../../../src/utils/redemptionGroups';
 import {
+  formatLongDateTime,
   formatScheduledDateTime,
   formatScheduledIso,
 } from '../../../src/utils/formatScheduledDateTime';
@@ -426,7 +427,9 @@ export default function ApprovalsScreen() {
             {profile?.name ?? 'Unknown'} {'·'} {rd.pointsSpent} pts {'·'}{' '}
             {isAwaitingDelivery
               ? rd.scheduledDate
-                ? formatScheduledDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
+                ? // Bryson batch-2 #8: readable long form ("Sat, Jul 4, 2026
+                  // at 7:00 AM") — same util as rewards history.
+                  formatLongDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
                 : 'Ready now'
               : formatTime(rd.createdAt)}
           </Text>
@@ -932,7 +935,7 @@ export default function ApprovalsScreen() {
                       <Text style={styles.detailLabel}>Scheduled For</Text>
                       <Text style={styles.detailValue}>
                         {rd.scheduledDate
-                          ? formatScheduledDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
+                          ? formatLongDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
                           : 'Immediate'}
                       </Text>
                     </View>
