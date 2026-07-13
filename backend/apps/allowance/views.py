@@ -28,6 +28,7 @@ from .serializers import (
     PointAdjustmentSerializer,
     PointTransactionSerializer,
 )
+from .services import compute_next_payment_date, skip_period_end
 
 # Bryson copy overhaul: maps the household allowance cadence to the phrase
 # used in the "Allowance Paid" notification body.
@@ -220,6 +221,17 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
         Stamps AllowanceConfig.last_payment_date so a *future* scheduler treats
         the period as already satisfied (forward-compatible; nothing consumes it
         yet — there is no scheduler to double-pay).
+
+        Bryson #7 skip_next: optional bool — pay-early-AND-skip, not
+        skip-instead-of-pay. When true, after the normal pay the config's
+        skip_next_until is set to the end of the period containing the
+        current computed next payment date, so the displayed/next payout
+        advances to the following period and the paid-early amounts don't
+        double up with the upcoming scheduled one. Validated up front (400
+        before any credit moves): requires a WEEKLY/MONTHLY/DAILY period
+        with a computable next date — CUSTOM is out of scope this release
+        (no clean period boundary; the client hides the checkbox, this is
+        the backstop).
         """
         household = _household(request)
         config = AllowanceConfig.objects.filter(household=household).first()
@@ -231,6 +243,21 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
         items = request.data.get("payments")
         if not isinstance(items, list) or not items:
             raise ValidationError("payments must be a non-empty list.")
+
+        # Bryson #7: resolve the skip target BEFORE paying anything — a bad
+        # skip request must fail the whole call, never half-pay.
+        skip_next = bool(request.data.get("skip_next", False))
+        skip_until = None
+        if skip_next:
+            if config is None or config.period in (
+                AllowanceConfig.Period.CUSTOM,
+                AllowanceConfig.Period.DISABLED,
+            ):
+                raise ValidationError("skip_next is not supported for this allowance schedule.")
+            upcoming = compute_next_payment_date(config)
+            if upcoming is None:
+                raise ValidationError("There is no scheduled payment to skip.")
+            skip_until = skip_period_end(config, upcoming)
 
         # Validate the whole batch up front — no partial credit on a bad item.
         parsed: list[tuple[Profile, int]] = []
@@ -291,7 +318,13 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
         # the displayed last/next dates derive from this + the paid records.
         if config and results:
             config.last_payment_date = now
-            config.save(update_fields=["last_payment_date"])
+            update_fields = ["last_payment_date"]
+            if skip_until is not None:
+                # Bryson #7: record the skip only after the pay succeeded —
+                # checking the box means "pay now AND skip the upcoming one".
+                config.skip_next_until = skip_until
+                update_fields.append("skip_next_until")
+            config.save(update_fields=update_fields)
 
         return Response(
             AllowancePaymentSerializer(results, many=True).data,

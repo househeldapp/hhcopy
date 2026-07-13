@@ -110,7 +110,7 @@ describe('Approvals — parent catch-up prompt (Bryson #2)', () => {
       approveInStore(ids);
       return { approved: 2, failed: 0, points: 10, approverXpGranted: true };
     });
-    const bulkCompleteOverdue = jest.fn(async () => ({
+    const bulkCompleteOverdue = jest.fn(async (_ids: string[]) => ({
       credited: 2,
       queued: 0,
       creditedPoints: 0,
@@ -217,9 +217,12 @@ describe('Approvals — parent catch-up prompt (Bryson #2)', () => {
 
     // After the ceremony (real 700ms timeout) the popup closes and the
     // catch-up prompt appears.
-    await waitFor(() => expect(screen.getByText(/is 1 incomplete instance of "Trash"/i)).toBeTruthy(), {
-      timeout: 3000,
-    });
+    await waitFor(
+      () => expect(screen.getByText(/is 1 incomplete instance of "Trash"/i)).toBeTruthy(),
+      {
+        timeout: 3000,
+      }
+    );
 
     await act(async () => {
       fireEvent.press(screen.getByText('Catch up'));
