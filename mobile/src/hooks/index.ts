@@ -5,3 +5,4 @@ export { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 export { useReducedMotion } from './useReducedMotion';
 export { usePressScale } from './usePressScale';
 export { useKeyboardVisible } from './useKeyboardVisible';
+export { useParentCatchUpPrompt } from './useParentCatchUpPrompt';

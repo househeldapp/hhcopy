@@ -264,8 +264,27 @@ export default function MyChoresScreen() {
             'success'
           );
       } else {
-        const { queued } = await bulkSubmitOverdue(group.instances.map(i => i.id));
-        useToastStore.getState().show(`${queued} sent for parent approval`, 'success');
+        // Catch-up revision (Bryson #2): the kid batch splits server-side —
+        // no-approval chores auto-catch-up (direct credit), approval-required
+        // ones still queue. Groups are per-chore so a real batch lands in one
+        // bucket; the mixed line is a belt-and-braces fallback.
+        const { queued, credited, creditedPoints } = await bulkSubmitOverdue(
+          group.instances.map(i => i.id)
+        );
+        const doneLabel =
+          creditedPoints > 0
+            ? `${credited} marked done (+${creditedPoints} pts)`
+            : `${credited} marked done`;
+        useToastStore
+          .getState()
+          .show(
+            credited > 0 && queued > 0
+              ? `${doneLabel}, ${queued} sent for parent approval`
+              : credited > 0
+                ? doneLabel
+                : `${queued} sent for parent approval`,
+            'success'
+          );
       }
     } catch (err) {
       apiErrorAlert(err, 'Could not catch up');
@@ -473,16 +492,20 @@ export default function MyChoresScreen() {
 
       {/* PR-CATCHUP confirm. CATCHUP-BATCH copy split: the parent batch
           direct-credits everything (option d — no approval line, even for
-          approval-required chores); the kid batch ALWAYS routes to parent
-          approval. UR #6: no "points credited right away" promise — past-due
-          backlogs only credit the latest-due instance. */}
+          approval-required chores). Catch-up revision (Bryson #2): the kid
+          batch only promises parent approval for approval-required groups —
+          no-approval groups auto-catch-up. UR #6: no "points credited right
+          away" promise — past-due backlogs only credit the latest-due
+          instance. */}
       <ConfirmDialog
         visible={catchUpGroup !== null}
         title="You're all caught up?"
         message={
           catchUpGroup
             ? `Mark all ${catchUpGroup.instances.length} missed "${catchUpGroup.choreName}" as complete?` +
-              (isAdmin ? '' : " They'll be sent for parent approval.")
+              (isAdmin || !catchUpGroup.instances[0]?.requiresApproval
+                ? ''
+                : " They'll be sent for parent approval.")
             : ''
         }
         confirmLabel="Mark all done"

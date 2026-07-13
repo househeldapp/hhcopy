@@ -339,20 +339,27 @@ export async function bulkCompleteInstances(instanceIds: string[]): Promise<Bulk
 
 export interface BulkSubmitResult {
   queued: number;
+  credited: number;
   instances: ChoreInstance[];
 }
 
-// CATCHUP-BATCH Part 2: kid "mark all done" — batch-SUBMITS missed instances
-// for parent approval (never credits; no admin token). The server rejects
-// photo/checklist-proof chores outright (option b) — the client only offers
-// the affordance for proof-free groups, this is the backstop.
+// CATCHUP-BATCH Part 2: kid "mark all done" — batches missed instances (no
+// admin token). Catch-up revision (Bryson #2): the server splits on
+// requires_approval — approval-required chores queue for parent approval,
+// no-approval chores auto-catch-up with direct credit (`credited`), matching
+// the per-instance complete() routing. The server rejects photo/checklist-
+// proof chores outright (option b) — the client only offers the affordance
+// for proof-free groups, this is the backstop.
 export async function bulkSubmitInstances(instanceIds: string[]): Promise<BulkSubmitResult> {
   const resp = await api.post<{
     queued: number;
+    credited?: number;
     instances: ApiChoreInstance[];
   }>('/chores/instances/bulk-submit/', { instance_ids: instanceIds });
   return {
     queued: resp.data.queued,
+    // Tolerate a not-yet-updated server that omits the field.
+    credited: resp.data.credited ?? 0,
     instances: resp.data.instances.map(mapApiInstanceToInstance),
   };
 }

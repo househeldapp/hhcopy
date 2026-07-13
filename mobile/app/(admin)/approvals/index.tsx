@@ -18,12 +18,14 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
 import {
   Avatar,
+  ConfirmDialog,
   PortalSafeModal,
   SearchBar,
   Text,
   Toast,
   EmptyState,
 } from '../../../src/components/ui';
+import { useParentCatchUpPrompt } from '../../../src/hooks';
 import { TextInput } from '../../../src/components/ui/TextInput';
 import { RewardVisual } from '../../../src/components/rewards/RewardVisual';
 import { CachedImage } from '../../../src/components/ui/CachedImage';
@@ -110,6 +112,10 @@ export default function ApprovalsScreen() {
   const updateXp = useProfileStore(s => s.updateXp);
   const activeProfile = useProfileStore(s => s.activeProfile);
   const [showApproveCheckmark, setShowApproveCheckmark] = useState(false);
+  // Catch-up revision (Bryson #2, parent popup): after an approval lands,
+  // offer to catch up EARLIER still-open siblings of the same (chore, kid).
+  const { maybePrompt: maybePromptCatchUp, dialogProps: catchUpDialogProps } =
+    useParentCatchUpPrompt();
 
   useEffect(() => {
     // Phase 3 hotfix 11 (Bug 2): refetch chores on every mount, not just
@@ -258,6 +264,14 @@ export default function ApprovalsScreen() {
         } else {
           showToast(`${result.approved} chores approved! +5 XP for review`);
         }
+        // Catch-up revision (Bryson #2): the awaiting group is now approved,
+        // but EARLIER incomplete siblings (never submitted) may remain —
+        // offer to catch those up. Anchor on the group's latest-due member
+        // so every open sibling before it is picked up.
+        if (result.approved > 0) {
+          const latest = group.reduce((a, b) => (a.dueDate >= b.dueDate ? a : b));
+          maybePromptCatchUp(latest);
+        }
       } catch (err) {
         apiErrorAlert(err, 'Could not approve all');
       } finally {
@@ -269,6 +283,7 @@ export default function ApprovalsScreen() {
       activeProfile,
       updateXp,
       loadChoresFromApi,
+      maybePromptCatchUp,
       inFlight,
       markInFlight,
       clearInFlight,
@@ -319,7 +334,8 @@ export default function ApprovalsScreen() {
 
   const handleChoreApproveFromPopup = async () => {
     if (!selectedChore) return;
-    await handleApproveChore(selectedChore.id);
+    const approvedId = selectedChore.id;
+    await handleApproveChore(approvedId);
     // Approve-ceremony: play the checkmark over the popup for
     // APPROVE_CHECKMARK_MS, then dismiss. Keeps the popup mounted while
     // the animation plays so it has a surface to render on.
@@ -329,6 +345,15 @@ export default function ApprovalsScreen() {
       setSelectedChore(null);
       setChoreRejectMode(false);
       setChoreRejectFeedback('');
+      // Catch-up revision (Bryson #2): offer to catch up EARLIER open
+      // siblings — only after the chore popup has closed (never a nested
+      // modal), and only if the approve actually landed (handleApproveChore
+      // swallows its errors, so the store status is the success signal;
+      // this also skips the pending_request accept path).
+      const approved = useChoreStore.getState().choreInstances.find(ci => ci.id === approvedId);
+      if (approved?.status === 'approved') {
+        maybePromptCatchUp(approved);
+      }
     }, APPROVE_CHECKMARK_MS);
   };
 
@@ -1035,6 +1060,11 @@ export default function ApprovalsScreen() {
       {/* QA-9 #5: the full-screen proof-photo viewer moved INSIDE the chore
           popup modal (ProofPhotoViewer overlay) so the chore detail isn't
           closed and multi-photo nav works. The old root-level modal is gone. */}
+
+      {/* Catch-up revision (Bryson #2): screen-root confirm — offers to
+          bulk-complete EARLIER open siblings after an approval. Rendered as
+          a sibling of the detail popups, never nested inside them. */}
+      <ConfirmDialog {...catchUpDialogProps} />
 
       <Toast
         message={toastMessage}

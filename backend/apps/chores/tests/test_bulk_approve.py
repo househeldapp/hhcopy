@@ -122,9 +122,11 @@ class TestBulkApprove:
             inst.refresh_from_db()
             assert inst.status == ChoreInstance.Status.APPROVED
 
-    def test_latest_due_only_points_full_xp(self, admin_client, household):
+    def test_latest_due_only_points_and_xp(self, admin_client, household):
         """Criterion 5: the #6 guard holds on the approve-all path — points
-        credit on the latest-due sibling only; XP is ungated per instance."""
+        credit on the latest-due sibling only. Catch-up revision #2: XP takes
+        the same guard, so approve-all over a backlog moves XP by one
+        instance (the +5 approver bonus is separate and untouched)."""
         insts = _awaiting(household, 2, points=10)
         resp = admin_client.post(APPROVE_URL, {"instance_ids": [str(i.id) for i in insts]}, format="json")
         assert resp.status_code == 200
@@ -133,7 +135,7 @@ class TestBulkApprove:
         assert [i.xp_awarded for i in insts] == [0, 10]
         kid = Profile.objects.get(pk=insts[0].assigned_to_id)
         assert kid.points_balance == 10
-        assert kid.total_xp == 20
+        assert kid.total_xp == 10
 
     def test_approved_is_final_no_double_credit(self, admin_client, household):
         """Criterion 6: re-running the batch cannot re-credit — the status
