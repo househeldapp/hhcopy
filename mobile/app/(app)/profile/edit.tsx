@@ -30,6 +30,7 @@ import { Role } from '../../../src/types';
 import { AVATAR_PALETTE } from '../../../src/constants/avatarPalette';
 import { useUnsavedChangesGuard } from '../../../src/hooks';
 import * as auth from '../../../src/services/auth';
+import { refreshProfilesFromServer } from '../../../src/stores/profileRefresh';
 import { PinLockoutError, formatLockoutMessage } from '../../../src/utils/pinLockout';
 
 const AVATAR_COLORS = AVATAR_PALETTE;
@@ -52,6 +53,7 @@ export default function EditProfile() {
   const [pinToastVisible, setPinToastVisible] = useState(false);
   const [pinToastMessage, setPinToastMessage] = useState('');
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
   const [photoSourceVisible, setPhotoSourceVisible] = useState(false);
 
@@ -175,10 +177,23 @@ export default function EditProfile() {
 
   const handleDelete = () => setDeleteConfirmVisible(true);
 
-  const handleDeleteConfirm = () => {
-    deleteProfile(profile.id);
+  const handleDeleteConfirm = async () => {
     setDeleteConfirmVisible(false);
-    router.back();
+    setDeleting(true);
+    try {
+      // Server-first compliance deletion (delete_profile_data: guards, S3
+      // photo sweep, audited cascade). Throws on rejection — e.g. the
+      // backend's last-admin guard — so we never locally remove a profile
+      // the server still has.
+      await deleteProfile(profile.id);
+      router.back();
+      // Symmetric refresh: re-sync household profiles from the server so
+      // profile-select and parent surfaces reflect the confirmed deletion.
+      void refreshProfilesFromServer();
+    } catch (err) {
+      setDeleting(false);
+      apiErrorAlert(err, 'Could not delete profile');
+    }
   };
 
   const renderAvatarItem = ({ item }: { item: string }) => {
@@ -456,9 +471,15 @@ export default function EditProfile() {
 
           {/* Delete button */}
           <View style={styles.deleteWrapper}>
-            <Pressable onPress={handleDelete} style={styles.deleteButton}>
+            <Pressable
+              onPress={handleDelete}
+              style={styles.deleteButton}
+              disabled={deleting}
+              accessibilityLabel="Delete Profile"
+              accessibilityState={{ disabled: deleting }}
+            >
               <Ionicons name="trash-outline" size={18} color={Colors.error} />
-              <Text style={styles.deleteText}>Delete Profile</Text>
+              <Text style={styles.deleteText}>{deleting ? 'Deleting…' : 'Delete Profile'}</Text>
             </Pressable>
           </View>
         </ScrollView>
@@ -472,7 +493,7 @@ export default function EditProfile() {
       <ConfirmDialog
         visible={deleteConfirmVisible}
         title="Delete Profile"
-        message={`Are you sure you want to delete "${profile.name}"? This action cannot be undone.`}
+        message={`Are you sure you want to delete "${profile.name}"? This permanently removes their profile and all of their data — chores, points, rewards, and photos. This cannot be undone.`}
         confirmLabel="Delete"
         destructive
         onConfirm={handleDeleteConfirm}
