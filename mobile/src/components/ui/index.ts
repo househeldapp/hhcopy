@@ -13,6 +13,7 @@ export { PinInput } from './PinInput';
 export { Toast } from './Toast';
 export { PointStepper } from './PointStepper';
 export { DateWheelPicker } from './DateWheelPicker';
+export { CheckinHourPicker } from './CheckinHourPicker';
 export { CalendarDatePicker } from './CalendarDatePicker';
 export { EmojiPicker } from './EmojiPicker';
 export { Text } from './Text';
