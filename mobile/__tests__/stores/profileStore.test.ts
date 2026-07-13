@@ -13,7 +13,15 @@ jest.mock('../../src/services/auth', () => {
   return { __esModule: true, ...actual, changeMasterPin: jest.fn(() => Promise.resolve()) };
 });
 
+jest.mock('../../src/services/compliance', () => ({
+  __esModule: true,
+  deleteProfileData: jest.fn(() =>
+    Promise.resolve({ id: 'req1', status: 'completed', subject_profile_name: '', deletion_log: [] })
+  ),
+}));
+
 import * as auth from '../../src/services/auth';
+import { deleteProfileData } from '../../src/services/compliance';
 
 const mkProfile = (over: Record<string, unknown> = {}) =>
   ({
@@ -109,20 +117,30 @@ describe('profileStore — PIN validation', () => {
   });
 });
 
-describe('profileStore — deleteProfile last-admin guard', () => {
-  it('refuses to delete the only admin', () => {
-    useProfileStore.setState({ profiles: [mkProfile({ id: 'a1', role: 'admin' })] });
-    useProfileStore.getState().deleteProfile('a1');
-    expect(useProfileStore.getState().profiles).toHaveLength(1);
+describe('profileStore — deleteProfile (server-first compliance deletion)', () => {
+  it('calls the compliance endpoint and removes the profile only after it resolves', async () => {
+    useProfileStore.setState({
+      profiles: [mkProfile({ id: 'p1' }), mkProfile({ id: 'p2', name: 'Sib' })],
+    });
+    await useProfileStore.getState().deleteProfile('p1');
+    expect(deleteProfileData).toHaveBeenCalledWith('p1');
+    expect(useProfileStore.getState().profiles.map(p => p.id)).toEqual(['p2']);
   });
 
-  it('deletes an admin when another admin remains', () => {
-    useProfileStore.setState({
-      profiles: [mkProfile({ id: 'a1', role: 'admin' }), mkProfile({ id: 'a2', role: 'admin' })],
-    });
-    useProfileStore.getState().deleteProfile('a1');
-    const ids = useProfileStore.getState().profiles.map(p => p.id);
-    expect(ids).toEqual(['a2']);
+  it('clears the active profile when it is the one deleted', async () => {
+    const p = mkProfile({ id: 'p1' });
+    useProfileStore.setState({ profiles: [p], activeProfile: p });
+    await useProfileStore.getState().deleteProfile('p1');
+    expect(useProfileStore.getState().activeProfile).toBeNull();
+  });
+
+  it('keeps the profile and rethrows when the server rejects (e.g. last-admin guard)', async () => {
+    (deleteProfileData as jest.Mock).mockRejectedValueOnce(
+      new Error('Cannot delete the last admin profile.')
+    );
+    useProfileStore.setState({ profiles: [mkProfile({ id: 'a1', role: 'admin' })] });
+    await expect(useProfileStore.getState().deleteProfile('a1')).rejects.toThrow('last admin');
+    expect(useProfileStore.getState().profiles).toHaveLength(1);
   });
 });
 

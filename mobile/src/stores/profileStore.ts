@@ -3,6 +3,7 @@ import { Profile, Household } from '../types';
 import * as auth from '../services/auth';
 import { mapApiProfileToProfile, mapApiHouseholdToHousehold } from '../services/auth';
 import type { ApiUser } from '../services/auth';
+import { deleteProfileData } from '../services/compliance';
 
 interface ProfileState {
   profiles: Profile[];
@@ -12,7 +13,7 @@ interface ProfileState {
   clearActiveProfile: () => void;
   addProfile: (profile: Profile) => void;
   updateProfile: (profileId: string, updates: Partial<Omit<Profile, 'id'>>) => Promise<void>;
-  deleteProfile: (profileId: string) => void;
+  deleteProfile: (profileId: string) => Promise<void>;
   setHousehold: (household: Household) => void;
   load: () => void;
   loadFromApiUser: (user: ApiUser) => void;
@@ -73,19 +74,20 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
       throw err;
     }
   },
-  deleteProfile: profileId =>
+  deleteProfile: async profileId => {
+    // Server-first, NOT optimistic: the compliance endpoint is the real
+    // erasure (ownership + last-admin guards, S3 photo sweep, audited hard
+    // cascade — backend delete_profile_data). Local state changes only after
+    // the server confirms, so a rejected delete can never show a profile as
+    // gone that still exists (and vice versa: the pre-fix local-only delete
+    // made the profile vanish while all its data stayed on the server).
+    await deleteProfileData(profileId);
     set(state => {
-      const target = state.profiles.find(p => p.id === profileId);
-      if (target?.role === 'admin') {
-        const remainingAdmins = state.profiles.filter(
-          p => p.role === 'admin' && p.id !== profileId
-        );
-        if (remainingAdmins.length === 0) return state;
-      }
       const profiles = state.profiles.filter(p => p.id !== profileId);
       const activeProfile = state.activeProfile?.id === profileId ? null : state.activeProfile;
       return { profiles, activeProfile };
-    }),
+    });
+  },
   setHousehold: household => set({ household }),
   load: () => {
     // Profiles come exclusively from auth (login / checkStoredAuth).
