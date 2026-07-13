@@ -88,6 +88,7 @@ export function mapApiProfileToProfile(p: ApiProfile): Profile {
     earnedToday: p.earned_today ?? 0,
     isActive: p.is_active,
     coppaConsentGiven: p.coppa_consent_given,
+    coppaConsentDate: p.coppa_consent_date ?? null,
     coppaVerificationMethod: p.coppa_verification_method ?? 'none',
     consentThirdPartyDisclosure: p.consent_third_party_disclosure ?? false,
     notificationsEnabled: p.notifications_enabled,

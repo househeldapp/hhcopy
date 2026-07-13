@@ -49,6 +49,9 @@ const ADMIN_SECTIONS: AdminSection[] = [
   { title: 'Send Notification', icon: 'notifications', sprint: 'M4' },
   { title: 'Notification Settings', icon: 'notifications-outline', sprint: 'M4' },
   { title: 'Subscription', icon: 'card', sprint: 'M4' },
+  // Bryson #4: the Settings → Privacy surface the COPPA consent email
+  // promises (review/withdraw consent per child).
+  { title: 'Privacy', icon: 'shield-checkmark', sprint: 'M4' },
 ];
 
 export default function AdminHome() {
@@ -142,6 +145,7 @@ export default function AdminHome() {
       'Send Notification': '/(admin)/notifications/compose',
       'Notification Settings': '/(admin)/notification-settings',
       Subscription: '/(admin)/subscription',
+      Privacy: '/(admin)/privacy',
     };
     const route = routes[item.title];
     if (route) {

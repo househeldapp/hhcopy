@@ -83,6 +83,19 @@ export async function deleteProfileData(profileId: string): Promise<DeletionResp
 }
 
 /**
+ * COPPA consent withdrawal — DELETE semantics, matching the consent email
+ * ("withdrawing consent removes the child's profile"). Backend writes the
+ * CONSENT_WITHDRAWN audit then runs the same compliant deletion pipeline
+ * as deleteProfileData (guards, S3 photo sweep, audited hard cascade).
+ */
+export async function withdrawConsent(profileId: string): Promise<DeletionResponse> {
+  const resp = await api.post<DeletionResponse>(
+    `/compliance/profiles/${profileId}/withdraw-consent/`
+  );
+  return resp.data;
+}
+
+/**
  * Full account/household deletion (COPPA sweep #2). Behind the master-PIN gate
  * server-side (IsAdminProfile / X-Admin-Token). Deletes the owner User and all
  * household + child data, sweeping S3 images first. After this resolves the

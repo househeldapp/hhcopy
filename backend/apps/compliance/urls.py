@@ -6,6 +6,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     AccountDeletionView,
     ConsentAuditEntryViewSet,
+    ConsentWithdrawalView,
     ProfileDataExportView,
     ProfileDeletionView,
     ThirdPartyDisclosureConsentView,
@@ -39,6 +40,13 @@ urlpatterns = [
         "profiles/<uuid:profile_id>/third-party-disclosure/",
         ThirdPartyDisclosureConsentView.as_view(),
         name="profile-third-party-disclosure",
+    ),
+    # Consent withdrawal (delete semantics — matches the consent email's
+    # "withdrawing consent removes the child's profile")
+    path(
+        "profiles/<uuid:profile_id>/withdraw-consent/",
+        ConsentWithdrawalView.as_view(),
+        name="profile-withdraw-consent",
     ),
     # Full account/household deletion (Apple 5.1.1(v) + CCPA/GDPR erasure)
     path(
