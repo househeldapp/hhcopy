@@ -405,6 +405,28 @@ export default function EditProfile() {
                           useProfileStore.getState().validateProfilePin(profile.id, pin) ||
                           useProfileStore.getState().validateMasterPin(pin);
                       }
+                      // Bryson #7 (additive): the signed-in admin's PERSONAL
+                      // PIN also passes this gate — tried only after the
+                      // target/master check failed, same lockout discipline.
+                      if (!ok) {
+                        const active = useProfileStore.getState().activeProfile;
+                        if (
+                          active &&
+                          active.role === 'admin' &&
+                          active.hasPinSet &&
+                          active.id !== profile.id
+                        ) {
+                          try {
+                            ok = await auth.verifyProfilePin(active.id, pin);
+                          } catch (e) {
+                            if (e instanceof PinLockoutError) {
+                              setPinError(formatLockoutMessage(e.retryAfterSeconds));
+                              return;
+                            }
+                            ok = false;
+                          }
+                        }
+                      }
                       if (ok) {
                         setPinError(undefined);
                         if (newPinValue === 'remove') {
