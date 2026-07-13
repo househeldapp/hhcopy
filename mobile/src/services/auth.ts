@@ -357,7 +357,21 @@ export async function confirmMasterPinRecovery(
 
 export async function verifyProfilePin(profileId: string, pin: string): Promise<boolean> {
   try {
-    const resp = await api.post<{ valid: boolean }>(`/profiles/${profileId}/verify_pin/`, { pin });
+    const resp = await api.post<{
+      valid: boolean;
+      // Bryson #7: the backend mints an admin context token when the verified
+      // PIN is a proven ADMIN credential (the profile row is admin in the
+      // requester's household and the PIN actually matched — server-decided,
+      // never keyed on the client's activeProfile).
+      admin_token?: string;
+      admin_token_expires_at?: string;
+    }>(`/profiles/${profileId}/verify_pin/`, { pin });
+    // Store it exactly like verifyMasterPin does, so a personal-PIN admin
+    // unlock authenticates subsequent admin mutations instead of leaving
+    // the UI unlocked while every admin API call 403s.
+    if (resp.data.valid && resp.data.admin_token && resp.data.admin_token_expires_at) {
+      await setAdminToken(resp.data.admin_token, resp.data.admin_token_expires_at);
+    }
     return resp.data.valid;
   } catch (error) {
     const lockout = parsePinLockout(error);
