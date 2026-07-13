@@ -14,7 +14,7 @@ import {
 } from '../../src/constants';
 import {
   Avatar,
-  DateWheelPicker,
+  CheckinHourPicker,
   Modal,
   ScreenHero,
   Text,
@@ -25,13 +25,11 @@ import * as auth from '../../src/services/auth';
 import { sortProfilesParentsFirst } from '../../src/utils/sortProfiles';
 import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
 
-/** Hour (0-23) -> a Date the time wheel can display (date part is inert).
- * Local wall-clock constructor, symmetric with getHours() readback — the
- * check-in hour is a 0-23 int, never a tz-shifted instant (landmine:
- * exported so the test can pin the no-tz symmetry). */
-export function hourToDate(hour: number): Date {
-  return new Date(2000, 0, 1, hour, 0, 0, 0);
-}
+// Bryson #5: the check-in dial is hour-only (12h + AM/PM). The stored value
+// is a UTC-clean wall-clock int 0-23 and the picker deals in that int
+// directly — the old hourToDate/getHours Date bridge is gone; the 12h
+// display mapping is pure integer arithmetic in utils/checkinHour.ts
+// (landmine: no Date, no tz math, round-trip pinned by its unit test).
 
 // Smoke #3: one commit per deliberate change, shortly after the wheel
 // settles — not one PATCH per spinner detent.
@@ -54,8 +52,8 @@ export default function NotificationSettings() {
   // responses persisted arbitrary intermediate hours (Leke's landed on 1)
   // and the setSaving re-renders handed the controlled wheel its stale
   // store hour, snapping the gesture back so nothing deliberate landed.
-  const [checkinDate, setCheckinDate] = useState<Date>(() =>
-    hourToDate(useProfileStore.getState().household?.dailyCheckinHour ?? 8)
+  const [checkinHour, setCheckinHour] = useState<number>(
+    () => useProfileStore.getState().household?.dailyCheckinHour ?? 8
   );
   const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingHour = useRef<number | null>(null);
@@ -92,14 +90,10 @@ export default function NotificationSettings() {
     void saveHouseholdSettings({ daily_checkin_hour: hour });
   };
 
-  const handleCheckinTimeChange = (date: Date) => {
-    // Local echo: the wheel follows the finger. Hour-only by design — the
-    // backend job ticks hourly, so the COMMIT floors to date.getHours()
-    // (picking 8:30 saves 8:00; the helper text below says so). The local
-    // wall-clock readback stays symmetric with hourToDate — no tz math on
-    // the hour (landmine).
-    setCheckinDate(date);
-    const hour = date.getHours();
+  const handleCheckinHourChange = (hour: number) => {
+    // Local echo: the wheel follows the finger. The picker already deals in
+    // the stored 0-23 int — no Date/getHours bridge, no tz math (landmine).
+    setCheckinHour(hour);
     pendingHour.current = hour;
     if (commitTimer.current) clearTimeout(commitTimer.current);
     commitTimer.current = setTimeout(() => {
@@ -207,15 +201,13 @@ export default function NotificationSettings() {
         </Pressable>
 
         <View style={styles.pickerRow}>
-          <DateWheelPicker
-            value={checkinDate}
-            onChange={handleCheckinTimeChange}
-            mode="time"
+          <CheckinHourPicker
+            hour={checkinHour}
+            onChange={handleCheckinHourChange}
             label="Daily check-in time"
           />
           <Text variant="caption" color={Colors.textTertiary}>
-            The Daily Check-In arrives on the hour, household-local. Minutes are ignored — 8:30
-            means 8:00.
+            The Daily Check-In arrives on the hour, household-local.
           </Text>
         </View>
       </ScrollView>
