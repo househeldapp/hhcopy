@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { format, parseISO } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useAllowanceStore, useProfileStore, useToastStore } from '../../../src/stores';
@@ -18,6 +19,7 @@ import { pointsToDollars } from '../../../src/utils/conversions';
 import {
   Avatar,
   Button,
+  Checkbox,
   ConfirmDialog,
   EmptyState,
   PointStepper,
@@ -30,6 +32,17 @@ export default function AllowancePayNow() {
   const profiles = useProfileStore(s => s.profiles);
   const config = useAllowanceStore(s => s.config);
   const payNow = useAllowanceStore(s => s.payNow);
+
+  // Bryson #7: pay-early-AND-skip. Default-CHECKED — paying early usually
+  // means the upcoming scheduled payment shouldn't double up. Hidden for
+  // CUSTOM periods (no clean period boundary — skip unsupported this
+  // release; the server 400s as backstop) and when there's no computed next
+  // date to skip (disabled/unschedulable configs).
+  const skipSupported = config.period !== 'custom' && !!config.nextPaymentDate;
+  const [skipNext, setSkipNext] = useState(true);
+  const nextPaymentLabel = config.nextPaymentDate
+    ? format(parseISO(config.nextPaymentDate), 'EEE, MMM d')
+    : '';
 
   // D1: only members with a configured allowance amount are payable.
   const payableMembers = useMemo(
@@ -57,7 +70,7 @@ export default function AllowancePayNow() {
     setConfirmVisible(false);
     setSubmitting(true);
     try {
-      await payNow(payable);
+      await payNow(payable, { skipNext: skipSupported && skipNext });
       useToastStore.getState().show('Allowance paid', 'success');
       router.back();
     } catch (err) {
@@ -83,6 +96,19 @@ export default function AllowancePayNow() {
               Pay allowance ahead of schedule. Amounts default to each member&apos;s saved allowance
               — adjust any before paying.
             </Text>
+
+            {/* Bryson #7: top of the screen, above the member list, showing
+                the ACTUAL computed next payment date. */}
+            {skipSupported && (
+              <View style={styles.skipCard}>
+                <Checkbox
+                  value={skipNext}
+                  onChange={setSkipNext}
+                  label={`Skip the next scheduled payment (${nextPaymentLabel})`}
+                  description="Paying now covers it — the schedule moves to the following period."
+                />
+              </View>
+            )}
 
             {payableMembers.map(member => {
               const amount = amounts[member.id] ?? 0;
@@ -146,6 +172,14 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   form: { padding: Spacing.md, paddingBottom: Spacing.xl },
   intro: { marginBottom: Spacing.md },
+  skipCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: BorderRadius.md,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    marginBottom: Spacing.sm,
+    ...Shadows.sm,
+  },
   memberCard: {
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,

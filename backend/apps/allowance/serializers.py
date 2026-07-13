@@ -27,8 +27,11 @@ class AllowanceConfigSerializer(serializers.ModelSerializer):
             "per_user_amounts",
             "last_payment_date",
             "next_payment_date",
+            # Bryson #7: read-only — set only via pay-now's skip_next, and
+            # already folded into next_payment_date by the service.
+            "skip_next_until",
         ]
-        read_only_fields = ["id", "household"]
+        read_only_fields = ["id", "household", "skip_next_until"]
 
     def get_next_payment_date(self, obj: AllowanceConfig) -> str | None:
         next_date = compute_next_payment_date(obj)
