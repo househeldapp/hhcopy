@@ -6,24 +6,30 @@
  * successUrl redirect), and the login resume branch routes here too
  * (entitled + 0 profiles). On mount it runs commit-setup with a consent-wait:
  *
- *   - committed / already_committed → wipe the local draft → celebrate → /(app)
+ *   - committed / already_committed → wipe the local draft → celebrate →
+ *     nextRouteAfterAuth (Bryson #3: the SAME gate login uses — lands on
+ *     /profile-select so activeProfile gets set and the #7 personal-PIN
+ *     gate fires; also stamps onboarding_completed_at via the gate's
+ *     shouldStampCompletion, which CommitSetupView never does).
  *   - consent_pending past the window → "still processing" (NOT an error);
  *     commit-setup is idempotent + consent-gated, so the user can retry here or
  *     close the app and the resume branch finishes it next launch.
- *   - no buffered draft (lost on reinstall, or nothing to do) → wipe → /(app);
- *     the household is entitled + consented but empty, and members are rebuilt
- *     in-app (accepted residual of client-side-only PII).
+ *   - no buffered draft (lost on reinstall, or nothing to do) → wipe → the
+ *     gate; with zero profiles it self-corrects to /(setup)/payment rather
+ *     than a broken empty profile-select.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Href, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
 import { Button, Text } from '../../src/components/ui';
-import { useSetupStore } from '../../src/stores';
+import { useProfileStore, useSetupStore } from '../../src/stores';
+import * as auth from '../../src/services/auth';
+import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
 
 const AUTO_REDIRECT_MS = 1800;
 const COMMIT_WAIT_MS = 30_000; // Q2: ~30s consent-confirm window
@@ -39,6 +45,27 @@ export default function SetupComplete() {
 
   const [phase, setPhase] = useState<Phase>('working');
   const cancelledRef = useRef(false);
+
+  // Bryson #3: route through the SAME gate login/vpc-complete use (mirrors
+  // login.tsx). commitSetup already re-hydrated profileStore from /auth/me/,
+  // so the gate sees the committed profiles: committed household → the gate
+  // returns /profile-select (activeProfile gets set there; the pinless new
+  // parent hits the #7 forced personal-PIN creation) and, since
+  // CommitSetupView never stamps onboarding_completed_at, the gate's
+  // shouldStampCompletion path stamps it now instead of on next login.
+  // Zero-profile edge (draft lost / commit pending) → /(setup)/payment,
+  // which self-corrects — never a broken empty profile-select.
+  const navigateNext = useCallback(async () => {
+    const { household, profiles } = useProfileStore.getState();
+    const gate = nextRouteAfterAuth(household, profiles);
+    if (gate.shouldStampCompletion) {
+      await auth.completeOnboarding().catch(() => {
+        // Best-effort — gate re-evaluates correctly on next login if this
+        // failed. Do not block navigation.
+      });
+    }
+    router.replace(gate.href);
+  }, [router]);
 
   // Poll commit-setup until it commits (or already-committed), swallowing
   // consent_pending and transient errors, up to the wait window.
@@ -91,9 +118,9 @@ export default function SetupComplete() {
   // Celebrate + auto-redirect once committed.
   useEffect(() => {
     if (phase !== 'done') return;
-    const timer = setTimeout(() => router.replace('/(app)' as Href), AUTO_REDIRECT_MS);
+    const timer = setTimeout(() => void navigateNext(), AUTO_REDIRECT_MS);
     return () => clearTimeout(timer);
-  }, [phase, router]);
+  }, [phase, navigateNext]);
 
   if (phase === 'working') {
     return (
@@ -128,7 +155,7 @@ export default function SetupComplete() {
             title="Go to app"
             variant="secondary"
             fullWidth
-            onPress={() => router.replace('/(app)' as Href)}
+            onPress={() => void navigateNext()}
           />
         </View>
       </SafeAreaView>
@@ -150,7 +177,7 @@ export default function SetupComplete() {
       </View>
 
       <View style={styles.cta}>
-        <Button title="Go to app" fullWidth onPress={() => router.replace('/(app)' as Href)} />
+        <Button title="Go to app" fullWidth onPress={() => void navigateNext()} />
       </View>
     </SafeAreaView>
   );
