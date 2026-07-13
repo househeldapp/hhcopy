@@ -1,0 +1,136 @@
+/**
+ * Bryson #3 — post-signup routes through the shared onboarding gate.
+ *
+ * complete.tsx previously had three hardcoded router.replace('/(app)') — the
+ * only path into the app that skipped profile-select, leaving activeProfile
+ * null (degraded home) and skipping the #7 personal-PIN gate for new
+ * parents. All three now go through nextRouteAfterAuth (login's exact
+ * pattern):
+ *   criterion 1: committed → /profile-select
+ *   criterion 3: onboarding_completed_at stamped via shouldStampCompletion
+ *   criterion 4: zero-profile edge → /(setup)/payment (self-correcting)
+ */
+import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+
+const mockReplace = jest.fn();
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: mockReplace }),
+}));
+jest.mock('../../src/services/auth', () => ({
+  __esModule: true,
+  completeOnboarding: jest.fn(() => Promise.resolve({})),
+}));
+
+import SetupComplete from '../../app/(setup)/complete';
+import * as auth from '../../src/services/auth';
+import { useProfileStore, useSetupStore } from '../../src/stores';
+import type { Household, Profile } from '../../src/types';
+
+const mockedStamp = auth.completeOnboarding as jest.Mock;
+
+const parent = { id: 'a1', name: 'Dad', role: 'admin', hasPinSet: false } as Profile;
+
+const mkHousehold = (over: Partial<Household> = {}): Household =>
+  ({
+    id: 'h1',
+    name: 'The Smiths',
+    masterPin: '',
+    createdAt: '2026-07-13T00:00:00Z',
+    onboardingCompletedAt: null,
+    timezone: 'UTC',
+    timezoneManuallySet: false,
+    dailyCheckinHour: 8,
+    ...over,
+  }) as Household;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  // Committed state by default: household + the admin profile exist.
+  useProfileStore.setState({
+    profiles: [parent],
+    activeProfile: null,
+    household: mkHousehold(),
+  });
+  useSetupStore.setState({
+    hasDraft: () => true,
+    commitSetup: jest.fn(() => Promise.resolve('committed')),
+    clearLocal: jest.fn(() => Promise.resolve()),
+  } as never);
+});
+
+describe('SetupComplete — gate routing (Bryson #3)', () => {
+  it('criterion 1: committed signup routes to /profile-select via the gate, not /(app)', async () => {
+    render(<SetupComplete />);
+    await waitFor(() => expect(screen.getByText("You're all set!")).toBeTruthy());
+
+    fireEvent.press(screen.getByText('Go to app'));
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/profile-select'));
+    expect(mockReplace).not.toHaveBeenCalledWith('/(app)');
+  });
+
+  it('criterion 3: stamps onboarding_completed_at via shouldStampCompletion before navigating', async () => {
+    render(<SetupComplete />);
+    await waitFor(() => expect(screen.getByText("You're all set!")).toBeTruthy());
+
+    fireEvent.press(screen.getByText('Go to app'));
+
+    await waitFor(() => expect(mockedStamp).toHaveBeenCalled());
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/profile-select'));
+  });
+
+  it('already-stamped household routes to /profile-select WITHOUT re-stamping', async () => {
+    useProfileStore.setState({
+      household: mkHousehold({ onboardingCompletedAt: '2026-07-13T01:00:00Z' }),
+    });
+    render(<SetupComplete />);
+    await waitFor(() => expect(screen.getByText("You're all set!")).toBeTruthy());
+
+    fireEvent.press(screen.getByText('Go to app'));
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/profile-select'));
+    expect(mockedStamp).not.toHaveBeenCalled();
+  });
+
+  it('criterion 4: zero-profile edge routes to /(setup)/payment (self-correcting)', async () => {
+    // Draft lost on reinstall: nothing to commit, no profiles exist yet.
+    useProfileStore.setState({ profiles: [], household: mkHousehold() });
+    useSetupStore.setState({ hasDraft: () => false } as never);
+
+    render(<SetupComplete />);
+    await waitFor(() => expect(screen.getByText("You're all set!")).toBeTruthy());
+
+    fireEvent.press(screen.getByText('Go to app'));
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(setup)/payment'));
+    expect(mockReplace).not.toHaveBeenCalledWith('/profile-select');
+    expect(mockedStamp).not.toHaveBeenCalled();
+  });
+
+  it('pending phase "Go to app" also routes through the gate', async () => {
+    // Commit never succeeds within the window → pending screen. Shrink the
+    // window by making commitSetup always return consent_pending and letting
+    // the deadline lapse via fake timers.
+    jest.useFakeTimers();
+    useSetupStore.setState({
+      hasDraft: () => true,
+      commitSetup: jest.fn(() => Promise.resolve('consent_pending')),
+      clearLocal: jest.fn(() => Promise.resolve()),
+    } as never);
+
+    render(<SetupComplete />);
+    // Drain the 30s consent-wait loop (1.5s poll ticks).
+    await waitFor(
+      () => {
+        jest.advanceTimersByTime(2_000);
+        expect(screen.getByText('Still processing')).toBeTruthy();
+      },
+      { timeout: 10_000 }
+    );
+    jest.useRealTimers();
+
+    fireEvent.press(screen.getByText('Go to app'));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/profile-select'));
+    expect(mockReplace).not.toHaveBeenCalledWith('/(app)');
+  });
+});
