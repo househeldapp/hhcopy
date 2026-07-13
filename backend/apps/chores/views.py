@@ -88,9 +88,14 @@ def _instance_reward_points(instance) -> int:
 def _effective_reward_points(instance, now) -> int:
     """Latest-due-only guard (Bryson UR #6): a past-due backlog earns no
     POINTS for its older instances — per (chore, assignee), only the instance
-    with the LATEST due date among those due-by-now earns points. POINTS
-    ONLY, per Bryson's literal wording — XP is deliberately NOT guarded and
-    credits normally on every completed instance (see _credit_completion).
+    with the LATEST due date among those due-by-now earns points.
+
+    Catch-up revision (Bryson #2): XP now takes this SAME guard — every
+    credit site derives its XP amount from this function's result, so a
+    caught-up backlog moves level/badge XP by ONE instance, not N. This
+    reverses UR #6's deliberate points-vs-XP split (XP was ungated). A
+    normal on-time completion is unaffected by construction (no later
+    sibling is already due), so it still earns its full XP.
 
     "Latest" is decided by due date, never by resolution order: a sibling
     with a later due date that is itself already due blocks this instance's
@@ -143,12 +148,13 @@ def _credit_completion(instance, now) -> None:
     instance, ever) are the declarative backstop behind the status guard +
     row lock.
     """
-    # UR #6 split: POINTS take the latest-due guard; XP is ungated and
-    # credits the full instance value on every completion (Bryson's wording
-    # covers points only). xp_awarded carries the POINTS figure — it's the
-    # user-facing "pts" number (approve notification + catch-up toast).
+    # Catch-up revision (Bryson #2): XP takes the same latest-due-only guard
+    # as points, so a caught-up backlog moves level/badge XP by one instance
+    # (reverses the UR #6 points-vs-XP split). xp_awarded carries the POINTS
+    # figure — it's the user-facing "pts" number (approve notification +
+    # catch-up toast) — NOT the XP moved here.
     points = _effective_reward_points(instance, now)
-    xp = _instance_reward_points(instance)
+    xp = points
     instance.status = ChoreInstance.Status.APPROVED
     instance.approved_at = now
     instance.xp_awarded = points
@@ -656,18 +662,27 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             ChoreInstance.Status.UPCOMING,
             ChoreInstance.Status.INCOMPLETE,
             ChoreInstance.Status.REJECTED,
+            # Catch-up revision (Bryson #2, parent popup): an earlier sibling
+            # the kid already submitted may sit AWAITING_APPROVAL — parent
+            # catch-up is implicit approval (option d), so crediting it here
+            # is the same decision approve() would make. APPROVED stays
+            # blocked: the finality guard is untouched.
+            ChoreInstance.Status.AWAITING_APPROVAL,
         )
         blocked = [str(i.id) for i in instances if i.status not in completable]
         if blocked:
             # All-or-nothing: a stale popup (e.g. an instance approved from
             # another device) fails the whole batch rather than silently
             # completing a subset.
-            raise ValidationError(f"Not completable (already finished or pending): {', '.join(blocked)}")
+            raise ValidationError(f"Not completable (already finished): {', '.join(blocked)}")
         now = datetime.now(UTC)
         try:
             with transaction.atomic():
                 for instance in instances:
-                    instance.completed_at = now
+                    # Preserve the kid's submission time on awaiting rows;
+                    # never-completed rows get stamped now.
+                    if instance.completed_at is None:
+                        instance.completed_at = now
                     _credit_completion(instance, now)
         except IntegrityError:
             raise ValidationError("One of these chores has already been credited.") from None
@@ -712,24 +727,29 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=["post"], url_path="bulk-submit")
     @transaction.atomic
     def bulk_submit(self, request: Request) -> Response:
-        """CATCHUP-BATCH Part 2: kid "mark all done" — batch-SUBMIT missed
-        instances for parent approval in one request.
+        """CATCHUP-BATCH Part 2: kid "mark all done" — batch missed
+        instances in one request, split on requires_approval.
 
         Deliberately NOT the parent endpoint: no admin token required (same
-        authz as complete() — household-scoped queryset), and it never
-        credits. EVERY instance routes to AWAITING_APPROVAL — including
-        chores that wouldn't normally require approval — so a kid can never
-        clear their own backlog without the parent reviewing it (the
-        safeguard behind this endpoint's existence). Credit happens later in
-        approve()/bulk_approve(), where the UR #6 latest-due-only guard
-        applies via _effective_reward_points.
+        authz as complete() — household-scoped queryset). Catch-up revision
+        (Bryson #2): the batch now mirrors the per-instance complete()
+        routing — approval-required chores route to AWAITING_APPROVAL
+        (credit happens later in approve()/bulk_approve()); NO-approval
+        chores direct-credit via _credit_completion, exactly as a kid
+        completing them one at a time already does. This deliberately
+        REVERSES the #468 "everything awaits approval" safeguard for
+        no-approval chores — an authz posture change per Bryson's explicit
+        intent, bringing batch parity with the single-instance path. Groups
+        are per-chore client-side, so a real batch is never mixed; mixed ids
+        still split cleanly here.
 
-        Proof enforcement — option (b): instances whose chore requires a
-        photo or has a checklist are REJECTED here (400, all-or-nothing) and
-        must go through the per-instance complete() flow, which validates
-        proof server-side. The batch therefore cannot bypass the
-        photo/checklist validation. ONE summary CHORE_PENDING push to the
-        parents, not N.
+        Proof enforcement — option (b), unchanged: instances whose chore
+        requires a photo or has a checklist are REJECTED here (400,
+        all-or-nothing) and must go through the per-instance complete()
+        flow, which validates proof server-side. Pushes: ONE summary
+        CHORE_PENDING push to the parents per routing bucket (a queued
+        "needs your approval" and/or a credited "caught up" record), never
+        per-instance; the kid initiated the batch, so no kid push.
         """
         serializer = BulkCompleteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -756,26 +776,54 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 f"completed one at a time: {', '.join(needs_proof)}"
             )
         now = datetime.now(UTC)
-        for instance in instances:
-            instance.completed_at = now
-            instance.status = ChoreInstance.Status.AWAITING_APPROVAL
-            instance.save()
+        queued = [i for i in instances if i.chore.requires_approval]
+        credited = [i for i in instances if not i.chore.requires_approval]
+        try:
+            with transaction.atomic():
+                for instance in queued:
+                    instance.completed_at = now
+                    instance.status = ChoreInstance.Status.AWAITING_APPROVAL
+                    instance.save()
+                for instance in credited:
+                    instance.completed_at = now
+                    _credit_completion(instance, now)
+        except IntegrityError:
+            raise ValidationError("One of these chores has already been credited.") from None
 
-        kid_names = sorted({i.assigned_to.name for i in instances})
-        chore_names = sorted({i.chore.name for i in instances})
-        notify_admins(
-            instances[0].chore.household,
-            type=Notification.Type.CHORE_PENDING,
-            title="Chores Awaiting Approval",
-            body=(
-                f"{', '.join(kid_names)} marked {len(instances)} missed "
-                f'"{", ".join(chore_names)}" done and needs your approval.'
-            ),
-            data={"catch_up": True, "queued": len(instances)},
-        )
+        if queued:
+            kid_names = sorted({i.assigned_to.name for i in queued})
+            chore_names = sorted({i.chore.name for i in queued})
+            notify_admins(
+                instances[0].chore.household,
+                type=Notification.Type.CHORE_PENDING,
+                title="Chores Awaiting Approval",
+                body=(
+                    f"{', '.join(kid_names)} marked {len(queued)} missed "
+                    f'"{", ".join(chore_names)}" done and needs your approval.'
+                ),
+                data={"catch_up": True, "queued": len(queued)},
+            )
+        if credited:
+            # Record push for the parents (mirrors bulk_complete's admin
+            # summary): the kid self-credited a no-approval backlog, so this
+            # is the parents' only signal. The kid gets no push — they tapped
+            # the button and the toast covers it.
+            kid_names = sorted({i.assigned_to.name for i in credited})
+            chore_names = sorted({i.chore.name for i in credited})
+            notify_admins(
+                instances[0].chore.household,
+                type=Notification.Type.CHORE_PENDING,
+                title="Missed Chores Caught Up",
+                body=(
+                    f'{", ".join(kid_names)} caught up on "{", ".join(chore_names)}" '
+                    f"- {len(credited)} missed (no approval needed)."
+                ),
+                data={"catch_up": True, "credited": len(credited)},
+            )
         return Response(
             {
-                "queued": len(instances),
+                "queued": len(queued),
+                "credited": len(credited),
                 "instances": ChoreInstanceSerializer(instances, many=True).data,
             }
         )
@@ -787,8 +835,9 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         awaiting siblings in one admin-authorized request.
 
         Each instance runs approve()'s exact credit block (status guard,
-        UR #6 latest-due-only points via _effective_reward_points, full XP,
-        streak, ledger row) inside a PER-INSTANCE savepoint: a stale row
+        UR #6 latest-due-only points via _effective_reward_points, XP under
+        the same guard per catch-up revision Bryson #2, streak, ledger row)
+        inside a PER-INSTANCE savepoint: a stale row
         (approved from another device) or constraint hit fails that instance
         alone and the rest still process — the server-side analogue of the
         Promise.allSettled convention. Two batch-specific deviations from
@@ -828,8 +877,10 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 continue
             try:
                 with transaction.atomic():
+                    # Catch-up revision (Bryson #2): XP capped to the same
+                    # latest-due-only guard as points — see _credit_completion.
                     points = _effective_reward_points(instance, now)
-                    xp = _instance_reward_points(instance)
+                    xp = points
                     instance.status = ChoreInstance.Status.APPROVED
                     instance.approved_at = now
                     instance.approved_by = approver
@@ -981,11 +1032,11 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         try:
             with transaction.atomic():
                 # UR #6: latest-due-only POINTS — approving a backlog credits
-                # points only on the latest-due instance; older siblings
-                # approve at 0 pts but still earn their full XP (the guard is
-                # points-only, per Bryson's wording).
+                # points only on the latest-due instance. Catch-up revision
+                # (Bryson #2): XP takes the same guard, so approving a backlog
+                # moves XP by one instance too.
                 points = _effective_reward_points(instance, now)
-                xp = _instance_reward_points(instance)
+                xp = points
                 instance.status = ChoreInstance.Status.APPROVED
                 instance.approved_at = now
                 instance.approved_by = approver

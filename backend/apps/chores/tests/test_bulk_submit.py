@@ -1,13 +1,19 @@
 """CATCHUP-BATCH Part 2 — kid "mark all done" (bulk-submit endpoint).
 
-The kid-facing batch REMOVES per-instance tedium but KEEPS the safeguards:
-every instance routes to AWAITING_APPROVAL (never auto-completes — even
-chores that wouldn't normally require approval), proof-required chores are
-rejected outright (option (b): photo/checklist instances go through the
-per-instance complete() flow, whose server-side validation the batch cannot
-bypass), and parents get ONE summary push, not N. Credit happens only at
-approve()/bulk_approve() time, where the UR #6 latest-due-only points guard
-applies.
+Catch-up revision (Bryson #2): the kid batch now splits on
+chore.requires_approval, mirroring the per-instance complete() routing —
+approval-required chores route to AWAITING_APPROVAL (credit at
+approve()/bulk_approve() time), NO-approval chores direct-credit via
+_credit_completion exactly as a kid completing them one at a time already
+does. This reverses #468's "everything awaits approval" safeguard for
+no-approval chores, per Bryson's explicit intent (an authz posture change:
+batch parity with the single-instance path, not a bug fix).
+
+Unchanged safeguards: proof-required chores are rejected outright (option
+(b): photo/checklist instances go through the per-instance complete() flow,
+whose server-side validation the batch cannot bypass), and parents get ONE
+summary push per routing bucket, not N. The UR #6 latest-due-only guard
+(points AND, per catch-up revision #2, XP) applies on both routes.
 """
 
 from __future__ import annotations
@@ -57,9 +63,10 @@ def _instances(household, n, *, requires_approval=True, requires_photo=False, po
 
 
 class TestBulkSubmit:
-    def test_kid_batch_routes_to_parent_approval(self, owner_client, household):
-        """Criterion 2: a kid batch creates approval rows — it NEVER
-        auto-completes, even for chores that don't require approval."""
+    def test_kid_batch_splits_on_requires_approval(self, owner_client, household):
+        """Criterion 1: approval-required chores still route to parent
+        approval (unchanged); NO-approval chores auto-catch-up with direct
+        credit — no approval rows created for them (Bryson #2)."""
         approval = _instances(household, 2, requires_approval=True)
         no_approval = _instances(household, 1, requires_approval=False)
         ids = [str(i.id) for i in approval + no_approval]
@@ -67,15 +74,46 @@ class TestBulkSubmit:
         resp = owner_client.post(SUBMIT_URL, {"instance_ids": ids}, format="json")
         assert resp.status_code == 200
 
-        for inst in approval + no_approval:
+        for inst in approval:
             inst.refresh_from_db()
             assert inst.status == ChoreInstance.Status.AWAITING_APPROVAL
             assert inst.completed_at is not None
-        # Zero credit moved: no instance approved, no points, no ledger.
-        assert not ChoreInstance.objects.filter(status=ChoreInstance.Status.APPROVED).exists()
-        for kid_id in {i.assigned_to_id for i in approval + no_approval}:
+        # Approval-required instances moved zero credit.
+        for kid_id in {i.assigned_to_id for i in approval}:
             assert Profile.objects.get(pk=kid_id).points_balance == 0
-        assert resp.data["queued"] == 3
+        # The no-approval instance direct-credited (single instance due
+        # 2026-05-10 is its own latest-due sibling → full 10 pts).
+        no_approval[0].refresh_from_db()
+        assert no_approval[0].status == ChoreInstance.Status.APPROVED
+        assert Profile.objects.get(pk=no_approval[0].assigned_to_id).points_balance == 10
+        assert resp.data["queued"] == 2
+        assert resp.data["credited"] == 1
+
+    def test_kid_no_approval_backlog_auto_catches_up(self, owner_client, household):
+        """Criterion 1 + 3: a kid batch of a NO-approval chore direct-credits
+        the whole backlog — no approval rows — with the latest-due-only guard
+        on points AND XP (one instance each), and never the +5 approver
+        bonus (that lives in approve() only)."""
+        from apps.gamification.models import XPTransaction
+
+        backlog = _instances(household, 3, requires_approval=False, points=10)
+        ids = [str(i.id) for i in backlog]
+
+        resp = owner_client.post(SUBMIT_URL, {"instance_ids": ids}, format="json")
+        assert resp.status_code == 200
+        assert resp.data["credited"] == 3
+        assert resp.data["queued"] == 0
+
+        for inst in backlog:
+            inst.refresh_from_db()
+            assert inst.status == ChoreInstance.Status.APPROVED
+        assert not ChoreInstance.objects.filter(status=ChoreInstance.Status.AWAITING_APPROVAL).exists()
+        # Latest-due-only: one points credit, one instance of XP (Bryson #2).
+        assert [i.xp_awarded for i in backlog] == [0, 0, 10]
+        kid = Profile.objects.get(pk=backlog[0].assigned_to_id)
+        assert kid.points_balance == 10
+        assert kid.total_xp == 10
+        assert not XPTransaction.objects.filter(source=XPTransaction.Source.BONUS).exists()
 
     def test_kid_batch_rejects_photo_required(self, owner_client, household):
         """Criterion 3 (option b): photo-proof chores cannot enter the batch —
@@ -86,6 +124,17 @@ class TestBulkSubmit:
         for inst in photo:
             inst.refresh_from_db()
             assert inst.status == ChoreInstance.Status.INCOMPLETE
+
+    def test_proof_guard_applies_to_no_approval_chores_too(self, owner_client, household):
+        """The auto-catch-up route must not open a proof bypass: a NO-approval
+        chore that requires a photo is still rejected from the batch."""
+        photo = _instances(household, 2, requires_approval=False, requires_photo=True)
+        resp = owner_client.post(SUBMIT_URL, {"instance_ids": [str(i.id) for i in photo]}, format="json")
+        assert resp.status_code == 400
+        for inst in photo:
+            inst.refresh_from_db()
+            assert inst.status == ChoreInstance.Status.INCOMPLETE
+            assert Profile.objects.get(pk=inst.assigned_to_id).points_balance == 0
 
     def test_kid_batch_rejects_checklist_required(self, owner_client, household):
         """Criterion 3 (option b): checklist chores are likewise excluded —
@@ -114,6 +163,22 @@ class TestBulkSubmit:
         # ONE CHORE_PENDING summary for the single admin — not one per instance.
         assert Notification.objects.count() == notif_before + 1
         assert Notification.objects.latest("created_at").type == Notification.Type.CHORE_PENDING
+
+    def test_auto_catchup_one_admin_record_push_no_kid_push(self, owner_client, household):
+        """Kid auto-catch-up sends the parents ONE 'caught up' record push —
+        never a per-instance fan-out, and no push to the kid (they initiated
+        the batch; the toast covers it)."""
+        ProfileFactory(household=household, role=Profile.Role.ADMIN)
+        insts = _instances(household, 3, requires_approval=False)
+        kid_id = insts[0].assigned_to_id
+        notif_before = Notification.objects.count()
+        resp = owner_client.post(SUBMIT_URL, {"instance_ids": [str(i.id) for i in insts]}, format="json")
+        assert resp.status_code == 200
+        assert Notification.objects.count() == notif_before + 1
+        record = Notification.objects.latest("created_at")
+        assert record.type == Notification.Type.CHORE_PENDING
+        assert record.data["credited"] == 3
+        assert not Notification.objects.filter(profile_id=kid_id).exists()
 
     def test_kid_batch_then_approve_latest_due_only(self, owner_client, household):
         """Criterion 5: the #6 guard holds on the kid→approval path — approving
