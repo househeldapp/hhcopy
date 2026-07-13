@@ -7,6 +7,7 @@ import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import {
   Card,
   Button,
+  ConfirmDialog,
   Modal,
   Text,
   TextInput,
@@ -15,6 +16,7 @@ import {
 } from '../../../src/components/ui';
 import { EffortDots, ChecklistView, PhotoCapture } from '../../../src/components/chores';
 import { useChoreStore, useProfileStore, getDisplayStatus } from '../../../src/stores';
+import { useParentCatchUpPrompt } from '../../../src/hooks';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import type { ChoreStatus } from '../../../src/types';
 
@@ -205,6 +207,12 @@ export default function ChoreDetailScreen() {
 
   const isAdmin = activeProfile?.role === 'admin';
 
+  // Catch-up revision (Bryson #2, parent popup): after a parent completes or
+  // approves this instance, offer to catch up EARLIER open siblings. Parent
+  // surfaces only — kids get the OverdueGroupCard batch instead.
+  const { maybePrompt: maybePromptCatchUp, dialogProps: catchUpDialogProps } =
+    useParentCatchUpPrompt();
+
   const assigneeName = useMemo(() => {
     if (!instance) return '';
     const found = profiles.find(p => p.id === instance.assignedTo);
@@ -253,6 +261,9 @@ export default function ChoreDetailScreen() {
       await completeChore(id, instance.checklistCompleted, instance.photos, {
         autoApprove: shouldAutoApprove,
       });
+      // Bryson #2: a parent completing an instance gets the catch-up offer
+      // for earlier open siblings; kid completions never prompt.
+      if (isAdmin) maybePromptCatchUp(instance);
     } catch (err) {
       apiErrorAlert(err, 'Could not mark complete');
     } finally {
@@ -262,8 +273,10 @@ export default function ChoreDetailScreen() {
     id,
     instance,
     isComplex,
+    isAdmin,
     completeChore,
     shouldAutoApprove,
+    maybePromptCatchUp,
     inFlight,
     markInFlight,
     clearInFlight,
@@ -278,12 +291,25 @@ export default function ChoreDetailScreen() {
         autoApprove: shouldAutoApprove,
       });
       setCompletionModalVisible(false);
+      // Bryson #2: parent-only catch-up offer — after the completion modal
+      // closes, so the confirm never nests inside it.
+      if (isAdmin) maybePromptCatchUp(instance);
     } catch (err) {
       apiErrorAlert(err, 'Could not mark complete');
     } finally {
       clearInFlight(id);
     }
-  }, [id, instance, completeChore, shouldAutoApprove, inFlight, markInFlight, clearInFlight]);
+  }, [
+    id,
+    instance,
+    isAdmin,
+    completeChore,
+    shouldAutoApprove,
+    maybePromptCatchUp,
+    inFlight,
+    markInFlight,
+    clearInFlight,
+  ]);
 
   const handleUnmark = useCallback(async () => {
     if (!id || inFlight.has(id)) return;
@@ -310,17 +336,20 @@ export default function ChoreDetailScreen() {
   }, [id, redoChore, inFlight, markInFlight, clearInFlight]);
 
   const handleApprove = useCallback(async () => {
-    if (!id || inFlight.has(id)) return;
+    if (!id || !instance || inFlight.has(id)) return;
     markInFlight(id);
     try {
       await approveChore(id);
       setOverflowOpen(false);
+      // Bryson #2: approving here is a parent action (approve is admin-only)
+      // — offer to catch up earlier open siblings.
+      maybePromptCatchUp(instance);
     } catch (err) {
       apiErrorAlert(err, 'Could not approve');
     } finally {
       clearInFlight(id);
     }
-  }, [id, approveChore, inFlight, markInFlight, clearInFlight]);
+  }, [id, instance, approveChore, maybePromptCatchUp, inFlight, markInFlight, clearInFlight]);
 
   const handleRejectSubmit = useCallback(async () => {
     if (!id || inFlight.has(id)) return;
@@ -684,6 +713,10 @@ export default function ChoreDetailScreen() {
           />
         </View>
       </Modal>
+
+      {/* Catch-up revision (Bryson #2): screen-root confirm for catching up
+          earlier open siblings after a parent completes/approves this one. */}
+      <ConfirmDialog {...catchUpDialogProps} />
     </SafeAreaView>
   );
 }

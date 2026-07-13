@@ -97,9 +97,16 @@ interface ChoreState {
     creditedPoints: number;
     pendingPoints: number;
   }>;
-  // CATCHUP-BATCH Part 2: kid "mark all done" — batch-submit for parent
-  // approval. Never credits; server rejects proof-required chores.
-  bulkSubmitOverdue: (instanceIds: string[]) => Promise<{ queued: number }>;
+  // CATCHUP-BATCH Part 2: kid "mark all done". Catch-up revision (Bryson
+  // #2): the server splits on requires_approval — approval-required chores
+  // queue for parent approval, no-approval chores auto-catch-up with direct
+  // credit. Server still rejects proof-required chores. Returns the routing
+  // counts + credited point total so the caller can phrase the toast.
+  bulkSubmitOverdue: (instanceIds: string[]) => Promise<{
+    queued: number;
+    credited: number;
+    creditedPoints: number;
+  }>;
   // CATCHUP-BATCH Part 3: parent "Approve all N" over awaiting siblings.
   // Partial-failure tolerant: `failed` rows stayed un-approved server-side.
   bulkApproveChores: (instanceIds: string[]) => Promise<{
@@ -230,15 +237,24 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   },
 
   bulkSubmitOverdue: async instanceIds => {
-    // Kid batch: everything routes to AWAITING_APPROVAL server-side — no
-    // credit moves, so no profile refresh needed (mirrors completeChore's
-    // hotfix-11 rule: the response instances are the source of truth).
+    // Kid batch: the response instances are the source of truth for chore
+    // state (completeChore's hotfix-11 rule). Catch-up revision (Bryson #2):
+    // no-approval chores now direct-credit on this path.
     const result = await choresApi.bulkSubmitInstances(instanceIds);
     const byId = new Map(result.instances.map(i => [i.id, i]));
     set(state => ({
       choreInstances: state.choreInstances.map(ci => byId.get(ci.id) ?? ci),
     }));
-    return { queued: result.queued };
+    // xpAwarded carries the effective POINTS figure (UR #6 gotcha).
+    const creditedPoints = result.instances
+      .filter(i => i.status === 'approved')
+      .reduce((sum, i) => sum + (i.xpAwarded || 0), 0);
+    // Symmetric refresh: when the batch credited anything, the kid's balance
+    // moved — mirror bulkCompleteOverdue so the visible balance updates.
+    if (result.credited > 0) {
+      await refreshProfilesFromServer();
+    }
+    return { queued: result.queued, credited: result.credited, creditedPoints };
   },
 
   bulkApproveChores: async instanceIds => {

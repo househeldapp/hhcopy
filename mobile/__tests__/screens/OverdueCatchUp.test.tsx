@@ -123,23 +123,25 @@ describe('Overdue catch-up popup (PR-CATCHUP)', () => {
     expect(screen.getByLabelText('Mark all 2 missed Trash done')).toBeTruthy();
   });
 
-  it('kid confirm copy promises parent approval and the batch bulk-SUBMITs', async () => {
+  it('kid approval-required group: copy promises parent approval and the batch bulk-SUBMITs', async () => {
     (choresApi.bulkSubmitInstances as jest.Mock).mockResolvedValue({
       queued: 2,
+      credited: 0,
       instances: [
-        mkInstance({ id: 'i1', status: 'awaiting_approval' }),
+        mkInstance({ id: 'i1', status: 'awaiting_approval', requiresApproval: true }),
         mkInstance({
           id: 'i2',
           status: 'awaiting_approval',
+          requiresApproval: true,
           dueDate: format(subDays(new Date(), 2), 'yyyy-MM-dd'),
         }),
       ],
     });
-    seed('member');
+    seed('member', { requiresApproval: true });
     render(<MyChoresScreen />);
 
     fireEvent.press(screen.getByLabelText('Mark all 2 missed Trash done'));
-    // Criterion 2: the kid batch never auto-completes — the copy says so.
+    // Approval-required chores still route to the parent — the copy says so.
     expect(screen.getByText(/sent for parent approval/i)).toBeTruthy();
 
     await act(async () => {
@@ -154,6 +156,42 @@ describe('Overdue catch-up popup (PR-CATCHUP)', () => {
     // The kid path must never hit the parent (direct-credit) endpoint.
     expect(choresApi.bulkCompleteInstances).not.toHaveBeenCalled();
     // Instances now awaiting approval — the overdue group is gone.
+    expect(screen.queryByText(/2 missed/i)).toBeNull();
+  });
+
+  it('kid NO-approval group auto-catches-up: no approval promise, direct credit (Bryson #2)', async () => {
+    (choresApi.bulkSubmitInstances as jest.Mock).mockResolvedValue({
+      queued: 0,
+      credited: 2,
+      instances: [
+        mkInstance({ id: 'i1', status: 'approved', xpAwarded: 10 }),
+        mkInstance({
+          id: 'i2',
+          status: 'approved',
+          xpAwarded: 0,
+          dueDate: format(subDays(new Date(), 2), 'yyyy-MM-dd'),
+        }),
+      ],
+    });
+    seed('member'); // mkInstance default: requiresApproval false
+    render(<MyChoresScreen />);
+
+    fireEvent.press(screen.getByLabelText('Mark all 2 missed Trash done'));
+    // No-approval chores auto-complete — the copy must NOT promise approval.
+    expect(screen.queryByText(/sent for parent approval/i)).toBeNull();
+
+    await act(async () => {
+      fireEvent.press(screen.getByText('Mark all done'));
+    });
+
+    // Still the kid endpoint — the server does the routing split.
+    await waitFor(() => {
+      expect(choresApi.bulkSubmitInstances).toHaveBeenCalledWith(
+        expect.arrayContaining(['i1', 'i2'])
+      );
+    });
+    expect(choresApi.bulkCompleteInstances).not.toHaveBeenCalled();
+    // Instances approved — the overdue group is gone.
     expect(screen.queryByText(/2 missed/i)).toBeNull();
   });
 

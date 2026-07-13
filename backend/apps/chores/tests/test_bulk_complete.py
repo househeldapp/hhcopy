@@ -82,11 +82,12 @@ class TestBulkComplete:
         assert not ChoreInstance.objects.filter(status=ChoreInstance.Status.AWAITING_APPROVAL).exists()
 
         # UR #6: a 2-instance past-due backlog of ONE chore credits points on
-        # the latest-due sibling only; XP is ungated and credits per instance.
+        # the latest-due sibling only; catch-up revision #2: XP takes the
+        # same guard, so the backlog moves total_xp by one instance too.
         assert [i.xp_awarded for i in backlog] == [0, 10]
         kid = Profile.objects.get(pk=backlog[0].assigned_to_id)
         assert kid.points_balance == 10
-        assert kid.total_xp == 20  # XP ungated: full value per instance
+        assert kid.total_xp == 10  # catch-up revision #2: XP one instance
 
         assert resp.data["credited"] == 2
         assert resp.data["queued"] == 0
@@ -135,6 +136,42 @@ class TestBulkComplete:
         resp = admin_client.post(BULK_URL, {"instance_ids": [str(i.id) for i in backlog]}, format="json")
         assert resp.status_code == 200
         assert XPTransaction.objects.filter(source=XPTransaction.Source.BONUS).count() == bonus_before
+
+    def test_awaiting_approval_siblings_creditable(self, admin_client, household):
+        """Catch-up revision #2 (parent popup): earlier siblings the kid
+        already submitted (AWAITING_APPROVAL) are creditable through the
+        catch-up batch — parent catch-up is implicit approval. The kid's
+        submission timestamp is preserved, and the batch's own credit
+        pipeline (latest-due-only points AND XP) applies as usual."""
+        backlog = _instances(household, 2, requires_approval=True, points=10)
+        submitted = backlog[0]
+        submitted_at = "2026-05-01T09:00:00Z"
+        submitted.status = ChoreInstance.Status.AWAITING_APPROVAL
+        submitted.completed_at = submitted_at
+        submitted.save(update_fields=["status", "completed_at"])
+
+        resp = admin_client.post(BULK_URL, {"instance_ids": [str(i.id) for i in backlog]}, format="json")
+        assert resp.status_code == 200
+        for inst in backlog:
+            inst.refresh_from_db()
+            assert inst.status == ChoreInstance.Status.APPROVED
+        assert submitted.completed_at.isoformat() == "2026-05-01T09:00:00+00:00"
+        kid = Profile.objects.get(pk=backlog[0].assigned_to_id)
+        assert kid.points_balance == 10
+        assert kid.total_xp == 10
+
+    def test_approved_siblings_still_blocked(self, admin_client, household):
+        """Finality guard intact: an APPROVED sibling in the batch still fails
+        the whole request — catch-up never re-credits a finalized row."""
+        backlog = _instances(household, 2, requires_approval=True, points=10)
+        final = backlog[0]
+        final.status = ChoreInstance.Status.APPROVED
+        final.save(update_fields=["status"])
+
+        resp = admin_client.post(BULK_URL, {"instance_ids": [str(i.id) for i in backlog]}, format="json")
+        assert resp.status_code == 400
+        backlog[1].refresh_from_db()
+        assert backlog[1].status == ChoreInstance.Status.INCOMPLETE
 
     def test_atomic_rejects_when_any_instance_not_completable(self, admin_client, household):
         good = _instances(household, 1, requires_approval=False)
