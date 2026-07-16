@@ -1,9 +1,9 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text as RNText, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { BorderRadius, Colors } from '../../constants';
-import { CachedImage, Text } from '../ui';
+import { CachedImage } from '../ui';
 
 /**
  * QA-7 PR-C hotfix (Bug 1): a reward's visual — the custom uploaded image
@@ -27,6 +27,13 @@ export function RewardVisual({
   containerBg = Colors.surfaceSecondary,
 }: RewardVisualProps) {
   const box = { width: size, height: size, borderRadius };
+  // Emoji glyphs draw above the font ascent, so the line box must be taller
+  // than the glyph or its top/bottom clip. The shared ui/Text always injects
+  // its variant's lineHeight: 20 (which is how #6 clipped every surface), so
+  // the glyph renders via raw RN Text with an explicit lineHeight >=
+  // fontSize; the centered flex container owns vertical placement.
+  const glyphSize = Math.round(size * 0.55);
+  const glyphLineHeight = Math.round(glyphSize * 1.2);
 
   if (imageUrl) {
     return (
@@ -43,12 +50,11 @@ export function RewardVisual({
   return (
     <View style={[box, styles.fallback, { backgroundColor: containerBg }]}>
       {icon ? (
-        // Bryson QA #6: no explicit lineHeight — emoji glyphs draw above the
-        // font ascent, so a tight lineHeight clips their tops; the natural
-        // line box centered by the container keeps the glyph whole.
-        <Text style={[styles.emoji, { fontSize: Math.round(size * 0.55) }]}>{icon}</Text>
+        <RNText style={[styles.emoji, { fontSize: glyphSize, lineHeight: glyphLineHeight }]}>
+          {icon}
+        </RNText>
       ) : (
-        <Ionicons name="gift" size={Math.round(size * 0.55)} color={Colors.primary} />
+        <Ionicons name="gift" size={glyphSize} color={Colors.primary} />
       )}
     </View>
   );

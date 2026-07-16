@@ -10,13 +10,13 @@ import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { formatScheduledDate } from '../../../src/utils/formatScheduledDateTime';
 import {
   Button,
-  CachedImage,
   DateWheelPicker,
   CalendarDatePicker,
   Text,
   TextInput,
   ScreenHero,
 } from '../../../src/components/ui';
+import { RewardVisual } from '../../../src/components/rewards/RewardVisual';
 
 type Step = 'details' | 'schedule' | 'confirm' | 'done';
 
@@ -111,20 +111,13 @@ export default function RewardDetail() {
   const renderDetails = () => (
     <>
       <View style={styles.imageSection}>
-        <View style={styles.imagePlaceholder}>
-          {reward.imageUrl ? (
-            <CachedImage
-              source={{ uri: reward.imageUrl }}
-              style={styles.detailImage}
-              resizeMode="cover"
-              accessibilityIgnoresInvertColors
-            />
-          ) : reward.icon ? (
-            <Text style={styles.iconLarge}>{reward.icon}</Text>
-          ) : (
-            <Ionicons name="gift" size={64} color={Colors.primary} />
-          )}
-        </View>
+        <RewardVisual
+          imageUrl={reward.imageUrl}
+          icon={reward.icon}
+          size={160}
+          borderRadius={BorderRadius.lg}
+          containerBg={Colors.surfaceSecondary}
+        />
       </View>
 
       <View style={styles.detailCard}>
@@ -354,25 +347,6 @@ const styles = StyleSheet.create({
   imageSection: {
     alignItems: 'center',
     marginBottom: Spacing.md,
-  },
-  imagePlaceholder: {
-    width: 160,
-    height: 160,
-    borderRadius: BorderRadius.lg,
-    backgroundColor: Colors.surfaceSecondary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  iconLarge: {
-    fontSize: 64,
-    // Bryson QA #6: no explicit lineHeight — a tight line box clips emoji
-    // tops; the centered container owns vertical placement.
-    textAlign: 'center',
-  },
-  detailImage: {
-    width: 160,
-    height: 160,
-    borderRadius: BorderRadius.lg,
   },
   detailCard: {
     backgroundColor: Colors.surface,
