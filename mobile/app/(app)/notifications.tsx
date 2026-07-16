@@ -71,13 +71,14 @@ const TYPE_GROUPS: TypeGroup[] = [
       'chore_request_declined',
       'chore_request_assigned',
       'on_request_reminder',
+      'chore_overdue',
     ],
   },
   {
     key: 'rewards',
     title: 'Reward Updates',
     icon: 'gift',
-    types: ['reward_pending_approval', 'reward_approved', 'reward_denied'],
+    types: ['reward_pending_approval', 'reward_approved', 'reward_denied', 'reward_due'],
   },
   {
     key: 'achievements',
@@ -95,9 +96,12 @@ const TYPE_GROUPS: TypeGroup[] = [
     key: 'other',
     title: 'Custom Alerts',
     icon: 'ellipsis-horizontal-circle',
-    types: ['daily_overview', 'custom_alert'],
+    types: ['daily_overview', 'custom_alert', 'trial_ending'],
   },
 ];
+// Types outside every group above (e.g. a future backend addition the client
+// hasn't learned) still render in the By Time view — NotificationItem falls
+// back to DEFAULT_ICON — they just don't get a By Type bucket until mapped.
 
 // Backend persists data keys in snake_case (Notification.data passes JSON
 // through unchanged — DRF does not transform JSONField contents). All

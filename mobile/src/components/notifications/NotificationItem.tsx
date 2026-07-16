@@ -29,6 +29,9 @@ const ICON_MAP: Record<NotificationType, IconConfig> = {
   allowance_declined: { name: 'wallet', color: Colors.error },
   points_adjusted: { name: 'swap-vertical', color: Colors.secondary },
   daily_overview: { name: 'sunny', color: Colors.primary },
+  chore_overdue: { name: 'alarm', color: Colors.warning },
+  reward_due: { name: 'gift', color: Colors.warning },
+  trial_ending: { name: 'card', color: Colors.warning },
   custom_alert: { name: 'megaphone', color: Colors.accent },
   chore_request_received: { name: 'hand-left', color: Colors.secondary },
   chore_request_accepted: { name: 'checkmark-done-circle', color: Colors.success },
@@ -37,8 +40,15 @@ const ICON_MAP: Record<NotificationType, IconConfig> = {
   on_request_reminder: { name: 'alarm', color: Colors.warning },
 };
 
+// Crash-class guard: the notifications mapper casts the backend's type string
+// into NotificationType, so a type added server-side before the client learns
+// it WILL reach this renderer at runtime. Render must be total — an unknown
+// type gets a neutral bell and its title/body still show, instead of an
+// undefined lookup killing the whole screen (the "Missed Deadline" crash).
+const DEFAULT_ICON: IconConfig = { name: 'notifications', color: Colors.textSecondary };
+
 export const NotificationItem: React.FC<NotificationItemProps> = ({ notification, onPress }) => {
-  const iconConfig = ICON_MAP[notification.type];
+  const iconConfig = ICON_MAP[notification.type] ?? DEFAULT_ICON;
 
   return (
     <Pressable
