@@ -25,6 +25,7 @@
  */
 
 import { create } from 'zustand';
+import { proactiveTokenRefresh } from '../services/api';
 import { captureException } from '../services/telemetry';
 import * as authService from '../services/auth';
 import * as setupService from '../services/setup';
@@ -221,6 +222,12 @@ export const useSetupStore = create<SetupState>((set, get) => ({
       allowance: state.allowance,
     });
     if (outcome === 'consent_pending') return outcome;
+    // The JWT pair dates from signup-lite — before the $1 checkout + setup
+    // screens — so the 15-min access token can be near expiry by now.
+    // Rotate it in the background so profile-select starts its domain sync
+    // with a fresh token instead of one that dies mid-pagination.
+    // Best-effort by design (never throws; transient failures keep the pair).
+    void proactiveTokenRefresh();
     // committed | already_committed → profiles now exist server-side. Refresh
     // the user so profileStore has them, and carry the reset days into
     // rewardStore (no backend home — mirrors the legacy claim).

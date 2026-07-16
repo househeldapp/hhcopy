@@ -42,6 +42,7 @@ from apps.compliance.views import _ip, _ua
 from apps.rewards.image_storage import (
     build_setup_image_key,
 )
+from apps.users.admin_token import issue_admin_token
 from apps.users.models import Household, Profile, User
 from apps.users.serializers import UserSerializer
 
@@ -380,10 +381,20 @@ class CommitSetupView(APIView):
                 {"detail": "Consent not yet verified — retry once payment confirms.", "code": "consent_pending"},
                 status=status.HTTP_409_CONFLICT,
             )
-        # Idempotency / crash-recovery: never double-create.
+        # Idempotency / crash-recovery: never double-create. The replay is
+        # treated as success by the client, so it carries the same admin
+        # token as the 201 — otherwise a crash between commit and token
+        # storage would leave the account in the forced-PIN dead-end the
+        # mint exists to prevent.
         if household.profiles.exists():
+            admin_token, admin_expires = issue_admin_token(household)
             return Response(
-                {"detail": "Setup already committed.", "code": "already_committed"},
+                {
+                    "detail": "Setup already committed.",
+                    "code": "already_committed",
+                    "admin_token": admin_token,
+                    "admin_token_expires_at": admin_expires.isoformat(),
+                },
                 status=status.HTTP_409_CONFLICT,
             )
 
@@ -405,7 +416,22 @@ class CommitSetupView(APIView):
         except ValueError as exc:
             raise ValidationError({"members": f"Invalid setup data: {exc}"}) from exc
 
+        # Forced-PIN fix Part 1: mint the admin context token here so the
+        # fresh account can complete mandatory personal-PIN creation (PATCH
+        # /profiles/{id}/ is IsAdminProfile-gated) — the signup re-arch
+        # dropped the mint RegisterView used to return. The proven credential
+        # is the master PIN this same user set on THIS authenticated session
+        # at signup-lite; everything is server-derived (owner's JWT scopes the
+        # household, issue_admin_token binds owner_id + current atv), no
+        # client claim is trusted. Same revocation semantics as every other
+        # mint site: a master-PIN change/recovery bumps atv and revokes it.
+        admin_token, admin_expires = issue_admin_token(household)
         return Response(
-            {"committed": True, "profiles": household.profiles.count()},
+            {
+                "committed": True,
+                "profiles": household.profiles.count(),
+                "admin_token": admin_token,
+                "admin_token_expires_at": admin_expires.isoformat(),
+            },
             status=status.HTTP_201_CREATED,
         )

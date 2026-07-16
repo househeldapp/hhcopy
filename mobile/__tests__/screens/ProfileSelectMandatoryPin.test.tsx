@@ -117,7 +117,12 @@ describe('ProfileSelect — mandatory personal-PIN creation (criterion 1)', () =
     await waitFor(() => expect(screen.getByText('Confirm Your Personal PIN')).toBeTruthy());
     typePin('1111');
 
-    await waitFor(() => expect(setProfilePin).toHaveBeenCalledWith('p1', '1111'));
+    // silentOnAdminRequired: the save runs inside a native modal, where the
+    // admin re-prompt can't present on iOS — the flag makes an admin-403
+    // reject (surfaced below) instead of hanging the confirm step forever.
+    await waitFor(() =>
+      expect(setProfilePin).toHaveBeenCalledWith('p1', '1111', { silentOnAdminRequired: true })
+    );
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(app)'));
   });
 

@@ -12,6 +12,7 @@
  * real network adapter never runs (and crashes under jest anyway).
  */
 import * as SecureStore from 'expo-secure-store';
+import * as Sentry from '@sentry/react-native';
 
 // Capture every handler api.ts registers at import. The captured state lives
 // INSIDE the factory (jest.mock is hoisted above the import-requires, so any
@@ -156,16 +157,70 @@ describe('401 interceptor — single-flight refresh + retry', () => {
     expect(mockInstanceRequest).toHaveBeenCalledWith(config);
   });
 
-  it('clears tokens and rejects when the refresh call itself fails', async () => {
+  // FORCED-PIN fix Part 3: a refresh failure is only a logout when the
+  // refresh endpoint DEFINITIVELY rejected the token. Network blips, 5xx,
+  // and timeouts keep the stored pair so the session survives and the
+  // request fails retryably.
+  it('clears tokens and rejects when the refresh endpoint definitively rejects (401)', async () => {
     getItem.mockImplementation((k: string) =>
       Promise.resolve(k === REFRESH_TOKEN_KEY ? 'refresh-tok' : null)
     );
-    mockTopLevelPost.mockRejectedValue(new Error('refresh 401'));
+    mockTopLevelPost.mockRejectedValue({ isAxiosError: true, response: { status: 401 } });
     const error = axiosErr({ response: { status: 401 }, config: { headers: {}, url: '/x' } });
 
     await expect(reject401()(error)).rejects.toBe(error);
+    expect(deleteItem).toHaveBeenCalledWith(ACCESS_TOKEN_KEY);
     expect(deleteItem).toHaveBeenCalledWith(REFRESH_TOKEN_KEY);
     expect(mockInstanceRequest).not.toHaveBeenCalled();
+  });
+
+  it('keeps tokens when the refresh call fails without a response (network error/timeout)', async () => {
+    getItem.mockImplementation((k: string) =>
+      Promise.resolve(k === REFRESH_TOKEN_KEY ? 'refresh-tok' : null)
+    );
+    mockTopLevelPost.mockRejectedValue({ isAxiosError: true, message: 'Network Error' });
+    const error = axiosErr({ response: { status: 401 }, config: { headers: {}, url: '/x' } });
+
+    await expect(reject401()(error)).rejects.toBe(error);
+    expect(deleteItem).not.toHaveBeenCalled();
+  });
+
+  it('keeps tokens when the refresh endpoint 5xxs (transient backend failure)', async () => {
+    getItem.mockImplementation((k: string) =>
+      Promise.resolve(k === REFRESH_TOKEN_KEY ? 'refresh-tok' : null)
+    );
+    mockTopLevelPost.mockRejectedValue({ isAxiosError: true, response: { status: 503 } });
+    const error = axiosErr({ response: { status: 401 }, config: { headers: {}, url: '/x' } });
+
+    await expect(reject401()(error)).rejects.toBe(error);
+    expect(deleteItem).not.toHaveBeenCalled();
+  });
+
+  it('sends the refresh request with a bounded timeout', async () => {
+    getItem.mockImplementation((k: string) =>
+      Promise.resolve(k === REFRESH_TOKEN_KEY ? 'refresh-tok' : null)
+    );
+    mockTopLevelPost.mockResolvedValue({ data: { access: 'fresh' } });
+
+    await reject401()(axiosErr({ response: { status: 401 }, config: { headers: {}, url: '/x' } }));
+
+    const requestConfig = mockTopLevelPost.mock.calls[0][2] as { timeout?: number } | undefined;
+    expect(requestConfig?.timeout).toBeGreaterThan(0);
+  });
+
+  it('drops an auth breadcrumb on refresh failure (observability for the blind spot)', async () => {
+    getItem.mockImplementation((k: string) =>
+      Promise.resolve(k === REFRESH_TOKEN_KEY ? 'refresh-tok' : null)
+    );
+    mockTopLevelPost.mockRejectedValue({ isAxiosError: true, message: 'Network Error' });
+    const error = axiosErr({ response: { status: 401 }, config: { headers: {}, url: '/x' } });
+
+    await expect(reject401()(error)).rejects.toBe(error);
+
+    const authCrumbs = (Sentry.addBreadcrumb as jest.Mock).mock.calls.filter(
+      call => (call[0] as { category?: string })?.category === 'auth'
+    );
+    expect(authCrumbs.length).toBeGreaterThan(0);
   });
 
   it('does not retry a request that was already retried (_retried guard)', async () => {

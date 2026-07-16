@@ -1,5 +1,13 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { View, Image, Pressable, StyleSheet, Animated, ScrollView } from 'react-native';
+import {
+  ActivityIndicator,
+  View,
+  Image,
+  Pressable,
+  StyleSheet,
+  Animated,
+  ScrollView,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -183,6 +191,10 @@ export default function ProfileSelect() {
   // the PIN modal is not cancellable — the PIN is mandatory, so there is no
   // skip path; the parent enters only after the PIN lands server-side.
   const [mandatoryCreate, setMandatoryCreate] = useState(false);
+  // True while the confirm-step PIN save is in flight. The keypad is replaced
+  // by a spinner so the step can never look dead while awaiting the PATCH
+  // (the production bug: a hung save left a frozen keypad with no feedback).
+  const [pinSubmitting, setPinSubmitting] = useState(false);
   const [addUserGateVisible, setAddUserGateVisible] = useState(false);
   const [signOutVisible, setSignOutVisible] = useState(false);
   const pinErrorCounter = useRef(0);
@@ -384,14 +396,22 @@ export default function ProfileSelect() {
         // NEW one (the smoke's "old didn't show incorrect / new showed
         // incorrect but let me in"), and a failed PATCH rolled back
         // silently while the user was already in.
+        //
+        // silentOnAdminRequired: this handler runs INSIDE a native modal,
+        // where the root-mounted AdminPinPrompt cannot present on iOS —
+        // awaiting it hangs the save forever (the fresh-signup dead-end).
+        // An admin-403 must reject and surface the error below instead.
+        setPinSubmitting(true);
         try {
-          await profileStore.setProfilePin(pinProfile.id, pin);
+          await profileStore.setProfilePin(pinProfile.id, pin, { silentOnAdminRequired: true });
         } catch {
           pinErrorCounter.current += 1;
           setConfirmPinError('Could not save the new PIN. Check your connection and try again.');
           setShowConfirmNewPin(false);
           setNewPinValue('');
           return;
+        } finally {
+          setPinSubmitting(false);
         }
         const updated = { ...pinProfile, pin, hasPinSet: true };
         setShowSetNewPin(false);
@@ -417,6 +437,7 @@ export default function ProfileSelect() {
     setNewPinValue('');
     setConfirmPinError(undefined);
     setMandatoryCreate(false);
+    setPinSubmitting(false);
   }, []);
 
   const handleEnableNotifications = useCallback(() => {
@@ -609,12 +630,24 @@ export default function ProfileSelect() {
               </Text>
             )}
             {showSetNewPin ? (
-              <PinInput
-                key={`newpin-${pinErrorCounter.current}-${showConfirmNewPin ? 'confirm' : 'set'}`}
-                onComplete={showConfirmNewPin ? handleConfirmNewPinComplete : handleNewPinComplete}
-                error={confirmPinError}
-                errorNonce={pinErrorCounter.current}
-              />
+              pinSubmitting ? (
+                <ActivityIndicator
+                  size="large"
+                  color={Colors.primary}
+                  testID="pin-submit-spinner"
+                  accessibilityLabel="Saving your PIN"
+                  style={styles.pinSubmitSpinner}
+                />
+              ) : (
+                <PinInput
+                  key={`newpin-${pinErrorCounter.current}-${showConfirmNewPin ? 'confirm' : 'set'}`}
+                  onComplete={
+                    showConfirmNewPin ? handleConfirmNewPinComplete : handleNewPinComplete
+                  }
+                  error={confirmPinError}
+                  errorNonce={pinErrorCounter.current}
+                />
+              )
             ) : (
               <PinInput
                 key={`pin-${pinErrorCounter.current}-${showForgotPin ? 'master' : 'profile'}`}
@@ -698,6 +731,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: -Spacing.xs,
     marginBottom: Spacing.md,
+  },
+  pinSubmitSpinner: {
+    paddingVertical: Spacing.xl,
   },
   pinLinks: {
     marginTop: Spacing.md,
