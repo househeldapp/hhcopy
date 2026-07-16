@@ -20,14 +20,22 @@ const DATE_ONLY = 'MMMM d, yyyy';
 // day of week: "Sat, Jul 4, 2026 at 7:00 AM".
 const LONG_DATE_TIME = "EEE, MMM d, yyyy 'at' h:mm a";
 
+// Time arrives as HH:mm from pickers but HH:mm:ss from DRF TimeFields
+// (rewards' scheduled_time). Keep the first two segments so the appended
+// ':00' seconds below never doubles up into an invalid ISO string.
+const toHourMinute = (timeStr: string): string => timeStr.split(':').slice(0, 2).join(':');
+
 /**
- * Format a separate `YYYY-MM-DD` date and `HH:mm` 24-hour time into the
- * shared display string. Missing time falls back to end-of-day (23:59),
- * matching the prior approvals behaviour.
+ * Format a separate `YYYY-MM-DD` date and `HH:mm` (or `HH:mm:ss`) 24-hour
+ * time into the shared display string. Missing time falls back to
+ * end-of-day (23:59), matching the prior approvals behaviour.
  */
 export function formatScheduledDateTime(dateStr: string, timeStr?: string): string {
   try {
-    return format(parseISO(`${dateStr}T${timeStr || '23:59'}:00`), DATE_TIME);
+    return format(
+      parseISO(`${dateStr}T${timeStr ? toHourMinute(timeStr) : '23:59'}:00`),
+      DATE_TIME
+    );
   } catch {
     return `${dateStr}${timeStr ? ` ${timeStr}` : ''}`.trim();
   }
@@ -49,7 +57,10 @@ export function formatScheduledIso(iso: string | null | undefined): string {
  */
 export function formatLongDateTime(dateStr: string, timeStr?: string): string {
   try {
-    return format(parseISO(`${dateStr}T${timeStr || '23:59'}:00`), LONG_DATE_TIME);
+    return format(
+      parseISO(`${dateStr}T${timeStr ? toHourMinute(timeStr) : '23:59'}:00`),
+      LONG_DATE_TIME
+    );
   } catch {
     return `${dateStr}${timeStr ? ` ${timeStr}` : ''}`.trim();
   }
