@@ -21,7 +21,10 @@ interface ProfileState {
   updateXp: (profileId: string, amount: number) => void;
   setNotificationPermission: (profileId: string, granted: boolean) => void;
   setNotificationsEnabled: (profileId: string, enabled: boolean) => Promise<void>;
-  setProfilePin: (profileId: string, pin: string) => Promise<void>;
+  // opts pass through to the PATCH — the forced-creation modal opts out of
+  // the admin re-prompt (silentOnAdminRequired), which can't present over a
+  // native modal on iOS. Optional, so existing call sites are unchanged.
+  setProfilePin: (profileId: string, pin: string, opts?: auth.ProfileRequestOpts) => Promise<void>;
   removeProfilePin: (profileId: string) => Promise<void>;
   validateProfilePin: (profileId: string, pin: string) => boolean;
   validateMasterPin: (pin: string) => boolean;
@@ -196,7 +199,7 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
       throw err;
     }
   },
-  setProfilePin: async (profileId, pin) => {
+  setProfilePin: async (profileId, pin, opts) => {
     const prev = get().profiles.find(p => p.id === profileId);
     if (!prev) return;
     // Optimistic update
@@ -210,7 +213,7 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
       return { profiles, activeProfile };
     });
     try {
-      const updated = await auth.patchProfile(profileId, { pin });
+      const updated = await auth.patchProfile(profileId, { pin }, opts);
       set(state => {
         const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updated } : p));
         const activeProfile =

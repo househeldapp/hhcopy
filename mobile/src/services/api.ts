@@ -69,7 +69,20 @@ export async function getRefreshToken(): Promise<string | null> {
   return storageGet(REFRESH_TOKEN_KEY);
 }
 
+// Custom per-request flag read by the 403 admin-token interceptor below.
+// Declared as an axios config augmentation so call sites can pass it through
+// the normal config argument with full typing.
+declare module 'axios' {
+  export interface AxiosRequestConfig {
+    silentOnAdminRequired?: boolean;
+  }
+}
+
 let refreshPromise: Promise<string | null> | null = null;
+
+// Bounded so a hung refresh can't wedge every queued 401 retry behind the
+// single-flight promise; generous enough for a Heroku dyno cold start.
+const REFRESH_TIMEOUT_MS = 30_000;
 
 async function refreshAccessToken(): Promise<string | null> {
   if (refreshPromise) return refreshPromise;
@@ -79,20 +92,59 @@ async function refreshAccessToken(): Promise<string | null> {
       if (!refresh) return null;
       const resp = await axios.post<{ access: string; refresh?: string }>(
         `${BASE_URL}/api/auth/refresh/`,
-        { refresh }
+        { refresh },
+        { timeout: REFRESH_TIMEOUT_MS }
       );
       const newAccess = resp.data.access;
       const newRefresh = resp.data.refresh ?? refresh;
       await setTokens(newAccess, newRefresh);
+      addBreadcrumb({
+        category: 'auth',
+        message: 'access-token refresh succeeded',
+        level: 'info',
+      });
       return newAccess;
-    } catch {
-      await clearTokens();
+    } catch (err) {
+      // Only a DEFINITIVE rejection from the refresh endpoint (401 — the
+      // refresh token is invalid/blacklisted/expired) ends the session.
+      // Network errors, timeouts, and 5xx keep the stored pair: a transient
+      // blip must not wipe a valid session (the triggering request still
+      // fails, retryably). Previously ANY failure here cleared both tokens,
+      // which irrecoverably killed fresh-signup sessions mid-sync.
+      //
+      // This raw-axios call bypasses the api instance's breadcrumb
+      // interceptor, so drop one explicitly — it was a Sentry blind spot.
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+      const definitive = status === 401;
+      addBreadcrumb({
+        category: 'auth',
+        message: definitive
+          ? 'access-token refresh rejected by server — session ended'
+          : 'access-token refresh failed transiently — tokens kept',
+        level: 'warning',
+        data: { status_code: status ?? 0 },
+      });
+      if (definitive) {
+        await clearTokens();
+      }
       return null;
     } finally {
       refreshPromise = null;
     }
   })();
   return refreshPromise;
+}
+
+/**
+ * Proactively rotate the JWT pair. Used at commit-setup completion: the pair
+ * was minted at signup-lite, BEFORE the $1 checkout + setup screens, so by
+ * commit time the 15-min access token can be near expiry — this hands
+ * profile-select a fresh one instead of a token that dies mid-sync.
+ * Best-effort: failures follow refreshAccessToken's semantics (transient
+ * failures keep the current pair) and never throw.
+ */
+export async function proactiveTokenRefresh(): Promise<void> {
+  await refreshAccessToken();
 }
 
 export const api: AxiosInstance = axios.create({

@@ -10,7 +10,12 @@ import { useProfileStore } from '../../src/stores/profileStore';
 
 jest.mock('../../src/services/auth', () => {
   const actual = jest.requireActual('../../src/services/auth');
-  return { __esModule: true, ...actual, changeMasterPin: jest.fn(() => Promise.resolve()) };
+  return {
+    __esModule: true,
+    ...actual,
+    changeMasterPin: jest.fn(() => Promise.resolve()),
+    patchProfile: jest.fn(() => Promise.resolve({})),
+  };
 });
 
 jest.mock('../../src/services/compliance', () => ({
@@ -114,6 +119,37 @@ describe('profileStore — PIN validation', () => {
     expect(validateProfilePin('p1', '9999')).toBe(true); // master override
     expect(validateProfilePin('p1', '0000')).toBe(false); // wrong
     expect(validateProfilePin('missing', '1111')).toBe(false); // unknown profile
+  });
+});
+
+describe('profileStore — setProfilePin', () => {
+  // FORCED-PIN fix Part 2: the forced-creation modal opts its PATCH out of
+  // the admin re-prompt (which can't present over a native modal on iOS).
+  // The store must forward that flag to the auth service unchanged.
+  it('forwards request opts (silentOnAdminRequired) to patchProfile', async () => {
+    useProfileStore.setState({ profiles: [mkProfile({ id: 'a1', role: 'admin' })] });
+    await useProfileStore.getState().setProfilePin('a1', '1234', { silentOnAdminRequired: true });
+    expect(auth.patchProfile).toHaveBeenCalledWith(
+      'a1',
+      { pin: '1234' },
+      { silentOnAdminRequired: true }
+    );
+  });
+
+  it('omits opts when none are passed (existing call sites unchanged)', async () => {
+    useProfileStore.setState({ profiles: [mkProfile({ id: 'a1', role: 'admin' })] });
+    await useProfileStore.getState().setProfilePin('a1', '1234');
+    expect(auth.patchProfile).toHaveBeenCalledWith('a1', { pin: '1234' }, undefined);
+  });
+
+  it('rolls back the optimistic update and rethrows when the PATCH fails', async () => {
+    (auth.patchProfile as jest.Mock).mockRejectedValueOnce(new Error('403'));
+    useProfileStore.setState({
+      profiles: [mkProfile({ id: 'a1', role: 'admin', pin: null, hasPinSet: false })],
+    });
+    await expect(useProfileStore.getState().setProfilePin('a1', '1234')).rejects.toThrow('403');
+    const profile = useProfileStore.getState().profiles.find(p => p.id === 'a1');
+    expect(profile?.hasPinSet).toBe(false);
   });
 });
 

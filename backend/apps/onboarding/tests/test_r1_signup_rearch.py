@@ -12,6 +12,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.compliance.models import ConsentAuditEntry
+from apps.users.admin_token import AdminTokenInvalidError, verify_admin_token
 from apps.users.models import Household, Profile, User
 
 pytestmark = pytest.mark.django_db
@@ -130,6 +131,73 @@ class TestCommitSetup:
     def test_requires_auth(self):
         resp = APIClient().post(COMMIT_URL, _setup_payload(), format="json")
         assert resp.status_code in (401, 403)
+
+    def test_committed_response_includes_admin_token_bound_to_owner_and_atv(self):
+        # FORCED-PIN fix Part 1: the fresh account needs an admin context
+        # token to complete mandatory personal-PIN creation (PATCH
+        # /profiles/{id}/ is IsAdminProfile-gated). The master PIN was set by
+        # this same authenticated session at signup-lite, so commit-setup
+        # mints one — same discipline as RegisterView / verify_pin: bound to
+        # owner_id + the household's CURRENT admin_token_version.
+        hh = self._household(consented=True)
+        resp = self._authed(hh).post(COMMIT_URL, _setup_payload(), format="json")
+        assert resp.status_code == 201, resp.content
+        body = resp.json()
+        assert body.get("admin_token"), "commit-setup must mint an admin token"
+        assert body.get("admin_token_expires_at")
+        payload = verify_admin_token(body["admin_token"], hh.owner_id, hh)
+        assert payload["user_id"] == str(hh.owner_id)
+        assert payload["atv"] == hh.admin_token_version
+
+    def test_already_committed_replay_also_returns_admin_token(self):
+        # Crash recovery: if the app dies after commit but before storing the
+        # token, the replay (409 already_committed — treated as success by the
+        # client) must hand the token over again, or the forced-PIN dead-end
+        # survives the fix.
+        hh = self._household(consented=True)
+        assert self._authed(hh).post(COMMIT_URL, _setup_payload(), format="json").status_code == 201
+        second = self._authed(hh).post(COMMIT_URL, _setup_payload(), format="json")
+        assert second.status_code == 409
+        body = second.json()
+        assert body.get("code") == "already_committed"
+        assert body.get("admin_token"), "already_committed replay must re-mint the admin token"
+        verify_admin_token(body["admin_token"], hh.owner_id, hh)
+
+    def test_consent_pending_does_not_mint(self):
+        hh = self._household(consented=False)
+        resp = self._authed(hh).post(COMMIT_URL, _setup_payload(), format="json")
+        assert resp.status_code == 409
+        assert resp.json().get("code") == "consent_pending"
+        assert "admin_token" not in resp.json()
+
+    def test_unauthenticated_request_does_not_mint(self):
+        # Criterion 2: the mint rides the owner's authenticated session —
+        # no valid JWT, no token.
+        resp = APIClient().post(COMMIT_URL, _setup_payload(), format="json")
+        assert resp.status_code in (401, 403)
+        assert "admin_token" not in (resp.json() or {})
+
+    def test_minted_token_revoked_by_atv_bump(self):
+        # Criterion 3: the commit-setup mint honors the same revocation as
+        # every other mint site — a master-PIN change/recovery (atv bump)
+        # invalidates it.
+        hh = self._household(consented=True)
+        resp = self._authed(hh).post(COMMIT_URL, _setup_payload(), format="json")
+        token = resp.json()["admin_token"]
+        hh.admin_token_version += 1
+        hh.save(update_fields=["admin_token_version"])
+        with pytest.raises(AdminTokenInvalidError):
+            verify_admin_token(token, hh.owner_id, hh)
+
+    def test_minted_token_bound_to_owner_not_transferable(self):
+        # Criterion 2: token is bound to THIS owner — verification against a
+        # different user id fails.
+        hh = self._household(consented=True)
+        resp = self._authed(hh).post(COMMIT_URL, _setup_payload(), format="json")
+        token = resp.json()["admin_token"]
+        other = User.objects.create_user(email="other@example.com", password="x")
+        with pytest.raises(AdminTokenInvalidError):
+            verify_admin_token(token, other.id, hh)
 
     def test_atomic_rollback_on_midcreation_failure(self):
         # A malformed member mid-list must roll back the whole commit — no

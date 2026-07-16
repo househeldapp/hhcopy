@@ -16,6 +16,7 @@
  */
 
 import { api, setTokens } from './api';
+import { setAdminToken } from './adminToken';
 import type { ApiUser } from './auth';
 
 // ---------------------------------------------------------------------------
@@ -262,14 +263,38 @@ export interface CommitSetupPayload {
  */
 export type CommitSetupOutcome = 'committed' | 'consent_pending' | 'already_committed';
 
+interface CommitSetupResponseBody {
+  code?: string;
+  admin_token?: string;
+  admin_token_expires_at?: string;
+}
+
+// Forced-PIN fix Part 1: commit-setup now mints the admin context token (the
+// signup re-arch had dropped RegisterView's mint, leaving fresh accounts
+// unable to complete mandatory personal-PIN creation — the profile PATCH is
+// IsAdminProfile-gated). Stash it exactly like the register/verify-pin paths.
+// Tolerant of an older backend that doesn't send one.
+async function stashAdminTokenIfPresent(body: CommitSetupResponseBody | undefined): Promise<void> {
+  if (body?.admin_token && body.admin_token_expires_at) {
+    await setAdminToken(body.admin_token, body.admin_token_expires_at);
+  }
+}
+
 export async function commitSetup(payload: CommitSetupPayload): Promise<CommitSetupOutcome> {
   try {
-    await api.post('/onboarding/commit-setup/', payload);
+    const resp = await api.post<CommitSetupResponseBody>('/onboarding/commit-setup/', payload);
+    await stashAdminTokenIfPresent(resp.data);
     return 'committed';
   } catch (err) {
-    const resp = (err as { response?: { status?: number; data?: { code?: string } } }).response;
+    const resp = (err as { response?: { status?: number; data?: CommitSetupResponseBody } })
+      .response;
     if (resp?.status === 409 && resp.data?.code === 'consent_pending') return 'consent_pending';
-    if (resp?.status === 409 && resp.data?.code === 'already_committed') return 'already_committed';
+    if (resp?.status === 409 && resp.data?.code === 'already_committed') {
+      // Crash-recovery replay is a success path — it re-mints the token so a
+      // crash between commit and storage can't recreate the dead-end.
+      await stashAdminTokenIfPresent(resp.data);
+      return 'already_committed';
+    }
     throw err;
   }
 }

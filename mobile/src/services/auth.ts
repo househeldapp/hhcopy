@@ -285,9 +285,19 @@ export interface PatchProfilePayload {
   pin?: string | null;
 }
 
+// Per-request behavior opts. silentOnAdminRequired opts the request out of
+// the interactive admin-PIN re-prompt on 403 admin_token_required — required
+// for flows running INSIDE a native modal (forced personal-PIN creation),
+// where the root-mounted prompt cannot present on iOS and awaiting it hangs
+// the request forever. Silent callers get a rejected promise instead.
+export interface ProfileRequestOpts {
+  silentOnAdminRequired?: boolean;
+}
+
 export async function patchProfile(
   profileId: string,
-  updates: PatchProfilePayload
+  updates: PatchProfilePayload,
+  opts?: ProfileRequestOpts
 ): Promise<Profile> {
   const body: Record<string, unknown> = {};
   if (updates.name !== undefined) body.name = updates.name;
@@ -308,7 +318,11 @@ export async function patchProfile(
     body.notification_prompt_dismissed_at = updates.notificationPromptDismissedAt;
   }
   if (updates.pin !== undefined) body.pin = updates.pin ?? '';
-  const resp = await api.patch<ApiProfile>(`/profiles/${profileId}/`, body);
+  const resp = await api.patch<ApiProfile>(
+    `/profiles/${profileId}/`,
+    body,
+    opts?.silentOnAdminRequired ? { silentOnAdminRequired: true } : undefined
+  );
   return mapApiProfileToProfile(resp.data);
 }
 

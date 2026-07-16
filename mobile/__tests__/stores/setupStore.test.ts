@@ -22,6 +22,11 @@ jest.mock('../../src/services/setupDraft', () => ({
   loadDraft: jest.fn(() => Promise.resolve({ draft: null, masterPin: '' })),
   clearDraft: jest.fn(() => Promise.resolve()),
 }));
+jest.mock('../../src/services/api', () => ({
+  __esModule: true,
+  ...jest.requireActual('../../src/services/api'),
+  proactiveTokenRefresh: jest.fn(() => Promise.resolve()),
+}));
 
 import { useSetupStore } from '../../src/stores/setupStore';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -30,6 +35,7 @@ import { useRewardStore } from '../../src/stores/rewardStore';
 import * as setupService from '../../src/services/setup';
 import * as authService from '../../src/services/auth';
 import * as setupDraft from '../../src/services/setupDraft';
+import { proactiveTokenRefresh } from '../../src/services/api';
 
 describe('setupStore (R2)', () => {
   beforeEach(() => {
@@ -103,6 +109,21 @@ describe('setupStore (R2)', () => {
 
       expect(outcome).toBe('consent_pending');
       expect(authService.me).not.toHaveBeenCalled();
+      expect(proactiveTokenRefresh).not.toHaveBeenCalled();
+    });
+
+    // FORCED-PIN fix Part 3 (hardening): the JWT pair was minted at
+    // signup-lite, BEFORE the $1 checkout + setup screens — by commit time
+    // the 15-min access token can be near expiry. A proactive refresh here
+    // hands profile-select a fresh token instead of one that dies
+    // mid-pagination during the initial domain sync.
+    it('on a real commit: proactively refreshes the access token', async () => {
+      (setupService.commitSetup as jest.Mock).mockResolvedValue('committed');
+      (authService.me as jest.Mock).mockResolvedValue({ id: 'u1', email: 'p@example.com' });
+
+      await useSetupStore.getState().commitSetup();
+
+      expect(proactiveTokenRefresh).toHaveBeenCalled();
     });
   });
 
