@@ -84,6 +84,12 @@ export type NotificationType =
   | 'allowance_declined'
   | 'points_adjusted'
   | 'daily_overview'
+  // Phase-2 time-based types (#370) + trial handling. The backend added
+  // these in June 2026; the union lagged behind and unmapped rows crashed
+  // the notifications screen via NotificationItem's icon lookup.
+  | 'chore_overdue'
+  | 'reward_due'
+  | 'trial_ending'
   | 'custom_alert'
   | 'chore_request_received'
   | 'chore_request_accepted'

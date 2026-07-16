@@ -21,6 +21,12 @@ interface Paginated<T> {
 function map(n: ApiNotification): AppNotification {
   return {
     id: n.id,
+    // Deliberate laundering point: the backend can ship a new type before
+    // the client's union learns it, and this cast lets that string through.
+    // Everything downstream that keys on type must therefore be TOTAL —
+    // NotificationItem falls back to DEFAULT_ICON, getNotificationRoute
+    // defaults to null, and the By Type grouping skips unknowns. Never
+    // assume this cast guarantees a known union member.
     type: n.type as NotificationType,
     title: n.title,
     body: n.body,
