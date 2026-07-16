@@ -15,6 +15,13 @@ describe('formatScheduledDateTime (QA2 C1 #5/#6)', () => {
     expect(formatScheduledDateTime('2026-06-14', '14:25')).toBe('June 14, 2026 • 2:25 PM');
   });
 
+  // Awaiting-delivery parser gap: DRF TimeField sends HH:mm:ss; the old
+  // hard-appended ':00' built "...T14:25:00:00" → Invalid Date → raw
+  // fallback on every rewards surface.
+  it('accepts an HH:mm:ss time (DRF TimeField shape)', () => {
+    expect(formatScheduledDateTime('2026-06-14', '14:25:00')).toBe('June 14, 2026 • 2:25 PM');
+  });
+
   it('pads the minutes and uses 12-hour AM/PM', () => {
     expect(formatScheduledDateTime('2026-01-05', '09:05')).toBe('January 5, 2026 • 9:05 AM');
     expect(formatScheduledDateTime('2026-12-31', '00:00')).toBe('December 31, 2026 • 12:00 AM');
@@ -47,12 +54,22 @@ describe('formatLongDateTime (Bryson QA — history long dates)', () => {
     expect(formatLongDateTime('2026-07-04', '07:00')).toBe('Sat, Jul 4, 2026 at 7:00 AM');
   });
 
+  // The exact failing awaiting-delivery case: rewards feed HH:mm:ss straight
+  // from the API, which used to render raw as "2026-05-21 19:30:00".
+  it('accepts an HH:mm:ss time (DRF TimeField shape)', () => {
+    expect(formatLongDateTime('2026-05-21', '19:30:00')).toBe('Thu, May 21, 2026 at 7:30 PM');
+  });
+
   it('falls back to end-of-day when no time is supplied', () => {
     expect(formatLongDateTime('2026-07-04')).toBe('Sat, Jul 4, 2026 at 11:59 PM');
   });
 
   it('returns a graceful fallback for an unparseable date', () => {
     expect(formatLongDateTime('not-a-date', '07:00')).toBe('not-a-date 07:00');
+  });
+
+  it('returns a graceful fallback for an unparseable time', () => {
+    expect(formatLongDateTime('2026-05-21', 'junk')).toBe('2026-05-21 junk');
   });
 });
 

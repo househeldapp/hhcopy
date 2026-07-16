@@ -109,7 +109,9 @@ function mapRedemption(r: ApiRedemption): Redemption {
     pointsSpent: r.points_spent,
     status: r.status,
     scheduledDate: r.scheduled_date,
-    scheduledTime: r.scheduled_time,
+    // DRF TimeField serializes HH:mm:ss — normalize to HH:mm like the chore
+    // mapper (due_time.slice(0, 5)) so display formatters see one shape.
+    scheduledTime: r.scheduled_time ? r.scheduled_time.slice(0, 5) : null,
     denialReason: r.denial_reason,
     kidComment: r.kid_comment ?? '',
     createdAt: r.created_at,
