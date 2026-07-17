@@ -35,6 +35,7 @@ import {
   Text,
 } from '../src/components/ui';
 import * as auth from '../src/services/auth';
+import { getRefreshToken } from '../src/services/api';
 import { shouldShowNotificationPrompt } from '../src/services/push';
 import type { Profile } from '../src/types';
 import { sortProfilesParentsFirst } from '../src/utils/sortProfiles';
@@ -195,6 +196,10 @@ export default function ProfileSelect() {
   // by a spinner so the step can never look dead while awaiting the PATCH
   // (the production bug: a hung save left a frozen keypad with no feedback).
   const [pinSubmitting, setPinSubmitting] = useState(false);
+  // True once a mandatory-create PIN save has failed at least once. The
+  // forced modal has no Cancel by design, so on failure a "Sign out" escape
+  // renders in its place — the modal must never be a force-quit-only trap.
+  const [mandatorySaveFailed, setMandatorySaveFailed] = useState(false);
   const [addUserGateVisible, setAddUserGateVisible] = useState(false);
   const [signOutVisible, setSignOutVisible] = useState(false);
   const pinErrorCounter = useRef(0);
@@ -276,6 +281,7 @@ export default function ProfileSelect() {
         setConfirmPinError(undefined);
         setPinError(undefined);
         setShowForgotPin(false);
+        setMandatorySaveFailed(false);
         setShowPinModal(true);
         return;
       }
@@ -386,6 +392,34 @@ export default function ProfileSelect() {
     setConfirmPinError(undefined);
   }, []);
 
+  const handleCancelPin = useCallback(() => {
+    setShowPinModal(false);
+    setPinProfile(null);
+    setPinError(undefined);
+    setShowForgotPin(false);
+    setShowSetNewPin(false);
+    setShowConfirmNewPin(false);
+    setNewPinValue('');
+    setConfirmPinError(undefined);
+    setMandatoryCreate(false);
+    setPinSubmitting(false);
+    setMandatorySaveFailed(false);
+  }, []);
+
+  // Escape hatch out of the mandatory-create modal when the save cannot
+  // succeed (dead session, silent admin-403, persistent 5xx). NOT a skip
+  // path: the PIN never landed, so hasPinSet stays false server-side and
+  // the forced-create gate re-fires at profile-select after re-login —
+  // the #7 invariant (no /(app) entry without a personal PIN) is intact.
+  // logout() is safe on a dead token: push-dereg + server logout are
+  // best-effort; local token clearing always runs. Awaited so
+  // isAuthenticated is false before the auth stack mounts.
+  const handleMandatorySignOut = useCallback(async () => {
+    handleCancelPin();
+    await authStore.logout();
+    router.replace('/(auth)/login' as Href);
+  }, [handleCancelPin, authStore, router]);
+
   const handleConfirmNewPinComplete = useCallback(
     async (pin: string) => {
       if (!pinProfile) return;
@@ -404,11 +438,27 @@ export default function ProfileSelect() {
         setPinSubmitting(true);
         try {
           await profileStore.setProfilePin(pinProfile.id, pin, { silentOnAdminRequired: true });
-        } catch {
+        } catch (err) {
+          // Session-dead discriminator: the refresh interceptor clears the
+          // stored refresh token ONLY on a definitive rejection (refresh
+          // endpoint 401); transient failures keep the pair. So a 401 here
+          // with no stored refresh token cannot be a blip — retrying in the
+          // no-exit modal would trap the user (force-quit was the only way
+          // out). Drop to re-auth instead; forced-create re-fires there.
+          const status = (err as { response?: { status?: number } } | null)?.response?.status;
+          const sessionDead = status === 401 && (await getRefreshToken()) === null;
+          if (sessionDead) {
+            await handleMandatorySignOut();
+            showAlert('Session Expired', 'Your session expired — please sign in again.');
+            return;
+          }
+          // Anything else is treated as retryable in place. A repeat failure
+          // additionally surfaces the mandatory-mode "Sign out" escape below.
           pinErrorCounter.current += 1;
           setConfirmPinError('Could not save the new PIN. Check your connection and try again.');
           setShowConfirmNewPin(false);
           setNewPinValue('');
+          setMandatorySaveFailed(true);
           return;
         } finally {
           setPinSubmitting(false);
@@ -424,21 +474,8 @@ export default function ProfileSelect() {
         setNewPinValue('');
       }
     },
-    [pinProfile, newPinValue, profileStore, enterProfile]
+    [pinProfile, newPinValue, profileStore, enterProfile, handleMandatorySignOut]
   );
-
-  const handleCancelPin = useCallback(() => {
-    setShowPinModal(false);
-    setPinProfile(null);
-    setPinError(undefined);
-    setShowForgotPin(false);
-    setShowSetNewPin(false);
-    setShowConfirmNewPin(false);
-    setNewPinValue('');
-    setConfirmPinError(undefined);
-    setMandatoryCreate(false);
-    setPinSubmitting(false);
-  }, []);
 
   const handleEnableNotifications = useCallback(() => {
     // Per Bryson #20: the popup no longer fires the native permission
@@ -683,6 +720,21 @@ export default function ProfileSelect() {
               {!mandatoryCreate && (
                 <View style={styles.pinCancelWrap}>
                   <Button title="Cancel" variant="ghost" fullWidth onPress={handleCancelPin} />
+                </View>
+              )}
+              {/* Mandatory create hides Cancel by design (#7 — no skip). Once
+                  a save has FAILED, render a Sign out escape in its place so a
+                  persistent failure (silent admin-403, 5xx, captive portal)
+                  can never trap the user in the modal. Routes to re-auth,
+                  never into the app — forced-create re-fires after login. */}
+              {mandatoryCreate && mandatorySaveFailed && !pinSubmitting && (
+                <View style={styles.pinCancelWrap}>
+                  <Button
+                    title="Sign out"
+                    variant="ghost"
+                    fullWidth
+                    onPress={() => void handleMandatorySignOut()}
+                  />
                 </View>
               )}
             </View>
