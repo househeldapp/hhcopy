@@ -23,6 +23,11 @@ export default function SubscriptionScreen() {
   const plan = getActivePlan();
   const daysRemaining = getDaysRemaining();
   const status = subscription?.status ?? 'none';
+  // Cancel already scheduled (Stripe cancel_at_period_end). Status stays
+  // trial/active until the period-end webhook flips it, so this flag is the
+  // only signal that a cancel registered — without it the card kept showing
+  // "Renews {date}" + Cancel as if the cancel did nothing.
+  const cancelPending = subscription?.cancelAtPeriodEnd ?? false;
   const [cancelConfirmVisible, setCancelConfirmVisible] = useState(false);
 
   const handleCancel = () => setCancelConfirmVisible(true);
@@ -85,9 +90,28 @@ export default function SubscriptionScreen() {
             {/* No Subscribe button here: a trialing household already holds
                 the subscription (it converts automatically after the trial),
                 and the checkout endpoint would reject it with 409. */}
-            <Text variant="caption" color={Colors.textSecondary} style={styles.statusNote}>
-              You&apos;re already subscribed — your plan continues automatically after the trial.
-            </Text>
+            {cancelPending ? (
+              <Text variant="caption" color={Colors.textSecondary} style={styles.statusNote}>
+                Your trial ends{' '}
+                {formatDate(subscription?.trialEndsAt ?? subscription?.renewsAt ?? null)} and
+                won&apos;t renew — you won&apos;t be charged.
+              </Text>
+            ) : (
+              <>
+                <Text variant="caption" color={Colors.textSecondary} style={styles.statusNote}>
+                  You&apos;re already subscribed — your plan continues automatically after the
+                  trial.
+                </Text>
+                <View style={styles.statusAction}>
+                  <Button
+                    title="Cancel Subscription"
+                    onPress={handleCancel}
+                    variant="secondary"
+                    fullWidth
+                  />
+                </View>
+              </>
+            )}
           </View>
         );
 
@@ -98,17 +122,34 @@ export default function SubscriptionScreen() {
             <Text variant="h3" style={styles.statusTitleSpacing}>
               {plan?.name ?? 'Active'}
             </Text>
-            <Text variant="body" color={Colors.textSecondary} style={styles.statusSubtitleSpacing}>
-              Renews {formatDate(subscription?.renewsAt ?? null)}
-            </Text>
-            <View style={styles.statusAction}>
-              <Button
-                title="Cancel Subscription"
-                onPress={handleCancel}
-                variant="secondary"
-                fullWidth
-              />
-            </View>
+            {cancelPending ? (
+              <Text
+                variant="body"
+                color={Colors.textSecondary}
+                style={styles.statusSubtitleSpacing}
+              >
+                Cancels {formatDate(subscription?.renewsAt ?? null)} — you&apos;ll keep access until
+                then
+              </Text>
+            ) : (
+              <>
+                <Text
+                  variant="body"
+                  color={Colors.textSecondary}
+                  style={styles.statusSubtitleSpacing}
+                >
+                  Renews {formatDate(subscription?.renewsAt ?? null)}
+                </Text>
+                <View style={styles.statusAction}>
+                  <Button
+                    title="Cancel Subscription"
+                    onPress={handleCancel}
+                    variant="secondary"
+                    fullWidth
+                  />
+                </View>
+              </>
+            )}
           </View>
         );
 
@@ -194,7 +235,14 @@ export default function SubscriptionScreen() {
       <ConfirmDialog
         visible={cancelConfirmVisible}
         title="Cancel Subscription"
-        message="Are you sure you want to cancel? You will still have access until your current period ends."
+        // Trial copy must match what cancel_at_period_end actually does for a
+        // trialing sub: access continues to trial end, then it ends with no
+        // renewal charge. Active subs keep the period-end copy unchanged.
+        message={
+          status === 'trial'
+            ? "You'll keep access until your trial ends — then your subscription ends and you won't be charged."
+            : 'Are you sure you want to cancel? You will still have access until your current period ends.'
+        }
         confirmLabel="Cancel"
         cancelLabel="Keep Subscription"
         destructive
