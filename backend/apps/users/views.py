@@ -23,6 +23,7 @@ from .serializers import (
     HouseholdSerializer,
     ProfileSerializer,
     RegisterSerializer,
+    SetInitialPinSerializer,
     UserSerializer,
     VerifyMasterPinSerializer,
     VerifyProfilePinSerializer,
@@ -513,6 +514,52 @@ class ProfileViewSet(viewsets.ModelViewSet):
             payload["admin_token"] = admin_token
             payload["admin_token_expires_at"] = expires_at.isoformat()
         return Response(payload)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="set-initial-pin",
+        permission_classes=[permissions.IsAuthenticated],
+    )
+    def set_initial_pin(self, request: Request, pk=None) -> Response:
+        """First-set PIN exemption (forced-PIN token gap, FORCED_PIN_TOKEN_GAP_RECON).
+
+        The owner's JWT alone may set a PIN on an ADMIN profile IN THEIR OWN
+        HOUSEHOLD whose PIN is CURRENTLY EMPTY — the empty→set transition
+        only, `pin` field only. Without this, the mandatory personal-PIN
+        creation (#490) dead-ends whenever no admin token exists (pre-#500
+        accounts, sign-out wipe, 24h expiry, new device): the gate fires
+        before any mint opportunity and the admin-gated PATCH 403s forever.
+
+        Security argument for the exemption: a pinless admin profile is
+        ALREADY fully enterable by anyone holding the device (profile tap
+        enters with no challenge), so first-setting a PIN strictly INCREASES
+        protection — nothing guarded by the admin token becomes newly
+        reachable. Every condition is server-derived:
+          * own household: get_object() -> get_queryset() scopes to
+            household__owner=request.user (cross-household/non-owner = 404);
+          * admin profile only: role comes from the profile ROW;
+          * first-set only: the conditional UPDATE below writes iff the
+            stored pin is still empty — an existing PIN is never touched, so
+            OVERWRITING stays admin-token-gated via PATCH (unchanged), and a
+            concurrent set can't be clobbered (atomic, no TOCTOU window).
+        No token is minted here — setting a PIN is not proving one; the
+        client mints legitimately via verify_pin afterwards (#490 discipline
+        untouched).
+        """
+        from django.contrib.auth.hashers import make_password
+
+        profile = self.get_object()
+        if not profile.is_admin:
+            raise PermissionDenied("Initial PIN set applies to admin profiles only.")
+        serializer = SetInitialPinSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        raw_pin = serializer.validated_data["pin"]
+        updated = Profile.objects.filter(pk=profile.pk, pin="").update(pin=make_password(raw_pin))
+        if not updated:
+            raise PermissionDenied("This profile already has a PIN; changing it requires admin verification.")
+        profile.refresh_from_db(fields=["pin"])
+        return Response(ProfileSerializer(profile).data)
 
 
 class ResetDemoView(APIView):

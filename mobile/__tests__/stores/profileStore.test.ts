@@ -126,8 +126,15 @@ describe('profileStore — setProfilePin', () => {
   // FORCED-PIN fix Part 2: the forced-creation modal opts its PATCH out of
   // the admin re-prompt (which can't present over a native modal on iOS).
   // The store must forward that flag to the auth service unchanged.
+  //
+  // First-set exemption (FORCED_PIN_TOKEN_GAP): a pinless ADMIN now routes
+  // via setInitialProfilePin instead of the gated PATCH — these fixtures
+  // use hasPinSet: true so they keep pinning the PATCH (overwrite) path;
+  // the first-set routing has its own suite (profileStoreFirstSetPin).
   it('forwards request opts (silentOnAdminRequired) to patchProfile', async () => {
-    useProfileStore.setState({ profiles: [mkProfile({ id: 'a1', role: 'admin' })] });
+    useProfileStore.setState({
+      profiles: [mkProfile({ id: 'a1', role: 'admin', hasPinSet: true })],
+    });
     await useProfileStore.getState().setProfilePin('a1', '1234', { silentOnAdminRequired: true });
     expect(auth.patchProfile).toHaveBeenCalledWith(
       'a1',
@@ -137,7 +144,9 @@ describe('profileStore — setProfilePin', () => {
   });
 
   it('omits opts when none are passed (existing call sites unchanged)', async () => {
-    useProfileStore.setState({ profiles: [mkProfile({ id: 'a1', role: 'admin' })] });
+    useProfileStore.setState({
+      profiles: [mkProfile({ id: 'a1', role: 'admin', hasPinSet: true })],
+    });
     await useProfileStore.getState().setProfilePin('a1', '1234');
     expect(auth.patchProfile).toHaveBeenCalledWith('a1', { pin: '1234' }, undefined);
   });
@@ -145,11 +154,13 @@ describe('profileStore — setProfilePin', () => {
   it('rolls back the optimistic update and rethrows when the PATCH fails', async () => {
     (auth.patchProfile as jest.Mock).mockRejectedValueOnce(new Error('403'));
     useProfileStore.setState({
-      profiles: [mkProfile({ id: 'a1', role: 'admin', pin: null, hasPinSet: false })],
+      profiles: [mkProfile({ id: 'a1', role: 'admin', pin: '1111', hasPinSet: true })],
     });
     await expect(useProfileStore.getState().setProfilePin('a1', '1234')).rejects.toThrow('403');
     const profile = useProfileStore.getState().profiles.find(p => p.id === 'a1');
-    expect(profile?.hasPinSet).toBe(false);
+    // Rollback restores the ORIGINAL pinned state, not hasPinSet: true from
+    // the optimistic write.
+    expect(profile?.pin).toBe('1111');
   });
 });
 
