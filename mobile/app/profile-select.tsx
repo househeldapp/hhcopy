@@ -454,8 +454,17 @@ export default function ProfileSelect() {
           }
           // Anything else is treated as retryable in place. A repeat failure
           // additionally surfaces the mandatory-mode "Sign out" escape below.
+          // Copy is honest about WHERE it failed: a server rejection (auth/
+          // validation) is not a connectivity problem — "check your
+          // connection" only when the request never got a response.
+          // Duck-typed on error.response (jest mocks isAxiosError → false).
           pinErrorCounter.current += 1;
-          setConfirmPinError('Could not save the new PIN. Check your connection and try again.');
+          const serverRejected = Boolean((err as { response?: unknown } | null)?.response);
+          setConfirmPinError(
+            serverRejected
+              ? 'Could not save the new PIN. Please try again, or sign out and back in.'
+              : 'Could not save the new PIN. Check your connection and try again.'
+          );
           setShowConfirmNewPin(false);
           setNewPinValue('');
           setMandatorySaveFailed(true);

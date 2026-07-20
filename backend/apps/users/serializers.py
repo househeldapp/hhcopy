@@ -170,3 +170,11 @@ class VerifyMasterPinSerializer(serializers.Serializer):
 
 class VerifyProfilePinSerializer(serializers.Serializer):
     pin = serializers.CharField(min_length=4, max_length=4)
+
+
+class SetInitialPinSerializer(serializers.Serializer):
+    """Payload for the first-set PIN exemption: exactly the `pin` field,
+    matching Profile.set_pin's 4-digit rule so an invalid PIN is a 400
+    here instead of a 500 from the model's ValueError."""
+
+    pin = serializers.RegexField(r"^\d{4}$", error_messages={"invalid": "PIN must be exactly 4 digits."})

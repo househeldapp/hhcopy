@@ -326,6 +326,18 @@ export async function patchProfile(
   return mapApiProfileToProfile(resp.data);
 }
 
+// First-set exemption (FORCED_PIN_TOKEN_GAP_RECON): a pinless ADMIN
+// profile's first PIN saves via the dedicated set-initial-pin action, which
+// the owner's JWT alone authorizes server-side (empty→set transition only,
+// pin field only). No X-Admin-Token involved — the trap was that none can
+// exist at the forced-create gate (pre-#500 accounts, sign-out wipe, 24h
+// expiry, new device). Overwriting an existing PIN still goes through the
+// admin-gated PATCH above.
+export async function setInitialProfilePin(profileId: string, pin: string): Promise<Profile> {
+  const resp = await api.post<ApiProfile>(`/profiles/${profileId}/set-initial-pin/`, { pin });
+  return mapApiProfileToProfile(resp.data);
+}
+
 export interface CreateProfilePayload {
   name: string;
   role: 'admin' | 'member';

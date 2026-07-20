@@ -213,7 +213,14 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
       return { profiles, activeProfile };
     });
     try {
-      const updated = await auth.patchProfile(profileId, { pin }, opts);
+      // A pinless admin's FIRST PIN routes via the JWT-authorized
+      // set-initial-pin action: the admin-gated PATCH 403s whenever no
+      // admin token exists, which is guaranteed at the forced-create gate
+      // (FORCED_PIN_TOKEN_GAP_RECON). Overwrites keep the gated PATCH.
+      const updated =
+        prev.role === 'admin' && !prev.hasPinSet
+          ? await auth.setInitialProfilePin(profileId, pin)
+          : await auth.patchProfile(profileId, { pin }, opts);
       set(state => {
         const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updated } : p));
         const activeProfile =

@@ -163,7 +163,11 @@ describe('forced-PIN modal — recovery on save failure', () => {
 
     await driveToConfirmAndSubmit();
 
-    await screen.findByText('Could not save the new PIN. Check your connection and try again.');
+    // Server responded (401) → the honest server-rejection copy, not the
+    // connection copy (criterion 6 of the first-set exemption fix).
+    await screen.findByText(
+      'Could not save the new PIN. Please try again, or sign out and back in.'
+    );
     expect(mockLogout).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
     expect(screen.getByText('Create Your Personal PIN')).toBeTruthy();
