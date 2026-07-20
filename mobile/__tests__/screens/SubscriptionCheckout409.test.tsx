@@ -50,6 +50,7 @@ const mkSubscription = (status: Subscription['status']): Subscription => ({
   renewsAt: '2026-08-01T00:00:00Z',
   trialEndsAt: status === 'trial' ? '2026-07-25T00:00:00Z' : null,
   cancelledAt: null,
+  cancelAtPeriodEnd: false,
 });
 
 // Axios-shaped rejection — production code duck-types response.status

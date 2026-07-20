@@ -48,6 +48,7 @@ export const mockSubscription: Subscription = {
   renewsAt: null,
   trialEndsAt: trialEnd.toISOString(),
   cancelledAt: null,
+  cancelAtPeriodEnd: false,
 };
 
 export const mockTransactions: Transaction[] = [
