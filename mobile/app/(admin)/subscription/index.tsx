@@ -7,6 +7,7 @@ import { format, parseISO } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useSubscriptionStore } from '../../../src/stores';
+import { isAlreadySubscribed } from '../../../src/utils/checkoutGuard';
 import { Button, ConfirmDialog, ProgressRing, ScreenHero, Text } from '../../../src/components/ui';
 
 export default function SubscriptionScreen() {
@@ -81,13 +82,12 @@ export default function SubscriptionScreen() {
             <Text variant="body" color={Colors.textSecondary} style={styles.statusSubtitleSpacing}>
               Trial ends in {daysRemaining} day{daysRemaining !== 1 ? 's' : ''}
             </Text>
-            <View style={styles.statusAction}>
-              <Button
-                title="Subscribe"
-                onPress={() => router.push('/(admin)/subscription/subscribe' as Href)}
-                fullWidth
-              />
-            </View>
+            {/* No Subscribe button here: a trialing household already holds
+                the subscription (it converts automatically after the trial),
+                and the checkout endpoint would reject it with 409. */}
+            <Text variant="caption" color={Colors.textSecondary} style={styles.statusNote}>
+              You&apos;re already subscribed — your plan continues automatically after the trial.
+            </Text>
           </View>
         );
 
@@ -173,17 +173,23 @@ export default function SubscriptionScreen() {
           </Text>
           <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
         </Pressable>
-        <Pressable
-          style={({ pressed }) => [styles.navRow, pressed && styles.navRowPressed]}
-          onPress={() => router.push('/(admin)/subscription/subscribe' as Href)}
-          accessibilityRole="button"
-        >
-          <Ionicons name="swap-horizontal-outline" size={22} color={Colors.textPrimary} />
-          <Text variant="body" weight="semiBold" style={styles.navText}>
-            Change Plan
-          </Text>
-          <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
-        </Pressable>
+        {/* Hidden while the subscription is live (trialing/active/past_due):
+            the row leads to checkout, which the backend rejects with 409 for
+            an already-subscribed household. It stays for cancelled/expired/
+            none, where it acts as the resubscribe entry. */}
+        {!isAlreadySubscribed(status) && (
+          <Pressable
+            style={({ pressed }) => [styles.navRow, pressed && styles.navRowPressed]}
+            onPress={() => router.push('/(admin)/subscription/subscribe' as Href)}
+            accessibilityRole="button"
+          >
+            <Ionicons name="swap-horizontal-outline" size={22} color={Colors.textPrimary} />
+            <Text variant="body" weight="semiBold" style={styles.navText}>
+              Change Plan
+            </Text>
+            <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
+          </Pressable>
+        )}
       </ScrollView>
       <ConfirmDialog
         visible={cancelConfirmVisible}
@@ -225,6 +231,10 @@ const styles = StyleSheet.create({
   statusAction: {
     width: '100%',
     marginTop: Spacing.md,
+  },
+  statusNote: {
+    marginTop: Spacing.md,
+    textAlign: 'center',
   },
   navRow: {
     flexDirection: 'row',
