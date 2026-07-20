@@ -229,7 +229,7 @@ export default function MyChoresScreen() {
   // closure here defeated ChoreCard's React.memo.
   const handleCardPress = useCallback(
     (instance: ChoreInstance) => {
-      router.push(`/(app)/chores/${instance.id}?from=/(app)/chores` as Href);
+      router.push(`/(app)/chores/${instance.id}` as Href);
     },
     [router]
   );

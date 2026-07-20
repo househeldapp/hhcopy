@@ -106,7 +106,9 @@ export default function RewardDetail() {
     }
   };
 
-  const goBack = () => router.navigate('/(app)/rewards' as Href);
+  // Deliberate forward CTA on the done step ("Back to Rewards" button) —
+  // NOT a back affordance; the hero back retraces history via the default.
+  const goToRewards = () => router.navigate('/(app)/rewards' as Href);
 
   const renderDetails = () => (
     <>
@@ -312,14 +314,14 @@ export default function RewardDetail() {
       <Text variant="body" color={Colors.textSecondary} style={styles.doneSubtitleSpacing}>
         {reward.requiresApproval ? 'Your parents will review it.' : 'Enjoy your reward!'}
       </Text>
-      <Button title="Back to Rewards" onPress={goBack} fullWidth />
+      <Button title="Back to Rewards" onPress={goToRewards} fullWidth />
     </View>
   );
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <StatusBar barStyle="dark-content" />
-      <ScreenHero title={reward.name} onBack={goBack} />
+      <ScreenHero title={reward.name} backFallback={'/(app)/rewards' as Href} />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {step === 'details' && renderDetails()}

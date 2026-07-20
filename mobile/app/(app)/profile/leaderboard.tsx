@@ -1,5 +1,5 @@
 import { StyleSheet, ScrollView, View } from 'react-native';
-import { useRouter, Href } from 'expo-router';
+import { Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Spacing } from '../../../src/constants';
@@ -35,7 +35,6 @@ const METRIC_MAP: Record<
 };
 
 export default function Leaderboard() {
-  const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
   const leaderboardSort = useGamificationStore(s => s.leaderboardSort);
   const setLeaderboardSort = useGamificationStore(s => s.setLeaderboardSort);
@@ -46,11 +45,13 @@ export default function Leaderboard() {
   const sorted = getSortedLeaderboard();
   const metric = METRIC_MAP[leaderboardSort];
 
-  const goBack = () => router.navigate('/(app)/profile' as Href);
-
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <ScreenHero title="Leaderboard" subtitle="Family rankings" onBack={goBack} />
+      <ScreenHero
+        title="Leaderboard"
+        subtitle="Family rankings"
+        backFallback={'/(app)/profile' as Href}
+      />
 
       {/* Sort toggle */}
       <View style={styles.toggleRow}>

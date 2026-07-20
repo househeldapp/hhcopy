@@ -18,6 +18,7 @@ import { EffortDots, ChecklistView, PhotoCapture } from '../../../src/components
 import { useChoreStore, useProfileStore, getDisplayStatus } from '../../../src/stores';
 import { useParentCatchUpPrompt } from '../../../src/hooks';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
+import { goBackOrFallback } from '../../../src/utils/backNav';
 import type { ChoreStatus } from '../../../src/types';
 
 /** Convert "HH:mm" (e.g. "18:00") to "h:mm a" (e.g. "6:00 PM"). */
@@ -151,17 +152,12 @@ const infoStyles = StyleSheet.create({
 
 export default function ChoreDetailScreen() {
   const router = useRouter();
-  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
-  // expo-router's router.back() pops the *destination tab's* stack, not the
-  // source tab — so a chore detail reached from Calendar / Approvals /
-  // Notifications would back out to Home (the destination tab root) instead
-  // of where the user came from. Source-aware back: prefer router.replace
-  // to the caller-passed `from` route when present, fall back to router.back
-  // otherwise (the legacy single-tab case still works).
-  const onBack = () => {
-    if (from) router.replace(from as Href);
-    else router.back();
-  };
+  const { id } = useLocalSearchParams<{ id: string }>();
+  // The (app) Tabs navigator runs backBehavior="fullHistory", so back
+  // retraces the real origin (Calendar / My Chores / Notifications / request
+  // screen) — the old per-pusher `?from=` compensation is retired. The
+  // fallback only fires on a deep link / cold start with no history.
+  const onBack = () => goBackOrFallback(router, '/(app)/chores' as Href);
 
   const instance = useChoreStore(
     s => s.choreInstances.find(ci => ci.id === id) ?? s.choreInstances.find(ci => ci.choreId === id)

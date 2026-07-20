@@ -64,11 +64,7 @@ export default function CalendarScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
-      <ScreenHero
-        title="Chore Calendar"
-        subtitle="View your upcoming chores"
-        onBack={() => router.back()}
-      />
+      <ScreenHero title="Chore Calendar" subtitle="View your upcoming chores" />
 
       {/* View mode chips */}
       <View style={styles.chipRow}>

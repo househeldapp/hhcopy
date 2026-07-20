@@ -123,7 +123,7 @@ export default function KidRequestScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScreenHero title="Request a Chore" onBack={() => router.back()} />
+      <ScreenHero title="Request a Chore" backFallback={'/(app)/chores' as Href} />
 
       <Text variant="caption" color={Colors.textSecondary} style={styles.intro}>
         Tap Request to ask a parent if you can do a chore. They&apos;ll approve or decline.
@@ -200,9 +200,7 @@ export default function KidRequestScreen() {
                     return (
                       <Pressable
                         style={[styles.cta, styles.ctaDueNow, busy && styles.ctaDisabled]}
-                        onPress={() =>
-                          router.push(`/(app)/chores/${mine.id}?from=/(app)/chores/request` as Href)
-                        }
+                        onPress={() => router.push(`/(app)/chores/${mine.id}` as Href)}
                         disabled={busy}
                         accessibilityRole="button"
                         accessibilityLabel="Due now — open chore"

@@ -11,7 +11,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -32,12 +32,16 @@ import { useUnsavedChangesGuard } from '../../../src/hooks';
 import * as auth from '../../../src/services/auth';
 import { refreshProfilesFromServer } from '../../../src/stores/profileRefresh';
 import { PinLockoutError, formatLockoutMessage } from '../../../src/utils/pinLockout';
+import { goBackOrFallback } from '../../../src/utils/backNav';
 
 const AVATAR_COLORS = AVATAR_PALETTE;
 
 export default function EditProfile() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  // History-back with a Profile-tab fallback (deep link / cold start) —
+  // also the post-save/post-delete return path.
+  const goBack = () => goBackOrFallback(router, '/(app)/profile' as Href);
   const { profiles, updateProfile, deleteProfile } = useProfileStore();
 
   const profile = profiles.find(p => p.id === id);
@@ -83,7 +87,7 @@ export default function EditProfile() {
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
         <StatusBar barStyle="dark-content" />
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} style={styles.backButton}>
+          <Pressable onPress={goBack} style={styles.backButton}>
             <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
           </Pressable>
           <Text style={styles.headerTitle}>Edit Profile</Text>
@@ -167,7 +171,7 @@ export default function EditProfile() {
         avatarUrl: avatarImageUri,
         avatarColor: selectedAvatarColor ?? undefined,
       });
-      router.back();
+      goBack();
     } catch (err) {
       apiErrorAlert(err, 'Could not save profile');
     } finally {
@@ -186,7 +190,7 @@ export default function EditProfile() {
       // backend's last-admin guard — so we never locally remove a profile
       // the server still has.
       await deleteProfile(profile.id);
-      router.back();
+      goBack();
       // Symmetric refresh: re-sync household profiles from the server so
       // profile-select and parent surfaces reflect the confirmed deletion.
       void refreshProfilesFromServer();
@@ -216,7 +220,7 @@ export default function EditProfile() {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <StatusBar barStyle="dark-content" />
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
+        <Pressable onPress={goBack} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </Pressable>
         <Text style={styles.headerTitle}>Edit Profile</Text>

@@ -21,7 +21,15 @@ export default function AppLayout() {
   }, [activeProfile?.id]);
 
   return (
+    // backBehavior="fullHistory": every (app) screen is a (mostly hidden) tab
+    // of this ONE flat Tabs navigator, so tab history IS screen history.
+    // Without it, GO_BACK degrades to TabRouter's default 'firstRoute' and
+    // every back inside the member app jumps to Home/Dashboard
+    // (docs/sweeps/BACK_NAV_HOLISTIC_RECON.md). fullHistory retraces the
+    // actual visited sequence and bubbles to the root stack when exhausted
+    // (e.g. notification-settings entered from profile-select).
     <Tabs
+      backBehavior="fullHistory"
       tabBar={props => <CustomTabBar {...props} />}
       screenOptions={{
         headerShown: false,

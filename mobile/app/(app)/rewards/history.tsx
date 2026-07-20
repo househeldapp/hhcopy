@@ -1,5 +1,5 @@
 import { StyleSheet, ScrollView, StatusBar } from 'react-native';
-import { useRouter, Href } from 'expo-router';
+import { Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
@@ -7,7 +7,6 @@ import { RedemptionCard } from '../../../src/components/rewards/RedemptionCard';
 import { EmptyState, ScreenHero } from '../../../src/components/ui';
 
 export default function RedemptionHistory() {
-  const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
   const { getRedemptionsForProfile } = useRewardStore();
 
@@ -16,10 +15,7 @@ export default function RedemptionHistory() {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <StatusBar barStyle="dark-content" />
-      <ScreenHero
-        title="Redemption History"
-        onBack={() => router.navigate('/(app)/rewards' as Href)}
-      />
+      <ScreenHero title="Redemption History" backFallback={'/(app)/rewards' as Href} />
 
       {redemptions.length === 0 ? (
         <EmptyState

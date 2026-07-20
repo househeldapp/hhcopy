@@ -1,7 +1,6 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../src/constants';
 import { Avatar, ScreenHero, Text, ToggleSwitch } from '../../src/components/ui';
@@ -19,7 +18,6 @@ import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
 // itself no longer kicks that off — see profile-select.tsx
 // handleEnableNotifications). Toggling OFF is a pure persistence call.
 export default function MyNotificationSettings() {
-  const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
   const setNotificationsEnabled = useProfileStore(s => s.setNotificationsEnabled);
   const setNotificationPermission = useProfileStore(s => s.setNotificationPermission);
@@ -44,7 +42,7 @@ export default function MyNotificationSettings() {
   if (!activeProfile) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
-        <ScreenHero title="Notification Settings" onBack={() => router.back()} />
+        <ScreenHero title="Notification Settings" />
       </SafeAreaView>
     );
   }
@@ -54,7 +52,6 @@ export default function MyNotificationSettings() {
       <ScreenHero
         title="Notification Settings"
         subtitle="Choose whether to receive notifications on this profile"
-        onBack={() => router.back()}
       />
 
       <View style={styles.row}>

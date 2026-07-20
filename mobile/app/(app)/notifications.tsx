@@ -110,15 +110,13 @@ function getNotificationRoute(notification: AppNotification): string | null {
   const data = notification.data as Record<string, unknown>;
   const choreInstanceId = data.chore_instance_id;
   const choreId = data.chore_id;
-  // Source-aware back-nav from chore detail: append ?from=/(app)/notifications
-  // so the user returns to the bell view, not Home (the default tab-stack
-  // pop target). See mobile/app/(app)/chores/[id].tsx onBack handler.
-  const fromNotif = '?from=/(app)/notifications';
+  // Back from chore detail retraces history (Tabs backBehavior="fullHistory")
+  // — the old ?from=/(app)/notifications compensation is retired.
   switch (notification.type) {
     case 'chore_approved':
     case 'chore_rejected':
     case 'chore_assigned':
-      return choreInstanceId ? `/(app)/chores/${choreInstanceId}${fromNotif}` : '/(app)/chores';
+      return choreInstanceId ? `/(app)/chores/${choreInstanceId}` : '/(app)/chores';
     case 'chore_pending':
       return '/(admin)/approvals';
     case 'chore_request_received':
@@ -127,7 +125,7 @@ function getNotificationRoute(notification: AppNotification): string | null {
     case 'chore_request_declined':
       return '/(app)/chores';
     case 'chore_request_assigned':
-      return choreInstanceId ? `/(app)/chores/${choreInstanceId}${fromNotif}` : '/(app)/chores';
+      return choreInstanceId ? `/(app)/chores/${choreInstanceId}` : '/(app)/chores';
     case 'on_request_reminder':
       return choreId ? `/(admin)/chores/${choreId}` : '/(admin)/chores';
     case 'badge_earned':
@@ -215,7 +213,6 @@ export default function Notifications() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHero
         title="Notifications"
-        onBack={() => router.back()}
         trailing={
           unreadCount > 0 ? (
             <Button
