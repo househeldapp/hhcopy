@@ -7,13 +7,13 @@
  *   2. Calls createCheckout({ withTrialFee: true, trialDays: 7 }) which
  *      returns a Stripe Checkout URL with two line items ($1 one-time +
  *      $7.99 recurring with a 7-day trial).
- *   3. Opens the URL via WebBrowser.openAuthSessionAsync (iOS) or
- *      window.location.href (web).
- *   4. On return from Stripe, polls /api/subscriptions/me/ until
- *      is_entitled flips true (TRIALING status from the webhook) or
- *      times out — same pattern as the existing /(admin)/subscription
- *      subscribe screen.
- *   5. Routes to /(setup)/complete on success.
+ *   3. Opens the URL in the REAL external browser via Linking.openURL
+ *      (Path A, Apple 3.1.1 link-out) or window.location.href (web).
+ *   4. The return arrives via the hosted bounce page →
+ *      househeld://payment-return deep link (app/payment-return.tsx polls
+ *      entitlement and routes), with an AppState re-foreground fallback on
+ *      this screen for abandonment / paid-but-bounce-failed.
+ *   5. Lands on /(setup)/complete on success.
  *
  * Mirrors mobile/app/(admin)/subscription/subscribe.tsx structurally.
  * Phase 3 difference: passes withTrialFee=true so the backend bills
@@ -21,37 +21,45 @@
  */
 
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
-import { Href, useRouter } from 'expo-router';
+import { Href, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
 import { Button, ScreenFooter, Text } from '../../src/components/ui';
-import { useSubscriptionStore } from '../../src/stores';
+import { useSubscriptionStore, useExternalCheckoutStore } from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
 import { checkoutErrorMessage } from '../../src/utils/checkoutGuard';
+import {
+  openExternalCheckout,
+  buildBounceSuccessUrl,
+  buildBounceCancelUrl,
+} from '../../src/utils/externalCheckout';
 
-function buildReturnUrl(path: string): string {
+// Path A (3.1.1 link-out): native checkout opens in the REAL browser and
+// returns via the hosted bounce page → househeld://payment-return deep link
+// (app/payment-return.tsx). The web platform keeps its same-window redirect.
+function buildReturnUrls(): { successUrl: string; cancelUrl: string } {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    return `${window.location.origin}${path}`;
+    return {
+      successUrl: `${window.location.origin}/setup/complete`,
+      cancelUrl: `${window.location.origin}/setup/payment`,
+    };
   }
-  // Use the househeld:// custom scheme registered via expo.scheme in
-  // app.json:9. Going via https://househeld.app/... required an
-  // Associated Domains entitlement that isn't on the current build, so
-  // Stripe's redirect landed in Safari instead of bouncing back into
-  // the app. The backend CheckoutRequestSerializer accepts househeld
-  // explicitly (see ALLOWED_CHECKOUT_RETURN_URL_SCHEMES in
-  // apps/subscriptions/serializers.py).
-  return `househeld://${path.replace(/^\//, '')}`;
+  return {
+    successUrl: buildBounceSuccessUrl('setup'),
+    cancelUrl: buildBounceCancelUrl('setup'),
+  };
 }
 
 export default function SetupPayment() {
   const router = useRouter();
-  const { plans, createCheckout, load, pollUntilEntitled } = useSubscriptionStore();
+  const { externalReturn } = useLocalSearchParams<{ externalReturn?: string }>();
+  const { plans, createCheckout, load } = useSubscriptionStore();
   const [step, setStep] = useState<'idle' | 'redirecting' | 'activating'>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [returnNote, setReturnNote] = useState<string | null>(null);
 
   useEffect(() => {
     load();
@@ -80,6 +88,47 @@ export default function SetupPayment() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Deep-link cancel return (payment-return.tsx replaces here with the
+  // param): fresh mount at idle — surface the no-charge note.
+  useEffect(() => {
+    if (externalReturn === 'cancel') {
+      setStep('idle');
+      setReturnNote('Checkout was cancelled — no charge was made. Try again when you’re ready.');
+    }
+  }, [externalReturn]);
+
+  // Foreground fallback (recon §5): while we're waiting on the external
+  // browser, a re-foreground with no deep link runs one entitlement check —
+  // paid (even if the bounce failed) proceeds, abandoned recovers to idle.
+  useEffect(() => {
+    if (step !== 'redirecting') return;
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        void useExternalCheckoutStore.getState().handleForegroundReturn();
+      }
+    });
+    return () => sub.remove();
+  }, [step]);
+
+  // Consume FOREGROUND outcomes (deep-link outcomes arrive as navigation
+  // params from payment-return.tsx instead — never both, so no double-route).
+  const ecPhase = useExternalCheckoutStore(s => s.phase);
+  const ecSource = useExternalCheckoutStore(s => s.source);
+  const ecOutcome = useExternalCheckoutStore(s => s.outcome);
+  const ecFlow = useExternalCheckoutStore(s => s.flow);
+  useEffect(() => {
+    if (ecPhase !== 'done' || ecSource !== 'foreground' || ecFlow !== 'setup') return;
+    useExternalCheckoutStore.getState().reset();
+    if (ecOutcome === 'success' || ecOutcome === 'success_pending') {
+      router.replace('/(setup)/complete' as Href);
+    } else {
+      setStep('idle');
+      setReturnNote(
+        'It looks like the payment wasn’t finished. Complete it in your browser, or try again.'
+      );
+    }
+  }, [ecPhase, ecSource, ecOutcome, ecFlow, router]);
+
   // Phase 3 trial uses the monthly plan as the underlying recurring price.
   // The $1 line item is a separate one-time price added server-side via
   // the with_trial_fee flag.
@@ -92,8 +141,8 @@ export default function SetupPayment() {
     if (!monthlyPlan) return;
     setStep('redirecting');
     setError(null);
-    const successUrl = buildReturnUrl('/setup/complete');
-    const cancelUrl = buildReturnUrl('/setup/payment');
+    setReturnNote(null);
+    const { successUrl, cancelUrl } = buildReturnUrls();
 
     try {
       const { url } = await createCheckout(monthlyPlan.id, {
@@ -108,17 +157,10 @@ export default function SetupPayment() {
         return;
       }
 
-      const result = await WebBrowser.openAuthSessionAsync(url, successUrl);
-      if (result.type === 'dismiss' || result.type === 'cancel') {
-        // User backed out of Stripe — keep them on this screen so they
-        // can retry, no data loss.
-        setStep('idle');
-        return;
-      }
-
-      setStep('activating');
-      await pollUntilEntitled();
-      router.replace('/(setup)/complete' as Href);
+      // Path A: real external browser — the app backgrounds here. There is
+      // no promise to await; the return arrives via the payment-return deep
+      // link or the AppState foreground fallback above.
+      await openExternalCheckout(url, 'setup');
     } catch (err) {
       // 409 (already subscribed) gets human copy instead of the raw axios
       // message; other failures keep their own message.
@@ -184,6 +226,12 @@ export default function SetupPayment() {
           </Text>
         ) : null}
 
+        {returnNote ? (
+          <Text variant="caption" color={Colors.textSecondary} style={styles.errorText}>
+            {returnNote}
+          </Text>
+        ) : null}
+
         {step === 'activating' ? (
           <View style={styles.activating}>
             <ActivityIndicator color={Colors.primary} />
@@ -198,7 +246,7 @@ export default function SetupPayment() {
         <Button
           title={
             step === 'redirecting'
-              ? 'Opening checkout…'
+              ? 'Finish payment in your browser…'
               : step === 'activating'
                 ? 'Activating…'
                 : 'Pay $1 and start trial'

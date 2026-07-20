@@ -1,17 +1,29 @@
 import React, { useState, useEffect } from 'react';
-import { View, Pressable, ScrollView, ActivityIndicator, Platform, StyleSheet } from 'react-native';
+import {
+  View,
+  Pressable,
+  ScrollView,
+  ActivityIndicator,
+  AppState,
+  Platform,
+  StyleSheet,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, Href } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
+import { useRouter, useLocalSearchParams, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing } from '../../../src/constants';
-import { useSubscriptionStore } from '../../../src/stores';
+import { useSubscriptionStore, useExternalCheckoutStore } from '../../../src/stores';
 import {
   checkoutErrorMessage,
   checkoutErrorStatus,
   isAlreadySubscribed,
 } from '../../../src/utils/checkoutGuard';
+import {
+  openExternalCheckout,
+  buildBounceSuccessUrl,
+  buildBounceCancelUrl,
+} from '../../../src/utils/externalCheckout';
 import { Button, ScreenHero, Text } from '../../../src/components/ui';
 import { PlanCard } from '../../../src/components/subscription/PlanCard';
 import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
@@ -21,15 +33,27 @@ import type { BillingCycle } from '../../../src/types';
 type Step = 'select' | 'redirecting' | 'activating' | 'result';
 type ResultType = 'success' | 'failure';
 
-function buildReturnUrl(path: string): string {
+// Path A (3.1.1 link-out): native returns via the bounce page →
+// househeld://payment-return (app/payment-return.tsx). This also retires the
+// old https://househeld.app successUrl, which the in-app sheet could never
+// intercept (no associatedDomains) — a successful resubscribe used to render
+// the FAILURE screen (recon §1's pre-existing defect).
+function buildReturnUrls(): { successUrl: string; cancelUrl: string } {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    return `${window.location.origin}${path}`;
+    return {
+      successUrl: `${window.location.origin}/(admin)/subscription?status=success`,
+      cancelUrl: `${window.location.origin}/(admin)/subscription?status=cancel`,
+    };
   }
-  return `https://househeld.app${path}`;
+  return {
+    successUrl: buildBounceSuccessUrl('resubscribe'),
+    cancelUrl: buildBounceCancelUrl('resubscribe'),
+  };
 }
 
 export default function SubscribeScreen() {
   const router = useRouter();
+  const { externalReturn } = useLocalSearchParams<{ externalReturn?: string }>();
   const { plans, subscription, createCheckout, load, pollUntilEntitled } = useSubscriptionStore();
 
   const [step, setStep] = useState<Step>('select');
@@ -40,11 +64,60 @@ export default function SubscribeScreen() {
   // The webhook is still in flight at Stripe's end; user can manually
   // refresh or come back later.
   const [activationTimedOut, setActivationTimedOut] = useState(false);
+  const [returnNote, setReturnNote] = useState<string | null>(null);
 
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Deep-link return (payment-return.tsx replaces here with the outcome as a
+  // param — fresh mount, cold-start safe). The entitlement poll already ran
+  // in the coordinator, so no re-poll here.
+  useEffect(() => {
+    if (externalReturn === 'success' || externalReturn === 'pending') {
+      setResultType('success');
+      setActivationTimedOut(externalReturn === 'pending');
+      setStep('result');
+    } else if (externalReturn === 'cancel') {
+      setStep('select');
+      setReturnNote('Checkout was cancelled — no charge was made.');
+    }
+  }, [externalReturn]);
+
+  // Foreground fallback (recon §5): one entitlement check on re-foreground
+  // while awaiting the external browser — paid proceeds (even if the bounce
+  // failed), abandoned recovers to the plan picker.
+  useEffect(() => {
+    if (step !== 'redirecting') return;
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        void useExternalCheckoutStore.getState().handleForegroundReturn();
+      }
+    });
+    return () => sub.remove();
+  }, [step]);
+
+  // Consume FOREGROUND outcomes (deep-link outcomes arrive as the
+  // externalReturn param instead — never both, so no double-handling).
+  const ecPhase = useExternalCheckoutStore(s => s.phase);
+  const ecSource = useExternalCheckoutStore(s => s.source);
+  const ecOutcome = useExternalCheckoutStore(s => s.outcome);
+  const ecFlow = useExternalCheckoutStore(s => s.flow);
+  useEffect(() => {
+    if (ecPhase !== 'done' || ecSource !== 'foreground' || ecFlow !== 'resubscribe') return;
+    useExternalCheckoutStore.getState().reset();
+    if (ecOutcome === 'success' || ecOutcome === 'success_pending') {
+      setResultType('success');
+      setActivationTimedOut(ecOutcome === 'success_pending');
+      setStep('result');
+    } else {
+      setStep('select');
+      setReturnNote(
+        'It looks like the payment wasn’t finished. Complete it in your browser, or try again.'
+      );
+    }
+  }, [ecPhase, ecSource, ecOutcome, ecFlow]);
 
   const selectedPlan = plans.find(p => p.id === selectedPlanId);
 
@@ -63,9 +136,9 @@ export default function SubscribeScreen() {
     if (!selectedPlan) return;
     setStep('redirecting');
     setError(null);
+    setReturnNote(null);
 
-    const successUrl = buildReturnUrl('/(admin)/subscription?status=success');
-    const cancelUrl = buildReturnUrl('/(admin)/subscription?status=cancel');
+    const { successUrl, cancelUrl } = buildReturnUrls();
 
     try {
       const { url } = await createCheckout(selectedPlan.id, {
@@ -81,22 +154,10 @@ export default function SubscribeScreen() {
         return;
       }
 
-      const result = await WebBrowser.openAuthSessionAsync(url, successUrl);
-      if (result.type === 'dismiss' || result.type === 'cancel') {
-        setResultType('failure');
-        await load();
-        setStep('result');
-        return;
-      }
-      // Stripe redirected back successfully — but the webhook that flips
-      // is_entitled to true is asynchronous. Show the activating loader
-      // and poll /subscriptions/me/ until the local mirror catches up.
-      setStep('activating');
-      setActivationTimedOut(false);
-      const ok = await pollUntilEntitled();
-      setResultType('success');
-      setActivationTimedOut(!ok);
-      setStep('result');
+      // Path A: real external browser — the app backgrounds here. There is
+      // no promise to await; the return arrives via the payment-return deep
+      // link or the AppState foreground fallback above.
+      await openExternalCheckout(url, 'resubscribe');
     } catch (e: unknown) {
       if (checkoutErrorStatus(e) === 409) {
         // The local mirror was stale — refresh it so the select-step
@@ -131,6 +192,11 @@ export default function SubscribeScreen() {
 
   const renderSelect = () => (
     <>
+      {returnNote ? (
+        <Text variant="caption" color={Colors.textSecondary} style={styles.returnNote}>
+          {returnNote}
+        </Text>
+      ) : null}
       {plans.length === 0 ? (
         <View style={styles.emptyState}>
           <ActivityIndicator color={Colors.primary} />
@@ -162,7 +228,7 @@ export default function SubscribeScreen() {
         Opening secure checkout…
       </Text>
       <Text variant="body" color={Colors.textSecondary} style={styles.centeredText}>
-        You&apos;ll be redirected to Stripe.
+        Finish your payment in the browser — we&apos;ll pick up when you return.
       </Text>
     </View>
   );
@@ -292,6 +358,10 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: Spacing.md,
     paddingBottom: Spacing.lg,
+  },
+  returnNote: {
+    textAlign: 'center',
+    marginBottom: Spacing.sm,
   },
   continueWrapper: {
     marginTop: Spacing.lg,

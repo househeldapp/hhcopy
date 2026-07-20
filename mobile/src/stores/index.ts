@@ -9,6 +9,7 @@ export { useGamificationStore, BADGE_TIERS } from './gamificationStore';
 export { useAllowanceStore } from './allowanceStore';
 export { useTutorialStore } from './tutorialStore';
 export { useSubscriptionStore } from './subscriptionStore';
+export { useExternalCheckoutStore } from './externalCheckoutStore';
 export { useEntitlementStore } from './entitlementStore';
 export { useToastStore } from './toastStore';
 export { useSetupStore } from './setupStore';
