@@ -20,6 +20,8 @@ const mockPush = jest.fn();
 const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, back: jest.fn(), replace: mockReplace }),
+  // Path A: subscribe.tsx reads the externalReturn param on mount.
+  useLocalSearchParams: () => ({}),
 }));
 jest.mock('expo-web-browser', () => ({
   openAuthSessionAsync: jest.fn(() => Promise.resolve({ type: 'dismiss' })),
