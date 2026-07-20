@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
-import { useRouter, Href } from 'expo-router';
+import { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,7 +9,6 @@ import { useProfileStore, useGamificationStore, useChoreStore } from '../../../s
 import { Chip, EmojiIcon, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
 
 export default function StreakTracking() {
-  const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
   const { getStreaksForProfile } = useGamificationStore();
   const chores = useChoreStore(s => s.chores);
@@ -25,14 +24,12 @@ export default function StreakTracking() {
     .sort((a, b) => b.currentStreak - a.currentStreak);
   const inactiveStreaks = streaks.filter(s => s.currentStreak === 0);
 
-  const goBack = () => router.navigate('/(app)/profile' as Href);
-
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <ScreenHero
         title="Streaks"
         subtitle={activeProfile ? `${activeProfile.name}'s chore streaks` : undefined}
-        onBack={goBack}
+        backFallback={'/(app)/profile' as Href}
       />
 
       {streaks.length === 0 ? (

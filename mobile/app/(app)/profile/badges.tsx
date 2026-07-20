@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
-import { useRouter, Href } from 'expo-router';
+import { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -18,7 +18,6 @@ import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 import { BadgeAward, ChoreProgress } from '../../../src/mocks/gamification';
 
 export default function BadgeCollection() {
-  const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
   const { getBadgesForProfile, getProgressForProfile } = useGamificationStore();
   const chores = useChoreStore(s => s.chores);
@@ -46,12 +45,10 @@ export default function BadgeCollection() {
   const nextTierForChore = (choreProg: ChoreProgress) =>
     BADGE_TIERS.find(t => t.threshold > choreProg.completionCount);
 
-  const goBack = () => router.navigate('/(app)/profile' as Href);
-
   if (progress.length === 0) {
     return (
       <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-        <ScreenHero title="Badges" onBack={goBack} />
+        <ScreenHero title="Badges" backFallback={'/(app)/profile' as Href} />
         <EmptyState
           icon="ribbon-outline"
           title="No badges yet"
@@ -63,7 +60,11 @@ export default function BadgeCollection() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <ScreenHero title="Badges" subtitle={`${badges.length} earned`} onBack={goBack} />
+      <ScreenHero
+        title="Badges"
+        subtitle={`${badges.length} earned`}
+        backFallback={'/(app)/profile' as Href}
+      />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {progress.map(choreProg => {

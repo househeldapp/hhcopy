@@ -131,7 +131,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
 
       switch (action) {
         case 'view':
-          router.push(`/(app)/chores/${inst.id}?from=/(app)/calendar` as Href);
+          router.push(`/(app)/chores/${inst.id}` as Href);
           break;
         case 'complete':
           completeChore(inst.id, {}, []);
