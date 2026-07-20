@@ -31,6 +31,7 @@ import { BorderRadius, Colors, Spacing } from '../../src/constants';
 import { Button, ScreenFooter, Text } from '../../src/components/ui';
 import { useSubscriptionStore } from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
+import { checkoutErrorMessage } from '../../src/utils/checkoutGuard';
 
 function buildReturnUrl(path: string): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -119,9 +120,9 @@ export default function SetupPayment() {
       await pollUntilEntitled();
       router.replace('/(setup)/complete' as Href);
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Could not start checkout. Please try again.';
-      setError(message);
+      // 409 (already subscribed) gets human copy instead of the raw axios
+      // message; other failures keep their own message.
+      setError(checkoutErrorMessage(err));
       setStep('idle');
     }
   };

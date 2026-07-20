@@ -3,9 +3,15 @@ import { View, Pressable, ScrollView, ActivityIndicator, Platform, StyleSheet } 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
+import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing } from '../../../src/constants';
 import { useSubscriptionStore } from '../../../src/stores';
+import {
+  checkoutErrorMessage,
+  checkoutErrorStatus,
+  isAlreadySubscribed,
+} from '../../../src/utils/checkoutGuard';
 import { Button, ScreenHero, Text } from '../../../src/components/ui';
 import { PlanCard } from '../../../src/components/subscription/PlanCard';
 import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
@@ -24,7 +30,7 @@ function buildReturnUrl(path: string): string {
 
 export default function SubscribeScreen() {
   const router = useRouter();
-  const { plans, createCheckout, load, pollUntilEntitled } = useSubscriptionStore();
+  const { plans, subscription, createCheckout, load, pollUntilEntitled } = useSubscriptionStore();
 
   const [step, setStep] = useState<Step>('select');
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
@@ -41,6 +47,12 @@ export default function SubscribeScreen() {
   }, []);
 
   const selectedPlan = plans.find(p => p.id === selectedPlanId);
+
+  // Guard every route into this screen (Change Plan row, lapsed banner,
+  // deep links): a trialing/active/past_due household would only hit the
+  // backend's 409 in checkout, so show a nothing-to-do state instead of
+  // the plan picker.
+  const alreadySubscribed = isAlreadySubscribed(subscription?.status);
 
   const selectedBillingCycle: BillingCycle =
     selectedPlan && selectedPlan.yearlyPrice > 0 && selectedPlan.monthlyPrice === 0
@@ -86,12 +98,36 @@ export default function SubscribeScreen() {
       setActivationTimedOut(!ok);
       setStep('result');
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'Could not start checkout. Please try again.';
-      setError(msg);
+      if (checkoutErrorStatus(e) === 409) {
+        // The local mirror was stale — refresh it so the select-step
+        // already-subscribed guard engages on "Try Again".
+        await load();
+      }
+      setError(checkoutErrorMessage(e));
       setResultType('failure');
       setStep('result');
     }
   };
+
+  const renderAlreadySubscribed = () => (
+    <View style={styles.confirmation}>
+      <Ionicons name="checkmark-circle" size={40} color={Colors.success} />
+      <Text variant="h2" style={styles.confirmTitleSpacing}>
+        You&apos;re Already Subscribed
+      </Text>
+      <Text variant="body" color={Colors.textSecondary} style={styles.confirmSubtitleSpacing}>
+        Your household already has an active subscription, so there&apos;s nothing to pay for here.
+        You can manage it from the Subscription screen.
+      </Text>
+      <View style={styles.continueWrapper}>
+        <Button
+          title="Back to Subscription"
+          onPress={() => router.replace('/(admin)/subscription' as Href)}
+          fullWidth
+        />
+      </View>
+    </View>
+  );
 
   const renderSelect = () => (
     <>
@@ -234,7 +270,9 @@ export default function SubscribeScreen() {
       {step === 'select' && (
         <>
           <ScreenHero title="Choose a Plan" onBack={() => router.back()} />
-          <ScrollView contentContainerStyle={styles.scrollContent}>{renderSelect()}</ScrollView>
+          <ScrollView contentContainerStyle={styles.scrollContent}>
+            {alreadySubscribed ? renderAlreadySubscribed() : renderSelect()}
+          </ScrollView>
         </>
       )}
       {step === 'redirecting' && renderRedirecting()}
