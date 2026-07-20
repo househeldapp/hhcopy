@@ -212,6 +212,10 @@ export interface Subscription {
   renewsAt: string | null;
   trialEndsAt: string | null;
   cancelledAt: string | null;
+  // Cancel is scheduled for period/trial end (Stripe cancel_at_period_end).
+  // Status stays trial/active until the webhook flips it — this flag is what
+  // lets the UI show "cancels on {date}" instead of "Renews {date}".
+  cancelAtPeriodEnd: boolean;
 }
 
 export interface Transaction {

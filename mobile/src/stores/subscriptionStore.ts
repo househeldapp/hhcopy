@@ -76,6 +76,7 @@ function mapSubscriptionToUi(s: subscriptionsService.ApiSubscriptionDetail): Sub
     renewsAt: s.currentPeriodEnd,
     trialEndsAt: s.trialEndsAt,
     cancelledAt: s.canceledAt,
+    cancelAtPeriodEnd: s.cancelAtPeriodEnd,
   };
 }
 
