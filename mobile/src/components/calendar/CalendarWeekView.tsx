@@ -2,7 +2,7 @@ import React, { useMemo, useCallback } from 'react';
 import { View, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
-import { format, addDays, startOfWeek, isToday, isSameDay } from 'date-fns';
+import { format, parseISO, addDays, startOfWeek, isToday, isSameDay } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
 import { Text } from '../ui';
@@ -16,6 +16,18 @@ function getTimeGroup(dueTime: string | undefined): TimeGroup {
   if (hour < 12) return 'morning';
   if (hour < 17) return 'afternoon';
   return 'evening';
+}
+
+// Bryson QA #3 (re-land): #476 applied the red due-time to the orphaned
+// CalendarWeek card; this is the card the Week tab actually renders. The
+// 23:59 end-of-day sentinel means "anytime" — those cards show no time,
+// matching getTimeGroup above. Formatter mirrors ChoreCard.formatDueTime.
+function formatDueTime(dueTime: string): string {
+  try {
+    return format(parseISO(`1970-01-01T${dueTime}:00`), 'h:mm a');
+  } catch {
+    return dueTime;
+  }
 }
 
 const TIME_GROUPS: { key: TimeGroup; label: string; emoji: string }[] = [
@@ -199,6 +211,8 @@ export function CalendarWeekView() {
                 {items.map(ci => {
                   const assigneeName = getAssigneeName(ci.assignedTo);
                   const subtitle = [ci.room, assigneeName].filter(Boolean).join(' · ');
+                  const dueLabel =
+                    ci.dueTime && ci.dueTime !== '23:59' ? formatDueTime(ci.dueTime) : null;
                   const isApproved = ci.status === 'approved';
                   const isAwaiting = ci.status === 'awaiting_approval';
                   const isComplete = isApproved || isAwaiting;
@@ -209,7 +223,9 @@ export function CalendarWeekView() {
                         style={styles.choreCardTappable}
                         onPress={() => handleChorePress(ci.id, ci.assignedTo)}
                         accessibilityRole="button"
-                        accessibilityLabel={`${ci.choreName}, ${ci.status}`}
+                        accessibilityLabel={`${ci.choreName}, ${ci.status}${
+                          dueLabel ? `, due by ${dueLabel}` : ''
+                        }`}
                       >
                         <View style={styles.choreIconContainer}>
                           {ci.icon ? (
@@ -230,6 +246,11 @@ export function CalendarWeekView() {
                           {subtitle ? (
                             <Text variant="caption" color={Colors.textSecondary} numberOfLines={1}>
                               {subtitle}
+                            </Text>
+                          ) : null}
+                          {dueLabel ? (
+                            <Text variant="caption" color={Colors.error} numberOfLines={1}>
+                              Due by {dueLabel}
                             </Text>
                           ) : null}
                         </View>
