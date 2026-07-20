@@ -133,7 +133,9 @@ describe('forced-PIN modal — recovery on save failure', () => {
     expect(screen.queryByText('Create Your Personal PIN')).toBeNull();
     // #7: never into the app.
     expect(router.replace).not.toHaveBeenCalledWith('/(app)');
-  });
+    // 15s per-test budget: ~2s locally but ~12s on slow CI runners, which
+    // blows jest's 5s default and flakes the run (global timeout untouched).
+  }, 15000);
 
   it('criterion 2: a network error stays in the modal, does NOT log out, and retry-in-place succeeds', async () => {
     mockSetProfilePin.mockRejectedValueOnce(networkError());
