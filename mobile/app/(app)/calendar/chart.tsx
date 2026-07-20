@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, Href } from 'expo-router';
+import { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing } from '../../../src/constants';
@@ -17,7 +17,6 @@ const GROUP_OPTIONS: { key: GroupBy; label: string; icon: keyof typeof Ionicons.
 ];
 
 export default function ChartScreen() {
-  const router = useRouter();
   const groupBy = useCalendarStore(s => s.groupBy);
   const setGroupBy = useCalendarStore(s => s.setGroupBy);
   const loadChores = useChoreStore(s => s.load);
@@ -35,7 +34,7 @@ export default function ChartScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
-      <ScreenHero title="Chore Chart" onBack={() => router.navigate('/(app)/calendar' as Href)} />
+      <ScreenHero title="Chore Chart" backFallback={'/(app)/calendar' as Href} />
 
       {/* Group toggle chips */}
       <View style={styles.chipRow}>

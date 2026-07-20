@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, Href } from 'expo-router';
+import { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
@@ -10,7 +10,6 @@ import { Button, Chip, EmojiIcon, ScreenHero, Text } from '../../../src/componen
 import { tutorialContent } from '../../../src/mocks/tutorials';
 
 export default function TutorialSettings() {
-  const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
   const profileId = activeProfile?.id ?? '';
   const completedTutorials = useTutorialStore(s => s.completedTutorials);
@@ -19,11 +18,13 @@ export default function TutorialSettings() {
   const resetOne = useTutorialStore(s => s.resetOne);
   const skipAll = useTutorialStore(s => s.skipAll);
 
-  const goBack = () => router.navigate('/(app)/profile' as Href);
-
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <ScreenHero title="Tutorials" subtitle="Replay any tutorial" onBack={goBack} />
+      <ScreenHero
+        title="Tutorials"
+        subtitle="Replay any tutorial"
+        backFallback={'/(app)/profile' as Href}
+      />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {tutorialContent.length === 0 ? (
