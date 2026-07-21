@@ -17,6 +17,10 @@ interface SubscriptionState {
     opts?: { successUrl?: string; cancelUrl?: string; trialDays?: number; withTrialFee?: boolean }
   ) => Promise<{ url: string; sessionId: string }>;
   cancelSubscription: () => Promise<void>;
+  // Un-cancel a pending-cancel sub (cancel_at_period_end) via the existing
+  // POST /subscriptions/resume/ — never a new checkout, so no second
+  // Stripe subscription can be stacked.
+  resumeSubscription: () => Promise<void>;
   resubscribe: (
     planId: string,
     billingCycle: BillingCycle,
@@ -57,7 +61,13 @@ function mapPlanToUi(
 }
 
 function mapSubscriptionToUi(s: subscriptionsService.ApiSubscriptionDetail): Subscription | null {
-  if (s.status === 'none' || !s.plan) return null;
+  // Only a genuinely absent subscription maps to null. The plan FK can be
+  // NULL on a LIVE row (webhook plan-lookup miss on price-id churn — the
+  // annual price was re-created 2026-07-21); collapsing that to null made
+  // the UI offer a checkout the backend is guaranteed to 409, and the 409
+  // handler's reload re-nulled it — an infinite loop. Screens fall back to
+  // a generic label when getActivePlan() resolves nothing.
+  if (s.status === 'none') return null;
   const statusMap: Record<string, Subscription['status']> = {
     trialing: 'trial',
     active: 'active',
@@ -69,9 +79,9 @@ function mapSubscriptionToUi(s: subscriptionsService.ApiSubscriptionDetail): Sub
   };
   return {
     id: s.id,
-    planId: s.plan.id,
+    planId: s.plan?.id ?? '',
     status: statusMap[s.status] ?? 'none',
-    billingCycle: s.plan.interval === 'yearly' ? 'yearly' : 'monthly',
+    billingCycle: s.plan?.interval === 'yearly' ? 'yearly' : 'monthly',
     startedAt: s.startedAt ?? new Date().toISOString(),
     renewsAt: s.currentPeriodEnd,
     trialEndsAt: s.trialEndsAt,
@@ -152,6 +162,11 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
 
   cancelSubscription: async () => {
     const updated = await subscriptionsService.cancelSubscription();
+    set({ subscription: mapSubscriptionToUi(updated) });
+  },
+
+  resumeSubscription: async () => {
+    const updated = await subscriptionsService.resumeSubscription();
     set({ subscription: mapSubscriptionToUi(updated) });
   },
 
