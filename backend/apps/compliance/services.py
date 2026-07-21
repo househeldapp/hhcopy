@@ -783,6 +783,61 @@ def delete_account_data(*, actor, ip: str | None = None, user_agent: str = "") -
     return request
 
 
+def _deactivate_solely_assigned_chores(profile: Profile) -> dict:
+    """Deactivate chores that would be stranded by deleting ``profile``.
+
+    ``ChoreAssignment.profile`` and ``ChoreInstance.assigned_to`` are both
+    ``on_delete=CASCADE``, so the deletion itself removes the child's rows —
+    but a chore assigned ONLY to this child would survive as an active,
+    zero-assignment row that can never generate again (the generator iterates
+    assignments): listed in the Chores screen, permanently off-calendar, no
+    signal (TESTEMAIL3_ASSIGNEE_BUG_RECON — live on testemail2). Deactivating
+    it here, inside the caller's transaction, surfaces it as Paused +
+    "Needs Assignment" in the admin list where the parent can reassign,
+    resume, or delete it deliberately — never a silent reassign to an
+    unchosen member. Multi-assigned chores are untouched (the CASCADE alone
+    removes this child's rows; remaining assignees keep generating).
+
+    Also sweeps still-pending FUTURE instances of the deactivated chores that
+    belong to OTHER profiles (rows whose assignment was removed earlier):
+    nobody can meaningfully complete them on a deactivated chore. Terminal
+    history stays; the child's own instances CASCADE with her.
+    """
+    from django.db.models import Count, Q
+
+    from apps.chores.models import Chore, ChoreAssignment, ChoreInstance
+
+    # Two steps on purpose: filtering AND annotating across the same
+    # multi-valued `assignments` relation would reuse one join, making the
+    # "other assignees" count run inside the child-restricted rows (always
+    # 0 — deactivating multi-assigned chores too). The id subquery keeps
+    # the annotation's join unfiltered.
+    child_chore_ids = ChoreAssignment.objects.filter(profile=profile).values_list("chore_id", flat=True)
+    solely = (
+        Chore.objects.filter(is_active=True, id__in=child_chore_ids)
+        .annotate(other_assignees=Count("assignments", filter=~Q(assignments__profile=profile)))
+        .filter(other_assignees=0)
+    )
+    deactivated = [(str(c.id), c.name) for c in solely]
+    ids = [chore_id for chore_id, _ in deactivated]
+    Chore.objects.filter(id__in=ids).update(is_active=False)
+    swept, _ = (
+        ChoreInstance.objects.filter(
+            chore_id__in=ids,
+            due_date__gte=datetime.now(UTC).date(),
+            status__in=[ChoreInstance.Status.UPCOMING, ChoreInstance.Status.INCOMPLETE],
+        )
+        .exclude(assigned_to=profile)
+        .delete()
+    )
+    return {
+        "step": "chore_cleanup",
+        "chores_deactivated": ids,
+        "chore_names": [name for _, name in deactivated],
+        "future_instances_removed": swept,
+    }
+
+
 @transaction.atomic
 def delete_profile_data(
     *, actor, subject_profile: Profile, ip: str | None = None, user_agent: str = ""
@@ -841,6 +896,11 @@ def delete_profile_data(
     # a storage failure is recorded, not raised, so erasure still completes.
     photo_cleanup = _delete_profile_photos(subject_profile)
 
+    # Deactivate chores that would otherwise strand (solely assigned to this
+    # child) BEFORE the cascade removes the assignment rows needed to
+    # identify them. Same transaction — a failed deletion rolls this back.
+    chore_cleanup = _deactivate_solely_assigned_chores(subject_profile)
+
     subject_profile_id = subject_profile.id
     subject_profile.delete()
 
@@ -849,6 +909,7 @@ def delete_profile_data(
     request.deletion_log = [
         {"step": "django_cascade_delete", "counts": counts, "profile_id": str(subject_profile_id)},
         photo_cleanup,
+        chore_cleanup,
     ]
     request.status = DataDeletionRequest.Status.COMPLETED
     request.completed_at = datetime.now(UTC)
@@ -866,6 +927,7 @@ def delete_profile_data(
                 "deleted": len(photo_cleanup["deleted"]),
                 "failed": photo_cleanup["failed"],
             },
+            "chores_deactivated": len(chore_cleanup["chores_deactivated"]),
         },
         ip=ip,
         user_agent=user_agent,

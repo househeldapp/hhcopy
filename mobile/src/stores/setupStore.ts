@@ -167,7 +167,28 @@ export const useSetupStore = create<SetupState>((set, get) => ({
   },
 
   patch: partial => {
-    set(state => ({ ...state, ...partial }));
+    set(state => {
+      const next = { ...state, ...partial };
+      // Chore drafts key assignees by member NAME (resolved to Profile
+      // UUIDs at commit-setup, where a miss cannot be recovered). When a
+      // roster patch drops a member, scrub their name from every chore
+      // draft so a dangling assignee never reaches commit as a
+      // zero-assignment chore (TESTEMAIL3_ASSIGNEE_BUG_RECON).
+      if (partial.members) {
+        const remaining = new Set(partial.members.map(m => m.name));
+        const removedNames = new Set(
+          state.members.filter(m => !remaining.has(m.name)).map(m => m.name)
+        );
+        if (removedNames.size > 0) {
+          next.chores = next.chores.map(c =>
+            c.assignments?.some(a => removedNames.has(a.name))
+              ? { ...c, assignments: c.assignments.filter(a => !removedNames.has(a.name)) }
+              : c
+          );
+        }
+      }
+      return next;
+    });
     scheduleSave();
   },
 
