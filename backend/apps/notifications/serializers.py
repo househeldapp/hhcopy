@@ -22,6 +22,21 @@ class NotificationSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "read_at", "created_at"]
 
 
+class SendNotificationSerializer(serializers.Serializer):
+    """POST /notifications/send/ — admin-composed one-shot message.
+
+    ``recipients`` omitted/null = all active household members. An explicit
+    empty list is a caller mistake, not "all" — rejected (allow_empty=False)
+    so a UI bug can't accidentally broadcast.
+    """
+
+    title = serializers.CharField(max_length=100)
+    body = serializers.CharField(allow_blank=True, required=False, default="")
+    recipients = serializers.ListField(
+        child=serializers.UUIDField(), required=False, allow_null=True, allow_empty=False
+    )
+
+
 class DeviceTokenSerializer(serializers.ModelSerializer):
     class Meta:
         model = DeviceToken

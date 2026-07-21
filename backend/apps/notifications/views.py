@@ -5,12 +5,18 @@ from datetime import UTC, datetime
 from django.db import transaction
 from rest_framework import viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.subscriptions.permissions import IsHouseholdEntitled
+from apps.users.models import Profile
+from apps.users.permissions import IsAdminProfile
+
 from .models import DeviceToken, Notification
-from .serializers import DeviceTokenSerializer, NotificationSerializer
+from .serializers import DeviceTokenSerializer, NotificationSerializer, SendNotificationSerializer
+from .services import notify
 
 
 class NotificationViewSet(viewsets.ModelViewSet):
@@ -50,6 +56,49 @@ class NotificationViewSet(viewsets.ModelViewSet):
             qs = qs.filter(profile_id=profile_id)
         qs.update(is_read=True, read_at=datetime.now(UTC))
         return Response({"updated": qs.count()})
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="send",
+        permission_classes=[IsAuthenticated, IsAdminProfile, IsHouseholdEntitled],
+    )
+    def send(self, request: Request) -> Response:
+        """Admin-composed one-shot notification to household members.
+
+        Reuses the exact event-notification delivery (services.notify →
+        Notification row + Expo push) — never a parallel push mechanism.
+        Recipients with notifications disabled are skipped inside notify(),
+        so ``sent`` reflects rows actually created. Admin-gated with the
+        same discipline as chore/reward/allowance writes (X-Admin-Token +
+        entitlement).
+        """
+        serializer = SendNotificationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        profiles = Profile.objects.filter(household__owner=request.user, is_active=True)
+        recipient_ids = data.get("recipients")
+        if recipient_ids is not None:
+            profiles = profiles.filter(id__in=recipient_ids)
+            if profiles.count() != len(set(recipient_ids)):
+                raise ValidationError({"recipients": "One or more recipients are not in your household."})
+
+        sent = 0
+        for profile in profiles:
+            # The admin's composed title verbatim — the recipient-name prefix
+            # convention is for per-person event notifications only.
+            created = notify(
+                profile,
+                type=Notification.Type.CUSTOM_ALERT,
+                title=data["title"],
+                body=data.get("body", ""),
+                data={"admin_composed": True},
+                prefix_recipient_name=False,
+            )
+            if created is not None:
+                sent += 1
+        return Response({"sent": sent})
 
     @action(detail=False, methods=["get"], url_path="unread-count")
     def unread_count(self, request: Request) -> Response:
