@@ -43,6 +43,23 @@ export async function listNotifications(profileId: string): Promise<AppNotificat
   return resp.data.results.map(map);
 }
 
+/**
+ * Admin-composed one-shot send (POST /notifications/send/). Omitting
+ * recipientIds sends to ALL active household members. Returns the
+ * server-confirmed count of notifications actually created (recipients
+ * with notifications disabled are skipped server-side).
+ */
+export async function sendNotification(opts: {
+  title: string;
+  body: string;
+  recipientIds?: string[];
+}): Promise<number> {
+  const payload: Record<string, unknown> = { title: opts.title, body: opts.body };
+  if (opts.recipientIds) payload.recipients = opts.recipientIds;
+  const resp = await api.post<{ sent: number }>('/notifications/send/', payload);
+  return resp.data.sent;
+}
+
 export async function markRead(id: string): Promise<AppNotification> {
   const resp = await api.post<ApiNotification>(`/notifications/${id}/mark-read/`);
   return map(resp.data);

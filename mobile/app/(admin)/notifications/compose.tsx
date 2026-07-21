@@ -5,17 +5,19 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing } from '../../../src/constants';
-import { useProfileStore, useNotificationStore } from '../../../src/stores';
+import { useProfileStore } from '../../../src/stores';
+import { sendNotification } from '../../../src/services/notifications';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { Avatar, Button, ScreenHero, Text, TextInput, Toast } from '../../../src/components/ui';
 
 export default function ComposeNotification() {
   const router = useRouter();
   const profiles = useProfileStore(s => s.profiles);
-  const addNotification = useNotificationStore(s => s.addNotification);
 
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [sending, setSending] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
@@ -40,26 +42,34 @@ export default function ComposeNotification() {
 
   const canSend = title.trim().length > 0 && selectedIds.size > 0;
 
-  const handleSend = () => {
-    selectedIds.forEach(profileId => {
-      addNotification({
-        id: `n-custom-${Date.now()}-${profileId}`,
-        type: 'custom_alert',
+  // Real send: POST /notifications/send/ creates each recipient's
+  // notification row AND dispatches the Expo push through the same
+  // delivery the event notifications use. Success feedback only fires
+  // after the server confirms — the old handler wrote to the SENDER's
+  // local store and toasted a false success without sending anything.
+  const handleSend = async () => {
+    if (sending) return;
+    setSending(true);
+    try {
+      const sent = await sendNotification({
         title: title.trim(),
         body: body.trim(),
-        isRead: false,
-        createdAt: new Date().toISOString(),
-        data: { recipientId: profileId },
+        // "Select All" maps to the endpoint's all-members contract
+        // (recipients omitted) so late roster changes server-side are
+        // still covered; specific selection sends exactly those ids.
+        recipientIds: allSelected ? undefined : Array.from(selectedIds),
       });
-    });
-    setToastMessage(
-      `Notification sent to ${selectedIds.size} recipient${selectedIds.size > 1 ? 's' : ''}`
-    );
-    setToastVisible(true);
-    setTitle('');
-    setBody('');
-    setSelectedIds(new Set());
-    setTimeout(() => router.back(), 1500);
+      setToastMessage(`Notification sent to ${sent} recipient${sent === 1 ? '' : 's'}`);
+      setToastVisible(true);
+      setTitle('');
+      setBody('');
+      setSelectedIds(new Set());
+      setTimeout(() => router.back(), 1500);
+    } catch (err) {
+      apiErrorAlert(err, 'Could Not Send Notification');
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -136,7 +146,13 @@ export default function ComposeNotification() {
         })}
 
         <View style={styles.sendButtonWrapper}>
-          <Button title="Send Notification" onPress={handleSend} fullWidth disabled={!canSend} />
+          <Button
+            title="Send Notification"
+            onPress={handleSend}
+            fullWidth
+            disabled={!canSend}
+            loading={sending}
+          />
         </View>
       </ScrollView>
 
