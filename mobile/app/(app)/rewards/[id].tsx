@@ -12,6 +12,7 @@ import {
   Button,
   DateWheelPicker,
   CalendarDatePicker,
+  EmptyState,
   Text,
   TextInput,
   ScreenHero,
@@ -44,11 +45,19 @@ export default function RewardDetail() {
   const isRedeeming = useRef(false);
 
   if (!reward) {
+    // D4 (recon B2): this early-return used to render bare text with no
+    // header — with edge-swipe disabled app-wide, a push for a deleted
+    // reward was a force-quit trap. ScreenHero's default onBack is
+    // goBackOrFallback: real history pops, a cold deep link lands on the
+    // rewards list.
     return (
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-        <Text variant="body" color={Colors.error} style={styles.errorText}>
-          Reward not found
-        </Text>
+        <ScreenHero title="Rewards" backFallback={'/(app)/rewards' as Href} />
+        <EmptyState
+          icon="gift-outline"
+          title="Reward not found"
+          message="This reward may have been removed."
+        />
       </SafeAreaView>
     );
   }
