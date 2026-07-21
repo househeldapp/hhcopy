@@ -24,6 +24,7 @@ import { rewardTemplates, type RewardTemplate } from '../../src/constants/reward
 import { type SetupReward } from '../../src/services/setup';
 import { useSetupStore } from '../../src/stores';
 import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
+import { goBackOrReplace } from '../../src/utils/backNav';
 import { PresetCardGrid } from '../../src/components/setup/PresetCardGrid';
 import { SetupTitleArea } from '../../src/components/setup/SetupTitleArea';
 
@@ -142,7 +143,7 @@ export default function SetupRewards() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <SetupStepHeader step={3} onBack={() => router.back()} />
+      <SetupStepHeader step={3} onBack={() => goBackOrReplace(router, '/(setup)/chores' as Href)} />
 
       <SetupTitleArea
         title="Add rewards"

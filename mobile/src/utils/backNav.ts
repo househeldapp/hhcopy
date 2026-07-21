@@ -22,3 +22,24 @@ export function goBackOrFallback(router: Router, fallback: Href): void {
     router.navigate(fallback);
   }
 }
+
+/**
+ * (setup)-stack variant (FINAL_POLISH §3 back-trap): pop real history when
+ * it exists, otherwise REPLACE with the step-chain predecessor.
+ *
+ * Replace — not navigate/push — on purpose: the resume path mounts a
+ * (setup) screen as the only history entry, and a fallback that PUSHES
+ * creates forward history inside the review⇄account⇄payment cluster,
+ * which is exactly the back-loop being fixed. With replace, every
+ * fallback hop keeps the stack single-entry and the walk-up
+ * (payment → review → allowance → … → welcome) strictly descends the
+ * step order, so it terminates at welcome (which offers Log In) and can
+ * never cycle. Tabs get fullHistory (#521); a Stack gets this.
+ */
+export function goBackOrReplace(router: Router, fallback: Href): void {
+  if (router.canGoBack()) {
+    router.back();
+  } else {
+    router.replace(fallback);
+  }
+}

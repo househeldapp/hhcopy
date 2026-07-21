@@ -14,6 +14,7 @@ import { Href, useRouter } from 'expo-router';
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
 import { Avatar, Button, ScreenFooter, Text } from '../../src/components/ui';
 import { useSetupStore } from '../../src/stores';
+import { goBackOrReplace } from '../../src/utils/backNav';
 import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
 
 export default function SetupReview() {
@@ -28,7 +29,13 @@ export default function SetupReview() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <SetupStepHeader step={5} onBack={() => router.back()} />
+      {/* Step-chain back (FINAL_POLISH §3): real history pops (fresh flow /
+          Edit-from-review); the resume path has none, so fall back by
+          REPLACING with the predecessor step — see goBackOrReplace. */}
+      <SetupStepHeader
+        step={5}
+        onBack={() => goBackOrReplace(router, '/(setup)/allowance' as Href)}
+      />
 
       <ScrollView contentContainerStyle={styles.content}>
         <Text variant="h2">Review your setup</Text>

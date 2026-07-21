@@ -26,6 +26,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
+import { goBackOrReplace } from '../../src/utils/backNav';
 import {
   Avatar,
   Button,
@@ -194,7 +195,10 @@ export default function SetupAllowanceScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <SetupStepHeader step={4} onBack={() => router.back()} />
+      <SetupStepHeader
+        step={4}
+        onBack={() => goBackOrReplace(router, '/(setup)/rewards' as Href)}
+      />
 
       {/* KeyboardAvoidingView keeps the auto-payout toggle reachable
           above the iOS numeric keyboard when amount inputs are focused.

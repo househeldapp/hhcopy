@@ -31,6 +31,7 @@ import { Button, ScreenFooter, Text } from '../../src/components/ui';
 import { useSubscriptionStore, useExternalCheckoutStore } from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
 import { checkoutErrorMessage } from '../../src/utils/checkoutGuard';
+import { goBackOrReplace } from '../../src/utils/backNav';
 import {
   openExternalCheckout,
   buildBounceSuccessUrl,
@@ -60,11 +61,24 @@ export default function SetupPayment() {
   const [step, setStep] = useState<'idle' | 'redirecting' | 'activating'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [returnNote, setReturnNote] = useState<string | null>(null);
+  // FINAL_POLISH §5 #3: the store's load() swallows fetch errors (plans just
+  // stay empty), so track settlement locally — settled + no plan = the fetch
+  // failed and the CTA must offer a RETRY, never a permanently dead button
+  // at the money step.
+  const [plansSettled, setPlansSettled] = useState(false);
+  const [plansAttempt, setPlansAttempt] = useState(0);
 
   useEffect(() => {
-    load();
+    let cancelled = false;
+    setPlansSettled(false);
+    load().finally(() => {
+      if (!cancelled) setPlansSettled(true);
+    });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [plansAttempt]);
 
   // R2 resume self-correct: a user routed here by the login/index gate (0
   // profiles) who has ALREADY paid (entitled) shouldn't re-checkout — jump
@@ -136,6 +150,7 @@ export default function SetupPayment() {
   // first with a non-zero monthlyPrice. If yearly plans land later,
   // explicit filtering will be needed here.
   const monthlyPlan = plans.find(p => p.monthlyPrice > 0);
+  const plansFailed = plansSettled && !monthlyPlan;
 
   const handleStart = async () => {
     if (!monthlyPlan) return;
@@ -171,15 +186,16 @@ export default function SetupPayment() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* Phase 3 hotfix 7 (Item 5): back from payment skips the now-
-          stale (setup)/account.tsx (user is authenticated post-
-          signup-and-claim, can't resubmit) and lands on (setup)/review
-          so they can edit upstream sections (members/chores/rewards/
-          allowance) before retrying payment. router.replace, not push,
-          to avoid stacking a payment-can't-be-back-to entry. */}
+      {/* Step-chain back (FINAL_POLISH §3, supersedes hotfix 7 Item 5's
+          unconditional replace, which wiped history and created the
+          resume-path dead-cluster): real history pops — and that entry IS
+          review, since account.tsx replaces itself away when continuing to
+          payment, so the stale-form skip is preserved. No history (resume
+          gate / Path A cancel return) replaces to review so the user can
+          still edit upstream sections. */}
       <View style={styles.header}>
         <Pressable
-          onPress={() => router.replace('/(setup)/review' as Href)}
+          onPress={() => goBackOrReplace(router, '/(setup)/review' as Href)}
           hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel="Back"
@@ -226,6 +242,12 @@ export default function SetupPayment() {
           </Text>
         ) : null}
 
+        {plansFailed ? (
+          <Text variant="caption" color={Colors.error} style={styles.errorText}>
+            We couldn&apos;t load your plan details. Check your connection and try again.
+          </Text>
+        ) : null}
+
         {returnNote ? (
           <Text variant="caption" color={Colors.textSecondary} style={styles.errorText}>
             {returnNote}
@@ -243,18 +265,26 @@ export default function SetupPayment() {
       </View>
 
       <ScreenFooter style={styles.cta}>
-        <Button
-          title={
-            step === 'redirecting'
-              ? 'Finish payment in your browser…'
-              : step === 'activating'
-                ? 'Activating…'
-                : 'Pay $1 and start trial'
-          }
-          fullWidth
-          disabled={!monthlyPlan || step !== 'idle'}
-          onPress={handleStart}
-        />
+        {plansFailed ? (
+          <Button
+            title="Try Again"
+            fullWidth
+            onPress={() => setPlansAttempt(attempt => attempt + 1)}
+          />
+        ) : (
+          <Button
+            title={
+              step === 'redirecting'
+                ? 'Finish payment in your browser…'
+                : step === 'activating'
+                  ? 'Activating…'
+                  : 'Pay $1 and start trial'
+            }
+            fullWidth
+            disabled={!monthlyPlan || step !== 'idle'}
+            onPress={handleStart}
+          />
+        )}
       </ScreenFooter>
     </SafeAreaView>
   );

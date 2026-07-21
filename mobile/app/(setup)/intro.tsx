@@ -26,6 +26,7 @@ import { Href, useRouter } from 'expo-router';
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
 import { Button, ConfirmDialog, Text } from '../../src/components/ui';
 import { useSetupStore } from '../../src/stores';
+import { goBackOrReplace } from '../../src/utils/backNav';
 
 interface IntroStep {
   icon: keyof typeof Ionicons.glyphMap;
@@ -87,7 +88,7 @@ export default function SetupIntro() {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <Pressable
-          onPress={() => router.back()}
+          onPress={() => goBackOrReplace(router, '/(setup)/welcome' as Href)}
           hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel="Back"

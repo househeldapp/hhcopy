@@ -33,6 +33,7 @@ import { Colors, Spacing } from '../../src/constants';
 import { Button, Checkbox, ScreenFooter, Text, TextInput } from '../../src/components/ui';
 import { useAuthStore, useSetupStore } from '../../src/stores';
 import { apiErrorAlert, extractApiErrorMessage } from '../../src/utils/apiErrorAlert';
+import { goBackOrReplace } from '../../src/utils/backNav';
 
 export default function SetupAccount() {
   const router = useRouter();
@@ -95,7 +96,10 @@ export default function SetupAccount() {
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.header}>
           <Pressable
-            onPress={() => router.back()}
+            // Step-chain back (FINAL_POLISH §3): the resume path can mount
+            // this screen with no history — replace to review instead of a
+            // dead back().
+            onPress={() => goBackOrReplace(router, '/(setup)/review' as Href)}
             hitSlop={12}
             accessibilityRole="button"
             accessibilityLabel="Back"
@@ -103,7 +107,7 @@ export default function SetupAccount() {
             <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
           </Pressable>
         </View>
-        <View style={styles.content}>
+        <View style={styles.confirmContent}>
           <View style={styles.confirmHero}>
             <View style={styles.checkCircle}>
               <Ionicons name="checkmark" size={32} color={Colors.white} />
@@ -117,13 +121,29 @@ export default function SetupAccount() {
               </Text>
             ) : null}
             <Text variant="body" color={Colors.textSecondary} style={styles.confirmSubhead}>
-              Continue to start your trial.
+              Your account is ready — one step left.
+            </Text>
+          </View>
+
+          {/* FINAL_POLISH §3: this deliberate confirmation (prevents
+              re-submitting a claimed signup) read as an empty screen after
+              five dense steps — give it enough content to look intentional. */}
+          <View style={styles.nextCard}>
+            <Text variant="caption" color={Colors.textSecondary} style={styles.nextHeading}>
+              What happens next
+            </Text>
+            <Text variant="body" color={Colors.textSecondary}>
+              Verify your card with a $1 charge to start your 7-day free trial.
+            </Text>
+            <Text variant="body" color={Colors.textSecondary}>
+              Your family setup is saved — chores, rewards, and allowance will be ready the moment
+              payment completes.
             </Text>
           </View>
         </View>
         <ScreenFooter style={styles.cta}>
           <Button
-            title="Continue"
+            title="Continue to payment"
             fullWidth
             onPress={() => router.replace('/(setup)/payment' as Href)}
           />
@@ -136,7 +156,7 @@ export default function SetupAccount() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Pressable
-          onPress={() => router.back()}
+          onPress={() => goBackOrReplace(router, '/(setup)/review' as Href)}
           hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel="Back"
@@ -272,11 +292,27 @@ const styles = StyleSheet.create({
     // paddingBottom owned by ScreenFooter (keyboard-aware inset)
   },
   // Phase 3 hotfix 10 Item 3 — post-claim confirmation surface.
+  confirmContent: {
+    flex: 1,
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.lg,
+    gap: Spacing.md,
+  },
   confirmHero: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.sm,
+  },
+  nextCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.sm,
+    padding: Spacing.md,
+    gap: Spacing.xs,
+  },
+  nextHeading: {
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   checkCircle: {
     width: 72,
