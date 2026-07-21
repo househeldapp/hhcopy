@@ -9,6 +9,8 @@ import { compliance } from '../../src/services';
 import { useProfileStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
 import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
+import { extractApiErrorMessage } from '../../src/utils/apiErrorAlert';
+import { stripeSheetErrorMessage } from '../../src/utils/stripeErrorMessage';
 // Metro resolves stripeHook.native.ts or stripeHook.web.ts per platform,
 // so stripe-react-native is never touched on web.
 import { useStripeVpc } from '../../src/services/stripeHook';
@@ -81,18 +83,15 @@ export default function VPCVerification() {
         returnURL: 'househeld://stripe-redirect',
       });
       if (error) {
-        setErrorMsg(error.message);
+        setErrorMsg(
+          stripeSheetErrorMessage(error, 'Could not prepare verification. Please try again.')
+        );
         setState('error');
         return;
       }
       setState('ready');
     } catch (err) {
-      const message =
-        err && typeof err === 'object' && 'response' in err
-          ? // @ts-expect-error axios error shape
-            err.response?.data?.detail || String(err)
-          : String(err);
-      setErrorMsg(message);
+      setErrorMsg(extractApiErrorMessage(err, 'Could not prepare verification. Please try again.'));
       setState('error');
     }
   }
@@ -136,12 +135,7 @@ export default function VPCVerification() {
         setErrorMsg('Could not open checkout URL.');
         setState('error');
       } catch (err) {
-        const message =
-          err && typeof err === 'object' && 'response' in err
-            ? // @ts-expect-error axios error shape
-              err.response?.data?.detail || String(err)
-            : String(err);
-        setErrorMsg(message);
+        setErrorMsg(extractApiErrorMessage(err, 'Could not start verification. Please try again.'));
         setState('error');
       }
       return;
@@ -157,7 +151,9 @@ export default function VPCVerification() {
           setState('ready');
           return;
         }
-        setErrorMsg(error.message);
+        setErrorMsg(
+          stripeSheetErrorMessage(error, 'Your payment could not be completed. Please try again.')
+        );
         setState('error');
         return;
       }
@@ -167,12 +163,7 @@ export default function VPCVerification() {
       await compliance.confirmVPC(profileId, pendingIntentId, thirdPartyConsent);
       setState('verified');
     } catch (err) {
-      const message =
-        err && typeof err === 'object' && 'response' in err
-          ? // @ts-expect-error axios error shape
-            err.response?.data?.detail || String(err)
-          : String(err);
-      setErrorMsg(message);
+      setErrorMsg(extractApiErrorMessage(err, 'Could not record consent. Please try again.'));
       setState('error');
     }
   }
