@@ -38,7 +38,6 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { BorderRadius, Colors, Spacing } from '../../constants';
 import { REWARD_ICON_CATEGORIES } from '../../constants/rewardIcons';
-import { showAlert } from '../../utils/apiErrorAlert';
 import { pickRewardImage } from '../../utils/pickRewardImage';
 import {
   Avatar,
@@ -50,6 +49,7 @@ import {
   SegmentedToggle,
   Text,
   TextInput,
+  Toast,
   ToggleSwitch,
 } from '../ui';
 import { FeedbackButton } from '../FeedbackButton';
@@ -192,12 +192,18 @@ export function SetupRewardEditor({
     setError(null);
   }, [visible, initial]);
 
+  // Image errors surface via a LOCAL Toast rendered inside this editor's
+  // PortalSafeModal — the previous showAlert fired the root GlobalToast,
+  // which iOS draws BEHIND the modal window, so the feedback was invisible
+  // (recon §2; same in-modal pattern as SetupChoreEditor's error toast).
+  const [imageErrorToast, setImageErrorToast] = useState<string | null>(null);
+
   const pickImage = (source: 'camera' | 'library') => async () => {
     let localUri: string | null = null;
     try {
       localUri = await pickRewardImage(source);
     } catch {
-      showAlert('Error', 'Could not open the image picker. Please try again.');
+      setImageErrorToast('Could not open the image picker. Please try again.');
       return;
     }
     if (!localUri) return;
@@ -208,7 +214,7 @@ export function SetupRewardEditor({
       const { key } = await onUploadImage(localUri);
       setImageKey(key);
     } catch {
-      showAlert('Upload failed', 'Could not upload the image. Please try again.');
+      setImageErrorToast('Could not upload the image. Please try again.');
       setImageUri(null);
     } finally {
       setImageUploading(false);
@@ -762,6 +768,15 @@ export function SetupRewardEditor({
               editor on iOS (the QA-6 Issue 1/3 sibling-nesting fix). Anon-
               session relay already supported. Parity with SetupChoreEditor. */}
           <FeedbackButton />
+
+          {/* In-modal image-error toast (see pickImage) — parity with
+              SetupChoreEditor's validation toast. */}
+          <Toast
+            message={imageErrorToast ?? ''}
+            type="error"
+            visible={imageErrorToast != null}
+            onHide={() => setImageErrorToast(null)}
+          />
         </SafeAreaView>
       </PortalSafeModal>
     </>

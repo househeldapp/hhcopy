@@ -29,7 +29,7 @@
  * day; custom needs a rule; no empty checklist steps.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -371,21 +371,20 @@ export function SetupChoreEditor({
     );
   };
 
-  const handleSave = () => {
-    const trimmed = name.trim();
-    if (!trimmed) {
-      showError('Chore name is required');
-      return;
-    }
+  // Single source of truth for the save gate. handleSave shows the first
+  // failure; the clear-on-resolve effect below re-checks as the user edits,
+  // so a raised error disappears the moment its condition is actually fixed
+  // (recon §2: previously ONLY a name keystroke cleared it — selecting an
+  // assignee left "Please assign this chore…" up until the editor reopened).
+  const currentValidationError = useCallback((): string | null => {
+    if (!name.trim()) return 'Chore name is required';
     // Recurring-only assignee gate (QA-7): on-request is assigned later
     // from the Requests page, mirroring the in-app editor's visible UX.
     if (scheduleType === 'recurring' && assigneeNames.length === 0) {
-      showError('Please assign this chore to at least one person.');
-      return;
+      return 'Please assign this chore to at least one person.';
     }
     if (scheduleType === 'recurring' && neverRecur) {
-      showError('Recurring chores must have a recurrence pattern selected.');
-      return;
+      return 'Recurring chores must have a recurrence pattern selected.';
     }
     if (
       scheduleType === 'recurring' &&
@@ -393,17 +392,43 @@ export function SetupChoreEditor({
       recurrencePattern === 'weekly' &&
       recurrenceDays.length === 0
     ) {
-      showError('Please select at least one day for this schedule.');
-      return;
+      return 'Please select at least one day for this schedule.';
     }
     if (recurrencePattern === 'custom' && !neverRecur && monthlyRules.length === 0) {
-      showError('Please configure the custom recurrence rule.');
-      return;
+      return 'Please configure the custom recurrence rule.';
     }
     if (checklist.some(c => c.description.trim() === '')) {
-      showError('You have an empty checklist step. Fill it in or remove it before saving.');
+      return 'You have an empty checklist step. Fill it in or remove it before saving.';
+    }
+    return null;
+  }, [
+    name,
+    scheduleType,
+    assigneeNames,
+    neverRecur,
+    recurrencePattern,
+    recurrenceDays,
+    monthlyRules,
+    checklist,
+  ]);
+
+  useEffect(() => {
+    // Clear only when the SHOWN error's condition no longer holds — an
+    // unrelated edit (e.g. description) never clears it, and a different
+    // failing condition surfaces on the next save attempt, not live.
+    if (error && currentValidationError() !== error) {
+      setError(null);
+      setErrorToastVisible(false);
+    }
+  }, [error, currentValidationError]);
+
+  const handleSave = () => {
+    const validationError = currentValidationError();
+    if (validationError) {
+      showError(validationError);
       return;
     }
+    const trimmed = name.trim();
 
     const isRecurring = scheduleType === 'recurring';
     const draft: SetupChoreDraft = {
@@ -494,10 +519,7 @@ export function SetupChoreEditor({
                   </Text>
                   <TextInput
                     value={name}
-                    onChangeText={t => {
-                      setName(t);
-                      if (t.trim()) setError(null);
-                    }}
+                    onChangeText={setName}
                     placeholder="e.g. Clean Kitchen"
                     autoCapitalize="sentences"
                   />
