@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { View, Text, Image, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { pickRewardImage } from '../../../../src/utils/pickRewardImage';
@@ -12,7 +12,9 @@ import {
   Avatar,
   Button,
   EmojiPicker,
+  EmptyState,
   PointStepper,
+  ScreenHero,
   TextInput,
   ToggleSwitch,
 } from '../../../../src/components/ui';
@@ -110,20 +112,18 @@ export default function EditReward() {
   useUnsavedChangesGuard(isDirty);
 
   if (!reward) {
+    // D4 (recon B3): this early-return used to render bare text with no
+    // header — a reward deleted between the list and this screen was a
+    // force-quit trap. ScreenHero's default onBack is goBackOrFallback:
+    // real history pops, a cold deep link lands on Manage Rewards.
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
-        <Text
-          style={{
-            fontSize: 14,
-            lineHeight: 20,
-            fontFamily: 'Nunito_400Regular',
-            color: Colors.error,
-            textAlign: 'center',
-            marginTop: Spacing.xl,
-          }}
-        >
-          Reward not found
-        </Text>
+        <ScreenHero title="Edit Reward" backFallback={'/(admin)/rewards' as Href} />
+        <EmptyState
+          icon="gift-outline"
+          title="Reward not found"
+          message="This reward may have been removed."
+        />
       </SafeAreaView>
     );
   }
