@@ -1,5 +1,12 @@
 import React, { useMemo, useCallback, useState } from 'react';
-import { View, Pressable, SectionList, LayoutAnimation, StyleSheet } from 'react-native';
+import {
+  View,
+  Pressable,
+  SectionList,
+  LayoutAnimation,
+  StyleSheet,
+  ActivityIndicator,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -161,6 +168,9 @@ export default function Notifications() {
   const unreadCount = useNotificationStore(s => s.unreadCount);
   const markAsRead = useNotificationStore(s => s.markAsRead);
   const markAllRead = useNotificationStore(s => s.markAllRead);
+  const loading = useNotificationStore(s => s.loading);
+  const loaded = useNotificationStore(s => s.loaded);
+  const loadError = useNotificationStore(s => s.error);
   const viewMode = useNotificationStore(s => s.viewMode);
   const setViewMode = useNotificationStore(s => s.setViewMode);
   const collapsedGroups = useNotificationStore(s => s.collapsedGroups);
@@ -241,8 +251,26 @@ export default function Notifications() {
         />
       </View>
 
-      {/* Content */}
-      {notifications.length === 0 ? (
+      {/* Content — the MyChores gate (D3): a definitive empty state only
+          renders once the first load has actually completed; a failed load
+          shows an error with retry instead of a cheerful empty. */}
+      {loadError && notifications.length === 0 ? (
+        <EmptyState
+          icon="cloud-offline-outline"
+          title="Something went wrong"
+          message={loadError}
+          actionLabel="Try Again"
+          onAction={() => {
+            if (activeProfile?.id) {
+              useNotificationStore.getState().loadFromApi(activeProfile.id);
+            }
+          }}
+        />
+      ) : (loading || !loaded) && notifications.length === 0 ? (
+        <View style={styles.loadingPlaceholder}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      ) : notifications.length === 0 ? (
         <EmptyState
           icon="notifications-off"
           title="All Caught Up!"
@@ -328,6 +356,11 @@ export default function Notifications() {
 }
 
 const styles = StyleSheet.create({
+  loadingPlaceholder: {
+    paddingVertical: Spacing.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,

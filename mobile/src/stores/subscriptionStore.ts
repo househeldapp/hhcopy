@@ -9,6 +9,10 @@ interface SubscriptionState {
   plans: SubscriptionPlan[];
   transactions: Transaction[];
   loading: boolean;
+  // D3 (recon Class 4): first-successful-load marker + load-failure state,
+  // so screens can distinguish fetching / loaded-empty / failed.
+  loaded: boolean;
+  error: string | null;
   stripePriceIdByPlanId: Record<string, string>;
 
   load: () => Promise<void>;
@@ -112,10 +116,12 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
   plans: [],
   transactions: [],
   loading: false,
+  loaded: false,
+  error: null,
   stripePriceIdByPlanId: {},
 
   load: async () => {
-    set({ loading: true });
+    set({ loading: true, error: null });
     try {
       const [apiPlans, apiSub, apiTx] = await Promise.all([
         subscriptionsService.listPlans(),
@@ -129,6 +135,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
         stripePriceIdByPlanId: priceIds,
         subscription: mapSubscriptionToUi(apiSub),
         transactions: apiTx.map(mapTransactionToUi),
+        loaded: true,
       });
       // Seed the entitlement flag from this authoritative load. Without
       // this, the banner stays "unknown" until the first 402 fires —
@@ -143,7 +150,9 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
         level: 'warning',
         tags: { area: 'background-sync', store: 'subscriptionStore' },
       });
-      // Leave state empty on error; screens render an empty state.
+      // State stays empty on error, but `error` is now set so screens CAN
+      // render a failure state instead of an empty one (D3).
+      set({ error: "Couldn't load subscription info." });
     } finally {
       set({ loading: false });
     }

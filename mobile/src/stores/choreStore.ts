@@ -75,6 +75,12 @@ interface ChoreState {
   sortBy: 'status' | 'room' | 'category';
   searchQuery: string;
   loading: boolean;
+  // True after the first successful load — lets screens tell "never
+  // fetched" from "loaded, genuinely empty" (D3, recon Class 4).
+  loaded: boolean;
+  // Set when a load fails; screens render an error state instead of a
+  // cheerful empty one. Cleared on load start and on success.
+  error: string | null;
   lastInstanceGeneration: number;
 
   // Actions
@@ -158,6 +164,8 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   sortBy: 'status',
   searchQuery: '',
   loading: false,
+  loaded: false,
+  error: null,
   lastInstanceGeneration: 0,
 
   load: async () => {
@@ -167,16 +175,16 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
   },
 
   loadFromApi: async () => {
-    set({ loading: true });
+    set({ loading: true, error: null });
     try {
       const [chores, choreInstances] = await Promise.all([
         choresApi.listChores(),
         choresApi.listInstances(),
       ]);
-      set({ chores, choreInstances, loading: false });
+      set({ chores, choreInstances, loading: false, loaded: true });
     } catch (err) {
       captureException(err, { level: 'warning', tags: SYNC_TAGS });
-      set({ loading: false });
+      set({ loading: false, error: "Couldn't load your chores." });
     }
   },
 
