@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,6 +14,9 @@ import { Reward } from '../../../src/mocks/rewards';
 export default function ManageRewards() {
   const router = useRouter();
   const { rewards, load, toggleRewardActive, deleteReward } = useRewardStore();
+  const loading = useRewardStore(s => s.loading);
+  const loaded = useRewardStore(s => s.loaded);
+  const loadError = useRewardStore(s => s.error);
 
   useEffect(() => {
     load();
@@ -65,7 +68,21 @@ export default function ManageRewards() {
         />
       </View>
 
-      {filteredRewards.length === 0 ? (
+      {/* The MyChores gate (D3): error → retry, in-flight first load →
+          spinner, the definitive empty text only when loaded-and-empty. */}
+      {loadError && rewards.length === 0 ? (
+        <EmptyState
+          icon="cloud-offline-outline"
+          title="Something went wrong"
+          message={loadError}
+          actionLabel="Try Again"
+          onAction={load}
+        />
+      ) : (loading || !loaded) && rewards.length === 0 ? (
+        <View style={styles.loadingPlaceholder}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      ) : filteredRewards.length === 0 ? (
         <EmptyState
           icon={searchQuery ? 'search-outline' : 'gift-outline'}
           title={searchQuery ? 'No rewards found' : 'No rewards created yet'}
@@ -148,6 +165,11 @@ export default function ManageRewards() {
 }
 
 const styles = StyleSheet.create({
+  loadingPlaceholder: {
+    paddingVertical: Spacing.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,

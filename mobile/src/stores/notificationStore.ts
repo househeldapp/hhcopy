@@ -11,6 +11,10 @@ interface NotificationState {
   viewMode: 'time' | 'type';
   collapsedGroups: Record<string, boolean>;
   loading: boolean;
+  // D3 (recon Class 4): first-successful-load marker + load-failure state,
+  // so screens can distinguish fetching / loaded-empty / failed.
+  loaded: boolean;
+  error: string | null;
 
   markAsRead: (id: string) => Promise<void>;
   markAllRead: (profileId?: string) => Promise<void>;
@@ -26,6 +30,8 @@ export const useNotificationStore = create<NotificationState>(set => ({
   viewMode: 'time',
   collapsedGroups: {},
   loading: false,
+  loaded: false,
+  error: null,
 
   markAsRead: async id => {
     // Optimistic update
@@ -55,17 +61,18 @@ export const useNotificationStore = create<NotificationState>(set => ({
   },
 
   loadFromApi: async profileId => {
-    set({ loading: true });
+    set({ loading: true, error: null });
     try {
       const notifications = await notificationsApi.listNotifications(profileId);
       set({
         notifications,
         unreadCount: notifications.filter(n => !n.isRead).length,
         loading: false,
+        loaded: true,
       });
     } catch (err) {
       captureException(err, { level: 'warning', tags: SYNC_TAGS });
-      set({ loading: false });
+      set({ loading: false, error: "Couldn't load notifications." });
     }
   },
 

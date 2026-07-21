@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,13 +7,16 @@ import { format, parseISO } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useAllowanceStore, useProfileStore } from '../../../src/stores';
-import { Avatar, Chip, ScreenHero, Text } from '../../../src/components/ui';
+import { Avatar, Chip, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
 
 export default function AllowanceLandingScreen() {
   const router = useRouter();
   const profiles = useProfileStore(s => s.profiles);
   const { config, pendingPayments, paymentHistory, load, payUser, declineUser } =
     useAllowanceStore();
+  const loading = useAllowanceStore(s => s.loading);
+  const loaded = useAllowanceStore(s => s.loaded);
+  const loadError = useAllowanceStore(s => s.error);
 
   useEffect(() => {
     load();
@@ -60,7 +63,21 @@ export default function AllowanceLandingScreen() {
             )}
           </View>
 
-          {pendingPayments.length === 0 ? (
+          {/* The MyChores gate (D3): error → retry, in-flight first load →
+              spinner, "No pending payments" only when loaded-and-empty. */}
+          {loadError && pendingPayments.length === 0 ? (
+            <EmptyState
+              icon="cloud-offline-outline"
+              title="Something went wrong"
+              message={loadError}
+              actionLabel="Try Again"
+              onAction={load}
+            />
+          ) : (loading || !loaded) && pendingPayments.length === 0 ? (
+            <View style={styles.loadingPlaceholder}>
+              <ActivityIndicator size="large" color={Colors.primary} />
+            </View>
+          ) : pendingPayments.length === 0 ? (
             <Text variant="body" color={Colors.textTertiary} style={styles.emptyText}>
               No pending payments
             </Text>
@@ -242,6 +259,11 @@ export default function AllowanceLandingScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
+  loadingPlaceholder: {
+    paddingVertical: Spacing.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   scrollContent: { padding: Spacing.md, paddingBottom: Spacing.xl },
   section: { marginBottom: Spacing.lg },
   sectionTitleRow: {

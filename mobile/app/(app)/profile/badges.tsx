@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { useEffect, useState } from 'react';
+import { View, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
 import { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,8 +19,18 @@ import { BadgeAward, ChoreProgress } from '../../../src/mocks/gamification';
 
 export default function BadgeCollection() {
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const { getBadgesForProfile, getProgressForProfile } = useGamificationStore();
+  const { getBadgesForProfile, getProgressForProfile, load, loading, loaded, error } =
+    useGamificationStore();
   const chores = useChoreStore(s => s.chores);
+
+  // Gamification data was only fetched at app entry — navigating here before
+  // that completed showed "No badges yet" against a never-fetched store (D3,
+  // recon Class 4). Kick off a load if none has completed.
+  useEffect(() => {
+    if (!loaded && !loading) {
+      load();
+    }
+  }, [loaded, loading, load]);
 
   const badges = getBadgesForProfile(activeProfile?.id ?? '');
   const progress = getProgressForProfile(activeProfile?.id ?? '');
@@ -44,6 +54,34 @@ export default function BadgeCollection() {
 
   const nextTierForChore = (choreProg: ChoreProgress) =>
     BADGE_TIERS.find(t => t.threshold > choreProg.completionCount);
+
+  // The MyChores gate (D3): failed load → error + retry; in-flight first
+  // load → spinner; the definitive empty text only when loaded-and-empty.
+  if (error && progress.length === 0) {
+    return (
+      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+        <ScreenHero title="Badges" backFallback={'/(app)/profile' as Href} />
+        <EmptyState
+          icon="cloud-offline-outline"
+          title="Something went wrong"
+          message={error}
+          actionLabel="Try Again"
+          onAction={load}
+        />
+      </SafeAreaView>
+    );
+  }
+
+  if ((loading || !loaded) && progress.length === 0) {
+    return (
+      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+        <ScreenHero title="Badges" backFallback={'/(app)/profile' as Href} />
+        <View style={styles.loadingPlaceholder}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (progress.length === 0) {
     return (
@@ -143,6 +181,11 @@ export default function BadgeCollection() {
 }
 
 const styles = StyleSheet.create({
+  loadingPlaceholder: {
+    paddingVertical: Spacing.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   screen: {
     flex: 1,
     backgroundColor: Colors.background,

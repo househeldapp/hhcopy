@@ -1,4 +1,5 @@
-import { StyleSheet, ScrollView, View } from 'react-native';
+import { useEffect } from 'react';
+import { StyleSheet, ScrollView, View, ActivityIndicator } from 'react-native';
 import { Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -6,7 +7,7 @@ import { Colors, Spacing } from '../../../src/constants';
 import { useProfileStore, useGamificationStore } from '../../../src/stores';
 import { LeaderboardPodium } from '../../../src/components/gamification/LeaderboardPodium';
 import { LeaderboardRow } from '../../../src/components/gamification/LeaderboardRow';
-import { ScreenHero, SegmentedToggle, Text } from '../../../src/components/ui';
+import { EmptyState, ScreenHero, SegmentedToggle, Text } from '../../../src/components/ui';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
 
 type PeriodOption = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'allTime';
@@ -41,6 +42,19 @@ export default function Leaderboard() {
   const leaderboardPeriod = useGamificationStore(s => s.leaderboardPeriod);
   const setLeaderboardPeriod = useGamificationStore(s => s.setLeaderboardPeriod);
   const getSortedLeaderboard = useGamificationStore(s => s.getSortedLeaderboard);
+  const load = useGamificationStore(s => s.load);
+  const loading = useGamificationStore(s => s.loading);
+  const loaded = useGamificationStore(s => s.loaded);
+  const loadError = useGamificationStore(s => s.error);
+
+  // Gamification data was only fetched at app entry — navigating here before
+  // that completed showed "No rankings" against a never-fetched store (D3,
+  // recon Class 4). Kick off a load if none has completed.
+  useEffect(() => {
+    if (!loaded && !loading) {
+      load();
+    }
+  }, [loaded, loading, load]);
 
   const sorted = getSortedLeaderboard();
   const metric = METRIC_MAP[leaderboardSort];
@@ -73,7 +87,21 @@ export default function Leaderboard() {
         />
       </View>
 
-      {sorted.length === 0 ? (
+      {/* The MyChores gate (D3): error → retry, in-flight first load →
+          spinner, definitive empty text only when loaded-and-empty. */}
+      {loadError && sorted.length === 0 ? (
+        <EmptyState
+          icon="cloud-offline-outline"
+          title="Something went wrong"
+          message={loadError}
+          actionLabel="Try Again"
+          onAction={load}
+        />
+      ) : (loading || !loaded) && sorted.length === 0 ? (
+        <View style={styles.loadingPlaceholder}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+        </View>
+      ) : sorted.length === 0 ? (
         <Text variant="body" color={Colors.textTertiary} style={styles.emptyText}>
           No rankings for this period yet.
         </Text>
@@ -109,6 +137,11 @@ export default function Leaderboard() {
 }
 
 const styles = StyleSheet.create({
+  loadingPlaceholder: {
+    paddingVertical: Spacing.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   screen: {
     flex: 1,
     backgroundColor: Colors.background,

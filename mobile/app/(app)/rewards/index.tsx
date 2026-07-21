@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { View, ScrollView, Pressable, StyleSheet } from 'react-native';
+import { View, ScrollView, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -44,6 +44,9 @@ export default function RewardShop() {
   const getSortedFilteredRewards = useRewardStore(s => s.getSortedFilteredRewards);
   const checkLimit = useRewardStore(s => s.checkLimit);
   const load = useRewardStore(s => s.load);
+  const loading = useRewardStore(s => s.loading);
+  const loaded = useRewardStore(s => s.loaded);
+  const loadError = useRewardStore(s => s.error);
 
   useEffect(() => {
     load();
@@ -123,7 +126,22 @@ export default function RewardShop() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {rewards.length === 0 ? (
+        {loadError && allRewards.length === 0 ? (
+          // The MyChores gate (D3): failed load → error + retry, in-flight
+          // first load → spinner; the definitive empty text only renders
+          // once a load has actually completed.
+          <EmptyState
+            icon="cloud-offline-outline"
+            title="Something went wrong"
+            message={loadError}
+            actionLabel="Try Again"
+            onAction={load}
+          />
+        ) : (loading || !loaded) && allRewards.length === 0 ? (
+          <View style={styles.loadingPlaceholder}>
+            <ActivityIndicator size="large" color={Colors.primary} />
+          </View>
+        ) : rewards.length === 0 ? (
           <EmptyState
             icon={searchQuery ? 'search-outline' : 'gift-outline'}
             title={searchQuery ? 'No rewards found' : 'No rewards yet!'}
@@ -234,6 +252,11 @@ export default function RewardShop() {
 }
 
 const styles = StyleSheet.create({
+  loadingPlaceholder: {
+    paddingVertical: Spacing.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   safe: {
     flex: 1,
     backgroundColor: Colors.background,
