@@ -8,12 +8,19 @@ import { format, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useSubscriptionStore } from '../../../src/stores';
 import { isAlreadySubscribed } from '../../../src/utils/checkoutGuard';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { Button, ConfirmDialog, ProgressRing, ScreenHero, Text } from '../../../src/components/ui';
 
 export default function SubscriptionScreen() {
   const router = useRouter();
-  const { subscription, load, cancelSubscription, getDaysRemaining, getActivePlan } =
-    useSubscriptionStore();
+  const {
+    subscription,
+    load,
+    cancelSubscription,
+    resumeSubscription,
+    getDaysRemaining,
+    getActivePlan,
+  } = useSubscriptionStore();
 
   useEffect(() => {
     load();
@@ -29,12 +36,28 @@ export default function SubscriptionScreen() {
   // "Renews {date}" + Cancel as if the cancel did nothing.
   const cancelPending = subscription?.cancelAtPeriodEnd ?? false;
   const [cancelConfirmVisible, setCancelConfirmVisible] = useState(false);
+  const [resuming, setResuming] = useState(false);
 
   const handleCancel = () => setCancelConfirmVisible(true);
 
   const handleCancelConfirm = () => {
     cancelSubscription();
     setCancelConfirmVisible(false);
+  };
+
+  // Un-cancel: POST /subscriptions/resume/ flips cancel_at_period_end back
+  // off on the EXISTING Stripe sub — never a new checkout, so nothing can
+  // stack a second subscription.
+  const handleResume = async () => {
+    if (resuming) return;
+    setResuming(true);
+    try {
+      await resumeSubscription();
+    } catch (err) {
+      apiErrorAlert(err, 'Could Not Resume Subscription');
+    } finally {
+      setResuming(false);
+    }
   };
 
   const formatDate = (iso: string | null) => {
@@ -91,11 +114,21 @@ export default function SubscriptionScreen() {
                 the subscription (it converts automatically after the trial),
                 and the checkout endpoint would reject it with 409. */}
             {cancelPending ? (
-              <Text variant="caption" color={Colors.textSecondary} style={styles.statusNote}>
-                Your trial ends{' '}
-                {formatDate(subscription?.trialEndsAt ?? subscription?.renewsAt ?? null)} and
-                won&apos;t renew — you won&apos;t be charged.
-              </Text>
+              <>
+                <Text variant="caption" color={Colors.textSecondary} style={styles.statusNote}>
+                  Your trial ends{' '}
+                  {formatDate(subscription?.trialEndsAt ?? subscription?.renewsAt ?? null)} and
+                  won&apos;t renew — you won&apos;t be charged.
+                </Text>
+                <View style={styles.statusAction}>
+                  <Button
+                    title="Resume Subscription"
+                    onPress={handleResume}
+                    loading={resuming}
+                    fullWidth
+                  />
+                </View>
+              </>
             ) : (
               <>
                 <Text variant="caption" color={Colors.textSecondary} style={styles.statusNote}>
@@ -123,14 +156,24 @@ export default function SubscriptionScreen() {
               {plan?.name ?? 'Active'}
             </Text>
             {cancelPending ? (
-              <Text
-                variant="body"
-                color={Colors.textSecondary}
-                style={styles.statusSubtitleSpacing}
-              >
-                Cancels {formatDate(subscription?.renewsAt ?? null)} — you&apos;ll keep access until
-                then
-              </Text>
+              <>
+                <Text
+                  variant="body"
+                  color={Colors.textSecondary}
+                  style={styles.statusSubtitleSpacing}
+                >
+                  Cancels {formatDate(subscription?.renewsAt ?? null)} — you&apos;ll keep access
+                  until then
+                </Text>
+                <View style={styles.statusAction}>
+                  <Button
+                    title="Resume Subscription"
+                    onPress={handleResume}
+                    loading={resuming}
+                    fullWidth
+                  />
+                </View>
+              </>
             ) : (
               <>
                 <Text
