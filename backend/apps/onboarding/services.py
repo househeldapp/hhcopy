@@ -166,16 +166,40 @@ def commit_setup(
                 chore=chore, description=description[:200], order=int(item.get("order", idx) or 0)
             )
 
+        unresolved: list[str] = []
         for idx, assignment in enumerate(spec.get("assignments") or []):
             member_name = (assignment.get("name") or "").strip()
             assignee_profile = profiles_by_name.get(member_name)
             if assignee_profile is None:
+                # Member removed/renamed in the wizard after being assigned.
+                # Silently skipping is how zero-assignment chores were born
+                # (TESTEMAIL3_ASSIGNEE_BUG_RECON) — record the miss instead.
+                unresolved.append(member_name)
                 continue
             ChoreAssignment.objects.create(
                 chore=chore,
                 profile=assignee_profile,
                 rotation_order=int(assignment.get("rotation_order", idx) or 0),
             )
+        if unresolved:
+            logger.error(
+                "commit-setup: unresolved assignee name(s) %s on chore %r (%s), household %s",
+                unresolved,
+                chore.name,
+                chore.id,
+                household.id,
+            )
+
+        # Repair guard: a RECURRING chore with zero assignments can never
+        # generate an instance — committing it active would strand it
+        # (active, listed, permanently off-calendar). Commit it deactivated
+        # so it surfaces as Paused + "Needs Assignment" instead. Raising is
+        # not an option: commit-setup runs after the $1 payment, so a name
+        # mismatch must never fail a paid signup. on_request chores are
+        # exempt — they legitimately carry no chore-level assignments.
+        if chore.schedule_type == Chore.ScheduleType.RECURRING and not chore.assignments.exists():
+            chore.is_active = False
+            chore.save(update_fields=["is_active"])
 
         # Next 14 days of instances so assigned recurring chores show immediately.
         # Uses the set-based generator (PERF #2). Best-effort — never blocks.
