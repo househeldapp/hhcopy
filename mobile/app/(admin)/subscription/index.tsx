@@ -36,13 +36,27 @@ export default function SubscriptionScreen() {
   // "Renews {date}" + Cancel as if the cancel did nothing.
   const cancelPending = subscription?.cancelAtPeriodEnd ?? false;
   const [cancelConfirmVisible, setCancelConfirmVisible] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [resuming, setResuming] = useState(false);
 
   const handleCancel = () => setCancelConfirmVisible(true);
 
-  const handleCancelConfirm = () => {
-    cancelSubscription();
+  // Mirrors handleResume below: await + surface failure + in-flight guard.
+  // Un-awaited, a failed POST /subscriptions/cancel/ was an unhandled
+  // rejection — dialog closed, no error, card kept saying "Renews {date}"
+  // while Stripe kept billing. The dialog closes BEFORE the await so the
+  // failure toast isn't hidden behind the open modal (recon B4).
+  const handleCancelConfirm = async () => {
+    if (cancelling) return;
     setCancelConfirmVisible(false);
+    setCancelling(true);
+    try {
+      await cancelSubscription();
+    } catch (err) {
+      apiErrorAlert(err, 'Could Not Cancel Subscription');
+    } finally {
+      setCancelling(false);
+    }
   };
 
   // Un-cancel: POST /subscriptions/resume/ flips cancel_at_period_end back
@@ -141,6 +155,7 @@ export default function SubscriptionScreen() {
                     onPress={handleCancel}
                     variant="secondary"
                     fullWidth
+                    loading={cancelling}
                   />
                 </View>
               </>
@@ -189,6 +204,7 @@ export default function SubscriptionScreen() {
                     onPress={handleCancel}
                     variant="secondary"
                     fullWidth
+                    loading={cancelling}
                   />
                 </View>
               </>
