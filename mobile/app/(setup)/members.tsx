@@ -21,6 +21,7 @@ import { Button, ScreenFooter, Text, TextInput } from '../../src/components/ui';
 import { MemberPicker } from '../../src/components/setup/MemberPicker';
 import { useSetupStore } from '../../src/stores';
 import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
+import { goBackOrReplace } from '../../src/utils/backNav';
 
 export default function SetupMembers() {
   const router = useRouter();
@@ -39,7 +40,7 @@ export default function SetupMembers() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <SetupStepHeader step={1} onBack={() => router.back()} />
+      <SetupStepHeader step={1} onBack={() => goBackOrReplace(router, '/(setup)/intro' as Href)} />
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text variant="h2">Your household</Text>

@@ -33,6 +33,7 @@ import {
 import { choreTemplates, type ChoreTemplate } from '../../src/mocks/choreTemplates';
 import type { SetupChore } from '../../src/services/setup';
 import { useSetupStore } from '../../src/stores';
+import { goBackOrReplace } from '../../src/utils/backNav';
 import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
 import { PresetCardGrid } from '../../src/components/setup/PresetCardGrid';
 import { SetupTitleArea } from '../../src/components/setup/SetupTitleArea';
@@ -178,7 +179,10 @@ export default function SetupChores() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <SetupStepHeader step={2} onBack={() => router.back()} />
+      <SetupStepHeader
+        step={2}
+        onBack={() => goBackOrReplace(router, '/(setup)/members' as Href)}
+      />
 
       <SetupTitleArea
         title="Add chores"
