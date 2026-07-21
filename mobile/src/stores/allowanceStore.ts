@@ -20,6 +20,10 @@ interface AllowanceState {
   adjustments: PointAdjustment[];
   transactions: PointTransaction[];
   loading: boolean;
+  // D3 (recon Class 4): first-successful-load marker + load-failure state,
+  // so screens can distinguish fetching / loaded-empty / failed.
+  loaded: boolean;
+  error: string | null;
 
   load: () => void;
   loadFromApi: () => Promise<void>;
@@ -70,6 +74,8 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
   adjustments: [],
   transactions: [],
   loading: false,
+  loaded: false,
+  error: null,
 
   load: () => {
     if (useAuthStore.getState().isAuthenticated) {
@@ -79,7 +85,7 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
   },
 
   loadFromApi: async () => {
-    set({ loading: true });
+    set({ loading: true, error: null });
     try {
       const [config, pending, history, adjustments, transactions] = await Promise.all([
         allowanceApi.getConfig(),
@@ -95,10 +101,11 @@ export const useAllowanceStore = create<AllowanceState>((set, get) => ({
         adjustments,
         transactions,
         loading: false,
+        loaded: true,
       });
     } catch (err) {
       captureException(err, { level: 'warning', tags: SYNC_TAGS });
-      set({ loading: false });
+      set({ loading: false, error: "Couldn't load allowance info." });
     }
   },
 

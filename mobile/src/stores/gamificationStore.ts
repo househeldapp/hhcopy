@@ -41,6 +41,10 @@ interface GamificationState {
   leaderboardPeriod: LeaderboardPeriod;
   familyStreak: FamilyStreak;
   loading: boolean;
+  // D3 (recon Class 4): first-successful-load marker + load-failure state,
+  // so screens can distinguish fetching / loaded-empty / failed.
+  loaded: boolean;
+  error: string | null;
   load: () => void;
   loadFromApi: () => Promise<void>;
   setLeaderboardSort: (sort: LeaderboardSort) => void;
@@ -78,6 +82,8 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
     streakBrokenBy: null,
   },
   loading: false,
+  loaded: false,
+  error: null,
 
   load: () => {
     if (useAuthStore.getState().isAuthenticated) {
@@ -86,7 +92,7 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
   },
 
   loadFromApi: async () => {
-    set({ loading: true });
+    set({ loading: true, error: null });
     try {
       const profiles = useProfileStore.getState().profiles;
       // Fetch progress + badges per profile
@@ -149,13 +155,14 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
           pointsBalance: profilesById[e.profileId]?.pointsBalance ?? 0,
         })),
         loading: false,
+        loaded: true,
       });
     } catch (err) {
       captureException(err, {
         level: 'warning',
         tags: { area: 'background-sync', store: 'gamificationStore' },
       });
-      set({ loading: false });
+      set({ loading: false, error: "Couldn't load progress and badges." });
     }
   },
 

@@ -23,6 +23,10 @@ interface RewardState {
   weeklyResetDay: number;
   monthlyResetDay: number;
   loading: boolean;
+  // D3 (recon Class 4): first-successful-load marker + load-failure state,
+  // so screens can distinguish fetching / loaded-empty / failed.
+  loaded: boolean;
+  error: string | null;
 
   load: () => void;
   loadFromApi: () => Promise<void>;
@@ -91,6 +95,8 @@ export const useRewardStore = create<RewardState>((set, get) => ({
   weeklyResetDay: 1,
   monthlyResetDay: 1,
   loading: false,
+  loaded: false,
+  error: null,
 
   load: () => {
     if (useAuthStore.getState().isAuthenticated) {
@@ -100,16 +106,16 @@ export const useRewardStore = create<RewardState>((set, get) => ({
   },
 
   loadFromApi: async () => {
-    set({ loading: true });
+    set({ loading: true, error: null });
     try {
       const [rewards, redemptions] = await Promise.all([
         rewardsApi.listRewards(),
         rewardsApi.listRedemptions(),
       ]);
-      set({ rewards, redemptions, loading: false });
+      set({ rewards, redemptions, loading: false, loaded: true });
     } catch (err) {
       captureException(err, { level: 'warning', tags: SYNC_TAGS });
-      set({ loading: false });
+      set({ loading: false, error: "Couldn't load rewards." });
     }
   },
 
