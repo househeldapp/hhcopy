@@ -20,12 +20,22 @@ import { Text } from '../ui';
 
 const DAY_HEADERS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+type DayCellData = { assignees: DateCellAssignee[]; totalCount: number };
+
+// Stable fallback for grid days with no instances — a fresh object per cell
+// would defeat any downstream memoization.
+const EMPTY_CELL: DayCellData = { assignees: [], totalCount: 0 };
+
 export const CalendarMonth: React.FC = () => {
   const currentMonth = useCalendarStore(s => s.currentMonth);
   const selectedDate = useCalendarStore(s => s.selectedDate);
   const navigateMonth = useCalendarStore(s => s.navigateMonth);
   const setSelectedDate = useCalendarStore(s => s.setSelectedDate);
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
+  // Perf #8: subscribe to the instances themselves — the memoized cell map
+  // below must recompute when they change (getInstancesForDate alone is a
+  // stable function ref and would never invalidate anything).
+  const choreInstances = useChoreStore(s => s.choreInstances);
   const selectedProfileIds = useCalendarStore(s => s.selectedProfileIds);
   const profiles = useProfileStore(s => s.profiles);
 
@@ -46,27 +56,42 @@ export const CalendarMonth: React.FC = () => {
   // both the deduped assignee list (for the visible avatars + overflow
   // chip) and the raw instance count (for the trailing number) in one
   // pass through the day's instances.
-  const getDayCellData = (day: Date): { assignees: DateCellAssignee[]; totalCount: number } => {
-    const dateStr = format(day, 'yyyy-MM-dd');
-    let instances = getInstancesForDate(dateStr);
-    if (selectedProfileIds.length > 0) {
-      instances = instances.filter(ci => selectedProfileIds.includes(ci.assignedTo));
+  //
+  // Perf #8: computed ONCE per data change into a Map keyed by date string
+  // — the old per-cell getDayCellData ran format+filter+dedup+O(n) profile
+  // lookups for all ~35 cells on EVERY render (each filter toggle, each
+  // day select). Cells now read from the map; a profilesById lookup map
+  // replaces the O(n) profiles.find per instance.
+  const profilesById = useMemo(() => new Map(profiles.map(p => [p.id, p])), [profiles]);
+
+  const dayCellData = useMemo(() => {
+    const map = new Map<string, DayCellData>();
+    for (const day of calendarDays) {
+      const dateStr = format(day, 'yyyy-MM-dd');
+      let instances = getInstancesForDate(dateStr);
+      if (selectedProfileIds.length > 0) {
+        instances = instances.filter(ci => selectedProfileIds.includes(ci.assignedTo));
+      }
+      const seen = new Set<string>();
+      const assignees: DateCellAssignee[] = [];
+      for (const inst of instances) {
+        if (seen.has(inst.assignedTo)) continue;
+        seen.add(inst.assignedTo);
+        const profile = profilesById.get(inst.assignedTo);
+        assignees.push({
+          id: inst.assignedTo,
+          name: profile?.name ?? '?',
+          color: profile?.avatarColor ?? Colors.textTertiary,
+          avatarUrl: profile?.avatarUrl ?? null,
+        });
+      }
+      map.set(dateStr, { assignees, totalCount: instances.length });
     }
-    const seen = new Set<string>();
-    const assignees: DateCellAssignee[] = [];
-    for (const inst of instances) {
-      if (seen.has(inst.assignedTo)) continue;
-      seen.add(inst.assignedTo);
-      const profile = profiles.find(p => p.id === inst.assignedTo);
-      assignees.push({
-        id: inst.assignedTo,
-        name: profile?.name ?? '?',
-        color: profile?.avatarColor ?? Colors.textTertiary,
-        avatarUrl: profile?.avatarUrl ?? null,
-      });
-    }
-    return { assignees, totalCount: instances.length };
-  };
+    return map;
+    // choreInstances is what getInstancesForDate reads — it's the real
+    // data dependency behind the stable function ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calendarDays, choreInstances, selectedProfileIds, profilesById, getInstancesForDate]);
 
   const handleDayPress = (day: Date) => {
     const dateStr = format(day, 'yyyy-MM-dd');
@@ -115,13 +140,14 @@ export const CalendarMonth: React.FC = () => {
       {weeks.map((week, wi) => (
         <View key={wi} style={styles.weekRow}>
           {week.map((day, di) => {
-            const { assignees, totalCount } = getDayCellData(day);
+            const dateStr = format(day, 'yyyy-MM-dd');
+            const { assignees, totalCount } = dayCellData.get(dateStr) ?? EMPTY_CELL;
             return (
               <DateCell
                 key={di}
                 date={getDate(day)}
                 isToday={isSameDay(day, today)}
-                isSelected={selectedDate === format(day, 'yyyy-MM-dd')}
+                isSelected={selectedDate === dateStr}
                 isCurrentMonth={isSameMonth(day, monthDate)}
                 assignees={assignees}
                 totalCount={totalCount}

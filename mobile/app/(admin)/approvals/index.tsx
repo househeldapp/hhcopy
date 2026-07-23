@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   View,
+  FlatList,
   Pressable,
   ScrollView,
   Image,
@@ -16,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
+import type { Redemption } from '../../../src/stores/rewardStore';
 import {
   Avatar,
   ConfirmDialog,
@@ -57,6 +59,78 @@ type Tab = 'chores' | 'rewards';
 // shared-id regression (facebook/react-native#47865).
 
 const EFFORT_LABELS: Record<number, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
+
+const formatTime = (iso: string | null) => {
+  if (!iso) return '';
+  try {
+    return format(parseISO(iso), 'h:mm a');
+  } catch {
+    return '';
+  }
+};
+
+// Perf #7 (surgical): the rewards-tab row, extracted ONLY so it can be
+// React.memo'd behind the FlatList — the old ScrollView + .map() with an
+// inline render fn re-rendered every row on each search keystroke. Props
+// are primitives + the stable rd object, so a row re-renders only when its
+// redemption (or its reward's art) actually changes. Broader list
+// componentization is the deferred post-launch pass.
+interface RedemptionRowProps {
+  redemption: Redemption;
+  profileName: string;
+  rewardImageUrl: string | null;
+  rewardIcon: string | null;
+  onPress: (rd: Redemption) => void;
+}
+
+const RedemptionRow = React.memo(function RedemptionRow({
+  redemption: rd,
+  profileName,
+  rewardImageUrl,
+  rewardIcon,
+  onPress,
+}: RedemptionRowProps) {
+  // Approved rows live in "Awaiting Delivery": scheduled ones show their
+  // due date, non-scheduled ones are deliverable now. Pending rows show the
+  // purchase time.
+  const isAwaitingDeliveryRow = rd.status === 'approved';
+  return (
+    <Pressable style={styles.listRow} onPress={() => onPress(rd)}>
+      <View style={styles.listRowIcon}>
+        {/* QA-7 hotfix-2: show the reward's custom image in the row too
+            (was a generic gift / emoji only) — consistent with the lists,
+            detail, and approval popup. */}
+        <RewardVisual
+          imageUrl={rewardImageUrl ?? undefined}
+          icon={rd.rewardIcon || rewardIcon}
+          size={36}
+          containerBg={Colors.surfaceSecondary}
+        />
+      </View>
+      <View style={styles.listRowInfo}>
+        <Text style={styles.listRowTitle} numberOfLines={1}>
+          {rd.rewardName}
+        </Text>
+        <Text style={styles.listRowSub} numberOfLines={1} ellipsizeMode="tail">
+          {profileName} {'·'} {rd.pointsSpent} pts {'·'}{' '}
+          {isAwaitingDeliveryRow
+            ? rd.scheduledDate
+              ? // Bryson batch-2 #8: readable long form ("Sat, Jul 4, 2026
+                // at 7:00 AM") — same util as rewards history.
+                formatLongDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
+              : 'Ready now'
+            : formatTime(rd.createdAt)}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
+    </Pressable>
+  );
+});
+
+// Rewards-tab FlatList items: section headers interleaved with rows.
+type RewardListItem =
+  | { kind: 'header'; title: string }
+  | { kind: 'redemption'; redemption: Redemption };
 
 export default function ApprovalsScreen() {
   const router = useRouter();
@@ -173,12 +247,39 @@ export default function ApprovalsScreen() {
     }
     return Array.from(map.values());
   })();
-  const filteredPendingRedemptions = query
-    ? pendingRedemptions.filter(r => r.rewardName.toLowerCase().includes(query))
-    : pendingRedemptions;
-  const filteredAwaitingDelivery = query
-    ? awaitingDeliveryRedemptions.filter(r => r.rewardName.toLowerCase().includes(query))
-    : awaitingDeliveryRedemptions;
+  // Perf #7: memoized so the FlatList items (and each row's rd reference)
+  // stay identity-stable across unrelated re-renders — that identity is
+  // what lets RedemptionRow's memo skip untouched rows on each keystroke.
+  const filteredPendingRedemptions = useMemo(
+    () =>
+      query
+        ? pendingRedemptions.filter(r => r.rewardName.toLowerCase().includes(query))
+        : pendingRedemptions,
+    [pendingRedemptions, query]
+  );
+  const filteredAwaitingDelivery = useMemo(
+    () =>
+      query
+        ? awaitingDeliveryRedemptions.filter(r => r.rewardName.toLowerCase().includes(query))
+        : awaitingDeliveryRedemptions,
+    [awaitingDeliveryRedemptions, query]
+  );
+
+  // Bryson QA-B #1 section headers, flattened into one list: pending
+  // requests first, then approved-but-undelivered ("Awaiting Delivery").
+  const rewardListItems = useMemo<RewardListItem[]>(() => {
+    const items: RewardListItem[] = [];
+    if (filteredPendingRedemptions.length > 0) {
+      items.push({ kind: 'header', title: 'Awaiting Approval' });
+      for (const rd of filteredPendingRedemptions)
+        items.push({ kind: 'redemption', redemption: rd });
+    }
+    if (filteredAwaitingDelivery.length > 0) {
+      items.push({ kind: 'header', title: 'Awaiting Delivery' });
+      for (const rd of filteredAwaitingDelivery) items.push({ kind: 'redemption', redemption: rd });
+    }
+    return items;
+  }, [filteredPendingRedemptions, filteredAwaitingDelivery]);
 
   const getProfile = (profileId: string) => profiles.find(p => p.id === profileId);
 
@@ -307,15 +408,6 @@ export default function ApprovalsScreen() {
     [approveRedemption, inFlight, markInFlight, clearInFlight]
   );
 
-  const formatTime = (iso: string | null) => {
-    if (!iso) return '';
-    try {
-      return format(parseISO(iso), 'h:mm a');
-    } catch {
-      return '';
-    }
-  };
-
   const getChecklistProgress = (ci: (typeof choreInstances)[0]) => {
     if (!ci.checklist || ci.checklist.length === 0) return null;
     const total = ci.checklist.length;
@@ -387,57 +479,41 @@ export default function ApprovalsScreen() {
     setChoreRejectFeedback('');
   };
 
-  // Bryson QA-B #1: shared row for both reward groups. Scheduled
-  // (approved) rows surface the delivery date instead of the purchase
-  // time so parents can see when the reward is due.
-  const renderRedemptionRow = (rd: (typeof redemptions)[0]) => {
-    const profile = getProfile(rd.profileId);
-    // QA-7 hotfix-2: show the reward's custom image in the row too
-    // (was a generic gift / emoji only) — consistent with the lists,
-    // detail, and approval popup.
-    const rwd = rewards.find(r => r.id === rd.rewardId);
-    // Approved rows live in "Awaiting Delivery": scheduled ones show their
-    // due date, non-scheduled ones are deliverable now. Pending rows show the
-    // purchase time.
-    const isAwaitingDelivery = rd.status === 'approved';
-    return (
-      <Pressable
-        key={rd.id}
-        style={styles.listRow}
-        onPress={() => {
-          setSelectedReward(rd);
-          setRewardDenyMode(false);
-          setDenyFeedback('');
-          setDeliverConfirmMode(false);
-        }}
-      >
-        <View style={styles.listRowIcon}>
-          <RewardVisual
-            imageUrl={rwd?.imageUrl}
-            icon={rd.rewardIcon || rwd?.icon}
-            size={36}
-            containerBg={Colors.surfaceSecondary}
-          />
-        </View>
-        <View style={styles.listRowInfo}>
-          <Text style={styles.listRowTitle} numberOfLines={1}>
-            {rd.rewardName}
-          </Text>
-          <Text style={styles.listRowSub} numberOfLines={1} ellipsizeMode="tail">
-            {profile?.name ?? 'Unknown'} {'·'} {rd.pointsSpent} pts {'·'}{' '}
-            {isAwaitingDelivery
-              ? rd.scheduledDate
-                ? // Bryson batch-2 #8: readable long form ("Sat, Jul 4, 2026
-                  // at 7:00 AM") — same util as rewards history.
-                  formatLongDateTime(rd.scheduledDate, rd.scheduledTime ?? '')
-                : 'Ready now'
-              : formatTime(rd.createdAt)}
-          </Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={Colors.textTertiary} />
-      </Pressable>
-    );
-  };
+  // Bryson QA-B #1: shared row for both reward groups (RedemptionRow at
+  // module scope, memo'd — Perf #7). Stable press handler so the memo holds.
+  const handleRedemptionPress = useCallback((rd: Redemption) => {
+    setSelectedReward(rd);
+    setRewardDenyMode(false);
+    setDenyFeedback('');
+    setDeliverConfirmMode(false);
+  }, []);
+
+  const rewardKeyExtractor = useCallback(
+    (item: RewardListItem) =>
+      item.kind === 'header' ? `header:${item.title}` : item.redemption.id,
+    []
+  );
+
+  const renderRewardItem = useCallback(
+    ({ item }: { item: RewardListItem }) => {
+      if (item.kind === 'header') {
+        return <Text style={styles.groupHeader}>{item.title}</Text>;
+      }
+      const rd = item.redemption;
+      const profile = profiles.find(p => p.id === rd.profileId);
+      const rwd = rewards.find(r => r.id === rd.rewardId);
+      return (
+        <RedemptionRow
+          redemption={rd}
+          profileName={profile?.name ?? 'Unknown'}
+          rewardImageUrl={rwd?.imageUrl ?? null}
+          rewardIcon={rwd?.icon ?? null}
+          onPress={handleRedemptionPress}
+        />
+      );
+    },
+    [profiles, rewards, handleRedemptionPress]
+  );
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -485,9 +561,12 @@ export default function ApprovalsScreen() {
         autoCorrect={false}
       />
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {activeTab === 'chores' ? (
-          filteredPendingChores.length === 0 ? (
+      {/* Perf #7: the rewards tab is a FlatList with memo'd rows (headers
+          flattened as items); the grouped chores tab keeps its ScrollView —
+          only one renders at a time, so scroll behavior is unchanged. */}
+      {activeTab === 'chores' ? (
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          {filteredPendingChores.length === 0 ? (
             <EmptyState
               icon="checkmark-circle-outline"
               title={query ? 'No matches' : 'No pending chores'}
@@ -556,13 +635,21 @@ export default function ApprovalsScreen() {
                 </View>
               );
             })
-          )
-        ) : (
-          // Rewards tab: a Delivery History link (decision 4) sits above the
-          // two live groups — pending requests, then approved-but-undelivered
-          // ("Awaiting Delivery"), which persist until a parent marks them
-          // delivered.
-          <>
+          )}
+        </ScrollView>
+      ) : (
+        // Rewards tab: a Delivery History link (decision 4) sits above the
+        // two live groups — pending requests, then approved-but-undelivered
+        // ("Awaiting Delivery"), which persist until a parent marks them
+        // delivered. Headers are flattened into the FlatList data; the link
+        // and empty state keep their old positions via ListHeaderComponent /
+        // ListEmptyComponent.
+        <FlatList
+          data={rewardListItems}
+          keyExtractor={rewardKeyExtractor}
+          renderItem={renderRewardItem}
+          contentContainerStyle={styles.scrollContent}
+          ListHeaderComponent={
             <Pressable
               style={styles.historyLink}
               onPress={() => router.push('/(admin)/rewards/delivery-history' as Href)}
@@ -573,27 +660,16 @@ export default function ApprovalsScreen() {
               <Text style={styles.historyLinkText}>Delivery History</Text>
               <Ionicons name="chevron-forward" size={16} color={Colors.textTertiary} />
             </Pressable>
-            {filteredPendingRedemptions.length === 0 && filteredAwaitingDelivery.length === 0 ? (
-              <EmptyState
-                icon="gift-outline"
-                title={query ? 'No matches' : 'No pending rewards'}
-                message={query ? 'Try a different search.' : 'All redemptions have been reviewed'}
-              />
-            ) : (
-              <>
-                {filteredPendingRedemptions.length > 0 && (
-                  <Text style={styles.groupHeader}>Awaiting Approval</Text>
-                )}
-                {filteredPendingRedemptions.map(rd => renderRedemptionRow(rd))}
-                {filteredAwaitingDelivery.length > 0 && (
-                  <Text style={styles.groupHeader}>Awaiting Delivery</Text>
-                )}
-                {filteredAwaitingDelivery.map(rd => renderRedemptionRow(rd))}
-              </>
-            )}
-          </>
-        )}
-      </ScrollView>
+          }
+          ListEmptyComponent={
+            <EmptyState
+              icon="gift-outline"
+              title={query ? 'No matches' : 'No pending rewards'}
+              message={query ? 'Try a different search.' : 'All redemptions have been reviewed'}
+            />
+          }
+        />
+      )}
 
       {/* Chore Detail Popup */}
       {selectedChore &&

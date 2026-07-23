@@ -64,7 +64,10 @@ const NAV_ITEMS: NavItem[] = [
 export default function ProfileTab() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const profileStore = useProfileStore();
+  // Perf #6: the second, no-selector useProfileStore() subscribed this tab
+  // to every profile-store write on top of the activeProfile selector
+  // above. It only ever supplied actions (validate/set PIN, clear active)
+  // — stable store functions, now pulled via getState() in the handlers.
   const { getLevelInfo, getBadgesForProfile, getStreaksForProfile, load } = useGamificationStore();
 
   useEffect(() => {
@@ -108,9 +111,8 @@ export default function ProfileTab() {
           }
           // Offline / dev fallback only — local validators have no
           // master_pin / pin in production (backend never returns them).
-          ok =
-            profileStore.validateProfilePin(activeProfile.id, pin) ||
-            profileStore.validateMasterPin(pin);
+          const { validateProfilePin, validateMasterPin } = useProfileStore.getState();
+          ok = validateProfilePin(activeProfile.id, pin) || validateMasterPin(pin);
         }
         if (ok) {
           setPinStep('new');
@@ -130,7 +132,7 @@ export default function ProfileTab() {
           // the server still validated the old PIN, and a failed PATCH
           // rolled back silently after "PIN updated" had already shown.
           try {
-            await profileStore.setProfilePin(activeProfile.id, pin);
+            await useProfileStore.getState().setProfilePin(activeProfile.id, pin);
           } catch {
             setPinAttempt(prev => prev + 1);
             setPinError('Could not save the new PIN. Check your connection and try again.');
@@ -150,7 +152,7 @@ export default function ProfileTab() {
         }
       }
     },
-    [activeProfile, pinStep, newPinVal, profileStore]
+    [activeProfile, pinStep, newPinVal]
   );
 
   const totalXp = activeProfile?.totalXp ?? 0;
@@ -177,7 +179,7 @@ export default function ProfileTab() {
           <Pressable
             style={({ pressed }) => [styles.navCard, pressed && styles.navCardPressed]}
             onPress={() => {
-              profileStore.clearActiveProfile();
+              useProfileStore.getState().clearActiveProfile();
               router.replace('/profile-select' as Href);
             }}
             accessibilityRole="button"

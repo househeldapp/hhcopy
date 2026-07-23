@@ -30,8 +30,12 @@ function isNetworkError(err: unknown): boolean {
 
 export default function AdminLayout() {
   const router = useRouter();
-  const { activeProfile, validateMasterPin, validateProfilePin, changeMasterPin } =
-    useProfileStore();
+  // Perf #6: this layout wraps every admin screen — a no-selector
+  // useProfileStore() subscribed it (and the whole subtree) to EVERY store
+  // write. Subscribe to the one field the render/effects read; the
+  // validate/change actions are stable store functions, pulled via
+  // getState() inside the handlers below.
+  const activeProfile = useProfileStore(s => s.activeProfile);
 
   // QA Wave 3 #12: admin profiles previously skipped the gate unconditionally,
   // which left them without a backend admin context token — the first admin
@@ -86,7 +90,7 @@ export default function AdminLayout() {
     setRecoveryBusy(true);
     try {
       await auth.confirmMasterPinRecovery(recoveryEmail.trim(), recoveryToken.trim(), newPin);
-      await changeMasterPin(newPin); // sync local fallback
+      await useProfileStore.getState().changeMasterPin(newPin); // sync local fallback
       setRecoveryStep('idle');
       setRecoveryEmail('');
       setRecoveryToken('');
@@ -118,7 +122,7 @@ export default function AdminLayout() {
       ok = result.valid;
     } catch (err) {
       if (isNetworkError(err)) {
-        ok = validateMasterPin(pin); // offline fallback
+        ok = useProfileStore.getState().validateMasterPin(pin); // offline fallback
       } else if (err instanceof PinLockoutError) {
         // Server brute-force lockout — show the wait, never fall back.
         errorCounter.current += 1;
@@ -142,7 +146,7 @@ export default function AdminLayout() {
         profileOk = await auth.verifyProfilePin(activeProfile.id, pin);
       } catch (err) {
         if (isNetworkError(err)) {
-          profileOk = validateProfilePin(activeProfile.id, pin);
+          profileOk = useProfileStore.getState().validateProfilePin(activeProfile.id, pin);
         } else if (err instanceof PinLockoutError) {
           errorCounter.current += 1;
           setError(formatLockoutMessage(err.retryAfterSeconds));
