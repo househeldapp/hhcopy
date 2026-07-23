@@ -3,11 +3,13 @@ import * as Sentry from '../../src/services/telemetry';
 import {
   registerForPushNotificationsAsync,
   registerActiveProfileForPush,
+  deregisterDevicePush,
 } from '../../src/services/push';
 import { registerDeviceToken } from '../../src/services/notifications';
 
 jest.mock('../../src/services/notifications', () => ({
   registerDeviceToken: jest.fn(() => Promise.resolve()),
+  deregisterDeviceToken: jest.fn(() => Promise.resolve()),
 }));
 
 const getPerms = Notifications.getPermissionsAsync as jest.Mock;
@@ -63,7 +65,7 @@ describe('registerForPushNotificationsAsync', () => {
   });
 });
 
-describe('registerActiveProfileForPush — once per session', () => {
+describe('registerActiveProfileForPush — consecutive same-profile dedupe', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     getPerms.mockResolvedValue({ status: 'granted' });
@@ -80,5 +82,51 @@ describe('registerActiveProfileForPush — once per session', () => {
   it('registers a different profile that has not been seen this session', async () => {
     await registerActiveProfileForPush('session-profile-B');
     expect(getPerms).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * Push-token rebind gap (project_admin_send_notification recon): the token
+ * is bound one-to-one to the ACTIVE profile server-side (last write wins),
+ * so the dedupe must key on "active profile changed", not "attempted this
+ * session" — the old Set left kid → admin → kid bound to the admin until a
+ * cold restart and the kid silently got no pushes.
+ */
+describe('registerActiveProfileForPush — rebinds on profile switch', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    getPerms.mockResolvedValue({ status: 'granted' });
+    getToken.mockResolvedValue({ data: 'ExponentPushToken[abc]' });
+    upload.mockResolvedValue(undefined);
+  });
+
+  it('criterion 1: kid → admin → kid rebinds the token to the kid on the switch back', async () => {
+    await registerActiveProfileForPush('rebind-kid');
+    await registerActiveProfileForPush('rebind-admin');
+    await registerActiveProfileForPush('rebind-kid');
+    expect(upload).toHaveBeenCalledTimes(3);
+    expect(upload).toHaveBeenNthCalledWith(3, 'rebind-kid', 'ExponentPushToken[abc]', 'ios');
+  });
+
+  it('criterion 2: the same profile re-entering the shell does not re-register (dedupe intact)', async () => {
+    await registerActiveProfileForPush('rebind-same');
+    await registerActiveProfileForPush('rebind-same');
+    await registerActiveProfileForPush('rebind-same');
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it('criterion 3: rebind keys on active-profile-changed, not session-attempted', async () => {
+    await registerActiveProfileForPush('rebind-a');
+    await registerActiveProfileForPush('rebind-b');
+    await registerActiveProfileForPush('rebind-b'); // no change — skipped
+    await registerActiveProfileForPush('rebind-a'); // changed — rebinds despite earlier attempt
+    expect(upload.mock.calls.map(c => c[0])).toEqual(['rebind-a', 'rebind-b', 'rebind-a']);
+  });
+
+  it('logout resets the marker so the next login re-registers the same profile', async () => {
+    await registerActiveProfileForPush('rebind-relogin');
+    await deregisterDevicePush();
+    await registerActiveProfileForPush('rebind-relogin');
+    expect(upload).toHaveBeenCalledTimes(2);
   });
 });

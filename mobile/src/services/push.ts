@@ -98,17 +98,22 @@ export async function registerForPushNotificationsAsync(
  * (which stays a server-side SEND gate, default-true, and is unchanged).
  * The (app) layout calls this on mount / active-profile change.
  *
- * The session set dedupes so re-renders and profile re-selects don't re-run
- * the permission/token round-trip; it resets on cold start, so a denied user
- * is re-checked at most once per app session ("once per session is plenty").
+ * Dedupe keys on the LAST profile attempted, not "ever attempted this
+ * session": registration binds the device token to ONE profile server-side
+ * (last write wins), so a profile switch must re-register even for a
+ * profile already seen this session. The old Set-based dedupe left
+ * kid → admin → kid with the token still bound to the admin until a cold
+ * restart — the kid silently received no pushes. Same-profile re-entries
+ * (re-renders, re-selects) still skip, which is the dedupe's real purpose;
+ * it resets on cold start and on logout (deregisterDevicePush below).
  */
-const attemptedThisSession = new Set<string>();
+let lastAttemptedProfileId: string | null = null;
 
 export async function registerActiveProfileForPush(profileId: string): Promise<void> {
-  if (!profileId || attemptedThisSession.has(profileId)) {
+  if (!profileId || profileId === lastAttemptedProfileId) {
     return;
   }
-  attemptedThisSession.add(profileId);
+  lastAttemptedProfileId = profileId;
   await registerForPushNotificationsAsync(profileId);
 }
 
@@ -128,11 +133,11 @@ export interface DeregisterDevicePushOpts {
  * via opts. Best-effort: a failure never blocks logout, and the next login
  * re-registers regardless.
  *
- * Also resets the per-session dedupe set so the next account that logs in on
- * this device re-runs registration instead of being skipped.
+ * Also resets the last-attempted dedupe marker so the next account that logs
+ * in on this device re-runs registration instead of being skipped.
  */
 export async function deregisterDevicePush(opts?: DeregisterDevicePushOpts): Promise<void> {
-  attemptedThisSession.clear();
+  lastAttemptedProfileId = null;
   const platform = currentPlatform();
   if (platform === null || platform === 'web') {
     return;
