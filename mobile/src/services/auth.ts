@@ -1,4 +1,4 @@
-import { api, setTokens, clearTokens, getRefreshToken } from './api';
+import { api, setTokens, clearTokens, getAccessToken, getRefreshToken } from './api';
 import { setAdminToken, clearAdminToken } from './adminToken';
 import { deregisterDevicePush } from './push';
 import type { Profile, Household } from '../types';
@@ -176,23 +176,47 @@ export async function register(payload: {
   return resp.data;
 }
 
+// Short leash for the fire-and-forget logout network calls below. The api
+// instance default (60s, Heroku cold-start headroom) is wrong here: nobody
+// is waiting on these, and a hung socket shouldn't hold resources long.
+const LOGOUT_NETWORK_TIMEOUT_MS = 5_000;
+
 export async function logout(): Promise<void> {
-  // Retire this device's push token first, while the JWT is still valid — so a
-  // later account on this device doesn't keep receiving this household's pushes
-  // (SECURITY_SWEEP #1). Best-effort; never blocks logout.
-  await deregisterDevicePush();
-  try {
-    const refresh = await getRefreshToken();
-    if (refresh) {
-      await api.post('/auth/logout/', { refresh });
-    }
-  } catch {
-    // Best-effort
-  }
+  // Local-first sign-out: resolve as soon as local credentials are cleared so
+  // callers can navigate immediately — the old sequential awaits (push dereg,
+  // then server logout, 60s timeout each) froze the sign-out UI for up to two
+  // minutes on a bad connection.
+  //
+  // Ordering is security-sensitive. The two retirement calls need the JWT
+  // that clearTokens() is about to wipe (the api client reads SecureStore per
+  // request), so: capture the token pair FIRST, then clear local state, then
+  // fire the calls un-awaited with the captured values attached explicitly.
+  // The request interceptor won't overwrite the explicit Authorization header
+  // because the stored access token is already gone.
+  const [access, refresh] = await Promise.all([getAccessToken(), getRefreshToken()]);
+
   await clearTokens();
   // Clear admin context too — logging out should invalidate the local
   // admin token even if its server-side TTL hasn't expired yet.
   await clearAdminToken();
+
+  // Retire this device's push token so a later account on this device doesn't
+  // keep receiving this household's pushes (SECURITY_SWEEP #1), and blacklist
+  // the refresh token server-side. Both best-effort under the captured JWT;
+  // allSettled swallows rejections — logout already succeeded locally.
+  void Promise.allSettled([
+    deregisterDevicePush({ accessToken: access, timeoutMs: LOGOUT_NETWORK_TIMEOUT_MS }),
+    refresh
+      ? api.post(
+          '/auth/logout/',
+          { refresh },
+          {
+            headers: access ? { Authorization: `Bearer ${access}` } : undefined,
+            timeout: LOGOUT_NETWORK_TIMEOUT_MS,
+          }
+        )
+      : Promise.resolve(),
+  ]);
 }
 
 export async function me(): Promise<ApiUser> {

@@ -1,15 +1,18 @@
 /**
  * T-1 Phase B (Mobile P1) — auth service token storage (login/logout).
  *
- * login persists the token pair; logout posts the refresh for server-side
- * blacklist (best-effort) and ALWAYS clears both the JWT pair and the admin
- * context token locally — even when the server call fails or there is no
- * refresh token. 0% covered.
+ * login persists the token pair; logout ALWAYS clears both the JWT pair and
+ * the admin context token locally — even when the network calls fail or
+ * there is no refresh token. Perf PR 1 made logout local-first: the refresh
+ * blacklist + push deregister now fire AFTER the local clear, un-awaited,
+ * on tokens captured before the wipe (the ordering itself is pinned in
+ * authLogout.test.ts).
  */
 jest.mock('../../src/services/api', () => ({
   api: { post: jest.fn(), get: jest.fn() },
   setTokens: jest.fn(() => Promise.resolve()),
   clearTokens: jest.fn(() => Promise.resolve()),
+  getAccessToken: jest.fn(() => Promise.resolve(null)),
   getRefreshToken: jest.fn(() => Promise.resolve(null)),
 }));
 
@@ -49,11 +52,15 @@ describe('auth.login', () => {
 });
 
 describe('auth.logout', () => {
-  it('blacklists the refresh server-side then clears JWT + admin tokens', async () => {
+  it('blacklists the captured refresh server-side and clears JWT + admin tokens', async () => {
     mockedGetRefresh.mockResolvedValue('ref');
     mockedPost.mockResolvedValue({ data: {} });
     await logout();
-    expect(mockedPost).toHaveBeenCalledWith('/auth/logout/', { refresh: 'ref' });
+    expect(mockedPost).toHaveBeenCalledWith(
+      '/auth/logout/',
+      { refresh: 'ref' },
+      expect.objectContaining({ timeout: expect.any(Number) })
+    );
     expect(clearTokens).toHaveBeenCalled();
     expect(clearAdminToken).toHaveBeenCalled();
   });
@@ -74,7 +81,7 @@ describe('auth.logout', () => {
     expect(clearAdminToken).toHaveBeenCalled();
   });
 
-  it('deregisters the device push token before clearing local tokens', async () => {
+  it('deregisters the device push token as part of logout', async () => {
     mockedGetRefresh.mockResolvedValue('ref');
     mockedPost.mockResolvedValue({ data: {} });
     await logout();

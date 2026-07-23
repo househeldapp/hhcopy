@@ -21,7 +21,6 @@ import {
   useProfileStore,
   useChoreStore,
   useRewardStore,
-  useGamificationStore,
   useAllowanceStore,
 } from '../src/stores';
 import { PushPermissionPrompt } from '../src/components/notifications/PushPermissionPrompt';
@@ -206,12 +205,15 @@ export default function ProfileSelect() {
 
   useEffect(() => {
     // If we came in authenticated, load all domain data from the backend.
-    // Notifications are loaded per-profile downstream once an active profile is chosen.
+    // Notifications are loaded per-profile downstream once an active profile
+    // is chosen. Gamification is NOT loaded here (perf #5): no profile is
+    // active yet, so the old call fanned out progress/badges for every
+    // household profile — and Home's focus effect re-loaded it immediately
+    // after the pick anyway. Home now does the single active-profile load.
     if (authStore.isAuthenticated) {
       void Promise.all([
         useChoreStore.getState().loadFromApi(),
         useRewardStore.getState().loadFromApi(),
-        useGamificationStore.getState().loadFromApi(),
         useAllowanceStore.getState().loadFromApi(),
       ]);
     } else if (profileStore.profiles.length === 0) {

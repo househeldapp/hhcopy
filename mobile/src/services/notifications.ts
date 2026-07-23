@@ -96,7 +96,22 @@ export async function registerDeviceToken(
  * backend, so it only deactivates the current session's binding — closing the
  * window where the next account on this device would still receive the prior
  * household's pushes before re-registering.
+ *
+ * opts carry an explicit JWT + short timeout for the local-first logout path,
+ * where SecureStore is already cleared by the time this request goes out (the
+ * request interceptor skips Authorization when no token is stored, so the
+ * explicit header survives).
  */
-export async function deregisterDeviceToken(token: string): Promise<void> {
-  await api.post('/notifications/device-tokens/deregister/', { token });
+export async function deregisterDeviceToken(
+  token: string,
+  opts?: { accessToken?: string | null; timeoutMs?: number }
+): Promise<void> {
+  await api.post(
+    '/notifications/device-tokens/deregister/',
+    { token },
+    {
+      headers: opts?.accessToken ? { Authorization: `Bearer ${opts.accessToken}` } : undefined,
+      timeout: opts?.timeoutMs,
+    }
+  );
 }

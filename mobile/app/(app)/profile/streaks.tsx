@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,8 +10,18 @@ import { Chip, EmojiIcon, EmptyState, ScreenHero, Text } from '../../../src/comp
 
 export default function StreakTracking() {
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const { getStreaksForProfile } = useGamificationStore();
+  const { getStreaksForProfile, loadProfile } = useGamificationStore();
   const chores = useChoreStore(s => s.chores);
+
+  // Perf #5: the entry-point load only covers the profile that was active at
+  // the time. Lazily backfill this screen's profile if it isn't loaded yet
+  // (e.g. opened right after a profile switch); no-op when already covered.
+  useEffect(() => {
+    if (activeProfile?.id) {
+      void loadProfile(activeProfile.id);
+    }
+  }, [activeProfile?.id, loadProfile]);
+
   const choreIconFor = (choreId: string, fallback: string): string => {
     const chore = chores.find(c => c.id === choreId);
     return chore?.icon ?? fallback;

@@ -19,7 +19,7 @@ import { BadgeAward, ChoreProgress } from '../../../src/mocks/gamification';
 
 export default function BadgeCollection() {
   const activeProfile = useProfileStore(s => s.activeProfile);
-  const { getBadgesForProfile, getProgressForProfile, load, loading, loaded, error } =
+  const { getBadgesForProfile, getProgressForProfile, load, loadProfile, loading, loaded, error } =
     useGamificationStore();
   const chores = useChoreStore(s => s.chores);
 
@@ -31,6 +31,15 @@ export default function BadgeCollection() {
       load();
     }
   }, [loaded, loading, load]);
+
+  // Perf #5: the entry-point load only covers the profile that was active at
+  // the time. Lazily backfill this screen's profile if it isn't loaded yet
+  // (e.g. opened right after a profile switch); no-op when already covered.
+  useEffect(() => {
+    if (activeProfile?.id) {
+      void loadProfile(activeProfile.id);
+    }
+  }, [activeProfile?.id, loadProfile]);
 
   const badges = getBadgesForProfile(activeProfile?.id ?? '');
   const progress = getProgressForProfile(activeProfile?.id ?? '');

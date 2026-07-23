@@ -112,16 +112,26 @@ export async function registerActiveProfileForPush(profileId: string): Promise<v
   await registerForPushNotificationsAsync(profileId);
 }
 
+export interface DeregisterDevicePushOpts {
+  // Explicit JWT for the deregister call. auth.logout clears SecureStore
+  // BEFORE firing this (local-first sign-out), so the api client can no
+  // longer attach the token itself — the caller captures it pre-clear and
+  // hands it over here.
+  accessToken?: string | null;
+  timeoutMs?: number;
+}
+
 /**
  * Deregister this device's push token on logout (defense-in-depth for the
- * cross-household leak). Must run while the JWT is still valid — the caller
- * (auth.logout) invokes this before clearing tokens. Best-effort: a failure
- * never blocks logout, and the next login re-registers regardless.
+ * cross-household leak). Must run under a valid JWT — the caller
+ * (auth.logout) captures the token before clearing SecureStore and passes it
+ * via opts. Best-effort: a failure never blocks logout, and the next login
+ * re-registers regardless.
  *
  * Also resets the per-session dedupe set so the next account that logs in on
  * this device re-runs registration instead of being skipped.
  */
-export async function deregisterDevicePush(): Promise<void> {
+export async function deregisterDevicePush(opts?: DeregisterDevicePushOpts): Promise<void> {
   attemptedThisSession.clear();
   const platform = currentPlatform();
   if (platform === null || platform === 'web') {
@@ -134,7 +144,7 @@ export async function deregisterDevicePush(): Promise<void> {
     }
     const tokenResp = await Notifications.getExpoPushTokenAsync();
     if (tokenResp.data) {
-      await deregisterDeviceToken(tokenResp.data);
+      await deregisterDeviceToken(tokenResp.data, opts);
     }
   } catch (err) {
     captureException(err, {

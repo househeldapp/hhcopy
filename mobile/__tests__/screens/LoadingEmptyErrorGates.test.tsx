@@ -52,6 +52,9 @@ const FAILED: GateFields = { loading: false, loaded: false, error: "Couldn't loa
 
 const loadMock = jest.fn(async () => {});
 const loadFromApiMock = jest.fn(async (_profileId?: string) => {});
+// Perf #5: badges/streaks lazily backfill their profile via loadProfile —
+// stubbed here so the render doesn't fire a real fetch.
+const loadProfileMock = jest.fn(async (_profileId: string) => {});
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -169,7 +172,13 @@ describe('Redemption History (kid)', () => {
 
 describe('Badges (kid)', () => {
   const seed = (gate: GateFields) =>
-    useGamificationStore.setState({ choreProgress: {}, badges: {}, load: loadMock, ...gate });
+    useGamificationStore.setState({
+      choreProgress: {},
+      badges: {},
+      load: loadMock,
+      loadProfile: loadProfileMock,
+      ...gate,
+    });
 
   it('criterion 2 (badges): loading, not "No badges yet", while fetching', () => {
     seed(FETCHING);
