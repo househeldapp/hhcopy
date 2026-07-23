@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Pressable, ScrollView, StyleSheet, ViewStyle } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, FlatList, Pressable, StyleSheet, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 // Smoke nav Item B: RNGH's supported swipeable on the new architecture —
 // the legacy `Swipeable` (deprecated) + RN Pressable combination is a
@@ -33,6 +33,126 @@ const SCHEDULE_BADGE: Record<ScheduleType, { label: string; color: string }> = {
 };
 
 const TEMPLATE_CATEGORIES = Object.keys(choreTemplates);
+
+// Perf #7 (surgical): the swipeable chore card, extracted ONLY so it can be
+// React.memo'd behind the FlatList — with the old ScrollView + .map() +
+// inline render fn, every search keystroke re-rendered every card. All
+// handlers arrive as stable callbacks; a card re-renders only when its own
+// chore object changes. Broader componentization of this list is the
+// deferred post-launch pass.
+interface AdminChoreRowProps {
+  chore: Chore;
+  onPress: (chore: Chore) => void;
+  onEdit: (chore: Chore) => void;
+  onTogglePause: (chore: Chore) => void;
+  onDelete: (chore: Chore) => void;
+}
+
+const AdminChoreRow = React.memo(function AdminChoreRow({
+  chore,
+  onPress,
+  onEdit,
+  onTogglePause,
+  onDelete,
+}: AdminChoreRowProps) {
+  const assigneeCount = chore.assignments.length;
+  const scheduleCfg = SCHEDULE_BADGE[chore.scheduleType];
+
+  const renderSwipeActions = () => (
+    <View style={styles.swipeActionsContainer}>
+      <Pressable
+        onPress={() => onEdit(chore)}
+        style={[styles.swipeAction, { backgroundColor: Colors.primary }]}
+        accessibilityRole="button"
+        accessibilityLabel="Edit chore"
+      >
+        <Ionicons name="create-outline" size={20} color={Colors.white} />
+        <Text variant="caption" color={Colors.white}>
+          Edit
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={() => onTogglePause(chore)}
+        style={[styles.swipeAction, { backgroundColor: Colors.warning }]}
+        accessibilityRole="button"
+        accessibilityLabel={chore.isActive ? 'Pause chore' : 'Resume chore'}
+      >
+        <Ionicons
+          name={chore.isActive ? 'pause-circle-outline' : 'play-circle-outline'}
+          size={20}
+          color={Colors.white}
+        />
+        <Text variant="caption" color={Colors.white}>
+          {chore.isActive ? 'Pause' : 'Resume'}
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={() => onDelete(chore)}
+        style={[styles.swipeAction, { backgroundColor: Colors.error }]}
+        accessibilityRole="button"
+        accessibilityLabel="Delete chore"
+      >
+        <Ionicons name="trash-outline" size={20} color={Colors.white} />
+        <Text variant="caption" color={Colors.white}>
+          Delete
+        </Text>
+      </Pressable>
+    </View>
+  );
+
+  return (
+    <ReanimatedSwipeable
+      renderRightActions={renderSwipeActions}
+      overshootRight={false}
+      rightThreshold={40}
+    >
+      <Pressable
+        onPress={() => onPress(chore)}
+        style={({ pressed }) => [styles.choreCard, pressed && styles.choreCardPressed]}
+        accessibilityRole="button"
+      >
+        <View style={styles.choreTopRow}>
+          <Text variant="bodyLarge" weight="semiBold" numberOfLines={1} style={styles.choreName}>
+            {chore.name}
+          </Text>
+          <View
+            style={[
+              styles.statusDot,
+              { backgroundColor: chore.isActive ? Colors.success : Colors.textTertiary },
+            ]}
+          />
+        </View>
+        <View style={styles.choreMetaRow}>
+          <View style={[styles.scheduleBadge, { backgroundColor: `${scheduleCfg.color}20` }]}>
+            <Text variant="caption" color={scheduleCfg.color}>
+              {scheduleCfg.label}
+            </Text>
+          </View>
+          <EffortDots level={chore.effortLevel} />
+          <View style={styles.roomTag}>
+            <Text variant="caption" color={Colors.textSecondary}>
+              {chore.room}
+            </Text>
+          </View>
+          {/* Bryson #1 3-state status. statusSummary is null for
+              on_request chores — fall back to the legacy assignee count
+              row in that case since on-request chores get assigned
+              per-instance, not at the chore level. */}
+          {chore.statusSummary ? (
+            <ChoreStatusText statusSummary={chore.statusSummary} />
+          ) : (
+            <Text variant="caption" color={Colors.textTertiary}>
+              {assigneeCount} {assigneeCount === 1 ? 'assignee' : 'assignees'}
+            </Text>
+          )}
+        </View>
+      </Pressable>
+    </ReanimatedSwipeable>
+  );
+});
+
+// Replaces the old choreList `gap` — FlatList spaces rows via a separator.
+const ChoreListSeparator = () => <View style={styles.itemSeparator} />;
 
 export default function ManageChoresScreen() {
   const router = useRouter();
@@ -71,15 +191,24 @@ export default function ManageChoresScreen() {
   // screen, still registered in (admin)/_layout.tsx for any deep-links
   // that may target it but no longer reached from the admin chore list.
   // Tracked for removal in a follow-up cleanup PR.
-  const handleChorePress = (chore: Chore) =>
-    router.push({
-      pathname: '/(admin)/chores/edit/[id]',
-      params: { id: chore.id },
-    } as unknown as Href);
-  const handleEdit = (chore: Chore) => handleChorePress(chore);
-  const handleTogglePause = (chore: Chore) => updateChore(chore.id, { isActive: !chore.isActive });
+  //
+  // Perf #7: the row handlers are useCallback-stable so AdminChoreRow's
+  // React.memo actually holds across re-renders (search keystrokes,
+  // filter-tab flips).
+  const handleChorePress = useCallback(
+    (chore: Chore) =>
+      router.push({
+        pathname: '/(admin)/chores/edit/[id]',
+        params: { id: chore.id },
+      } as unknown as Href),
+    [router]
+  );
+  const handleTogglePause = useCallback(
+    (chore: Chore) => updateChore(chore.id, { isActive: !chore.isActive }),
+    [updateChore]
+  );
 
-  const handleDelete = (chore: Chore) => setPendingDelete(chore);
+  const handleDelete = useCallback((chore: Chore) => setPendingDelete(chore), []);
 
   const handleDeleteConfirm = () => {
     if (pendingDelete) deleteChore(pendingDelete.id);
@@ -134,108 +263,20 @@ export default function ManageChoresScreen() {
     />
   );
 
-  const renderScheduleBadge = (scheduleType: ScheduleType) => {
-    const cfg = SCHEDULE_BADGE[scheduleType];
-    return (
-      <View style={[styles.scheduleBadge, { backgroundColor: `${cfg.color}20` }]}>
-        <Text variant="caption" color={cfg.color}>
-          {cfg.label}
-        </Text>
-      </View>
-    );
-  };
-
-  const renderSwipeActions = (chore: Chore) => (
-    <View style={styles.swipeActionsContainer}>
-      <Pressable
-        onPress={() => handleEdit(chore)}
-        style={[styles.swipeAction, { backgroundColor: Colors.primary }]}
-        accessibilityRole="button"
-        accessibilityLabel="Edit chore"
-      >
-        <Ionicons name="create-outline" size={20} color={Colors.white} />
-        <Text variant="caption" color={Colors.white}>
-          Edit
-        </Text>
-      </Pressable>
-      <Pressable
-        onPress={() => handleTogglePause(chore)}
-        style={[styles.swipeAction, { backgroundColor: Colors.warning }]}
-        accessibilityRole="button"
-        accessibilityLabel={chore.isActive ? 'Pause chore' : 'Resume chore'}
-      >
-        <Ionicons
-          name={chore.isActive ? 'pause-circle-outline' : 'play-circle-outline'}
-          size={20}
-          color={Colors.white}
-        />
-        <Text variant="caption" color={Colors.white}>
-          {chore.isActive ? 'Pause' : 'Resume'}
-        </Text>
-      </Pressable>
-      <Pressable
-        onPress={() => handleDelete(chore)}
-        style={[styles.swipeAction, { backgroundColor: Colors.error }]}
-        accessibilityRole="button"
-        accessibilityLabel="Delete chore"
-      >
-        <Ionicons name="trash-outline" size={20} color={Colors.white} />
-        <Text variant="caption" color={Colors.white}>
-          Delete
-        </Text>
-      </Pressable>
-    </View>
+  const renderChoreItem = useCallback(
+    ({ item }: { item: Chore }) => (
+      <AdminChoreRow
+        chore={item}
+        onPress={handleChorePress}
+        onEdit={handleChorePress}
+        onTogglePause={handleTogglePause}
+        onDelete={handleDelete}
+      />
+    ),
+    [handleChorePress, handleTogglePause, handleDelete]
   );
 
-  const renderChoreItem = (chore: Chore) => {
-    const assigneeCount = chore.assignments.length;
-    return (
-      <ReanimatedSwipeable
-        key={chore.id}
-        renderRightActions={() => renderSwipeActions(chore)}
-        overshootRight={false}
-        rightThreshold={40}
-      >
-        <Pressable
-          onPress={() => handleChorePress(chore)}
-          style={({ pressed }) => [styles.choreCard, pressed && styles.choreCardPressed]}
-          accessibilityRole="button"
-        >
-          <View style={styles.choreTopRow}>
-            <Text variant="bodyLarge" weight="semiBold" numberOfLines={1} style={styles.choreName}>
-              {chore.name}
-            </Text>
-            <View
-              style={[
-                styles.statusDot,
-                { backgroundColor: chore.isActive ? Colors.success : Colors.textTertiary },
-              ]}
-            />
-          </View>
-          <View style={styles.choreMetaRow}>
-            {renderScheduleBadge(chore.scheduleType)}
-            <EffortDots level={chore.effortLevel} />
-            <View style={styles.roomTag}>
-              <Text variant="caption" color={Colors.textSecondary}>
-                {chore.room}
-              </Text>
-            </View>
-            {/* Bryson #1 3-state status. statusSummary is null for
-                on_request chores — fall back to the legacy assignee count
-                row in that case since on-request chores get assigned
-                per-instance, not at the chore level. */}
-            {chore.statusSummary ? (
-              <ChoreStatusText statusSummary={chore.statusSummary} />
-            ) : (
-              <Text variant="caption" color={Colors.textTertiary}>
-                {assigneeCount} {assigneeCount === 1 ? 'assignee' : 'assignees'}
-              </Text>
-            )}
-          </View>
-        </Pressable>
-      </ReanimatedSwipeable>
-    );
-  };
+  const keyExtractor = useCallback((chore: Chore) => chore.id, []);
 
   const renderPresetSuggestions = () => (
     <View style={styles.suggestionsContainer}>
@@ -329,13 +370,19 @@ export default function ManageChoresScreen() {
       />
       {renderFilterTabs()}
       {renderSearchBar()}
-      <ScrollView
+      {/* Perf #7: FlatList + memo'd rows replaces ScrollView + .map(). The
+          suggestions block scrolls with the list as its footer (same order
+          as before, including above the empty state's footer position). */}
+      <FlatList
+        data={filteredChores}
+        keyExtractor={keyExtractor}
+        renderItem={renderChoreItem}
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-      >
-        {filteredChores.length === 0 ? (
+        ItemSeparatorComponent={ChoreListSeparator}
+        ListEmptyComponent={
           <EmptyState
             icon="clipboard-outline"
             title="No chores found"
@@ -349,11 +396,9 @@ export default function ManageChoresScreen() {
             actionLabel={!searchQuery.trim() && filterTab === 'all' ? 'Create Chore' : undefined}
             onAction={!searchQuery.trim() && filterTab === 'all' ? handleCreateChore : undefined}
           />
-        ) : (
-          <View style={styles.choreList}>{filteredChores.map(renderChoreItem)}</View>
-        )}
-        {renderPresetSuggestions()}
-      </ScrollView>
+        }
+        ListFooterComponent={renderPresetSuggestions()}
+      />
       <ConfirmDialog
         visible={pendingDelete !== null}
         title="Delete Chore"
@@ -413,7 +458,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.xl,
   },
-  choreList: { gap: Spacing.sm },
+  // Perf #7: replaces the old choreList { gap } — FlatList rows are spaced
+  // by ItemSeparatorComponent instead of a flex-gap wrapper.
+  itemSeparator: { height: Spacing.sm },
   choreCard: {
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,

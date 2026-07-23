@@ -174,8 +174,14 @@ function AddUserCard({ onPress }: { onPress: () => void }) {
 // --- Main Screen ---
 export default function ProfileSelect() {
   const router = useRouter();
-  const authStore = useAuthStore();
-  const profileStore = useProfileStore();
+  // Perf #6: no-selector store hooks subscribed this screen to EVERY auth/
+  // profile store write. Subscribe only to the fields the render/effects
+  // actually read; actions are stable store functions pulled via getState()
+  // inside the handlers (activeProfile is handler-only too — getState()
+  // reads it fresher than a subscription would).
+  const isAuthenticated = useAuthStore(s => s.isAuthenticated);
+  const profiles = useProfileStore(s => s.profiles);
+  const household = useProfileStore(s => s.household);
 
   const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
@@ -210,17 +216,17 @@ export default function ProfileSelect() {
     // active yet, so the old call fanned out progress/badges for every
     // household profile — and Home's focus effect re-loaded it immediately
     // after the pick anyway. Home now does the single active-profile load.
-    if (authStore.isAuthenticated) {
+    if (isAuthenticated) {
       void Promise.all([
         useChoreStore.getState().loadFromApi(),
         useRewardStore.getState().loadFromApi(),
         useAllowanceStore.getState().loadFromApi(),
       ]);
-    } else if (profileStore.profiles.length === 0) {
-      profileStore.load();
+    } else if (profiles.length === 0) {
+      useProfileStore.getState().load();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authStore.isAuthenticated]);
+  }, [isAuthenticated]);
 
   const navigateToApp = useCallback(() => {
     router.replace('/(app)' as Href);
@@ -228,7 +234,7 @@ export default function ProfileSelect() {
 
   const enterProfile = useCallback(
     (profile: Profile) => {
-      profileStore.setActiveProfile(profile);
+      useProfileStore.getState().setActiveProfile(profile);
       setSelectedProfile(profile);
       setShowPinModal(false);
       setPinProfile(null);
@@ -242,7 +248,7 @@ export default function ProfileSelect() {
         router.replace('/(app)' as Href);
       }
     },
-    [profileStore, router]
+    [router]
   );
 
   const needsVPC = useCallback((profile: Profile) => {
@@ -328,7 +334,7 @@ export default function ProfileSelect() {
       // and only when someone is actually signed in as an admin with a PIN.
       // Same S1b discipline as above: lockout surfaces its wait and never
       // falls back; profile-select has no local fallback at all.
-      const active = profileStore.activeProfile;
+      const active = useProfileStore.getState().activeProfile;
       if (active && active.role === 'admin' && active.hasPinSet && active.id !== pinProfile.id) {
         let adminOk = false;
         try {
@@ -349,7 +355,7 @@ export default function ProfileSelect() {
       pinErrorCounter.current += 1;
       setPinError('Incorrect PIN');
     },
-    [pinProfile, enterProfile, profileStore]
+    [pinProfile, enterProfile]
   );
 
   const handleForgotPin = useCallback(() => {
@@ -371,7 +377,7 @@ export default function ProfileSelect() {
           setPinError(formatLockoutMessage(e.retryAfterSeconds));
           return;
         }
-        valid = profileStore.validateMasterPin(pin);
+        valid = useProfileStore.getState().validateMasterPin(pin);
       }
       if (valid) {
         setShowForgotPin(false);
@@ -385,7 +391,7 @@ export default function ProfileSelect() {
         setPinError('Incorrect master PIN');
       }
     },
-    [pinProfile, profileStore]
+    [pinProfile]
   );
 
   const handleNewPinComplete = useCallback((pin: string) => {
@@ -418,9 +424,9 @@ export default function ProfileSelect() {
   // isAuthenticated is false before the auth stack mounts.
   const handleMandatorySignOut = useCallback(async () => {
     handleCancelPin();
-    await authStore.logout();
+    await useAuthStore.getState().logout();
     router.replace('/(auth)/login' as Href);
-  }, [handleCancelPin, authStore, router]);
+  }, [handleCancelPin, router]);
 
   const handleConfirmNewPinComplete = useCallback(
     async (pin: string) => {
@@ -439,7 +445,9 @@ export default function ProfileSelect() {
         // An admin-403 must reject and surface the error below instead.
         setPinSubmitting(true);
         try {
-          await profileStore.setProfilePin(pinProfile.id, pin, { silentOnAdminRequired: true });
+          await useProfileStore
+            .getState()
+            .setProfilePin(pinProfile.id, pin, { silentOnAdminRequired: true });
         } catch (err) {
           // Session-dead discriminator: the refresh interceptor clears the
           // stored refresh token ONLY on a definitive rejection (refresh
@@ -485,7 +493,7 @@ export default function ProfileSelect() {
         setNewPinValue('');
       }
     },
-    [pinProfile, newPinValue, profileStore, enterProfile, handleMandatorySignOut]
+    [pinProfile, newPinValue, enterProfile, handleMandatorySignOut]
   );
 
   const handleEnableNotifications = useCallback(() => {
@@ -501,11 +509,11 @@ export default function ProfileSelect() {
 
   const handleDismissNotifications = useCallback(() => {
     if (selectedProfile) {
-      profileStore.setNotificationPermission(selectedProfile.id, false);
+      useProfileStore.getState().setNotificationPermission(selectedProfile.id, false);
     }
     setShowNotificationPrompt(false);
     navigateToApp();
-  }, [selectedProfile, profileStore, navigateToApp]);
+  }, [selectedProfile, navigateToApp]);
 
   const handleAddUser = useCallback(() => {
     setAddUserGateVisible(true);
@@ -529,17 +537,17 @@ export default function ProfileSelect() {
   }, []);
 
   const handleSignOutConfirm = useCallback(async () => {
-    await authStore.logout();
+    await useAuthStore.getState().logout();
     setSignOutVisible(false);
     router.replace('/(setup)/welcome' as Href);
-  }, [authStore, router]);
+  }, [router]);
 
-  const householdName = profileStore.household?.name ?? 'this household';
+  const householdName = household?.name ?? 'this household';
 
   // Build rows of 2 for the grid (parents at top, then alphabetical)
-  const profiles = sortProfilesParentsFirst(profileStore.profiles);
+  const sortedProfiles = sortProfilesParentsFirst(profiles);
   const rows: (Profile | 'add')[][] = [];
-  const items: (Profile | 'add')[] = [...profiles, 'add'];
+  const items: (Profile | 'add')[] = [...sortedProfiles, 'add'];
   for (let i = 0; i < items.length; i += 2) {
     rows.push(items.slice(i, i + 2));
   }
@@ -582,7 +590,7 @@ export default function ProfileSelect() {
 
           {/* Household name */}
           <Text variant="h2" color={Colors.white} style={styles.centered}>
-            {profileStore.household?.name ?? 'Your Household'}
+            {household?.name ?? 'Your Household'}
           </Text>
 
           {/* Subtitle */}
