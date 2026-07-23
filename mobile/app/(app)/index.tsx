@@ -44,10 +44,12 @@ export default function Home() {
   const choreInstances = useChoreStore(s => s.choreInstances);
   const getInstancesForDate = useChoreStore(s => s.getInstancesForDate);
   const loading = useChoreStore(s => s.loading);
-  // Show a loading indicator only on the very first fetch — subsequent
-  // refreshes (focus reload, post-create refetch) keep the existing list
-  // visible while the new data lands.
-  const isInitialLoad = loading && choreInstances.length === 0;
+  const loaded = useChoreStore(s => s.loaded);
+  // Stale-while-revalidate: the spinner shows only while the store has NEVER
+  // successfully loaded. Once `loaded` flips, focus refetches revalidate
+  // silently behind the cached list — the old `length === 0` guard re-showed
+  // the spinner on every focus for a genuinely-empty household.
+  const isInitialLoad = loading && !loaded;
 
   const loadGamificationData = useGamificationStore(s => s.load);
   const loadAllowanceData = useAllowanceStore(s => s.load);
@@ -56,7 +58,10 @@ export default function Home() {
   const familyStreak = useGamificationStore(s => s.familyStreak);
 
   // Reload on every focus so navigating back from chore-create / approvals
-  // shows fresh data without a manual refresh. Self-heal still admin-gated.
+  // shows fresh data without a manual refresh (symmetric-refresh rule) —
+  // but never block render on it: cached data stays visible while the
+  // refetch lands. Self-heal still admin-gated, and un-awaited: it's a
+  // background repair that must not extend the loading window.
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
@@ -64,7 +69,7 @@ export default function Home() {
       const run = async () => {
         await useChoreStore.getState().loadFromApi();
         if (!cancelled && activeProfile?.role === 'admin') {
-          await useChoreStore.getState().generateInstancesIfNeeded();
+          void useChoreStore.getState().generateInstancesIfNeeded();
         }
       };
 

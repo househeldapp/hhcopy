@@ -168,7 +168,6 @@ export default function Notifications() {
   const unreadCount = useNotificationStore(s => s.unreadCount);
   const markAsRead = useNotificationStore(s => s.markAsRead);
   const markAllRead = useNotificationStore(s => s.markAllRead);
-  const loading = useNotificationStore(s => s.loading);
   const loaded = useNotificationStore(s => s.loaded);
   const loadError = useNotificationStore(s => s.error);
   const viewMode = useNotificationStore(s => s.viewMode);
@@ -253,7 +252,9 @@ export default function Notifications() {
 
       {/* Content — the MyChores gate (D3): a definitive empty state only
           renders once the first load has actually completed; a failed load
-          shows an error with retry instead of a cheerful empty. */}
+          shows an error with retry instead of a cheerful empty. Spinner is
+          never-loaded only — focus refetches revalidate silently behind the
+          cached list (stale-while-revalidate). */}
       {loadError && notifications.length === 0 ? (
         <EmptyState
           icon="cloud-offline-outline"
@@ -266,7 +267,7 @@ export default function Notifications() {
             }
           }}
         />
-      ) : (loading || !loaded) && notifications.length === 0 ? (
+      ) : !loaded && notifications.length === 0 ? (
         <View style={styles.loadingPlaceholder}>
           <ActivityIndicator size="large" color={Colors.primary} />
         </View>

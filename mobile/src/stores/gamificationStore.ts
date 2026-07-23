@@ -44,9 +44,13 @@ interface GamificationState {
   // D3 (recon Class 4): first-successful-load marker + load-failure state,
   // so screens can distinguish fetching / loaded-empty / failed.
   loaded: boolean;
+  // Perf #5: which profiles have per-profile progress/badges fetched, so
+  // lazy loads (loadProfile) are one-shot per profile per session.
+  loadedProfiles: Record<string, boolean>;
   error: string | null;
   load: () => void;
   loadFromApi: () => Promise<void>;
+  loadProfile: (profileId: string) => Promise<void>;
   setLeaderboardSort: (sort: LeaderboardSort) => void;
   setLeaderboardPeriod: (period: LeaderboardPeriod) => void;
   getBadgesForProfile: (profileId: string) => BadgeAward[];
@@ -68,6 +72,57 @@ function levelFromXp(totalXp: number): number {
   return level - 1 || 1;
 }
 
+interface ProfileGamificationData {
+  progress: Awaited<ReturnType<typeof gamificationApi.listProgress>>;
+  badges: Awaited<ReturnType<typeof gamificationApi.listBadges>>;
+}
+
+async function fetchProfileData(profileId: string): Promise<ProfileGamificationData> {
+  const [progress, badges] = await Promise.all([
+    gamificationApi.listProgress(profileId),
+    gamificationApi.listBadges(profileId),
+  ]);
+  return { progress, badges };
+}
+
+function mapProfileData({ progress, badges }: ProfileGamificationData): {
+  choreProgress: ChoreProgress[];
+  badges: BadgeAward[];
+  streaks: ChoreStreak[];
+} {
+  return {
+    choreProgress: progress.map(p => ({
+      choreId: p.choreId,
+      choreName: p.choreName,
+      completionCount: p.completionCount,
+      currentTier: p.currentTier,
+    })),
+    badges: badges.map(b => ({
+      id: b.id,
+      profileId: b.profileId,
+      choreId: b.choreId,
+      choreName: b.choreName,
+      tier: b.tier,
+      tierName: b.tierName,
+      tierColor: b.tierColor,
+      awardedAt: b.awardedAt,
+    })),
+    streaks: progress.map(p => ({
+      choreId: p.choreId,
+      choreName: p.choreName,
+      room: p.room,
+      currentStreak: p.currentStreak,
+      longestStreak: p.longestStreak,
+      lastCompletedDate: p.lastCompletedDate,
+      totalCompletions: p.completionCount,
+    })),
+  };
+}
+
+// In-flight dedupe for loadProfile — a badges screen and a streaks screen
+// mounting in the same tick must not double-fetch the same profile.
+const profileLoadsInFlight = new Set<string>();
+
 export const useGamificationStore = create<GamificationState>((set, get) => ({
   choreProgress: {},
   badges: {},
@@ -83,6 +138,7 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
   },
   loading: false,
   loaded: false,
+  loadedProfiles: {},
   error: null,
 
   load: () => {
@@ -94,68 +150,43 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
   loadFromApi: async () => {
     set({ loading: true, error: null });
     try {
-      const profiles = useProfileStore.getState().profiles;
-      // Fetch progress + badges per profile
-      const [leaderboard, ...perProfile] = await Promise.all([
+      // Perf #5: fetch the leaderboard plus the ACTIVE profile's progress and
+      // badges only. The old shape fanned out per household profile (5
+      // profiles = 11 requests, fired twice at login), but every per-profile
+      // consumer (badges, streaks, profile tab) renders the active profile —
+      // other profiles lazy-load via loadProfile when a screen needs them.
+      const activeId = useProfileStore.getState().activeProfile?.id;
+      const [leaderboard, activeData] = await Promise.all([
         gamificationApi.getLeaderboard('all'),
-        ...profiles.map(async p => {
-          const [progress, badges] = await Promise.all([
-            gamificationApi.listProgress(p.id),
-            gamificationApi.listBadges(p.id),
-          ]);
-          return { profileId: p.id, progress, badges };
-        }),
+        activeId ? fetchProfileData(activeId) : Promise.resolve(null),
       ]);
 
-      const choreProgress: Record<string, ChoreProgress[]> = {};
-      const badgesByProfile: Record<string, BadgeAward[]> = {};
-      const streaks: Record<string, ChoreStreak[]> = {};
-
-      for (const { profileId, progress, badges } of perProfile) {
-        choreProgress[profileId] = progress.map(p => ({
-          choreId: p.choreId,
-          choreName: p.choreName,
-          completionCount: p.completionCount,
-          currentTier: p.currentTier,
-        }));
-        badgesByProfile[profileId] = badges.map(b => ({
-          id: b.id,
-          profileId: b.profileId,
-          choreId: b.choreId,
-          choreName: b.choreName,
-          tier: b.tier,
-          tierName: b.tierName,
-          tierColor: b.tierColor,
-          awardedAt: b.awardedAt,
-        }));
-        streaks[profileId] = progress.map(p => ({
-          choreId: p.choreId,
-          choreName: p.choreName,
-          room: p.room,
-          currentStreak: p.currentStreak,
-          longestStreak: p.longestStreak,
-          lastCompletedDate: p.lastCompletedDate,
-          totalCompletions: p.completionCount,
-        }));
-      }
-
+      const profiles = useProfileStore.getState().profiles;
       const profilesById = Object.fromEntries(profiles.map(p => [p.id, p]));
-      set({
-        choreProgress,
-        badges: badgesByProfile,
-        streaks,
-        leaderboard: leaderboard.map(e => ({
-          profileId: e.profileId,
-          profileName: e.profileName,
-          avatarUrl: e.avatarUrl,
-          role: e.role,
-          totalXp: e.totalXp,
-          currentLevel: e.currentLevel,
-          totalCompletions: 0,
-          pointsBalance: profilesById[e.profileId]?.pointsBalance ?? 0,
-        })),
-        loading: false,
-        loaded: true,
+      set(state => {
+        const patch: Partial<GamificationState> = {
+          leaderboard: leaderboard.map(e => ({
+            profileId: e.profileId,
+            profileName: e.profileName,
+            avatarUrl: e.avatarUrl,
+            role: e.role,
+            totalXp: e.totalXp,
+            currentLevel: e.currentLevel,
+            totalCompletions: 0,
+            pointsBalance: profilesById[e.profileId]?.pointsBalance ?? 0,
+          })),
+          loading: false,
+          loaded: true,
+        };
+        if (activeId && activeData) {
+          // Merge, don't replace — lazily-loaded profiles keep their data.
+          const mapped = mapProfileData(activeData);
+          patch.choreProgress = { ...state.choreProgress, [activeId]: mapped.choreProgress };
+          patch.badges = { ...state.badges, [activeId]: mapped.badges };
+          patch.streaks = { ...state.streaks, [activeId]: mapped.streaks };
+          patch.loadedProfiles = { ...state.loadedProfiles, [activeId]: true };
+        }
+        return patch;
       });
     } catch (err) {
       captureException(err, {
@@ -163,6 +194,34 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
         tags: { area: 'background-sync', store: 'gamificationStore' },
       });
       set({ loading: false, error: "Couldn't load progress and badges." });
+    }
+  },
+
+  // Perf #5 lazy path: one-shot per-profile fetch for screens that render a
+  // profile the entry-point load didn't cover (e.g. badges opened right
+  // after a profile switch, before Home's focus refetch lands). Deduped
+  // against both completed loads and in-flight ones; best-effort — a
+  // failure leaves existing state untouched.
+  loadProfile: async profileId => {
+    if (!profileId || get().loadedProfiles[profileId] || profileLoadsInFlight.has(profileId)) {
+      return;
+    }
+    profileLoadsInFlight.add(profileId);
+    try {
+      const mapped = mapProfileData(await fetchProfileData(profileId));
+      set(state => ({
+        choreProgress: { ...state.choreProgress, [profileId]: mapped.choreProgress },
+        badges: { ...state.badges, [profileId]: mapped.badges },
+        streaks: { ...state.streaks, [profileId]: mapped.streaks },
+        loadedProfiles: { ...state.loadedProfiles, [profileId]: true },
+      }));
+    } catch (err) {
+      captureException(err, {
+        level: 'warning',
+        tags: { area: 'background-sync', store: 'gamificationStore' },
+      });
+    } finally {
+      profileLoadsInFlight.delete(profileId);
     }
   },
 
