@@ -103,6 +103,11 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.md,
     borderRadius: BorderRadius.md,
+    // Same filled treatment as the action rows — an unfilled cancel row
+    // reads as plain text on device (no visible tap target).
+    backgroundColor: Colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: Colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: Spacing.xs,

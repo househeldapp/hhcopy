@@ -80,7 +80,12 @@ const styles = StyleSheet.create({
     borderColor: Colors.primary,
   },
   ghostContainer: {
-    backgroundColor: 'transparent',
+    // Filled + hairline border, not transparent: a fully transparent ghost
+    // reads as plain text on device (no visible tap target), and the fill
+    // alone is invisible on Colors.background surfaces.
+    backgroundColor: Colors.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   baseText: {
     ...Typography.button,

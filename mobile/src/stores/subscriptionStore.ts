@@ -31,6 +31,10 @@ interface SubscriptionState {
     opts?: { successUrl?: string; cancelUrl?: string }
   ) => Promise<{ url: string; sessionId: string }>;
   getDaysRemaining: () => number;
+  // Trial length in days, derived from the subscription's own dates
+  // (startedAt → trialEndsAt) so the UI can never disagree with the
+  // server-owned trial policy (apps/subscriptions/views.py hardcodes 7).
+  getTrialLengthDays: () => number;
   getActivePlan: () => SubscriptionPlan | null;
   // Poll MySubscription until is_entitled flips true (or timeout elapses).
   // Used by the subscribe.tsx "Activating…" handoff after Stripe redirects
@@ -195,6 +199,16 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
     if (!endDate) return 0;
     const diff = new Date(endDate).getTime() - Date.now();
     return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
+  },
+
+  getTrialLengthDays: () => {
+    const { subscription } = get();
+    const FALLBACK_TRIAL_DAYS = 7;
+    if (!subscription?.trialEndsAt || !subscription.startedAt) return FALLBACK_TRIAL_DAYS;
+    const span =
+      new Date(subscription.trialEndsAt).getTime() - new Date(subscription.startedAt).getTime();
+    const days = Math.round(span / (1000 * 60 * 60 * 24));
+    return Number.isFinite(days) && days > 0 ? days : FALLBACK_TRIAL_DAYS;
   },
 
   getActivePlan: () => {

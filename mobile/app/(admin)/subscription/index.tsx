@@ -19,6 +19,7 @@ export default function SubscriptionScreen() {
     cancelSubscription,
     resumeSubscription,
     getDaysRemaining,
+    getTrialLengthDays,
     getActivePlan,
   } = useSubscriptionStore();
 
@@ -29,6 +30,7 @@ export default function SubscriptionScreen() {
 
   const plan = getActivePlan();
   const daysRemaining = getDaysRemaining();
+  const trialLengthDays = getTrialLengthDays();
   const status = subscription?.status ?? 'none';
   // Cancel already scheduled (Stripe cancel_at_period_end). Status stays
   // trial/active until the period-end webhook flips it, so this flag is the
@@ -109,14 +111,14 @@ export default function SubscriptionScreen() {
         return (
           <View style={[styles.statusCard, { backgroundColor: Colors.infoLight }]}>
             <ProgressRing
-              progress={daysRemaining / 14}
+              progress={Math.min(1, daysRemaining / trialLengthDays)}
               size={80}
               strokeWidth={8}
               color={Colors.primary}
               trackColor={Colors.border}
               centerColor={Colors.infoLight}
               numerator={daysRemaining}
-              denominator={14}
+              denominator={trialLengthDays}
             />
             <Text variant="h3" style={styles.statusTitleSpacing}>
               {plan?.name ?? 'Trial'}

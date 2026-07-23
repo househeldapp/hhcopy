@@ -141,10 +141,11 @@ export default function SubscribeScreen() {
     const { successUrl, cancelUrl } = buildReturnUrls();
 
     try {
+      // No trialDays here: trial policy is server-owned (R1) — the backend
+      // decides $1 + 7-day trial vs none from the household's history.
       const { url } = await createCheckout(selectedPlan.id, {
         successUrl,
         cancelUrl,
-        trialDays: 14,
       });
 
       if (Platform.OS === 'web') {
