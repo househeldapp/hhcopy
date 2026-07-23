@@ -442,20 +442,27 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       set(state => ({
         chores: [...state.chores, created],
       }));
-      // Backend generates instances on chore creation; pull both chores
-      // and choreInstances so Home / My Chores see the new entries on
-      // the next render. Optimistic push above is harmlessly overwritten.
-      await get().loadFromApi();
-      // Belt-and-braces: if perform_create silently failed to generate
-      // instances on the backend (caught + logged but not surfaced),
-      // self-heal now rather than waiting for the next focus.
-      await get().generateInstancesIfNeeded();
+      // Perf #3: resolve NOW — the optimistic push above already makes the
+      // UI correct, so the caller's toast/nav must not wait for the full
+      // refetch (two page_size=500 GETs) + self-heal. Both run un-awaited
+      // as background reconciliation: loadFromApi pulls the
+      // backend-generated instances (harmlessly overwriting the push), and
+      // generateInstancesIfNeeded self-heals if perform_create silently
+      // failed to generate (caught + logged server-side, not surfaced).
+      // Neither rejects — both swallow their own failures into store
+      // state/console — so this floating chain cannot produce an
+      // unhandled rejection.
+      void (async () => {
+        await get().loadFromApi();
+        await get().generateInstancesIfNeeded();
+      })();
       return created;
     } catch (err) {
-      // Re-throw so callers can surface the specific backend error message
-      // (e.g. "A chore with this name already exists in your household.")
-      // via apiErrorAlert. Onboarding's Promise.allSettled handles the
-      // rejected branch in the same way it previously handled `value=null`.
+      // Re-throw so the caller (admin chore-create) surfaces the specific
+      // backend error message (e.g. "A chore with this name already exists
+      // in your household.") via apiErrorAlert. The POST is still awaited
+      // above, so failures land here unchanged — only the post-success
+      // refetch went non-blocking.
       console.warn('createChore failed', err);
       throw err;
     }
