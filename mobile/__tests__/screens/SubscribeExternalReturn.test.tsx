@@ -82,11 +82,12 @@ describe('resubscribe external checkout', () => {
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_456')
     );
+    // No trialDays: trial policy is server-owned (R1) — the client must not
+    // send one.
     expect(mockCreateCheckout).toHaveBeenCalledWith('plan-m', {
       successUrl:
         'https://househeld-web.vercel.app/payment-return?flow=resubscribe&status=success&session_id={CHECKOUT_SESSION_ID}',
       cancelUrl: 'https://househeld-web.vercel.app/payment-return?flow=resubscribe&status=cancel',
-      trialDays: 14,
     });
     expect(useExternalCheckoutStore.getState().flow).toBe('resubscribe');
   });

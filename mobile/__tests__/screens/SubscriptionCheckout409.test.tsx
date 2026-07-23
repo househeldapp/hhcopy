@@ -172,9 +172,11 @@ describe('Subscribe screen — checkout errors (criteria 2 + 4)', () => {
     mockCreateCheckout.mockResolvedValueOnce({ url: 'https://stripe.test/c', sessionId: 's1' });
     await startCheckout();
 
+    // No trialDays: trial policy is server-owned (R1) — the client must not
+    // send one.
     expect(mockCreateCheckout).toHaveBeenCalledWith(
       'plan-m',
-      expect.objectContaining({ trialDays: 14 })
+      expect.not.objectContaining({ trialDays: expect.anything() })
     );
   });
 });

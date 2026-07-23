@@ -235,28 +235,37 @@ export default function EditProfile() {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Avatar preview */}
+          {/* Avatar preview. The photo/fallback lives inside a dedicated
+              clipping circle (overflow hidden — same discipline as
+              ui/Avatar.tsx) so the crop edge is clean; the camera badge
+              stays a sibling so the clip can't cut it off. */}
           <Pressable onPress={handleAvatarPress} style={styles.avatarPreviewWrapper}>
-            {avatarImageUri ? (
-              <Image source={{ uri: avatarImageUri }} style={styles.avatarPreviewImage} />
-            ) : (
-              <View
-                style={[
-                  styles.avatarPreviewFallback,
-                  {
-                    backgroundColor: selectedAvatarColor ?? Colors.surfaceSecondary,
-                  },
-                ]}
-              >
-                {name.trim() ? (
-                  <Text style={styles.avatarPreviewInitial}>
-                    {name.trim().charAt(0).toUpperCase()}
-                  </Text>
-                ) : (
-                  <Ionicons name="person" size={40} color={Colors.textTertiary} />
-                )}
-              </View>
-            )}
+            <View style={styles.avatarPreviewClip}>
+              {avatarImageUri ? (
+                <Image
+                  source={{ uri: avatarImageUri }}
+                  style={styles.avatarPreviewImage}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View
+                  style={[
+                    styles.avatarPreviewFallback,
+                    {
+                      backgroundColor: selectedAvatarColor ?? Colors.surfaceSecondary,
+                    },
+                  ]}
+                >
+                  {name.trim() ? (
+                    <Text style={styles.avatarPreviewInitial}>
+                      {name.trim().charAt(0).toUpperCase()}
+                    </Text>
+                  ) : (
+                    <Ionicons name="person" size={40} color={Colors.textTertiary} />
+                  )}
+                </View>
+              )}
+            </View>
             <View style={styles.cameraOverlay}>
               <Ionicons name="camera" size={16} color={Colors.white} />
             </View>
@@ -603,15 +612,19 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginBottom: Spacing.md,
   },
-  avatarPreviewImage: {
+  avatarPreviewClip: {
     width: 96,
     height: 96,
-    borderRadius: 48,
+    borderRadius: BorderRadius.circle,
+    overflow: 'hidden',
+  },
+  avatarPreviewImage: {
+    width: '100%',
+    height: '100%',
   },
   avatarPreviewFallback: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+    width: '100%',
+    height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
   },
