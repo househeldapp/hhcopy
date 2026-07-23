@@ -21,7 +21,7 @@ from apps.chores.management.commands.generate_chore_instances import (
 )
 from apps.chores.models import Chore, ChoreInstance
 from apps.notifications.models import Notification
-from apps.notifications.services import notify
+from apps.notifications.services import notify, send_expo_push_bulk
 
 
 def _format_due_time(due_time: time) -> str:
@@ -106,11 +106,19 @@ def generate_instances_for_chore(
     ChoreInstance.objects.bulk_create(to_create, ignore_conflicts=True)
 
     if notify_assigned:
+        # PERF: the old loop pushed per recipient inline — a blocking Expo
+        # HTTPS round-trip per assignee INSIDE the create-chore request (and
+        # inside this atomic block). Same PERF #6 pattern as
+        # request_assignments: create the rows with defer_push=True and ship
+        # ONE batched publish_multiple after the transaction commits, so the
+        # 201 never waits on Expo and a rollback can't push for rows that
+        # never landed.
+        pending_pushes: list[Notification] = []
         for instance in to_create:
             if instance.due_date != today:
                 continue
             profile = instance.assigned_to
-            notify(
+            notification = notify(
                 profile,
                 type=Notification.Type.CHORE_ASSIGNED,
                 title="New Chore Assigned",
@@ -118,6 +126,11 @@ def generate_instances_for_chore(
                     f'You have been assigned to "{chore.name}" and it’s due by {_format_due_time(instance.due_time)}.'
                 ),
                 data={"chore_instance_id": str(instance.id), "chore_id": str(chore.id)},
+                defer_push=True,
             )
+            if notification is not None:
+                pending_pushes.append(notification)
+        if pending_pushes:
+            transaction.on_commit(lambda: send_expo_push_bulk(pending_pushes))
 
     return (len(to_create), skipped)
