@@ -15,9 +15,11 @@ export default function SubscriptionScreen() {
   const router = useRouter();
   const {
     subscription,
+    plans,
     load,
     cancelSubscription,
     resumeSubscription,
+    switchPlan,
     getDaysRemaining,
     getTrialLengthDays,
     getActivePlan,
@@ -40,6 +42,17 @@ export default function SubscriptionScreen() {
   const [cancelConfirmVisible, setCancelConfirmVisible] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [resuming, setResuming] = useState(false);
+  const [switchConfirmVisible, setSwitchConfirmVisible] = useState(false);
+  const [switching, setSwitching] = useState(false);
+
+  // Path B (ANNUAL_PURCHASABLE_RECON): in-place monthly→annual upgrade.
+  // Offered only on a live monthly sub with no pending cancel — an annual
+  // sub has nothing to upgrade to, and cancelled/expired go through
+  // Resubscribe → Choose-a-Plan (which already reaches annual). The
+  // backend enforces all of this server-side; this is display gating.
+  const annualPlan = plans.find(p => p.yearlyPrice > 0 && p.monthlyPrice === 0) ?? null;
+  const canSwitchToAnnual =
+    annualPlan !== null && subscription?.billingCycle === 'monthly' && !cancelPending;
 
   const handleCancel = () => setCancelConfirmVisible(true);
 
@@ -73,6 +86,24 @@ export default function SubscriptionScreen() {
       apiErrorAlert(err, 'Could Not Resume Subscription');
     } finally {
       setResuming(false);
+    }
+  };
+
+  const handleSwitchToAnnual = () => setSwitchConfirmVisible(true);
+
+  // Mirrors handleCancelConfirm: dialog closes BEFORE the await so a
+  // failure alert isn't hidden behind the modal; failures surface via
+  // apiErrorAlert (real error, never a false success — D1 discipline).
+  const handleSwitchConfirm = async () => {
+    if (switching || !annualPlan) return;
+    setSwitchConfirmVisible(false);
+    setSwitching(true);
+    try {
+      await switchPlan(annualPlan.id);
+    } catch (err) {
+      apiErrorAlert(err, 'Could Not Switch Plans');
+    } finally {
+      setSwitching(false);
     }
   };
 
@@ -151,6 +182,16 @@ export default function SubscriptionScreen() {
                   You&apos;re already subscribed — your plan continues automatically after the
                   trial.
                 </Text>
+                {canSwitchToAnnual ? (
+                  <View style={styles.statusAction}>
+                    <Button
+                      title="Switch to Annual"
+                      onPress={handleSwitchToAnnual}
+                      fullWidth
+                      loading={switching}
+                    />
+                  </View>
+                ) : null}
                 <View style={styles.statusAction}>
                   <Button
                     title="Cancel Subscription"
@@ -200,6 +241,16 @@ export default function SubscriptionScreen() {
                 >
                   Renews {formatDate(subscription?.renewsAt ?? null)}
                 </Text>
+                {canSwitchToAnnual ? (
+                  <View style={styles.statusAction}>
+                    <Button
+                      title="Switch to Annual"
+                      onPress={handleSwitchToAnnual}
+                      fullWidth
+                      loading={switching}
+                    />
+                  </View>
+                ) : null}
                 <View style={styles.statusAction}>
                   <Button
                     title="Cancel Subscription"
@@ -309,6 +360,22 @@ export default function SubscriptionScreen() {
         destructive
         onConfirm={handleCancelConfirm}
         onCancel={() => setCancelConfirmVisible(false)}
+      />
+      <ConfirmDialog
+        visible={switchConfirmVisible}
+        title="Switch to Annual"
+        // Copy must match what the prorated in-place swap actually does:
+        // trial → nothing charged until trial end, then the annual price;
+        // active → immediate switch with unused monthly days credited.
+        message={
+          status === 'trial'
+            ? `Your trial stays free until ${formatDate(subscription?.trialEndsAt ?? null)}. After that you'll be billed ${annualPlan ? `$${annualPlan.yearlyPrice.toFixed(2)}` : 'the annual price'}/year instead of monthly.`
+            : `You'll switch to the annual plan now — the unused part of your current month is credited toward it. Your plan becomes ${annualPlan ? `$${annualPlan.yearlyPrice.toFixed(2)}` : 'the annual price'}/year.`
+        }
+        confirmLabel="Switch"
+        cancelLabel="Keep Monthly"
+        onConfirm={handleSwitchConfirm}
+        onCancel={() => setSwitchConfirmVisible(false)}
       />
     </SafeAreaView>
   );

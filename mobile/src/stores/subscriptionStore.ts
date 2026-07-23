@@ -25,6 +25,10 @@ interface SubscriptionState {
   // POST /subscriptions/resume/ — never a new checkout, so no second
   // Stripe subscription can be stacked.
   resumeSubscription: () => Promise<void>;
+  // Monthly→annual upgrade via POST /subscriptions/switch-plan/ — an
+  // in-place Stripe price swap (immediate, prorated), never a new
+  // checkout, so no second Stripe subscription can be stacked.
+  switchPlan: (planId: string) => Promise<void>;
   resubscribe: (
     planId: string,
     billingCycle: BillingCycle,
@@ -180,6 +184,11 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
 
   resumeSubscription: async () => {
     const updated = await subscriptionsService.resumeSubscription();
+    set({ subscription: mapSubscriptionToUi(updated) });
+  },
+
+  switchPlan: async (planId: string) => {
+    const updated = await subscriptionsService.switchPlan({ planId });
     set({ subscription: mapSubscriptionToUi(updated) });
   },
 

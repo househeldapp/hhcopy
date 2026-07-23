@@ -1,0 +1,219 @@
+"""POST /api/subscriptions/switch-plan/ — in-place monthly→annual upgrade.
+
+Path B of docs/sweeps/ANNUAL_PURCHASABLE_RECON.md. Stripe SDK calls are
+mocked — no network. Auth mirrors cancel/resume (authenticated account
+owner, household-scoped).
+
+Named criteria:
+  criterion 1: an active-monthly subscriber switches → stripe.Subscription
+               .modify swaps the item price with
+               proration_behavior='create_prorations' (immediate, prorated),
+               local plan FK updates, SUBSCRIPTION_UPDATED event logged
+  criterion 2: a trialing subscriber switches → same in-place swap, NO
+               trial parameter is sent (Stripe keeps trial_end; nothing is
+               charged until the trial ends), local status stays trialing
+  criterion 3: upgrade-only — already-annual is rejected with a clear
+               message; a monthly target is rejected; canceled/expired and
+               pending-cancel subscriptions cannot switch
+  criterion 4: same auth discipline as cancel/resume, and NO checkout
+               session is ever created (modify-in-place — a second Stripe
+               subscription cannot be stacked)
+"""
+
+from __future__ import annotations
+
+from unittest.mock import patch
+
+import pytest
+from rest_framework.test import APIClient
+
+from apps.subscriptions.models import HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
+from factories import SubscriptionPlanFactory
+
+pytestmark = pytest.mark.django_db
+
+SWITCH_URL = "/api/subscriptions/switch-plan/"
+
+
+@pytest.fixture()
+def owner_client(api_client: APIClient, household) -> APIClient:
+    api_client.force_authenticate(user=household.owner)
+    return api_client
+
+
+@pytest.fixture()
+def monthly_plan() -> SubscriptionPlan:
+    return SubscriptionPlanFactory(name="Monthly", interval=SubscriptionPlan.Interval.MONTHLY, amount_cents=799)
+
+
+@pytest.fixture()
+def annual_plan() -> SubscriptionPlan:
+    return SubscriptionPlanFactory(name="Annual", interval=SubscriptionPlan.Interval.YEARLY, amount_cents=3999)
+
+
+def _stripe_sub(price_id: str) -> dict:
+    """Shape returned by stripe.Subscription.retrieve for the mirror's sub."""
+    return {
+        "id": "sub_live",
+        "items": {"data": [{"id": "si_1", "price": {"id": price_id}}]},
+    }
+
+
+def _live_sub(household, plan, status=HouseholdSubscription.Status.ACTIVE, **kwargs):
+    return HouseholdSubscription.objects.create(
+        household=household,
+        stripe_subscription_id="sub_live",
+        status=status,
+        plan=plan,
+        **kwargs,
+    )
+
+
+@patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
+@patch("apps.subscriptions.services.stripe.Subscription.modify")
+@patch("apps.subscriptions.services.stripe.Subscription.retrieve")
+class TestSwitchHappyPaths:
+    def test_criterion_1_active_monthly_switches_immediate_prorated(
+        self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan, annual_plan
+    ):
+        sub = _live_sub(household, monthly_plan)
+        mock_retrieve.return_value = _stripe_sub(monthly_plan.stripe_price_id)
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
+
+        assert resp.status_code == 200
+        mock_modify.assert_called_once_with(
+            "sub_live",
+            items=[{"id": "si_1", "price": annual_plan.stripe_price_id}],
+            proration_behavior="create_prorations",
+        )
+        sub.refresh_from_db()
+        assert sub.plan == annual_plan
+        assert resp.json()["plan"]["id"] == str(annual_plan.id)
+        assert SubscriptionEvent.objects.filter(
+            household=household, type=SubscriptionEvent.Type.SUBSCRIPTION_UPDATED
+        ).exists()
+
+    def test_criterion_2_trialing_switch_preserves_trial(
+        self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan, annual_plan
+    ):
+        sub = _live_sub(household, monthly_plan, status=HouseholdSubscription.Status.TRIALING)
+        mock_retrieve.return_value = _stripe_sub(monthly_plan.stripe_price_id)
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
+
+        assert resp.status_code == 200
+        # The in-place swap must not touch the trial: no trial_end /
+        # trial_period_days / billing_cycle_anchor in the modify call —
+        # Stripe then keeps trial_end and only the post-trial price changes.
+        _, kwargs = mock_modify.call_args
+        assert "trial_end" not in kwargs
+        assert "trial_period_days" not in kwargs
+        assert "billing_cycle_anchor" not in kwargs
+        assert kwargs["proration_behavior"] == "create_prorations"
+        sub.refresh_from_db()
+        assert sub.status == HouseholdSubscription.Status.TRIALING
+        assert sub.plan == annual_plan
+
+    def test_criterion_4_no_checkout_session_created(
+        self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan, annual_plan
+    ):
+        _live_sub(household, monthly_plan)
+        mock_retrieve.return_value = _stripe_sub(monthly_plan.stripe_price_id)
+
+        with patch("apps.subscriptions.services.stripe.checkout.Session.create") as mock_checkout:
+            resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
+
+        assert resp.status_code == 200
+        mock_checkout.assert_not_called()
+
+    def test_accepts_stripe_price_id_instead_of_plan_id(
+        self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan, annual_plan
+    ):
+        _live_sub(household, monthly_plan)
+        mock_retrieve.return_value = _stripe_sub(monthly_plan.stripe_price_id)
+
+        resp = owner_client.post(SWITCH_URL, {"stripe_price_id": annual_plan.stripe_price_id}, format="json")
+        assert resp.status_code == 200
+        mock_modify.assert_called_once()
+
+
+@patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
+@patch("apps.subscriptions.services.stripe.Subscription.modify")
+@patch("apps.subscriptions.services.stripe.Subscription.retrieve")
+class TestSwitchGuards:
+    def test_criterion_3_already_annual_rejected_no_modify(
+        self, mock_retrieve, mock_modify, _key, owner_client, household, annual_plan
+    ):
+        _live_sub(household, annual_plan)
+        mock_retrieve.return_value = _stripe_sub(annual_plan.stripe_price_id)
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
+
+        assert resp.status_code == 400
+        assert "already on the annual plan" in resp.json()["detail"]
+        mock_modify.assert_not_called()
+
+    def test_criterion_3_monthly_target_rejected_upgrade_only(
+        self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan
+    ):
+        _live_sub(household, monthly_plan)
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(monthly_plan.id)}, format="json")
+
+        assert resp.status_code == 400
+        assert "upgrade-only" in resp.json()["detail"]
+        mock_retrieve.assert_not_called()
+        mock_modify.assert_not_called()
+
+    def test_criterion_3_canceled_subscription_cannot_switch(
+        self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan, annual_plan
+    ):
+        _live_sub(household, monthly_plan, status=HouseholdSubscription.Status.CANCELED)
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
+
+        assert resp.status_code == 400
+        mock_modify.assert_not_called()
+
+    def test_criterion_3_pending_cancel_must_resume_first(
+        self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan, annual_plan
+    ):
+        _live_sub(household, monthly_plan, cancel_at_period_end=True)
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
+
+        assert resp.status_code == 400
+        assert "Resume" in resp.json()["detail"]
+        mock_modify.assert_not_called()
+
+    def test_no_subscription_returns_400(self, mock_retrieve, mock_modify, _key, owner_client, annual_plan):
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
+        assert resp.status_code == 400
+        mock_modify.assert_not_called()
+
+    def test_inactive_target_plan_404s(self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan):
+        retired = SubscriptionPlanFactory(interval=SubscriptionPlan.Interval.YEARLY, is_active=False)
+        _live_sub(household, monthly_plan)
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(retired.id)}, format="json")
+        assert resp.status_code == 404
+        mock_modify.assert_not_called()
+
+
+class TestSwitchAuth:
+    def test_criterion_4_requires_auth(self, api_client):
+        resp = api_client.post(SWITCH_URL, {"stripe_price_id": "price_x"}, format="json")
+        assert resp.status_code == 401
+
+    def test_criterion_4_user_without_household_gets_400(self, api_client):
+        from factories import UserFactory
+
+        api_client.force_authenticate(user=UserFactory())
+        resp = api_client.post(SWITCH_URL, {"stripe_price_id": "price_x"}, format="json")
+        assert resp.status_code in {400, 404}
+
+    def test_missing_target_plan_is_a_validation_error(self, api_client, household):
+        api_client.force_authenticate(user=household.owner)
+        resp = api_client.post(SWITCH_URL, {}, format="json")
+        assert resp.status_code == 400

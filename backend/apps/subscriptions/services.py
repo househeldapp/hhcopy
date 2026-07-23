@@ -180,6 +180,72 @@ def resume_subscription(household: Household) -> HouseholdSubscription:
     return sub
 
 
+def switch_plan(household: Household, *, target_plan: SubscriptionPlan) -> HouseholdSubscription:
+    """Immediate monthly→annual price swap on the EXISTING Stripe subscription.
+
+    Never a new checkout — ``stripe.Subscription.modify`` swaps the recurring
+    item's price in place, so a second subscription can never be stacked
+    (PAYMENTS_SWEEP #1 stays intact). ``proration_behavior='create_prorations'``
+    credits the unused remainder of the current month against the annual
+    invoice — immediate switch, the decision recorded in
+    docs/sweeps/ANNUAL_PURCHASABLE_RECON.md.
+
+    A trialing subscription switches cleanly: no trial parameter is touched,
+    so Stripe keeps ``trial_end`` as-is and only the post-trial recurring
+    price changes (nothing is charged until the trial ends). Upgrade-only by
+    design: the target must be a yearly plan; annual→monthly downgrade is
+    out of scope.
+
+    The local mirror gets an optimistic ``plan`` update; the authoritative
+    state (plan FK + period dates) re-syncs on the
+    ``customer.subscription.updated`` webhook via ``_apply_subscription_state``.
+    """
+    sub = _get_or_create_subscription(household)
+    if not sub.stripe_subscription_id:
+        raise SubscriptionError("No active subscription to switch.")
+    if sub.status not in {
+        HouseholdSubscription.Status.TRIALING,
+        HouseholdSubscription.Status.ACTIVE,
+    }:
+        raise SubscriptionError("Only an active subscription can switch plans.")
+    if sub.cancel_at_period_end:
+        # A pending-cancel sub would silently un-park the user's decision if
+        # we swapped its price; make them resume (an explicit choice) first.
+        raise SubscriptionError("Resume your subscription before switching plans.")
+    if target_plan.interval != SubscriptionPlan.Interval.YEARLY:
+        raise SubscriptionError("Plan switching is upgrade-only (monthly to annual).")
+    if _stripe_key_is_placeholder():
+        raise SubscriptionError("Stripe is not configured on the server.")
+
+    stripe_sub = stripe.Subscription.retrieve(sub.stripe_subscription_id)
+    items = (stripe_sub.get("items") or {}).get("data") or []
+    if not items:
+        raise SubscriptionError("Subscription has no billable item to switch.")
+    current_item = items[0]
+    current_price_id = ((current_item.get("price") or {}).get("id")) or ""
+    # Stripe's price on the live sub is the source of truth for "already
+    # annual" — the local plan FK can be NULL on a live row (price-id churn).
+    if current_price_id == target_plan.stripe_price_id:
+        raise SubscriptionError("You're already on the annual plan.")
+
+    stripe.Subscription.modify(
+        sub.stripe_subscription_id,
+        items=[{"id": current_item.get("id"), "price": target_plan.stripe_price_id}],
+        proration_behavior="create_prorations",
+    )
+    sub.plan = target_plan
+    sub.save(update_fields=["plan"])
+    _log_event(
+        household=household,
+        type=SubscriptionEvent.Type.SUBSCRIPTION_UPDATED,
+        status=SubscriptionEvent.Status.INFO,
+        description=f"Switched to {target_plan.name} (immediate, prorated).",
+        amount_cents=0,
+        occurred_at=datetime.now(UTC),
+    )
+    return sub
+
+
 # ---------------------------------------------------------------------------
 # Webhook handling
 # ---------------------------------------------------------------------------
