@@ -100,3 +100,19 @@ class CheckoutRequestSerializer(serializers.Serializer):
         if not attrs.get("plan_id") and not attrs.get("stripe_price_id"):
             raise serializers.ValidationError("Provide either plan_id or stripe_price_id.")
         return attrs
+
+
+class SwitchPlanRequestSerializer(serializers.Serializer):
+    """Target plan for an in-place price swap (monthly→annual upgrade).
+
+    Interval/upgrade validation lives server-side in ``services.switch_plan``
+    — the client's choice is never trusted for the money decision.
+    """
+
+    plan_id = serializers.UUIDField(required=False)
+    stripe_price_id = serializers.CharField(required=False)
+
+    def validate(self, attrs):
+        if not attrs.get("plan_id") and not attrs.get("stripe_price_id"):
+            raise serializers.ValidationError("Provide either plan_id or stripe_price_id.")
+        return attrs

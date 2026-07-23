@@ -19,6 +19,7 @@ from .serializers import (
     HouseholdSubscriptionSerializer,
     SubscriptionEventSerializer,
     SubscriptionPlanSerializer,
+    SwitchPlanRequestSerializer,
 )
 from .services import (
     SubscriptionError,
@@ -26,6 +27,7 @@ from .services import (
     create_checkout_session,
     handle_webhook_event,
     resume_subscription,
+    switch_plan,
 )
 
 logger = logging.getLogger(__name__)
@@ -194,6 +196,39 @@ class ResumeSubscriptionView(APIView):
         try:
             household = _household_for(request)
             sub = resume_subscription(household)
+        except SubscriptionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(HouseholdSubscriptionSerializer(sub).data)
+
+
+class SwitchPlanView(APIView):
+    """In-place monthly→annual upgrade on the existing Stripe subscription.
+
+    Same auth discipline as cancel/resume (authenticated account holder,
+    household-scoped via _household_for). Never creates a checkout session —
+    services.switch_plan modifies the live subscription, so the
+    PAYMENTS_SWEEP #1 no-stacking invariant holds by construction.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        serializer = SwitchPlanRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        try:
+            household = _household_for(request)
+        except SubscriptionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        if data.get("plan_id"):
+            plan = get_object_or_404(SubscriptionPlan, pk=data["plan_id"], is_active=True)
+        else:
+            plan = get_object_or_404(SubscriptionPlan, stripe_price_id=data["stripe_price_id"], is_active=True)
+
+        try:
+            sub = switch_plan(household, target_plan=plan)
         except SubscriptionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(HouseholdSubscriptionSerializer(sub).data)

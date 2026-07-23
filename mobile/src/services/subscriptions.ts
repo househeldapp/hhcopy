@@ -180,6 +180,16 @@ export async function resumeSubscription(): Promise<ApiSubscriptionDetail> {
   return mapSubscription(resp.data);
 }
 
+// In-place monthly→annual upgrade on the EXISTING Stripe subscription
+// (never a new checkout — the backend modifies the live sub with an
+// immediate, prorated price swap; upgrade-only is enforced server-side).
+export async function switchPlan(opts: { planId: string }): Promise<ApiSubscriptionDetail> {
+  const resp = await api.post<ApiSubscription>('/subscriptions/switch-plan/', {
+    plan_id: opts.planId,
+  });
+  return mapSubscription(resp.data);
+}
+
 export async function listTransactions(): Promise<ApiTransactionDetail[]> {
   const resp = await api.get<ApiTransaction[]>('/subscriptions/transactions/');
   return resp.data.map(mapTransaction);
