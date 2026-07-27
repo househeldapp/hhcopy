@@ -89,3 +89,37 @@ class Notification(models.Model):
                 name="uniq_profile_dedupe_key_nonempty",
             ),
         ]
+
+
+class PushTicket(models.Model):
+    """Expo push ticket persisted at send time so receipts can be polled later.
+
+    Expo acknowledges a publish with a ticket id; the actual APNs/FCM outcome
+    only exists in the RECEIPT fetched later (retained by Expo ~24h). Tickets
+    were previously discarded at send, so any downstream delivery failure
+    (revoked APNs key, dead token) was permanently invisible. Rows here are
+    working state for `poll_push_receipts`, not history — resolved rows are
+    pruned after a few days.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        OK = "ok", "OK"
+        ERROR = "error", "Error"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # Expo's receipt id for this message (unique per publish; the getReceipts key).
+    ticket_id = models.CharField(max_length=64, unique=True)
+    # Token STRING, not a DeviceToken FK: deactivation on DeviceNotRegistered
+    # must hit every row bound to the physical device, however many profiles
+    # share it (household-scoped bindings, PUSH_BINDING_TARGETING_RECON).
+    token = models.TextField()
+    notification = models.ForeignKey(Notification, on_delete=models.CASCADE, related_name="push_tickets")
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.PENDING)
+    error_code = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    checked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "push_tickets"
+        indexes = [models.Index(fields=["status", "created_at"])]
