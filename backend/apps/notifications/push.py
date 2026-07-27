@@ -22,6 +22,8 @@ from exponent_server_sdk import (
     PushTicket,
 )
 
+from apps.users.models import Profile
+
 from .models import DeviceToken, Notification
 from .models import PushTicket as PushTicketRecord
 
@@ -31,6 +33,49 @@ logger = logging.getLogger(__name__)
 # Web tokens never go through Expo push — Expo's service only delivers to
 # iOS/Android. Browsers use the in-app polling pipeline.
 _PUSH_PLATFORMS = (DeviceToken.Platform.IOS, DeviceToken.Platform.ANDROID)
+
+# Types the adult-only gate can apply to — the cheap pre-check before any
+# role/binding queries run (Class-K types never reach the classifier's
+# profile access).
+_ADULT_ONLY_CANDIDATE_TYPES = (
+    Notification.Type.TRIAL_ENDING,
+    Notification.Type.CUSTOM_ALERT,
+)
+
+
+def _is_adult_only(notification: Notification) -> bool:
+    """AUTOMATED adult-only content must not banner on a kid-bound device.
+
+    Gated: TRIAL_ENDING (billing) and automated (non-composer) admin-to-admin
+    CUSTOM_ALERT system messages. Admin-COMPOSED sends (data.admin_composed)
+    are NEVER gated — the composer's chosen recipient IS the target, and a
+    parent composing a message to their kid must reach the kid's device
+    (that's the feature). Enforcement is server-side token selection only:
+    the client cannot gate background banners (recon §0).
+    """
+    if notification.type == Notification.Type.TRIAL_ENDING:
+        return True
+    if notification.type == Notification.Type.CUSTOM_ALERT:
+        if (notification.data or {}).get("admin_composed"):
+            return False
+        # Automated CUSTOM_ALERT: adult-only iff aimed at an admin. The
+        # profile FK is passed as an instance by every creator (notify()),
+        # so this doesn't re-query in practice.
+        return notification.profile.is_admin
+    return False
+
+
+def _kid_bound_tokens(token_strings: set[str]) -> set[str]:
+    """The subset of `token_strings` holding any active non-admin binding."""
+    if not token_strings:
+        return set()
+    return set(
+        DeviceToken.objects.filter(
+            token__in=token_strings,
+            is_active=True,
+            profile__role=Profile.Role.MEMBER,
+        ).values_list("token", flat=True)
+    )
 
 
 def _persist_tickets(
@@ -87,6 +132,9 @@ def send_expo_push(notification: Notification) -> bool:
             platform__in=_PUSH_PLATFORMS,
         ).values("id", "token")
     ]
+    if tokens and _is_adult_only(notification):
+        kid_bound = _kid_bound_tokens({row["token"] for row in tokens})
+        tokens = [row for row in tokens if row["token"] not in kid_bound]
     if not tokens:
         return True
 
@@ -131,7 +179,9 @@ def send_expo_push(notification: Notification) -> bool:
         try:
             ticket.validate_response()
         except DeviceNotRegisteredError:
-            DeviceToken.objects.filter(id=row["id"]).update(is_active=False)
+            # By token STRING: a dead device is dead for every profile bound
+            # to it (multi-binding), not just the row that surfaced the error.
+            DeviceToken.objects.filter(token=row["token"], is_active=True).update(is_active=False)
         except Exception as exc:
             # Per-ticket errors (MessageTooBig, rate-limit, generic). Log
             # the offender but don't deactivate — the next attempt may
@@ -169,6 +219,13 @@ def send_expo_push_bulk(notifications: list[Notification]) -> bool:
         row = dict(db_row)
         tokens_by_profile.setdefault(row["profile_id"], []).append(row)
 
+    # Adult-only gating (one query, only when a gated type is present):
+    # which of the fetched tokens carry any active kid binding.
+    gate_by_id = {n.id: n.type in _ADULT_ONLY_CANDIDATE_TYPES and _is_adult_only(n) for n in notifications}
+    kid_bound: set[str] = set()
+    if any(gate_by_id.values()):
+        kid_bound = _kid_bound_tokens({row["token"] for rows in tokens_by_profile.values() for row in rows})
+
     messages: list[PushMessage] = []
     # (notification, token-row) per message — the walk below needs the row for
     # deactivation, ticket persistence needs the notification too.
@@ -177,6 +234,8 @@ def send_expo_push_bulk(notifications: list[Notification]) -> bool:
         payload = {"notification_id": str(notification.id), **(notification.data or {})}
         for tok in tokens_by_profile.get(notification.profile_id, []):
             token = tok["token"]
+            if gate_by_id[notification.id] and token in kid_bound:
+                continue
             if not PushClient.is_exponent_push_token(token):
                 DeviceToken.objects.filter(id=tok["id"]).update(is_active=False)
                 continue
@@ -205,7 +264,8 @@ def send_expo_push_bulk(notifications: list[Notification]) -> bool:
         try:
             ticket.validate_response()
         except DeviceNotRegisteredError:
-            DeviceToken.objects.filter(id=tok["id"]).update(is_active=False)
+            # By token STRING — same multi-binding rule as the single path.
+            DeviceToken.objects.filter(token=tok["token"], is_active=True).update(is_active=False)
         except Exception as exc:
             sentry_sdk.capture_exception(exc)
     _persist_tickets(valid_pairs, tickets)
