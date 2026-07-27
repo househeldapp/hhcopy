@@ -8,7 +8,13 @@ interface PlanCardProps {
   plan: SubscriptionPlan;
   billingCycle: BillingCycle;
   isSelected: boolean;
-  onSelect: () => void;
+  // Omitted = "manage" context (subscription screen): the card is
+  // informational, not a choice — no press affordance is announced.
+  onSelect?: () => void;
+  // Manage context: marks the plan the household is currently on. Rendered
+  // as its own row so it can coexist with the BEST VALUE badge (an annual
+  // subscriber's current plan IS the recommended one).
+  currentPlan?: boolean;
 }
 
 export const PlanCard: React.FC<PlanCardProps> = ({
@@ -16,6 +22,7 @@ export const PlanCard: React.FC<PlanCardProps> = ({
   billingCycle: _billingCycle,
   isSelected,
   onSelect,
+  currentPlan = false,
 }) => {
   const isAnnual = plan.yearlyPrice > 0 && plan.monthlyPrice === 0;
   const price = isAnnual ? plan.yearlyPrice : plan.monthlyPrice;
@@ -23,10 +30,21 @@ export const PlanCard: React.FC<PlanCardProps> = ({
   const perMonthLabel = isAnnual ? `$${(plan.yearlyPrice / 12).toFixed(2)}/mo` : null;
 
   return (
-    <Pressable style={[styles.card, isSelected && styles.cardSelected]} onPress={onSelect}>
+    <Pressable
+      style={[styles.card, (isSelected || currentPlan) && styles.cardSelected]}
+      onPress={onSelect}
+      disabled={!onSelect}
+      accessibilityRole={onSelect ? 'button' : undefined}
+    >
       {plan.isRecommended && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>BEST VALUE</Text>
+        </View>
+      )}
+      {currentPlan && (
+        <View style={styles.currentRow}>
+          <Ionicons name="checkmark-circle" size={16} color={Colors.success} />
+          <Text style={styles.currentText}>Current plan</Text>
         </View>
       )}
       <Text style={styles.name}>{plan.name}</Text>
@@ -72,6 +90,17 @@ const styles = StyleSheet.create({
   badgeText: {
     ...Typography.caption,
     color: Colors.white,
+    fontFamily: Typography.fontFamily.bold,
+  },
+  currentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xxs,
+    marginBottom: Spacing.xs,
+  },
+  currentText: {
+    ...Typography.caption,
+    color: Colors.success,
     fontFamily: Typography.fontFamily.bold,
   },
   name: {
