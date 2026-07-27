@@ -23,6 +23,7 @@ from exponent_server_sdk import (
 )
 
 from .models import DeviceToken, Notification
+from .models import PushTicket as PushTicketRecord
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,34 @@ logger = logging.getLogger(__name__)
 # Web tokens never go through Expo push — Expo's service only delivers to
 # iOS/Android. Browsers use the in-app polling pipeline.
 _PUSH_PLATFORMS = (DeviceToken.Platform.IOS, DeviceToken.Platform.ANDROID)
+
+
+def _persist_tickets(
+    pairs: list[tuple[Notification, dict[str, Any]]],
+    tickets: list[PushTicket],
+) -> None:
+    """Persist Expo ticket ids so `poll_push_receipts` can fetch the receipts.
+
+    Best-effort: ticket persistence must never fail (or slow-fail) the send —
+    push is already best-effort, and observability can't be allowed to break
+    the thing it observes. `ignore_conflicts` keeps a retried fan-out from
+    tripping the unique ticket_id.
+    """
+    rows = [
+        PushTicketRecord(
+            ticket_id=ticket.id,
+            token=pair[1]["token"],
+            notification=pair[0],
+        )
+        for pair, ticket in zip(pairs, tickets, strict=False)
+        if ticket.id
+    ]
+    if not rows:
+        return
+    try:
+        PushTicketRecord.objects.bulk_create(rows, ignore_conflicts=True)
+    except Exception as exc:
+        sentry_sdk.capture_exception(exc)
 
 
 def send_expo_push(notification: Notification) -> bool:
@@ -108,6 +137,7 @@ def send_expo_push(notification: Notification) -> bool:
             # the offender but don't deactivate — the next attempt may
             # succeed once the upstream issue clears.
             sentry_sdk.capture_exception(exc)
+    _persist_tickets([(notification, row) for row in valid_tokens], tickets)
     return True
 
 
@@ -140,7 +170,9 @@ def send_expo_push_bulk(notifications: list[Notification]) -> bool:
         tokens_by_profile.setdefault(row["profile_id"], []).append(row)
 
     messages: list[PushMessage] = []
-    valid_tokens: list[dict[str, Any]] = []
+    # (notification, token-row) per message — the walk below needs the row for
+    # deactivation, ticket persistence needs the notification too.
+    valid_pairs: list[tuple[Notification, dict[str, Any]]] = []
     for notification in notifications:
         payload = {"notification_id": str(notification.id), **(notification.data or {})}
         for tok in tokens_by_profile.get(notification.profile_id, []):
@@ -158,7 +190,7 @@ def send_expo_push_bulk(notifications: list[Notification]) -> bool:
                     priority="high",
                 )
             )
-            valid_tokens.append(tok)
+            valid_pairs.append((notification, tok))
 
     if not messages:
         return True
@@ -169,11 +201,12 @@ def send_expo_push_bulk(notifications: list[Notification]) -> bool:
         sentry_sdk.capture_exception(exc)
         return False
 
-    for tok, ticket in zip(valid_tokens, tickets, strict=False):
+    for (_notif, tok), ticket in zip(valid_pairs, tickets, strict=False):
         try:
             ticket.validate_response()
         except DeviceNotRegisteredError:
             DeviceToken.objects.filter(id=tok["id"]).update(is_active=False)
         except Exception as exc:
             sentry_sdk.capture_exception(exc)
+    _persist_tickets(valid_pairs, tickets)
     return True
