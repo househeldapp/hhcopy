@@ -34,10 +34,31 @@ describe('PointStepper — always-mounted editors (Done-bar structural fix)', ()
       expect(input.props.autoFocus).toBeUndefined();
       expect(input.props.inputAccessoryViewID).toBeTruthy();
     }
-    // Both editors of the same field share ONE accessory (same value, two
-    // representations) — and it's rendered.
-    expect(points.props.inputAccessoryViewID).toBe(dollars.props.inputAccessoryViewID);
-    expect(screen.getByLabelText('Dismiss keyboard')).toBeTruthy();
+    // The editors must NOT share an accessory id. Both are mounted at once,
+    // and on Fabric one InputAccessoryView resolves to exactly one TextInput
+    // — the first depth-first match for its nativeID — and never re-resolves.
+    // Sharing one id gave the points input the bar and left the dollar input
+    // with none (the half-fix #571 shipped; device-confirmed). Two ids, two
+    // accessories.
+    expect(points.props.inputAccessoryViewID).not.toBe(dollars.props.inputAccessoryViewID);
+    expect(screen.getAllByLabelText('Dismiss keyboard')).toHaveLength(2);
+  });
+
+  it('gives two steppers on one screen four distinct accessory ids', () => {
+    render(
+      <>
+        <PointStepper value={10} onChange={jest.fn()} showConversion />
+        <PointStepper value={20} onChange={jest.fn()} showConversion />
+      </>
+    );
+    expect(screen.getAllByLabelText('Dismiss keyboard')).toHaveLength(4);
+    const inputIds = [
+      screen.getByDisplayValue('10'),
+      screen.getByDisplayValue('1.00'),
+      screen.getByDisplayValue('20'),
+      screen.getByDisplayValue('2.00'),
+    ].map(n => n.props.inputAccessoryViewID);
+    expect(new Set(inputIds).size).toBe(4);
   });
 
   it('keeps both inputs mounted across the points↔dollars focus switch', () => {

@@ -14,8 +14,11 @@
  *                current-plan marker) and their existing actions unchanged
  *   criterion 5: no hardcoded prices — a changed plan payload changes the
  *                rendered price
+ *   criterion 6: the marker tracks the LIVE subscription state, not
+ *                billingCycle alone — cancelling (terminal or pending)
+ *                clears it, resuming restores it, switch gating unchanged
  */
-import { render, screen } from '@testing-library/react-native';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
@@ -168,14 +171,61 @@ describe('criterion 3 — comparison always visible, switch stays Path-B-gated',
   });
 });
 
+describe('criterion 6 — the current marker tracks the live subscription state', () => {
+  it('pending-cancel clears the current-plan marker', async () => {
+    primeLoad(apiSub('active', { cancelAtPeriodEnd: true }));
+    render(<SubscriptionScreen />);
+
+    await screen.findByText('Plans');
+    // Keyed on billingCycle ALONE, the marker survived a cancel — the blue
+    // highlight sat on a plan the household is leaving (device-confirmed).
+    expect(screen.queryByText('Current plan')).toBeNull();
+  });
+
+  it('cancelling clears the marker and resuming restores it', async () => {
+    primeLoad(apiSub('active'));
+    mockedService.cancelSubscription.mockResolvedValue(
+      apiSub('active', { cancelAtPeriodEnd: true })
+    );
+    mockedService.resumeSubscription.mockResolvedValue(apiSub('active'));
+    render(<SubscriptionScreen />);
+
+    await screen.findByText('Plans');
+    expect(screen.getAllByText('Current plan')).toHaveLength(1);
+
+    // Cancel → confirm ("Cancel" is the dialog's confirm label).
+    fireEvent.press(screen.getByText('Cancel Subscription'));
+    fireEvent.press(screen.getByText('Cancel'));
+    await waitFor(() => expect(mockedService.cancelSubscription).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText('Current plan')).toBeNull());
+
+    // Resume → the marker comes back on the same plan.
+    fireEvent.press(screen.getByText('Resume Subscription'));
+    await waitFor(() => expect(mockedService.resumeSubscription).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getAllByText('Current plan')).toHaveLength(1));
+  });
+
+  it('switch gating is unchanged by the marker fix', async () => {
+    // Monthly + live + no pending cancel is still the one state that offers
+    // the Path B switch (#550) — and it is exactly the marked state.
+    primeLoad(apiSub('active'));
+    render(<SubscriptionScreen />);
+
+    await screen.findByText('Plans');
+    expect(screen.getAllByText('Current plan')).toHaveLength(1);
+    expect(screen.getByText('Switch to Annual')).toBeTruthy();
+  });
+});
+
 describe('criterion 4 — no-subscription states', () => {
-  it('cancelled: comparison shown, current marker still shown, Resubscribe unchanged', async () => {
+  it('cancelled: comparison shown, NO current marker, Resubscribe unchanged', async () => {
     primeLoad(apiSub('canceled'));
     render(<SubscriptionScreen />);
 
     await screen.findByText('Plans');
-    // Cancelled keeps access until period end — their plan is still current.
-    expect(screen.getAllByText('Current plan')).toHaveLength(1);
+    // A cancelled sub keeps its billingCycle, so the marker used to stick to
+    // a plan the household is no longer on. Terminal cancelled = not current.
+    expect(screen.queryByText('Current plan')).toBeNull();
     expect(screen.getByText('Resubscribe')).toBeTruthy();
     expect(screen.queryByText('Switch to Annual')).toBeNull();
   });

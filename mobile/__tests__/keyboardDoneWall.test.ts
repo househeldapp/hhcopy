@@ -26,10 +26,16 @@ const SCAN_DIRS = ['app', 'src'];
 
 // The one door for raw RN TextInput, plus the two sanctioned
 // per-instance-accessory owners that predate it (QA-5 #267 prod mileage).
+// Each raw input in these files carries its OWN co-mounted accessory: on
+// Fabric one InputAccessoryView binds to exactly one TextInput, so a shared
+// nativeID leaves the later inputs bar-less. Mirrors .eslintrc.js — keep the
+// two lists in step. RecurrenceConfig came OFF this list when its interval
+// editor moved into RecurrenceIntervalRow (which owns the input/accessory
+// pair); the wall now guards RecurrenceConfig again.
 const RAW_TEXTINPUT_ALLOWLIST = [
   'src/components/ui/TextInput.tsx',
   'src/components/ui/PointStepper.tsx',
-  'src/components/chores/RecurrenceConfig.tsx',
+  'src/components/chores/RecurrenceIntervalRow.tsx',
 ];
 
 // insets.bottom used for a floating FAB offset, not a footer reservation.

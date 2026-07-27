@@ -323,7 +323,14 @@ export default function SubscriptionScreen() {
             where they already live — Switch to Annual in the status card
             (Path B gating, #550) and Subscribe/Resubscribe for non-live
             states. Current plan keyed on billingCycle, not plan identity —
-            the sub's plan FK can be NULL after price-id churn. */}
+            the sub's plan FK can be NULL after price-id churn — AND on the
+            live subscription state, never on billingCycle alone: a cancelled
+            sub keeps its billingCycle, so the old check left "Current plan" +
+            the blue highlight sitting on a plan the household is no longer
+            on. isAlreadySubscribed() excludes cancelled/expired/none;
+            !cancelPending excludes a scheduled cancel. Resume clears
+            cancelAtPeriodEnd, which restores the marker on the next render —
+            no separate resume path needed. */}
         {plans.length > 0 && (
           <View style={styles.plansSection}>
             <Text variant="h3" style={styles.plansHeading}>
@@ -333,6 +340,8 @@ export default function SubscriptionScreen() {
               const cardIsAnnual = p.yearlyPrice > 0 && p.monthlyPrice === 0;
               const isCurrent =
                 subscription !== null &&
+                isAlreadySubscribed(status) &&
+                !cancelPending &&
                 (cardIsAnnual
                   ? subscription.billingCycle === 'yearly'
                   : subscription.billingCycle === 'monthly');
