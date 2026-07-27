@@ -1,9 +1,10 @@
-import React, { useState, useId } from 'react';
-import { View, Pressable, TextInput as RNTextInput, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { View, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, BorderRadius } from '../../constants';
 import { DateWheelPicker } from '../ui/DateWheelPicker';
-import { Text, SegmentedToggle, KeyboardDoneAccessory } from '../ui';
+import { Text, SegmentedToggle } from '../ui';
+import { RecurrenceIntervalRow } from './RecurrenceIntervalRow';
 import type { MonthlyRule } from '../../types';
 
 interface RecurrenceConfigProps {
@@ -107,10 +108,11 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
   // configured" and silently committed a phantom rule on Add.
   const [ruleOrdinal, setRuleOrdinal] = useState(0);
   const [ruleDayOfWeek, setRuleDayOfWeek] = useState(-1);
-  // Shared Done accessory for the number-pad interval inputs (no native
-  // return key on iOS number pads). Per-instance id; declared before the
-  // early return below to satisfy the Rules of Hooks.
-  const accessoryId = useId();
+  // The interval editor's Done accessory used to live here, hoisted above the
+  // three mutually-exclusive frequency branches on one shared id. That bound
+  // it to whichever branch was showing at screen mount and never re-bound on
+  // a frequency switch. It now lives inside <RecurrenceIntervalRow>, mounted
+  // and unmounted with the input it belongs to — see that file's header.
 
   // δ-3 #11: render even for on_request schedule. Bryson asked for the
   // schedule section to be visible across both chore types so the start
@@ -211,83 +213,21 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
 
         {!neverRecur && recurrencePattern === 'daily' && (
           <View style={styles.section}>
-            <Text variant="bodySmall" color={Colors.textSecondary}>
-              Repeat every
-            </Text>
-            <View style={styles.intervalRow}>
-              <Pressable
-                onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
-                style={styles.stepperButton}
-                accessibilityRole="button"
-                accessibilityLabel="Decrease interval"
-              >
-                <Ionicons name="remove" size={20} color={Colors.primary} />
-              </Pressable>
-              <RNTextInput
-                style={styles.intervalInput}
-                value={String(recurrenceInterval)}
-                onChangeText={(t: string) => {
-                  const n = parseInt(t, 10);
-                  if (!isNaN(n) && n > 0) onChangeInterval(n);
-                }}
-                keyboardType="number-pad"
-                returnKeyType="done"
-                inputAccessoryViewID={accessoryId}
-                selectTextOnFocus
-              />
-              <Pressable
-                onPress={() => onChangeInterval(recurrenceInterval + 1)}
-                style={styles.stepperButton}
-                accessibilityRole="button"
-                accessibilityLabel="Increase interval"
-              >
-                <Ionicons name="add" size={20} color={Colors.primary} />
-              </Pressable>
-              <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
-                {recurrenceInterval === 1 ? 'day' : 'days'}
-              </Text>
-            </View>
+            <RecurrenceIntervalRow
+              value={recurrenceInterval}
+              onChange={onChangeInterval}
+              unit="day"
+            />
           </View>
         )}
 
         {!neverRecur && recurrencePattern === 'weekly' && (
           <View style={styles.section}>
-            <Text variant="bodySmall" color={Colors.textSecondary}>
-              Repeat every
-            </Text>
-            <View style={styles.intervalRow}>
-              <Pressable
-                onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
-                style={styles.stepperButton}
-                accessibilityRole="button"
-                accessibilityLabel="Decrease interval"
-              >
-                <Ionicons name="remove" size={20} color={Colors.primary} />
-              </Pressable>
-              <RNTextInput
-                style={styles.intervalInput}
-                value={String(recurrenceInterval)}
-                onChangeText={(t: string) => {
-                  const n = parseInt(t, 10);
-                  if (!isNaN(n) && n > 0) onChangeInterval(n);
-                }}
-                keyboardType="number-pad"
-                returnKeyType="done"
-                inputAccessoryViewID={accessoryId}
-                selectTextOnFocus
-              />
-              <Pressable
-                onPress={() => onChangeInterval(recurrenceInterval + 1)}
-                style={styles.stepperButton}
-                accessibilityRole="button"
-                accessibilityLabel="Increase interval"
-              >
-                <Ionicons name="add" size={20} color={Colors.primary} />
-              </Pressable>
-              <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
-                {recurrenceInterval === 1 ? 'week' : 'weeks'}
-              </Text>
-            </View>
+            <RecurrenceIntervalRow
+              value={recurrenceInterval}
+              onChange={onChangeInterval}
+              unit="week"
+            />
 
             <Text variant="bodySmall" color={Colors.textSecondary} style={styles.labelMarginTop}>
               On days
@@ -318,42 +258,11 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
 
         {!neverRecur && recurrencePattern === 'monthly' && (
           <View style={styles.section}>
-            <Text variant="bodySmall" color={Colors.textSecondary}>
-              Repeat every
-            </Text>
-            <View style={styles.intervalRow}>
-              <Pressable
-                onPress={() => onChangeInterval(Math.max(1, recurrenceInterval - 1))}
-                style={styles.stepperButton}
-                accessibilityRole="button"
-                accessibilityLabel="Decrease interval"
-              >
-                <Ionicons name="remove" size={20} color={Colors.primary} />
-              </Pressable>
-              <RNTextInput
-                style={styles.intervalInput}
-                value={String(recurrenceInterval)}
-                onChangeText={(t: string) => {
-                  const n = parseInt(t, 10);
-                  if (!isNaN(n) && n > 0) onChangeInterval(n);
-                }}
-                keyboardType="number-pad"
-                returnKeyType="done"
-                inputAccessoryViewID={accessoryId}
-                selectTextOnFocus
-              />
-              <Pressable
-                onPress={() => onChangeInterval(recurrenceInterval + 1)}
-                style={styles.stepperButton}
-                accessibilityRole="button"
-                accessibilityLabel="Increase interval"
-              >
-                <Ionicons name="add" size={20} color={Colors.primary} />
-              </Pressable>
-              <Text variant="body" color={Colors.textSecondary} style={styles.intervalSuffix}>
-                {recurrenceInterval === 1 ? 'month' : 'months'}
-              </Text>
-            </View>
+            <RecurrenceIntervalRow
+              value={recurrenceInterval}
+              onChange={onChangeInterval}
+              unit="month"
+            />
 
             <Text variant="bodySmall" color={Colors.textSecondary} style={styles.labelMarginTop}>
               Days of Month
@@ -517,7 +426,6 @@ export const RecurrenceConfig: React.FC<RecurrenceConfigProps> = ({
           />
         </View>
       </View>
-      <KeyboardDoneAccessory nativeID={accessoryId} />
     </>
   );
 };
@@ -531,36 +439,6 @@ const styles = StyleSheet.create({
   },
   labelMarginTop: {
     marginTop: Spacing.sm,
-  },
-  intervalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  stepperButton: {
-    width: 44,
-    height: 44,
-    borderRadius: BorderRadius.sm,
-    backgroundColor: Colors.surfaceSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // Numeric interval editor — numeric-pad-only, carve-out from TextInput primitive
-  // (the primitive is form-oriented with labels/errors; overkill for a stepper).
-  intervalInput: {
-    width: 56,
-    height: 44,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.sm,
-    textAlign: 'center',
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: 'Nunito_400Regular',
-    color: Colors.textPrimary,
-  },
-  intervalSuffix: {
-    marginLeft: 4,
   },
   infoText: {
     fontStyle: 'italic',

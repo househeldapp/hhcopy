@@ -23,10 +23,22 @@ export function PointStepper({
 }: PointStepperProps) {
   const [editing, setEditing] = useState<'points' | 'dollars' | null>(null);
   const [editText, setEditText] = useState('');
-  // Per-instance accessory id so multiple steppers on one screen don't
-  // collide on a shared nativeID. number-pad/decimal-pad have no native
-  // return key → this Done bar is the only keypad-dismiss affordance (iOS).
-  const accessoryId = useId();
+  // ONE ACCESSORY PER INPUT — never a shared nativeID across two inputs that
+  // are mounted at the same time. On Fabric the accessory finds the input,
+  // not the reverse: RCTInputAccessoryComponentView.didMoveToWindow runs
+  // RCTFindTextInputWithNativeId(window, nativeID), which returns the FIRST
+  // depth-first match and assigns _contentView to that one input only
+  // (_textInput is a single weak ref, and the lookup never re-runs). With one
+  // shared id the points input won that race by tree order and the dollar
+  // input got no bar at all — the exact half-fix #571 shipped. Two ids off
+  // one useId() base: still per-instance (several steppers on one screen
+  // can't collide) and now also per-input. Mirrors the app-wide TextInput
+  // wrapper, which mints one accessory per instance for the same reason
+  // (facebook/react-native#47865). number-pad/decimal-pad have no native
+  // return key → these Done bars are the only keypad-dismiss affordance (iOS).
+  const accessoryBaseId = useId();
+  const pointsAccessoryId = `${accessoryBaseId}-points`;
+  const dollarsAccessoryId = `${accessoryBaseId}-dollars`;
 
   const clamp = useCallback((v: number) => Math.min(max, Math.max(min, Math.round(v))), [min, max]);
 
@@ -42,14 +54,16 @@ export function PointStepper({
 
   // Both editors are PERMANENTLY mounted (styled as plain text while idle,
   // edit border on focus) — never conditionally mounted on tap. The
-  // inputAccessoryViewID→nativeID link is a ONE-SHOT native lookup at the
-  // input's mount, never re-resolved at focus; an input born mid-interaction
-  // (the old Pressable→TextInput swap) loses that lookup permanently on
-  // Fabric and its Done bar never appears, regardless of focus timing
+  // inputAccessoryViewID→nativeID link is a ONE-SHOT native lookup performed
+  // by the ACCESSORY at its own mount (didMoveToWindow), never re-resolved at
+  // focus and never re-run afterwards. An input born mid-interaction (the old
+  // Pressable→TextInput swap) misses that lookup permanently on Fabric and
+  // its Done bar never appears, regardless of focus timing
   // (POINTSTEPPER_DONE_BAR_SEQUEL_RECON — #563's deferred focus couldn't
   // fix it). Mounted with the screen, the link resolves exactly like every
   // other working input in the app. Do NOT reintroduce a conditional mount
-  // or any focus-delay scheme here.
+  // or any focus-delay scheme here — and keep each input on its own
+  // accessory id (see accessoryBaseId above).
   const startEditPoints = useCallback(() => {
     setEditing('points');
     setEditText(String(value));
@@ -95,7 +109,7 @@ export function PointStepper({
               onChangeText={setEditText}
               keyboardType="number-pad"
               returnKeyType="done"
-              inputAccessoryViewID={accessoryId}
+              inputAccessoryViewID={pointsAccessoryId}
               selectTextOnFocus
               onFocus={startEditPoints}
               onBlur={handleSubmitEdit}
@@ -115,7 +129,7 @@ export function PointStepper({
                   onChangeText={setEditText}
                   keyboardType="decimal-pad"
                   returnKeyType="done"
-                  inputAccessoryViewID={accessoryId}
+                  inputAccessoryViewID={dollarsAccessoryId}
                   selectTextOnFocus
                   onFocus={startEditDollars}
                   onBlur={handleSubmitEdit}
@@ -139,7 +153,12 @@ export function PointStepper({
           </Pressable>
         </View>
       </View>
-      <KeyboardDoneAccessory nativeID={accessoryId} />
+      {/* Both accessories render AFTER the container: the accessory resolves
+          its input at ITS OWN mount, so the inputs must already be in the
+          tree. The dollar accessory is gated on the same showConversion as
+          its input so the pair always co-mounts. */}
+      <KeyboardDoneAccessory nativeID={pointsAccessoryId} />
+      {showConversion && <KeyboardDoneAccessory nativeID={dollarsAccessoryId} />}
     </>
   );
 }

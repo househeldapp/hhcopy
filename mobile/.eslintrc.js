@@ -76,13 +76,17 @@ module.exports = {
     },
     {
       // The one door for raw RN TextInput: the shared wrapper itself, plus
-      // the two sanctioned per-instance-accessory owners that predate it
-      // (QA-5 #267 prod mileage; their editors share one accessory per
-      // component instance by design — do not convert).
+      // the two sanctioned numeric-stepper owners that predate it (QA-5
+      // #267 prod mileage). Each raw input in these files must carry its
+      // OWN co-mounted accessory — one InputAccessoryView binds to exactly
+      // one TextInput on Fabric, so a shared nativeID silently leaves the
+      // later inputs with no Done bar. RecurrenceConfig is deliberately NOT
+      // on this list any more: its interval editor now lives in
+      // RecurrenceIntervalRow, which owns the input/accessory pair.
       files: [
         'src/components/ui/TextInput.tsx',
         'src/components/ui/PointStepper.tsx',
-        'src/components/chores/RecurrenceConfig.tsx',
+        'src/components/chores/RecurrenceIntervalRow.tsx',
       ],
       rules: {
         'no-restricted-imports': [
