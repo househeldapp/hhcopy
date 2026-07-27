@@ -3,7 +3,6 @@ from __future__ import annotations
 import uuid
 
 from django.db import models
-from django.db.models import Q
 
 
 class DeviceToken(models.Model):
@@ -26,14 +25,13 @@ class DeviceToken(models.Model):
         db_table = "device_tokens"
         constraints = [
             models.UniqueConstraint(fields=["profile", "token"], name="unique_profile_token"),
-            # A token belongs to one device → at most one ACTIVE binding per
-            # token string across all households. Partial (active-only) so
-            # retired bindings can coexist as history (SECURITY_SWEEP #1).
-            models.UniqueConstraint(
-                fields=["token"],
-                condition=Q(is_active=True),
-                name="unique_active_token",
-            ),
+            # Household-scoped multi-binding (PUSH_BINDING_TARGETING_RECON §1):
+            # a shared device may hold an ACTIVE binding per household profile,
+            # so every family member who uses it stays push-reachable. The old
+            # one-active-row-per-token constraint is gone; cross-household
+            # exclusivity (SECURITY_SWEEP #1 — a handed-down device must not
+            # leak the prior family's pushes) is enforced in the registration
+            # transaction (views.DeviceTokenViewSet.create), not the schema.
         ]
 
 

@@ -133,12 +133,15 @@ class DeviceTokenViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             # An Expo push token is device/install-scoped and can be reused
             # across households (resold/handed-down device, or a second account
-            # on the same phone). Retire every OTHER profile's active binding of
-            # this token first, so it maps only to the registering profile and a
-            # prior household stops receiving this device's pushes. Must precede
-            # the upsert — the partial-unique constraint allows only one active
-            # row per token (SECURITY_SWEEP #1).
-            DeviceToken.objects.filter(token=token_str, is_active=True).exclude(profile=profile).update(is_active=False)
+            # on the same phone). Retire only CROSS-household bindings: a prior
+            # household stops receiving this device's pushes (SECURITY_SWEEP #1,
+            # now enforced here rather than by a DB constraint), while profiles
+            # in the registering household ACCUMULATE bindings — every family
+            # member who uses the device stays push-reachable, which is what
+            # lets Send Notification reach a recipient who wasn't last-active.
+            DeviceToken.objects.filter(token=token_str, is_active=True).exclude(
+                profile__household=profile.household
+            ).update(is_active=False)
             token, _ = DeviceToken.objects.update_or_create(
                 profile=profile,
                 token=token_str,
