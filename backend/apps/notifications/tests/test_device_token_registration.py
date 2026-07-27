@@ -5,8 +5,11 @@ families (resold / handed-down device, or a second account on the same phone).
 The `(profile, token)` uniqueness alone let a token stay active for two profiles
 in two households at once, so Household A's pushes — child names, chore detail,
 allowance — fanned out to Household B's device. These tests pin the closure:
-registering a token retires every other profile's active binding of that token,
-and the DB enforces at most one active row per token string.
+registering a token retires every other HOUSEHOLD's active binding of that token.
+(Since household-scoped multi-binding, PUSH_BINDING_TARGETING_RECON §1, the
+exclusivity is cross-household only — same-household profiles accumulate
+bindings — and it's enforced by the registration transaction, not a DB
+constraint.)
 """
 
 from __future__ import annotations
@@ -14,7 +17,6 @@ from __future__ import annotations
 from unittest import mock
 
 import pytest
-from django.db import IntegrityError, transaction
 
 from apps.notifications.models import DeviceToken, Notification
 from apps.notifications.push import send_expo_push
@@ -76,15 +78,18 @@ def test_fanout_targets_only_latest_registrant(api_client):
         assert [m.to for m in sent] == [EXPO_TOKEN]
 
 
-def test_db_rejects_two_active_rows_for_same_token(api_client):
-    """Defense-in-depth: the partial-unique constraint blocks a second active
-    binding of the same token even if the view guard is bypassed."""
+def test_same_household_registration_accumulates_bindings(api_client):
+    """Household-scoped multi-binding: registering a second profile of the SAME
+    household on a device ADDS a binding — it must not steal the first one, or
+    the earlier profile silently stops receiving pushes (the Emma case)."""
     profile_a = ProfileFactory()
-    profile_b = ProfileFactory()
-    DeviceToken.objects.create(profile=profile_a, token=EXPO_TOKEN, platform="ios", is_active=True)
+    profile_b = ProfileFactory(household=profile_a.household)
 
-    with pytest.raises(IntegrityError), transaction.atomic():
-        DeviceToken.objects.create(profile=profile_b, token=EXPO_TOKEN, platform="ios", is_active=True)
+    assert _register(api_client, profile_a).status_code == 200
+    assert _register(api_client, profile_b).status_code == 200
+
+    active = DeviceToken.objects.filter(token=EXPO_TOKEN, is_active=True)
+    assert {t.profile_id for t in active} == {profile_a.id, profile_b.id}
 
 
 def test_inactive_duplicate_token_is_permitted(api_client):
