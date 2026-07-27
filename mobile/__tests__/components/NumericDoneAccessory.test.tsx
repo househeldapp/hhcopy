@@ -4,8 +4,10 @@
  * with an inputAccessoryViewID and renders a <KeyboardDoneAccessory> so iOS
  * users can dismiss the keypad (number pads have no native return key). One
  * fix in PointStepper + RecurrenceConfig covers all 13 host screens.
+ * (PointStepper's editors are always-mounted since the sequel recon — the
+ * accessory pairing must exist on first render, no tap needed.)
  */
-import { render, screen, fireEvent } from '@testing-library/react-native';
+import { render, screen } from '@testing-library/react-native';
 
 import { PointStepper } from '../../src/components/ui/PointStepper';
 import { RecurrenceConfig } from '../../src/components/chores/RecurrenceConfig';
@@ -13,7 +15,6 @@ import { RecurrenceConfig } from '../../src/components/chores/RecurrenceConfig';
 describe('PointStepper — numeric Done accessory (#11/#17)', () => {
   it('pairs the points (number-pad) editor with a keyboard accessory', () => {
     render(<PointStepper value={10} onChange={jest.fn()} />);
-    fireEvent.press(screen.getByText('10'));
     const input = screen.getByDisplayValue('10');
     expect(input.props.keyboardType).toBe('number-pad');
     expect(input.props.inputAccessoryViewID).toBeTruthy();
@@ -21,7 +22,6 @@ describe('PointStepper — numeric Done accessory (#11/#17)', () => {
 
   it('pairs the dollar (decimal-pad) editor with a keyboard accessory', () => {
     render(<PointStepper value={10} onChange={jest.fn()} showConversion />);
-    fireEvent.press(screen.getByText('$1.00'));
     const input = screen.getByDisplayValue('1.00');
     expect(input.props.keyboardType).toBe('decimal-pad');
     expect(input.props.inputAccessoryViewID).toBeTruthy();

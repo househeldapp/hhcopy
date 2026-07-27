@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useId, useRef } from 'react';
+import React, { useState, useCallback, useId } from 'react';
 import { View, Text, Pressable, TextInput as RNTextInput, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
@@ -27,20 +27,6 @@ export function PointStepper({
   // collide on a shared nativeID. number-pad/decimal-pad have no native
   // return key → this Done bar is the only keypad-dismiss affordance (iOS).
   const accessoryId = useId();
-  const editInputRef = useRef<RNTextInput>(null);
-
-  // Focus the freshly-mounted editor one frame AFTER mount, never via
-  // autoFocus: a mount-time autoFocus can make the input first responder
-  // before iOS registers its InputAccessoryView link, so the numeric keypad
-  // appears without the Done bar (and number pads have no return key to
-  // fall back on). Deferring focus guarantees the accessory is attached
-  // before the keyboard comes up. Only one editor mounts at a time, so a
-  // single ref serves both branches.
-  useEffect(() => {
-    if (!editing) return;
-    const frame = requestAnimationFrame(() => editInputRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [editing]);
 
   const clamp = useCallback((v: number) => Math.min(max, Math.max(min, Math.round(v))), [min, max]);
 
@@ -54,6 +40,16 @@ export function PointStepper({
     onChange(clamp(value + step));
   }, [value, step, clamp, onChange]);
 
+  // Both editors are PERMANENTLY mounted (styled as plain text while idle,
+  // edit border on focus) — never conditionally mounted on tap. The
+  // inputAccessoryViewID→nativeID link is a ONE-SHOT native lookup at the
+  // input's mount, never re-resolved at focus; an input born mid-interaction
+  // (the old Pressable→TextInput swap) loses that lookup permanently on
+  // Fabric and its Done bar never appears, regardless of focus timing
+  // (POINTSTEPPER_DONE_BAR_SEQUEL_RECON — #563's deferred focus couldn't
+  // fix it). Mounted with the screen, the link resolves exactly like every
+  // other working input in the app. Do NOT reintroduce a conditional mount
+  // or any focus-delay scheme here.
   const startEditPoints = useCallback(() => {
     setEditing('points');
     setEditText(String(value));
@@ -93,49 +89,39 @@ export function PointStepper({
           </Pressable>
 
           <View style={styles.valueArea}>
-            {editing === 'points' ? (
-              <RNTextInput
-                ref={editInputRef}
-                style={styles.editInput}
-                value={editText}
-                onChangeText={setEditText}
-                keyboardType="number-pad"
-                returnKeyType="done"
-                inputAccessoryViewID={accessoryId}
-                selectTextOnFocus
-                onBlur={handleSubmitEdit}
-                onSubmitEditing={handleSubmitEdit}
-              />
-            ) : (
-              <Pressable onPress={startEditPoints}>
-                <Text style={styles.valueText}>{value}</Text>
-              </Pressable>
-            )}
+            <RNTextInput
+              style={[styles.valueInput, editing === 'points' && styles.valueInputFocused]}
+              value={editing === 'points' ? editText : String(value)}
+              onChangeText={setEditText}
+              keyboardType="number-pad"
+              returnKeyType="done"
+              inputAccessoryViewID={accessoryId}
+              selectTextOnFocus
+              onFocus={startEditPoints}
+              onBlur={handleSubmitEdit}
+              onSubmitEditing={handleSubmitEdit}
+            />
 
             {showConversion && (
-              <>
-                {editing === 'dollars' ? (
-                  <View style={styles.dollarEditRow}>
-                    <Text style={styles.dollarPrefix}>$</Text>
-                    <RNTextInput
-                      ref={editInputRef}
-                      style={styles.dollarEditInput}
-                      value={editText}
-                      onChangeText={setEditText}
-                      keyboardType="decimal-pad"
-                      returnKeyType="done"
-                      inputAccessoryViewID={accessoryId}
-                      selectTextOnFocus
-                      onBlur={handleSubmitEdit}
-                      onSubmitEditing={handleSubmitEdit}
-                    />
-                  </View>
-                ) : (
-                  <Pressable onPress={startEditDollars}>
-                    <Text style={styles.dollarText}>${dollarValue}</Text>
-                  </Pressable>
-                )}
-              </>
+              <View style={styles.dollarRow}>
+                <Text
+                  style={[styles.dollarPrefix, editing === 'dollars' && styles.dollarPrefixFocused]}
+                >
+                  $
+                </Text>
+                <RNTextInput
+                  style={[styles.dollarInput, editing === 'dollars' && styles.dollarInputFocused]}
+                  value={editing === 'dollars' ? editText : dollarValue}
+                  onChangeText={setEditText}
+                  keyboardType="decimal-pad"
+                  returnKeyType="done"
+                  inputAccessoryViewID={accessoryId}
+                  selectTextOnFocus
+                  onFocus={startEditDollars}
+                  onBlur={handleSubmitEdit}
+                  onSubmitEditing={handleSubmitEdit}
+                />
+              </View>
             )}
           </View>
 
@@ -182,30 +168,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minWidth: 80,
   },
-  valueText: {
-    ...Typography.h3,
-    color: Colors.textPrimary,
-    textAlign: 'center',
-    minWidth: 64,
-  },
-  editInput: {
+  // Idle = the old valueText look (plain h3 number, invisible border keeps
+  // the box from shifting on focus); focused = the old editInput look.
+  valueInput: {
     ...Typography.h3,
     color: Colors.textPrimary,
     textAlign: 'center',
     minWidth: 64,
     height: 40,
     borderWidth: 1,
-    borderColor: Colors.primary,
+    borderColor: 'transparent',
     borderRadius: BorderRadius.sm,
     paddingHorizontal: Spacing.xs,
+    paddingVertical: 0,
   },
-  dollarText: {
-    ...Typography.bodySmall,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    marginTop: 2,
+  valueInputFocused: {
+    borderColor: Colors.primary,
   },
-  dollarEditRow: {
+  dollarRow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 2,
@@ -214,15 +194,24 @@ const styles = StyleSheet.create({
     ...Typography.bodySmall,
     color: Colors.textSecondary,
   },
-  dollarEditInput: {
-    ...Typography.bodySmall,
+  dollarPrefixFocused: {
     color: Colors.textPrimary,
+  },
+  // Idle = the old dollarText look; focused = the old dollarEditInput look.
+  dollarInput: {
+    ...Typography.bodySmall,
+    color: Colors.textSecondary,
     textAlign: 'center',
     minWidth: 48,
     height: 28,
     borderWidth: 1,
-    borderColor: Colors.primary,
+    borderColor: 'transparent',
     borderRadius: BorderRadius.sm,
     paddingHorizontal: 4,
+    paddingVertical: 0,
+  },
+  dollarInputFocused: {
+    color: Colors.textPrimary,
+    borderColor: Colors.primary,
   },
 });
