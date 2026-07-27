@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useId } from 'react';
+import React, { useState, useCallback, useEffect, useId, useRef } from 'react';
 import { View, Text, Pressable, TextInput as RNTextInput, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants';
@@ -27,6 +27,20 @@ export function PointStepper({
   // collide on a shared nativeID. number-pad/decimal-pad have no native
   // return key → this Done bar is the only keypad-dismiss affordance (iOS).
   const accessoryId = useId();
+  const editInputRef = useRef<RNTextInput>(null);
+
+  // Focus the freshly-mounted editor one frame AFTER mount, never via
+  // autoFocus: a mount-time autoFocus can make the input first responder
+  // before iOS registers its InputAccessoryView link, so the numeric keypad
+  // appears without the Done bar (and number pads have no return key to
+  // fall back on). Deferring focus guarantees the accessory is attached
+  // before the keyboard comes up. Only one editor mounts at a time, so a
+  // single ref serves both branches.
+  useEffect(() => {
+    if (!editing) return;
+    const frame = requestAnimationFrame(() => editInputRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [editing]);
 
   const clamp = useCallback((v: number) => Math.min(max, Math.max(min, Math.round(v))), [min, max]);
 
@@ -81,13 +95,13 @@ export function PointStepper({
           <View style={styles.valueArea}>
             {editing === 'points' ? (
               <RNTextInput
+                ref={editInputRef}
                 style={styles.editInput}
                 value={editText}
                 onChangeText={setEditText}
                 keyboardType="number-pad"
                 returnKeyType="done"
                 inputAccessoryViewID={accessoryId}
-                autoFocus
                 selectTextOnFocus
                 onBlur={handleSubmitEdit}
                 onSubmitEditing={handleSubmitEdit}
@@ -104,13 +118,13 @@ export function PointStepper({
                   <View style={styles.dollarEditRow}>
                     <Text style={styles.dollarPrefix}>$</Text>
                     <RNTextInput
+                      ref={editInputRef}
                       style={styles.dollarEditInput}
                       value={editText}
                       onChangeText={setEditText}
                       keyboardType="decimal-pad"
                       returnKeyType="done"
                       inputAccessoryViewID={accessoryId}
-                      autoFocus
                       selectTextOnFocus
                       onBlur={handleSubmitEdit}
                       onSubmitEditing={handleSubmitEdit}

@@ -656,9 +656,13 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginBottom: Spacing.xs,
   },
-  // Avatar grid
+  // Avatar grid. The FlatList is a UIScrollView, which clips to its bounds;
+  // the selected swatch scales 1.1× (52 → 57.2px, ±2.6px past its cell), so
+  // edge cells need this inset or the black selection ring gets flat-cut at
+  // the grid boundary. Keep padding > the scale overflow.
   avatarGrid: {
     gap: Spacing.xs,
+    padding: Spacing.xxs,
   },
   avatarRow: {
     gap: Spacing.xs,
