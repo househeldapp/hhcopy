@@ -64,7 +64,9 @@ describe('AcceptRequestScreen (Item 13)', () => {
   it('defaults the points stepper to chore.defaultRequestPoints', () => {
     seed(jest.fn(() => Promise.resolve()));
     render(<AcceptRequestScreen />);
-    expect(screen.getByText('25')).toBeTruthy();
+    // The stepper's value display is an always-mounted TextInput
+    // (POINTSTEPPER_DONE_BAR_SEQUEL_RECON).
+    expect(screen.getByDisplayValue('25')).toBeTruthy();
   });
 
   it('Accept calls acceptKidRequest with the instance id and current points', async () => {

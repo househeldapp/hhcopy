@@ -32,14 +32,17 @@ function renderEditor(initial: SetupChore, onSave = jest.fn()) {
 describe('SetupChoreEditor — editable reward points (QA-3 Item 3)', () => {
   it('seeds the points stepper from initial.reward_points', () => {
     renderEditor({ ...base, reward_points: 15 });
-    expect(screen.getByText('15')).toBeTruthy();
+    // The stepper's value display IS an always-mounted TextInput
+    // (POINTSTEPPER_DONE_BAR_SEQUEL_RECON).
+    expect(screen.getByDisplayValue('15')).toBeTruthy();
   });
 
   it('saves the entered points (not a hardcoded 5) and derives approval', () => {
     const onSave = renderEditor({ ...base, reward_points: 0 });
-    // PointStepper: tap the value to open the inline numeric editor.
-    fireEvent.press(screen.getByText('0'));
-    fireEvent.changeText(screen.getByDisplayValue('0'), '25');
+    // PointStepper: focus the always-mounted numeric editor and type.
+    const input = screen.getByDisplayValue('0');
+    fireEvent(input, 'focus');
+    fireEvent.changeText(input, '25');
     fireEvent(screen.getByDisplayValue('25'), 'blur');
 
     fireEvent.press(screen.getByText('Save'));
