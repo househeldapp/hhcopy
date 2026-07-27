@@ -10,6 +10,7 @@ import { useSubscriptionStore } from '../../../src/stores';
 import { isAlreadySubscribed } from '../../../src/utils/checkoutGuard';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { Button, ConfirmDialog, ProgressRing, ScreenHero, Text } from '../../../src/components/ui';
+import { PlanCard } from '../../../src/components/subscription/PlanCard';
 
 export default function SubscriptionScreen() {
   const router = useRouter();
@@ -314,6 +315,40 @@ export default function SubscriptionScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {renderStatusCard()}
 
+        {/* Plan comparison (PLAN_COMPARISON_RECON). Always visible so nobody
+            switches (or subscribes) blind: both plans from the store's
+            existing /subscriptions/plans/ load — prices, annual per-month
+            math, BEST VALUE + SAVE 58% all come from the plan data, no
+            literals here. Informational only (no onSelect): the ACTIONS stay
+            where they already live — Switch to Annual in the status card
+            (Path B gating, #550) and Subscribe/Resubscribe for non-live
+            states. Current plan keyed on billingCycle, not plan identity —
+            the sub's plan FK can be NULL after price-id churn. */}
+        {plans.length > 0 && (
+          <View style={styles.plansSection}>
+            <Text variant="h3" style={styles.plansHeading}>
+              Plans
+            </Text>
+            {plans.map(p => {
+              const cardIsAnnual = p.yearlyPrice > 0 && p.monthlyPrice === 0;
+              const isCurrent =
+                subscription !== null &&
+                (cardIsAnnual
+                  ? subscription.billingCycle === 'yearly'
+                  : subscription.billingCycle === 'monthly');
+              return (
+                <PlanCard
+                  key={p.id}
+                  plan={p}
+                  billingCycle={subscription?.billingCycle ?? 'monthly'}
+                  isSelected={false}
+                  currentPlan={isCurrent}
+                />
+              );
+            })}
+          </View>
+        )}
+
         {/* Navigation links */}
         <Pressable
           style={({ pressed }) => [styles.navRow, pressed && styles.navRowPressed]}
@@ -411,6 +446,12 @@ const styles = StyleSheet.create({
   statusNote: {
     marginTop: Spacing.md,
     textAlign: 'center',
+  },
+  plansSection: {
+    marginBottom: Spacing.lg,
+  },
+  plansHeading: {
+    marginBottom: Spacing.sm,
   },
   navRow: {
     flexDirection: 'row',

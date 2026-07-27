@@ -122,8 +122,11 @@ describe('criterion 1 — active-monthly switches to annual', () => {
       expect(mockedService.switchPlan).toHaveBeenCalledWith({ planId: 'plan-a' })
     );
 
-    // Card reflects annual from the endpoint response.
-    await screen.findByText('Annual');
+    // Card reflects annual from the endpoint response. Two matches = status
+    // card title + the always-on comparison card (PLAN_COMPARISON_RECON);
+    // one match would mean only the comparison card, i.e. no switch shown.
+    await screen.findAllByText('Annual');
+    expect(screen.getAllByText('Annual')).toHaveLength(2);
     expect(screen.queryByText('Switch to Annual')).toBeNull();
     expect(apiErrorAlert).not.toHaveBeenCalled();
   });
@@ -144,7 +147,9 @@ describe('criterion 2 — trialing switches with the trial preserved', () => {
     );
 
     // Still trialing (trial_ends_at preserved server-side), now on Annual.
-    await screen.findByText('Annual');
+    // (2 matches: trial card title + the always-on comparison card.)
+    await screen.findAllByText('Annual');
+    expect(screen.getAllByText('Annual')).toHaveLength(2);
     expect(screen.getByText(/Trial ends in/)).toBeTruthy();
     expect(screen.queryByText('Switch to Annual')).toBeNull();
   });
@@ -155,7 +160,7 @@ describe('criterion 3 — display gating (upgrade-only, Resubscribe unchanged)',
     primeLoad(apiSub('active', { plan: annualPlan }));
     render(<SubscriptionScreen />);
 
-    await screen.findByText('Annual');
+    await screen.findAllByText('Annual');
     expect(screen.queryByText('Switch to Annual')).toBeNull();
   });
 
@@ -214,8 +219,9 @@ describe('criterion 5 — failure surfaces a real error, no false success', () =
     fireEvent.press(screen.getByText('Switch'));
 
     await waitFor(() => expect(apiErrorAlert).toHaveBeenCalledWith(err, 'Could Not Switch Plans'));
-    // No false success: still the monthly card, switch entry still offered.
-    expect(screen.getByText('Monthly')).toBeTruthy();
+    // No false success: still the monthly card (status title + comparison
+    // card = 2 matches), switch entry still offered.
+    expect(screen.getAllByText('Monthly')).toHaveLength(2);
     expect(screen.getByText('Switch to Annual')).toBeTruthy();
   });
 });
