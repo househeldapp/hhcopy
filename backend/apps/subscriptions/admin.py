@@ -15,12 +15,15 @@ class HouseholdSubscriptionAdmin(admin.ModelAdmin):
     list_display = (
         "household",
         "plan",
+        "billing_interval",
         "status",
         "cancel_at_period_end",
         "current_period_end",
+        "pending_plan",
+        "pending_plan_effective_at",
         "trial_ends_at",
     )
-    list_filter = ("status", "cancel_at_period_end")
+    list_filter = ("status", "cancel_at_period_end", "billing_interval")
     search_fields = (
         "household__name",
         "household__owner__email",

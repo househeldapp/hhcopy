@@ -79,6 +79,38 @@ class HouseholdSubscription(models.Model):
 
     stripe_customer_id = models.CharField(max_length=128, blank=True, default="")
     stripe_subscription_id = models.CharField(max_length=128, blank=True, default="")
+    # Stripe SubscriptionSchedule driving a pending plan change, if any.
+    # Set by the annual→monthly period-end downgrade; cleared when the
+    # schedule completes (phase flip) or is released ("Keep Annual").
+    stripe_schedule_id = models.CharField(max_length=128, blank=True, default="")
+
+    # Billing interval mirrored straight off the live Stripe price
+    # (``items[0].price.recurring.interval``), NOT off the plan FK.
+    # ANNUAL_DOWNGRADE_RECON §3: the plan FK can be NULL on a live row
+    # (price-id churn of 2026-07-21), and a NULL FK used to read as
+    # "monthly" — so an annual household was shown the wrong switch
+    # affordance. This field is the reliable source; ``plan.interval``
+    # stays the fallback for rows written before the mirror existed
+    # (see ``resolved_billing_interval`` and the
+    # ``backfill_billing_intervals`` management command).
+    billing_interval = models.CharField(
+        max_length=16,
+        choices=SubscriptionPlan.Interval.choices,
+        blank=True,
+        default="",
+    )
+
+    # Pending (scheduled, not yet effective) plan change — the local mirror of
+    # phase 1 of the Stripe SubscriptionSchedule, so /subscriptions/me/ can
+    # render "switching to Monthly on {date}" without a Stripe round-trip.
+    pending_plan = models.ForeignKey(
+        SubscriptionPlan,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="pending_subscriptions",
+    )
+    pending_plan_effective_at = models.DateTimeField(null=True, blank=True)
 
     status = models.CharField(
         max_length=32,
@@ -118,6 +150,19 @@ class HouseholdSubscription(models.Model):
     def is_entitled(self) -> bool:
         """True if the household should have paid-feature access right now."""
         return self.status in {self.Status.TRIALING, self.Status.ACTIVE}
+
+    @property
+    def resolved_billing_interval(self) -> str:
+        """The interval this household is actually billed on, best available.
+
+        Order: the Stripe-price mirror (authoritative) → the plan FK → "".
+        Callers must treat "" as unknown, never as monthly — that
+        conflation is the defect this property exists to fix.
+        """
+        if self.billing_interval:
+            return self.billing_interval
+        plan = self.plan
+        return plan.interval if plan is not None else ""
 
 
 class SubscriptionEvent(models.Model):

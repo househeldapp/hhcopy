@@ -62,6 +62,9 @@ const apiSub = (
 ): subscriptionsService.ApiSubscriptionDetail => ({
   id: 'sub-1',
   plan: opts.plan ?? null,
+  billingInterval: opts.plan?.interval ?? '',
+  pendingPlan: null,
+  pendingPlanEffectiveAt: null,
   status,
   isEntitled: status !== 'canceled',
   startedAt: '2026-07-14T00:00:00Z',

@@ -51,6 +51,9 @@ const apiPlan = {
 const apiSub = (status: 'trialing' | 'active', cancelAtPeriodEnd = false) => ({
   id: 'sub-1',
   plan: apiPlan,
+  billingInterval: apiPlan.interval,
+  pendingPlan: null,
+  pendingPlanEffectiveAt: null,
   status,
   isEntitled: true,
   startedAt: '2026-07-14T00:00:00Z',

@@ -1,8 +1,13 @@
-"""POST /api/subscriptions/switch-plan/ — in-place monthly→annual upgrade.
+"""POST /api/subscriptions/switch-plan/ — in-place monthly→annual UPGRADE.
 
 Path B of docs/sweeps/ANNUAL_PURCHASABLE_RECON.md. Stripe SDK calls are
 mocked — no network. Auth mirrors cancel/resume (authenticated account
 owner, household-scoped).
+
+The annual→monthly DOWNGRADE direction shares this endpoint but not this
+mechanism (period-end SubscriptionSchedule); it is covered in
+test_plan_downgrade.py. This file's job is to pin the upgrade path as
+UNCHANGED by that work — an immediate, prorated Subscription.modify.
 
 Named criteria:
   criterion 1: an active-monthly subscriber switches → stripe.Subscription
@@ -12,9 +17,9 @@ Named criteria:
   criterion 2: a trialing subscriber switches → same in-place swap, NO
                trial parameter is sent (Stripe keeps trial_end; nothing is
                charged until the trial ends), local status stays trialing
-  criterion 3: upgrade-only — already-annual is rejected with a clear
-               message; a monthly target is rejected; canceled/expired and
-               pending-cancel subscriptions cannot switch
+  criterion 3: guards — already-on-that-plan is rejected with a clear
+               message; canceled/expired and pending-cancel subscriptions
+               cannot switch; a pending scheduled change blocks a second one
   criterion 4: same auth discipline as cancel/resume, and NO checkout
                session is ever created (modify-in-place — a second Stripe
                subscription cannot be stacked)
@@ -51,11 +56,12 @@ def annual_plan() -> SubscriptionPlan:
     return SubscriptionPlanFactory(name="Annual", interval=SubscriptionPlan.Interval.YEARLY, amount_cents=3999)
 
 
-def _stripe_sub(price_id: str) -> dict:
+def _stripe_sub(price_id: str, *, interval: str = "month") -> dict:
     """Shape returned by stripe.Subscription.retrieve for the mirror's sub."""
     return {
         "id": "sub_live",
-        "items": {"data": [{"id": "si_1", "price": {"id": price_id}}]},
+        "schedule": None,
+        "items": {"data": [{"id": "si_1", "price": {"id": price_id, "recurring": {"interval": interval}}}]},
     }
 
 
@@ -89,10 +95,30 @@ class TestSwitchHappyPaths:
         )
         sub.refresh_from_db()
         assert sub.plan == annual_plan
+        assert sub.billing_interval == SubscriptionPlan.Interval.YEARLY
+        # Nothing is parked: the upgrade is effective now, not at period end.
+        assert sub.pending_plan_id is None
+        assert sub.stripe_schedule_id == ""
         assert resp.json()["plan"]["id"] == str(annual_plan.id)
         assert SubscriptionEvent.objects.filter(
             household=household, type=SubscriptionEvent.Type.SUBSCRIPTION_UPDATED
         ).exists()
+
+    def test_upgrade_never_uses_a_subscription_schedule(
+        self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan, annual_plan
+    ):
+        # ANNUAL_DOWNGRADE_RECON build criterion 2: adding the period-end
+        # downgrade must leave the upgrade on its immediate-modify path.
+        _live_sub(household, monthly_plan)
+        mock_retrieve.return_value = _stripe_sub(monthly_plan.stripe_price_id)
+
+        with patch("apps.subscriptions.services.stripe.SubscriptionSchedule") as mock_schedule:
+            resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
+
+        assert resp.status_code == 200
+        mock_schedule.create.assert_not_called()
+        mock_schedule.modify.assert_not_called()
+        mock_modify.assert_called_once()
 
     def test_criterion_2_trialing_switch_preserves_trial(
         self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan, annual_plan
@@ -146,23 +172,41 @@ class TestSwitchGuards:
         self, mock_retrieve, mock_modify, _key, owner_client, household, annual_plan
     ):
         _live_sub(household, annual_plan)
-        mock_retrieve.return_value = _stripe_sub(annual_plan.stripe_price_id)
+        mock_retrieve.return_value = _stripe_sub(annual_plan.stripe_price_id, interval="year")
 
         resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
 
         assert resp.status_code == 400
-        assert "already on the annual plan" in resp.json()["detail"]
+        assert "already on that plan" in resp.json()["detail"]
         mock_modify.assert_not_called()
 
-    def test_criterion_3_monthly_target_rejected_upgrade_only(
+    def test_criterion_3_already_monthly_rejected_no_modify(
         self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan
     ):
+        # The mirror of the above now that a monthly target is a legitimate
+        # request (the downgrade). Rejection keys on the LIVE Stripe price
+        # matching the target, never on a direction rule.
         _live_sub(household, monthly_plan)
+        mock_retrieve.return_value = _stripe_sub(monthly_plan.stripe_price_id)
 
         resp = owner_client.post(SWITCH_URL, {"plan_id": str(monthly_plan.id)}, format="json")
 
         assert resp.status_code == 400
-        assert "upgrade-only" in resp.json()["detail"]
+        assert "already on that plan" in resp.json()["detail"]
+        mock_modify.assert_not_called()
+
+    def test_criterion_3_pending_scheduled_change_blocks_a_second_switch(
+        self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan, annual_plan
+    ):
+        sub = _live_sub(household, annual_plan)
+        sub.pending_plan = monthly_plan
+        sub.stripe_schedule_id = "sub_sched_1"
+        sub.save(update_fields=["pending_plan", "stripe_schedule_id"])
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
+
+        assert resp.status_code == 400
+        assert "already scheduled" in resp.json()["detail"]
         mock_retrieve.assert_not_called()
         mock_modify.assert_not_called()
 

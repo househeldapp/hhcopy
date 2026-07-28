@@ -26,6 +26,8 @@ const uiSub = (overrides: Partial<Subscription> = {}): Subscription => ({
   trialEndsAt: '2026-07-28T00:00:00Z',
   cancelledAt: null,
   cancelAtPeriodEnd: false,
+  pendingPlanName: null,
+  pendingPlanEffectiveAt: null,
   ...overrides,
 });
 

@@ -216,6 +216,12 @@ export interface Subscription {
   // Status stays trial/active until the webhook flips it — this flag is what
   // lets the UI show "cancels on {date}" instead of "Renews {date}".
   cancelAtPeriodEnd: boolean;
+  // A plan change that is scheduled but not yet effective — the annual→monthly
+  // downgrade parks here until the renewal date. `billingCycle` still
+  // describes what the household is on TODAY, so the current-plan marker
+  // stays on annual while this is set.
+  pendingPlanName: string | null;
+  pendingPlanEffectiveAt: string | null;
 }
 
 export interface Transaction {

@@ -48,12 +48,21 @@ class SubscriptionPlanSerializer(serializers.ModelSerializer):
 class HouseholdSubscriptionSerializer(serializers.ModelSerializer):
     plan = SubscriptionPlanSerializer(read_only=True)
     is_entitled = serializers.BooleanField(read_only=True)
+    # Deliberately shadows the raw column with the resolved value (Stripe
+    # price mirror → plan FK → ""). Clients must never re-derive the interval
+    # from `plan.interval`: a live row can have a NULL plan FK, which used to
+    # read as monthly and showed annual households the wrong switch
+    # affordance (ANNUAL_DOWNGRADE_RECON §3).
+    billing_interval = serializers.CharField(source="resolved_billing_interval", read_only=True)
+    # Scheduled-but-not-yet-effective plan change (period-end downgrade).
+    pending_plan = SubscriptionPlanSerializer(read_only=True)
 
     class Meta:
         model = HouseholdSubscription
         fields = [
             "id",
             "plan",
+            "billing_interval",
             "status",
             "is_entitled",
             "started_at",
@@ -62,6 +71,8 @@ class HouseholdSubscriptionSerializer(serializers.ModelSerializer):
             "current_period_end",
             "cancel_at_period_end",
             "canceled_at",
+            "pending_plan",
+            "pending_plan_effective_at",
         ]
 
 
@@ -103,10 +114,13 @@ class CheckoutRequestSerializer(serializers.Serializer):
 
 
 class SwitchPlanRequestSerializer(serializers.Serializer):
-    """Target plan for an in-place price swap (monthly→annual upgrade).
+    """Target plan for a plan change (monthly→annual or annual→monthly).
 
-    Interval/upgrade validation lives server-side in ``services.switch_plan``
-    — the client's choice is never trusted for the money decision.
+    Only the target is accepted. Direction, interval, eligibility and which
+    Stripe mechanism applies (immediate modify vs period-end
+    SubscriptionSchedule) are all decided server-side in
+    ``services.switch_plan`` — the client's choice is never trusted for the
+    money decision.
     """
 
     plan_id = serializers.UUIDField(required=False)

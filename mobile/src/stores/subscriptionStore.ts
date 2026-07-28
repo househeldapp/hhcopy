@@ -25,10 +25,13 @@ interface SubscriptionState {
   // POST /subscriptions/resume/ — never a new checkout, so no second
   // Stripe subscription can be stacked.
   resumeSubscription: () => Promise<void>;
-  // Monthly→annual upgrade via POST /subscriptions/switch-plan/ — an
-  // in-place Stripe price swap (immediate, prorated), never a new
-  // checkout, so no second Stripe subscription can be stacked.
+  // Plan change via POST /subscriptions/switch-plan/, either direction —
+  // never a new checkout, so no second Stripe subscription can be stacked.
+  // Monthly→annual is an immediate prorated price swap; annual→monthly is
+  // scheduled for period end and comes back as a pending change.
   switchPlan: (planId: string) => Promise<void>;
+  // Undo a scheduled-but-not-yet-effective plan change ("Keep Annual").
+  cancelPlanChange: () => Promise<void>;
   resubscribe: (
     planId: string,
     billingCycle: BillingCycle,
@@ -93,13 +96,29 @@ function mapSubscriptionToUi(s: subscriptionsService.ApiSubscriptionDetail): Sub
     id: s.id,
     planId: s.plan?.id ?? '',
     status: statusMap[s.status] ?? 'none',
-    billingCycle: s.plan?.interval === 'yearly' ? 'yearly' : 'monthly',
+    billingCycle: resolveBillingCycle(s),
     startedAt: s.startedAt ?? new Date().toISOString(),
     renewsAt: s.currentPeriodEnd,
     trialEndsAt: s.trialEndsAt,
     cancelledAt: s.canceledAt,
     cancelAtPeriodEnd: s.cancelAtPeriodEnd,
+    pendingPlanName: s.pendingPlan?.name ?? null,
+    pendingPlanEffectiveAt: s.pendingPlanEffectiveAt,
   };
+}
+
+// billingCycle drives which switch affordance is offered and which plan card
+// is marked "current", so getting it wrong is a money-path UX bug, not a
+// cosmetic one. It used to be `s.plan?.interval === 'yearly'`, which reads a
+// NULL plan FK — possible on a LIVE row after the 2026-07-21 annual price-id
+// churn — as MONTHLY. An annual household was therefore offered "Switch to
+// Annual" (a guaranteed 400) and, once the downgrade shipped, could never
+// reach "Switch to Monthly" either. `billingInterval` is the server's
+// resolution off the live Stripe price; the plan FK stays as a fallback for
+// a client running against a backend that predates the field.
+function resolveBillingCycle(s: subscriptionsService.ApiSubscriptionDetail): BillingCycle {
+  if (s.billingInterval === 'yearly' || s.billingInterval === 'monthly') return s.billingInterval;
+  return s.plan?.interval === 'yearly' ? 'yearly' : 'monthly';
 }
 
 function mapTransactionToUi(t: subscriptionsService.ApiTransactionDetail): Transaction {
@@ -189,6 +208,11 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
 
   switchPlan: async (planId: string) => {
     const updated = await subscriptionsService.switchPlan({ planId });
+    set({ subscription: mapSubscriptionToUi(updated) });
+  },
+
+  cancelPlanChange: async () => {
+    const updated = await subscriptionsService.cancelPlanChange();
     set({ subscription: mapSubscriptionToUi(updated) });
   },
 
