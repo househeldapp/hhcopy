@@ -49,6 +49,9 @@ const apiSub = (
 ): subscriptionsService.ApiSubscriptionDetail => ({
   id: 'sub-1',
   plan: opts.plan ?? null,
+  billingInterval: opts.plan?.interval ?? '',
+  pendingPlan: null,
+  pendingPlanEffectiveAt: null,
   status,
   isEntitled: status === 'trialing' || status === 'active',
   startedAt: '2026-07-14T00:00:00Z',
@@ -144,6 +147,8 @@ describe('defect (b) — resume (criteria 4 + 5)', () => {
         trialEndsAt: '2026-07-27T00:00:00Z',
         cancelledAt: null,
         cancelAtPeriodEnd: true,
+        pendingPlanName: null,
+        pendingPlanEffectiveAt: null,
       },
     });
     mockedService.resumeSubscription.mockResolvedValue(

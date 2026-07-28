@@ -18,6 +18,12 @@ interface ApiPlan {
 interface ApiSubscription {
   id: string;
   plan: ApiPlan | null;
+  // Server-resolved billing interval (live Stripe price → plan FK → '').
+  // Authoritative — never re-derive this from `plan.interval`, which is
+  // NULL on rows hit by the 2026-07-21 annual price-id churn.
+  billing_interval: 'monthly' | 'yearly' | '';
+  pending_plan: ApiPlan | null;
+  pending_plan_effective_at: string | null;
   status:
     | 'none'
     | 'trialing'
@@ -63,6 +69,9 @@ export interface ApiPlanDetail {
 export interface ApiSubscriptionDetail {
   id: string;
   plan: ApiPlanDetail | null;
+  billingInterval: ApiSubscription['billing_interval'];
+  pendingPlan: ApiPlanDetail | null;
+  pendingPlanEffectiveAt: string | null;
   status: ApiSubscription['status'];
   isEntitled: boolean;
   startedAt: string | null;
@@ -108,6 +117,9 @@ function mapSubscription(s: ApiSubscription): ApiSubscriptionDetail {
   return {
     id: s.id,
     plan: s.plan ? mapPlan(s.plan) : null,
+    billingInterval: s.billing_interval ?? '',
+    pendingPlan: s.pending_plan ? mapPlan(s.pending_plan) : null,
+    pendingPlanEffectiveAt: s.pending_plan_effective_at ?? null,
     status: s.status,
     isEntitled: s.is_entitled,
     startedAt: s.started_at,
@@ -180,13 +192,22 @@ export async function resumeSubscription(): Promise<ApiSubscriptionDetail> {
   return mapSubscription(resp.data);
 }
 
-// In-place monthly→annual upgrade on the EXISTING Stripe subscription
-// (never a new checkout — the backend modifies the live sub with an
-// immediate, prorated price swap; upgrade-only is enforced server-side).
+// Plan change on the EXISTING Stripe subscription — never a new checkout.
+// The DIRECTION decides the mechanism, and the backend owns that decision:
+// monthly→annual applies immediately (prorated), annual→monthly is scheduled
+// for period end (a Stripe SubscriptionSchedule — nothing charged today).
+// A scheduled downgrade comes back on `pendingPlan`/`pendingPlanEffectiveAt`.
 export async function switchPlan(opts: { planId: string }): Promise<ApiSubscriptionDetail> {
   const resp = await api.post<ApiSubscription>('/subscriptions/switch-plan/', {
     plan_id: opts.planId,
   });
+  return mapSubscription(resp.data);
+}
+
+// Undo a scheduled (not yet effective) plan change — "Keep Annual". Releases
+// the Stripe schedule; the subscription is left exactly as it is.
+export async function cancelPlanChange(): Promise<ApiSubscriptionDetail> {
+  const resp = await api.post<ApiSubscription>('/subscriptions/cancel-plan-change/');
   return mapSubscription(resp.data);
 }
 

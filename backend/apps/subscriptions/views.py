@@ -24,6 +24,7 @@ from .serializers import (
 from .services import (
     SubscriptionError,
     cancel_at_period_end,
+    cancel_scheduled_plan_change,
     create_checkout_session,
     handle_webhook_event,
     resume_subscription,
@@ -202,12 +203,16 @@ class ResumeSubscriptionView(APIView):
 
 
 class SwitchPlanView(APIView):
-    """In-place monthly→annual upgrade on the existing Stripe subscription.
+    """Plan change on the existing Stripe subscription, either direction.
+
+    Monthly→annual applies immediately (prorated); annual→monthly is
+    scheduled for period end. The view does not know or care which — it
+    passes the target plan to services.switch_plan, which owns the
+    direction decision server-side.
 
     Same auth discipline as cancel/resume (authenticated account holder,
-    household-scoped via _household_for). Never creates a checkout session —
-    services.switch_plan modifies the live subscription, so the
-    PAYMENTS_SWEEP #1 no-stacking invariant holds by construction.
+    household-scoped via _household_for). Never creates a checkout session,
+    so the PAYMENTS_SWEEP #1 no-stacking invariant holds by construction.
     """
 
     permission_classes = [IsAuthenticated]
@@ -229,6 +234,25 @@ class SwitchPlanView(APIView):
 
         try:
             sub = switch_plan(household, target_plan=plan)
+        except SubscriptionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(HouseholdSubscriptionSerializer(sub).data)
+
+
+class CancelPlanChangeView(APIView):
+    """Undo a scheduled period-end downgrade — the "Keep Annual" action.
+
+    Releases the Stripe SubscriptionSchedule, which drops the pending phase
+    and leaves the subscription exactly as it is (still annual, same renewal
+    date). Same auth discipline as cancel/resume.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        try:
+            household = _household_for(request)
+            sub = cancel_scheduled_plan_change(household)
         except SubscriptionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(HouseholdSubscriptionSerializer(sub).data)

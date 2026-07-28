@@ -48,6 +48,8 @@ export const mockSubscription: Subscription = {
   renewsAt: null,
   trialEndsAt: trialEnd.toISOString(),
   cancelledAt: null,
+  pendingPlanName: null,
+  pendingPlanEffectiveAt: null,
   cancelAtPeriodEnd: false,
 };
 

@@ -33,6 +33,14 @@ class SubscriptionError(Exception):
     """Raised when a subscription-flow operation fails in a user-visible way."""
 
 
+# Stripe's `price.recurring.interval` vocabulary → ours. Anything else
+# (day/week) is not a plan we sell and maps to "" = unknown.
+_INTERVAL_FROM_STRIPE = {
+    "month": SubscriptionPlan.Interval.MONTHLY.value,
+    "year": SubscriptionPlan.Interval.YEARLY.value,
+}
+
+
 def _stripe_key_is_placeholder() -> bool:
     key = (settings.STRIPE_SECRET_KEY or "").strip()
     if not key or len(key) < 40:
@@ -151,6 +159,15 @@ def cancel_at_period_end(household: Household) -> HouseholdSubscription:
     if _stripe_key_is_placeholder():
         raise SubscriptionError("Stripe is not configured on the server.")
 
+    # A pending period-end downgrade and a period-end cancel both fire at the
+    # same instant and contradict each other (phase 1 would start a monthly
+    # term on a subscription that is supposed to end). Cancelling wins: drop
+    # the schedule first (ANNUAL_DOWNGRADE_RECON §2a decided this). Best
+    # effort — a schedule Stripe has already released must not block a cancel.
+    if sub.stripe_schedule_id:
+        _release_schedule_quietly(sub.stripe_schedule_id)
+        _clear_pending_plan_change(sub)
+
     stripe.Subscription.modify(sub.stripe_subscription_id, cancel_at_period_end=True)
     sub.cancel_at_period_end = True
     sub.save(update_fields=["cancel_at_period_end"])
@@ -181,24 +198,40 @@ def resume_subscription(household: Household) -> HouseholdSubscription:
 
 
 def switch_plan(household: Household, *, target_plan: SubscriptionPlan) -> HouseholdSubscription:
-    """Immediate monthly→annual price swap on the EXISTING Stripe subscription.
+    """Change plan on the EXISTING Stripe subscription. Never a new checkout.
 
-    Never a new checkout — ``stripe.Subscription.modify`` swaps the recurring
-    item's price in place, so a second subscription can never be stacked
-    (PAYMENTS_SWEEP #1 stays intact). ``proration_behavior='create_prorations'``
-    credits the unused remainder of the current month against the annual
-    invoice — immediate switch, the decision recorded in
-    docs/sweeps/ANNUAL_PURCHASABLE_RECON.md.
+    Two mechanisms, picked by DIRECTION — they are not interchangeable:
 
-    A trialing subscription switches cleanly: no trial parameter is touched,
-    so Stripe keeps ``trial_end`` as-is and only the post-trial recurring
-    price changes (nothing is charged until the trial ends). Upgrade-only by
-    design: the target must be a yearly plan; annual→monthly downgrade is
-    out of scope.
+    **Upgrade (monthly→annual)** — immediate ``stripe.Subscription.modify``
+    price swap with ``proration_behavior='create_prorations'``. Unchanged
+    from #550 (docs/sweeps/ANNUAL_PURCHASABLE_RECON.md): the unused remainder
+    of the current month is credited against the annual invoice.
 
-    The local mirror gets an optimistic ``plan`` update; the authoritative
-    state (plan FK + period dates) re-syncs on the
-    ``customer.subscription.updated`` webhook via ``_apply_subscription_state``.
+    **Downgrade (annual→monthly)** — a two-phase
+    ``stripe.SubscriptionSchedule``, effective at period end. A naive
+    ``modify`` is WRONG here and ``proration_behavior='none'`` does not save
+    it: an interval change always resets the billing-cycle anchor and bills
+    immediately, so the household would forfeit the rest of the year it
+    already paid for AND be charged for a month on the spot
+    (docs/sweeps/ANNUAL_DOWNGRADE_RECON.md §2). The schedule keeps them on
+    annual for the term they bought, then flips to monthly at renewal —
+    nothing charged, credited or refunded today, and reversible until then
+    via ``cancel_scheduled_plan_change``.
+
+    A TRIALING subscription downgrades via the immediate swap instead of a
+    schedule, and that is the same promise, not an exception: nothing has
+    been paid, so there is no paid term to protect, and the period end a
+    schedule would target *is* the trial end. No trial parameter is touched,
+    so Stripe keeps ``trial_end`` and only the post-trial price changes —
+    the household is billed monthly from the trial end, still with no charge
+    today. This reuses the mechanism #550 already proves in production
+    rather than threading ``trial_end`` through schedule phases, where a
+    mistake bills the annual price immediately.
+
+    Either way a second subscription can never be stacked (PAYMENTS_SWEEP #1).
+    The local mirror is updated optimistically; the authoritative state
+    re-syncs on ``customer.subscription.updated`` via
+    ``_apply_subscription_state``.
     """
     sub = _get_or_create_subscription(household)
     if not sub.stripe_subscription_id:
@@ -212,8 +245,10 @@ def switch_plan(household: Household, *, target_plan: SubscriptionPlan) -> House
         # A pending-cancel sub would silently un-park the user's decision if
         # we swapped its price; make them resume (an explicit choice) first.
         raise SubscriptionError("Resume your subscription before switching plans.")
-    if target_plan.interval != SubscriptionPlan.Interval.YEARLY:
-        raise SubscriptionError("Plan switching is upgrade-only (monthly to annual).")
+    if sub.pending_plan_id is not None:
+        # A scheduled change is already parked. Stacking a second one would
+        # need three-phase reasoning about which wins; make the undo explicit.
+        raise SubscriptionError("A plan change is already scheduled. Cancel it before making another.")
     if _stripe_key_is_placeholder():
         raise SubscriptionError("Stripe is not configured on the server.")
 
@@ -222,19 +257,42 @@ def switch_plan(household: Household, *, target_plan: SubscriptionPlan) -> House
     if not items:
         raise SubscriptionError("Subscription has no billable item to switch.")
     current_item = items[0]
-    current_price_id = ((current_item.get("price") or {}).get("id")) or ""
-    # Stripe's price on the live sub is the source of truth for "already
-    # annual" — the local plan FK can be NULL on a live row (price-id churn).
+    current_price = current_item.get("price") or {}
+    current_price_id = current_price.get("id") or ""
+    # Stripe's price on the live sub is the source of truth for "already on
+    # it" — the local plan FK can be NULL on a live row (price-id churn).
     if current_price_id == target_plan.stripe_price_id:
-        raise SubscriptionError("You're already on the annual plan.")
+        raise SubscriptionError("You're already on that plan.")
 
+    if target_plan.interval == SubscriptionPlan.Interval.YEARLY:
+        return _switch_to_annual_immediately(
+            household=household, sub=sub, current_item=current_item, target_plan=target_plan
+        )
+    return _schedule_downgrade_to_monthly(
+        household=household,
+        sub=sub,
+        stripe_sub=stripe_sub,
+        current_item=current_item,
+        target_plan=target_plan,
+    )
+
+
+def _switch_to_annual_immediately(
+    *,
+    household: Household,
+    sub: HouseholdSubscription,
+    current_item: dict[str, Any],
+    target_plan: SubscriptionPlan,
+) -> HouseholdSubscription:
+    """The #550 upgrade path, byte-for-byte. Do not merge with the downgrade."""
     stripe.Subscription.modify(
         sub.stripe_subscription_id,
         items=[{"id": current_item.get("id"), "price": target_plan.stripe_price_id}],
         proration_behavior="create_prorations",
     )
     sub.plan = target_plan
-    sub.save(update_fields=["plan"])
+    sub.billing_interval = target_plan.interval
+    sub.save(update_fields=["plan", "billing_interval"])
     _log_event(
         household=household,
         type=SubscriptionEvent.Type.SUBSCRIPTION_UPDATED,
@@ -244,6 +302,158 @@ def switch_plan(household: Household, *, target_plan: SubscriptionPlan) -> House
         occurred_at=datetime.now(UTC),
     )
     return sub
+
+
+def _schedule_downgrade_to_monthly(
+    *,
+    household: Household,
+    sub: HouseholdSubscription,
+    stripe_sub: dict[str, Any],
+    current_item: dict[str, Any],
+    target_plan: SubscriptionPlan,
+) -> HouseholdSubscription:
+    """Annual→monthly, effective at period end (ANNUAL_DOWNGRADE_RECON §2a)."""
+    current_price = current_item.get("price") or {}
+    # Only fires when Stripe actually reports the interval; a payload without
+    # `recurring` falls through to the price-equality guard in the caller.
+    if ((current_price.get("recurring") or {}).get("interval")) == "month":
+        raise SubscriptionError("You're already on the monthly plan.")
+
+    # Trial: nothing is paid, so there is no term to preserve and the swap is
+    # already "at period end" (= trial end). See switch_plan's docstring.
+    if sub.status == HouseholdSubscription.Status.TRIALING:
+        stripe.Subscription.modify(
+            sub.stripe_subscription_id,
+            items=[{"id": current_item.get("id"), "price": target_plan.stripe_price_id}],
+            proration_behavior="create_prorations",
+        )
+        sub.plan = target_plan
+        sub.billing_interval = target_plan.interval
+        sub.save(update_fields=["plan", "billing_interval"])
+        _log_event(
+            household=household,
+            type=SubscriptionEvent.Type.SUBSCRIPTION_UPDATED,
+            status=SubscriptionEvent.Status.INFO,
+            description=f"Switched to {target_plan.name} from the end of the trial.",
+            amount_cents=0,
+            occurred_at=datetime.now(UTC),
+        )
+        return sub
+
+    schedule = _schedule_for_subscription(stripe_sub, subscription_id=sub.stripe_subscription_id)
+    phases = schedule.get("phases") or []
+    if not phases:
+        raise SubscriptionError("Could not schedule the plan change. Please try again.")
+    current_phase = phases[-1]
+    phase_end = current_phase.get("end_date")
+    if not phase_end:
+        # An open-ended current phase has no renewal instant to hand phase 1,
+        # so there is no period end to be "effective at". Refuse rather than
+        # guess a date and risk billing early.
+        raise SubscriptionError("Could not determine your renewal date. Please contact support.")
+
+    stripe.SubscriptionSchedule.modify(
+        schedule["id"],
+        end_behavior="release",
+        phases=[
+            {
+                # Phase 0 — the paid annual term, untouched. Stripe requires
+                # the already-started phase to be restated on every modify.
+                "items": [{"price": current_price.get("id") or "", "quantity": 1}],
+                "start_date": current_phase.get("start_date"),
+                "end_date": phase_end,
+            },
+            {
+                # Phase 1 — monthly, starting exactly at the annual renewal.
+                # `iterations: 1` + `end_behavior: release` means the schedule
+                # completes after one monthly cycle and hands the subscription
+                # back as an ordinary monthly sub — no schedule left attached.
+                # Nothing to prorate at an exact period boundary.
+                "items": [{"price": target_plan.stripe_price_id, "quantity": 1}],
+                "iterations": 1,
+                "proration_behavior": "none",
+            },
+        ],
+    )
+
+    effective_at = _from_ts(phase_end)
+    sub.stripe_schedule_id = schedule["id"]
+    sub.pending_plan = target_plan
+    sub.pending_plan_effective_at = effective_at
+    sub.save(update_fields=["stripe_schedule_id", "pending_plan", "pending_plan_effective_at"])
+    _log_event(
+        household=household,
+        type=SubscriptionEvent.Type.SUBSCRIPTION_UPDATED,
+        status=SubscriptionEvent.Status.INFO,
+        description=f"Switching to {target_plan.name} at the end of the current period.",
+        amount_cents=0,
+        occurred_at=datetime.now(UTC),
+    )
+    return sub
+
+
+def _schedule_for_subscription(stripe_sub: dict[str, Any], *, subscription_id: str) -> dict[str, Any]:
+    """The subscription's SubscriptionSchedule, reusing one if already attached.
+
+    ``SubscriptionSchedule.create(from_subscription=...)`` errors if the
+    subscription already has a schedule, which happens if our mirror drifted
+    (a schedule created and then not recorded). Retrieve instead of creating
+    in that case, so a retry is safe rather than a hard 400.
+    """
+    existing = stripe_sub.get("schedule")
+    schedule_id = existing.get("id") if isinstance(existing, dict) else existing
+    if schedule_id:
+        return dict(stripe.SubscriptionSchedule.retrieve(schedule_id))
+    return dict(stripe.SubscriptionSchedule.create(from_subscription=subscription_id))
+
+
+def cancel_scheduled_plan_change(household: Household) -> HouseholdSubscription:
+    """Undo a pending period-end downgrade — "Keep Annual".
+
+    ``SubscriptionSchedule.release`` detaches the subscription from the
+    schedule and drops the remaining phases while leaving the subscription
+    itself exactly as it is — still annual, still on the same renewal date,
+    because phase 0 never changed anything. Release is permitted while the
+    schedule is ``not_started`` or ``active``, i.e. any time before the flip.
+    """
+    sub = _get_or_create_subscription(household)
+    if sub.pending_plan_id is None and not sub.stripe_schedule_id:
+        raise SubscriptionError("No scheduled plan change to cancel.")
+    if _stripe_key_is_placeholder():
+        raise SubscriptionError("Stripe is not configured on the server.")
+
+    if sub.stripe_schedule_id:
+        stripe.SubscriptionSchedule.release(sub.stripe_schedule_id)
+    _clear_pending_plan_change(sub)
+    _log_event(
+        household=household,
+        type=SubscriptionEvent.Type.SUBSCRIPTION_UPDATED,
+        status=SubscriptionEvent.Status.INFO,
+        description="Scheduled plan change cancelled.",
+        amount_cents=0,
+        occurred_at=datetime.now(UTC),
+    )
+    return sub
+
+
+def _clear_pending_plan_change(sub: HouseholdSubscription) -> None:
+    sub.stripe_schedule_id = ""
+    sub.pending_plan = None
+    sub.pending_plan_effective_at = None
+    sub.save(update_fields=["stripe_schedule_id", "pending_plan", "pending_plan_effective_at"])
+
+
+def _release_schedule_quietly(schedule_id: str) -> None:
+    """Release a schedule, swallowing "already gone" style failures.
+
+    Used where releasing is a side effect of another user action (cancel):
+    a schedule Stripe already completed or released must never turn that
+    action into a user-visible error.
+    """
+    try:
+        stripe.SubscriptionSchedule.release(schedule_id)
+    except stripe.StripeError:
+        logger.warning("Could not release subscription schedule %s; continuing.", schedule_id, exc_info=True)
 
 
 # ---------------------------------------------------------------------------
@@ -568,8 +778,13 @@ def _apply_subscription_state(*, household: Household, stripe_sub: dict[str, Any
         sentry_sdk.capture_message(message, level="error")
 
     items = (stripe_sub.get("items") or {}).get("data") or []
-    price_id = (items[0].get("price", {}).get("id") if items else None) or ""
+    price = (items[0].get("price") or {}) if items else {}
+    price_id = price.get("id") or ""
     plan = SubscriptionPlan.objects.filter(stripe_price_id=price_id).first() if price_id else None
+    # Mirror the interval off the live Stripe price, not the plan FK — the FK
+    # lookup above misses whenever a price id churns, and a missing interval
+    # used to read as "monthly" downstream (ANNUAL_DOWNGRADE_RECON §3).
+    interval = _INTERVAL_FROM_STRIPE.get((price.get("recurring") or {}).get("interval") or "", "")
 
     status_map = {
         "trialing": HouseholdSubscription.Status.TRIALING,
@@ -584,6 +799,8 @@ def _apply_subscription_state(*, household: Household, stripe_sub: dict[str, Any
     sub.stripe_subscription_id = stripe_sub.get("id") or sub.stripe_subscription_id
     sub.stripe_customer_id = stripe_sub.get("customer") or sub.stripe_customer_id
     sub.plan = plan or sub.plan
+    sub.billing_interval = interval or (plan.interval if plan else sub.billing_interval)
+    _reconcile_pending_plan_change(sub, stripe_sub=stripe_sub, live_price_id=price_id)
     sub.status = status_map.get(stripe_sub.get("status") or "", HouseholdSubscription.Status.NONE)
     sub.started_at = _from_ts(stripe_sub.get("start_date")) or sub.started_at
     sub.trial_ends_at = _from_ts(stripe_sub.get("trial_end"))
@@ -592,6 +809,36 @@ def _apply_subscription_state(*, household: Household, stripe_sub: dict[str, Any
     sub.cancel_at_period_end = bool(stripe_sub.get("cancel_at_period_end"))
     sub.canceled_at = _from_ts(stripe_sub.get("canceled_at"))
     sub.save()
+
+
+def _reconcile_pending_plan_change(
+    sub: HouseholdSubscription, *, stripe_sub: dict[str, Any], live_price_id: str
+) -> None:
+    """Clear the pending-downgrade mirror once Stripe says it is settled.
+
+    Two signals, either of which ends the pending state (mutates ``sub`` in
+    memory only — the caller saves):
+
+    1. The phase flipped: the live price is now the price we scheduled, so
+       the downgrade has taken effect and there is nothing pending.
+    2. The schedule is gone: ``customer.subscription.updated`` carries
+       ``schedule: null`` after a release or completion. This also covers a
+       release done from the Stripe dashboard, where our own release path
+       never ran.
+    """
+    if sub.pending_plan_id is None and not sub.stripe_schedule_id:
+        return
+
+    pending_price_id = sub.pending_plan.stripe_price_id if sub.pending_plan_id is not None else ""
+    flipped = bool(live_price_id) and live_price_id == pending_price_id
+    # Distinguish "explicitly null" from "key absent" — a partial payload
+    # must not be read as a release.
+    schedule_gone = "schedule" in stripe_sub and not stripe_sub.get("schedule")
+
+    if flipped or schedule_gone:
+        sub.stripe_schedule_id = ""
+        sub.pending_plan = None
+        sub.pending_plan_effective_at = None
 
 
 def _stamp_consent_from_invoice(*, household: Household, invoice: dict[str, Any]) -> None:

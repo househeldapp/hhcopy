@@ -21,6 +21,7 @@ export default function SubscriptionScreen() {
     cancelSubscription,
     resumeSubscription,
     switchPlan,
+    cancelPlanChange,
     getDaysRemaining,
     getTrialLengthDays,
     getActivePlan,
@@ -45,6 +46,9 @@ export default function SubscriptionScreen() {
   const [resuming, setResuming] = useState(false);
   const [switchConfirmVisible, setSwitchConfirmVisible] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [downgradeConfirmVisible, setDowngradeConfirmVisible] = useState(false);
+  const [downgrading, setDowngrading] = useState(false);
+  const [keepingAnnual, setKeepingAnnual] = useState(false);
 
   // Path B (ANNUAL_PURCHASABLE_RECON): in-place monthly→annual upgrade.
   // Offered only on a live monthly sub with no pending cancel — an annual
@@ -52,8 +56,24 @@ export default function SubscriptionScreen() {
   // Resubscribe → Choose-a-Plan (which already reaches annual). The
   // backend enforces all of this server-side; this is display gating.
   const annualPlan = plans.find(p => p.yearlyPrice > 0 && p.monthlyPrice === 0) ?? null;
+  const monthlyPlan = plans.find(p => p.monthlyPrice > 0) ?? null;
+  // A downgrade is scheduled but not yet effective (ANNUAL_DOWNGRADE_RECON).
+  // The household is STILL annual until this date, so billingCycle stays
+  // 'yearly' and the "Current plan" marker stays on Annual.
+  const pendingSwitchDate = subscription?.pendingPlanEffectiveAt ?? null;
+  const downgradePending = pendingSwitchDate !== null;
   const canSwitchToAnnual =
-    annualPlan !== null && subscription?.billingCycle === 'monthly' && !cancelPending;
+    annualPlan !== null &&
+    subscription?.billingCycle === 'monthly' &&
+    !cancelPending &&
+    !downgradePending;
+  // The inverted mirror of the above. Hidden while a change is already
+  // parked — "Keep Annual" is the only action from that state.
+  const canSwitchToMonthly =
+    monthlyPlan !== null &&
+    subscription?.billingCycle === 'yearly' &&
+    !cancelPending &&
+    !downgradePending;
 
   const handleCancel = () => setCancelConfirmVisible(true);
 
@@ -108,6 +128,40 @@ export default function SubscriptionScreen() {
     }
   };
 
+  const handleSwitchToMonthly = () => setDowngradeConfirmVisible(true);
+
+  // Same discipline as handleSwitchConfirm: dialog closes BEFORE the await,
+  // failures surface via apiErrorAlert, in-flight guard, never a false
+  // success. Nothing is charged by this call — the backend parks a Stripe
+  // schedule that takes effect at the renewal date.
+  const handleDowngradeConfirm = async () => {
+    if (downgrading || !monthlyPlan) return;
+    setDowngradeConfirmVisible(false);
+    setDowngrading(true);
+    try {
+      await switchPlan(monthlyPlan.id);
+    } catch (err) {
+      apiErrorAlert(err, 'Could Not Switch Plans');
+    } finally {
+      setDowngrading(false);
+    }
+  };
+
+  // Undo the scheduled downgrade — releases the Stripe schedule and leaves
+  // the annual subscription exactly as it was. No confirm dialog: this is
+  // the reverting action, and it costs nothing.
+  const handleKeepAnnual = async () => {
+    if (keepingAnnual) return;
+    setKeepingAnnual(true);
+    try {
+      await cancelPlanChange();
+    } catch (err) {
+      apiErrorAlert(err, 'Could Not Cancel Plan Change');
+    } finally {
+      setKeepingAnnual(false);
+    }
+  };
+
   const formatDate = (iso: string | null) => {
     if (!iso) return '';
     try {
@@ -115,6 +169,59 @@ export default function SubscriptionScreen() {
     } catch {
       return '';
     }
+  };
+
+  // Plan-switch actions shared by the trial and active cards. Exactly one of
+  // the three branches can render — the gating flags are mutually exclusive
+  // by construction, so the card never shows two switch buttons.
+  // "Keep Annual" is the promoted action in the pending state for the same
+  // reason "Resume Subscription" is in the pending-cancel state: it restores
+  // the status quo. A downgrade offer is deliberately NOT promoted.
+  const renderPlanSwitchActions = () => {
+    if (downgradePending) {
+      return (
+        <>
+          <Text variant="caption" color={Colors.textSecondary} style={styles.statusNote}>
+            Switching to {subscription?.pendingPlanName ?? 'Monthly'} on{' '}
+            {formatDate(pendingSwitchDate)}
+          </Text>
+          <View style={styles.statusAction}>
+            <Button
+              title="Keep Annual"
+              onPress={handleKeepAnnual}
+              fullWidth
+              loading={keepingAnnual}
+            />
+          </View>
+        </>
+      );
+    }
+    if (canSwitchToAnnual) {
+      return (
+        <View style={styles.statusAction}>
+          <Button
+            title="Switch to Annual"
+            onPress={handleSwitchToAnnual}
+            fullWidth
+            loading={switching}
+          />
+        </View>
+      );
+    }
+    if (canSwitchToMonthly) {
+      return (
+        <View style={styles.statusAction}>
+          <Button
+            title="Switch to Monthly"
+            onPress={handleSwitchToMonthly}
+            variant="secondary"
+            fullWidth
+            loading={downgrading}
+          />
+        </View>
+      );
+    }
+    return null;
   };
 
   const renderStatusCard = () => {
@@ -183,16 +290,7 @@ export default function SubscriptionScreen() {
                   You&apos;re already subscribed — your plan continues automatically after the
                   trial.
                 </Text>
-                {canSwitchToAnnual ? (
-                  <View style={styles.statusAction}>
-                    <Button
-                      title="Switch to Annual"
-                      onPress={handleSwitchToAnnual}
-                      fullWidth
-                      loading={switching}
-                    />
-                  </View>
-                ) : null}
+                {renderPlanSwitchActions()}
                 <View style={styles.statusAction}>
                   <Button
                     title="Cancel Subscription"
@@ -242,16 +340,7 @@ export default function SubscriptionScreen() {
                 >
                   Renews {formatDate(subscription?.renewsAt ?? null)}
                 </Text>
-                {canSwitchToAnnual ? (
-                  <View style={styles.statusAction}>
-                    <Button
-                      title="Switch to Annual"
-                      onPress={handleSwitchToAnnual}
-                      fullWidth
-                      loading={switching}
-                    />
-                  </View>
-                ) : null}
+                {renderPlanSwitchActions()}
                 <View style={styles.statusAction}>
                   <Button
                     title="Cancel Subscription"
@@ -420,6 +509,23 @@ export default function SubscriptionScreen() {
         cancelLabel="Keep Monthly"
         onConfirm={handleSwitchConfirm}
         onCancel={() => setSwitchConfirmVisible(false)}
+      />
+      <ConfirmDialog
+        visible={downgradeConfirmVisible}
+        title="Switch to Monthly"
+        // Copy must match what the backend actually does — a period-end
+        // Stripe schedule, NOT an immediate swap. Nothing is charged,
+        // credited or refunded today; the paid year is kept in full. Saying
+        // anything else here would be the misleading version of this feature.
+        message={
+          status === 'trial'
+            ? `Your trial stays free until ${formatDate(subscription?.trialEndsAt ?? null)}. After that you'll be billed ${monthlyPlan ? `$${monthlyPlan.monthlyPrice.toFixed(2)}` : 'the monthly price'}/month instead of yearly. Nothing is charged today.`
+            : `You'll stay on the annual plan until ${formatDate(subscription?.renewsAt ?? null)}. After that you'll be billed ${monthlyPlan ? `$${monthlyPlan.monthlyPrice.toFixed(2)}` : 'the monthly price'}/month${annualPlan ? ` instead of $${annualPlan.yearlyPrice.toFixed(2)}/year` : ''}. Nothing is charged or refunded today.`
+        }
+        confirmLabel="Switch"
+        cancelLabel="Keep Annual"
+        onConfirm={handleDowngradeConfirm}
+        onCancel={() => setDowngradeConfirmVisible(false)}
       />
     </SafeAreaView>
   );

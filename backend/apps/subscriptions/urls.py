@@ -3,6 +3,7 @@ from __future__ import annotations
 from django.urls import path
 
 from .views import (
+    CancelPlanChangeView,
     CancelSubscriptionView,
     CheckoutSessionView,
     MySubscriptionView,
@@ -20,6 +21,11 @@ urlpatterns = [
     path("cancel/", CancelSubscriptionView.as_view(), name="subscription-cancel"),
     path("resume/", ResumeSubscriptionView.as_view(), name="subscription-resume"),
     path("switch-plan/", SwitchPlanView.as_view(), name="subscription-switch-plan"),
+    path(
+        "cancel-plan-change/",
+        CancelPlanChangeView.as_view(),
+        name="subscription-cancel-plan-change",
+    ),
     path("transactions/", TransactionListView.as_view(), name="subscription-transactions"),
     path("webhook/", stripe_webhook, name="subscription-webhook"),
 ]

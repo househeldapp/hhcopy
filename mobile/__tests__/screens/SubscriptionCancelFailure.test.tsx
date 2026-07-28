@@ -58,6 +58,9 @@ const apiPlan = {
 const activeSub = {
   id: 'sub-1',
   plan: apiPlan,
+  billingInterval: apiPlan.interval,
+  pendingPlan: null,
+  pendingPlanEffectiveAt: null,
   status: 'active' as const,
   isEntitled: true,
   startedAt: '2026-07-14T00:00:00Z',
