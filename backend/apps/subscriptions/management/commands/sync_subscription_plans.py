@@ -48,6 +48,8 @@ class Command(BaseCommand):
             return
 
         stripe.api_key = settings.STRIPE_SECRET_KEY
+        # Pinned deliberately — see apps/subscriptions/services.py for why.
+        stripe.api_version = settings.STRIPE_API_VERSION
 
         monthly_id = settings.STRIPE_PRICE_ID_MONTHLY
         annual_id = settings.STRIPE_PRICE_ID_ANNUAL

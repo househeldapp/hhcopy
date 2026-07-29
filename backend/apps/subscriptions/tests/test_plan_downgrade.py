@@ -29,6 +29,13 @@ Named criteria:
   criterion 6: the webhook reconciles the phase flip — the plan FK moves to
                monthly and the pending mirror clears; a cancel releases a
                pending schedule so the two period-end events can't fight
+  criterion 7: the phase payload only uses parameters the PINNED Stripe API
+               version actually accepts, validated against stripe-python's
+               shipped request schema — the mocks in this file cannot catch a
+               removed parameter, and did not catch `phases[iterations]` (#579)
+  criterion 8: a StripeError anywhere in the switch path is a handled 400 with
+               no raw Stripe diagnostics leaked, and a schedule created by the
+               failed request is released rather than orphaned
 """
 
 from __future__ import annotations
@@ -36,6 +43,8 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import pytest
+import stripe
+from django.conf import settings
 from rest_framework.test import APIClient
 
 from apps.subscriptions.models import HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
@@ -146,6 +155,12 @@ class TestDowngradeSchedulesAtPeriodEnd:
         assert phase_1["items"] == [{"price": monthly_plan.stripe_price_id, "quantity": 1}]
         assert phase_1["proration_behavior"] == "none"
         assert "start_date" not in phase_1  # inherits phase 0's end_date
+        # One monthly cycle, then release. `duration` is the current spelling;
+        # `iterations` was removed from the API and 400'd in production (#579).
+        assert phase_1["duration"] == {"interval": "month", "interval_count": 1}
+        assert "iterations" not in phase_1
+        # `duration` and `end_date` are mutually exclusive — sending both is a 400.
+        assert "end_date" not in phase_1
 
         # The whole point: no in-place swap, so no anchor reset, no immediate
         # charge, and no forfeit of the remaining paid year.
@@ -305,6 +320,256 @@ class TestDowngradeSchedulesAtPeriodEnd:
         # invoice immediately. Kept as create_prorations deliberately.
         assert kwargs["proration_behavior"] == "create_prorations"
         assert kwargs["proration_behavior"] != "always_invoice"
+
+
+@patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
+@patch("apps.subscriptions.services.stripe.SubscriptionSchedule.modify")
+@patch("apps.subscriptions.services.stripe.SubscriptionSchedule.create")
+@patch("apps.subscriptions.services.stripe.Subscription.modify")
+@patch("apps.subscriptions.services.stripe.Subscription.retrieve")
+class TestScheduleParamsMatchTheInstalledApiContract:
+    """Criterion 7: the payload we build is accepted by the API version we pin.
+
+    Every other test in this file mocks ``SubscriptionSchedule.modify``, and a
+    ``Mock`` accepts any keyword at all — so they assert our payload against our
+    own expectations and never against Stripe's. That blind spot is exactly how
+    ``phases[iterations]`` shipped: green suite, 400 from live Stripe, uncaught
+    500 on device (docs/sweeps/DOWNGRADE_500_DIAGNOSIS.md).
+
+    stripe-python ships the request schema for the version it targets as
+    TypedDicts, so the contract can be checked offline with no network and no
+    key. If a future library bump renames or removes a parameter we send, this
+    fails in CI instead of on a customer's card.
+    """
+
+    def _downgrade_kwargs(self, client, monthly_plan, annual_plan, mock_retrieve, mock_sched_create, mock_sched_modify):
+        mock_retrieve.return_value = _stripe_sub(annual_plan.stripe_price_id)
+        mock_sched_create.return_value = _stripe_schedule(annual_plan.stripe_price_id)
+        resp = client.post(SWITCH_URL, {"plan_id": str(monthly_plan.id)}, format="json")
+        assert resp.status_code == 200
+        return mock_sched_modify.call_args[1]
+
+    def test_criterion_7_every_phase_key_exists_in_the_pinned_api_schema(
+        self,
+        mock_retrieve,
+        mock_sub_modify,
+        mock_sched_create,
+        mock_sched_modify,
+        _key,
+        owner_client,
+        household,
+        monthly_plan,
+        annual_plan,
+    ):
+        _live_sub(household, annual_plan)
+        kwargs = self._downgrade_kwargs(
+            owner_client, monthly_plan, annual_plan, mock_retrieve, mock_sched_create, mock_sched_modify
+        )
+
+        allowed_phase_keys = set(stripe.params.SubscriptionScheduleModifyParamsPhase.__annotations__)
+        # Guard the guard: if the schema itself stopped exposing `duration` the
+        # assertion below would pass vacuously against an empty/renamed set.
+        assert "duration" in allowed_phase_keys
+        assert "items" in allowed_phase_keys
+
+        for i, phase in enumerate(kwargs["phases"]):
+            unknown = set(phase) - allowed_phase_keys
+            assert not unknown, f"phase {i} sends parameters Stripe does not accept: {sorted(unknown)}"
+
+    def test_criterion_7_top_level_modify_keys_exist_in_the_pinned_api_schema(
+        self,
+        mock_retrieve,
+        mock_sub_modify,
+        mock_sched_create,
+        mock_sched_modify,
+        _key,
+        owner_client,
+        household,
+        monthly_plan,
+        annual_plan,
+    ):
+        _live_sub(household, annual_plan)
+        kwargs = self._downgrade_kwargs(
+            owner_client, monthly_plan, annual_plan, mock_retrieve, mock_sched_create, mock_sched_modify
+        )
+
+        allowed = set(stripe.params.SubscriptionScheduleModifyParams.__annotations__)
+        assert "phases" in allowed and "end_behavior" in allowed
+        unknown = set(kwargs) - allowed
+        assert not unknown, f"modify sends parameters Stripe does not accept: {sorted(unknown)}"
+
+    def test_criterion_7_phase_duration_matches_the_schema_shape(
+        self,
+        mock_retrieve,
+        mock_sub_modify,
+        mock_sched_create,
+        mock_sched_modify,
+        _key,
+        owner_client,
+        household,
+        monthly_plan,
+        annual_plan,
+    ):
+        _live_sub(household, annual_plan)
+        kwargs = self._downgrade_kwargs(
+            owner_client, monthly_plan, annual_plan, mock_retrieve, mock_sched_create, mock_sched_modify
+        )
+
+        duration = kwargs["phases"][1]["duration"]
+        allowed = set(stripe.params.SubscriptionScheduleModifyParamsPhaseDuration.__annotations__)
+        assert not set(duration) - allowed
+        # Stripe's phase-duration vocabulary, not our plan vocabulary — sending
+        # "monthly" here is a 400, so the interval must be translated.
+        assert duration["interval"] in {"day", "week", "month", "year"}
+
+    def test_criterion_7_the_api_version_is_pinned_not_inherited(
+        self,
+        mock_retrieve,
+        mock_sub_modify,
+        mock_sched_create,
+        mock_sched_modify,
+        _key,
+        owner_client,
+        household,
+        monthly_plan,
+        annual_plan,
+    ):
+        # An unpinned version means the effective request schema is whatever the
+        # installed library defaults to, so a lockfile bump can silently change
+        # parameters underneath us. That is the root cause of this whole bug.
+        assert settings.STRIPE_API_VERSION
+        assert stripe.api_version == settings.STRIPE_API_VERSION
+
+
+@patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
+@patch("apps.subscriptions.services.stripe.SubscriptionSchedule.release")
+@patch("apps.subscriptions.services.stripe.SubscriptionSchedule.modify")
+@patch("apps.subscriptions.services.stripe.SubscriptionSchedule.create")
+@patch("apps.subscriptions.services.stripe.Subscription.modify")
+@patch("apps.subscriptions.services.stripe.Subscription.retrieve")
+class TestStripeFailureIsHandledAndLeavesNoOrphan:
+    """Criterion 8: a Stripe failure is a clean 400, and never leaves an orphan.
+
+    The downgrade commits two Stripe calls — create the schedule, then modify it
+    to add the monthly phase. A failure between them used to leave a live
+    single-phase schedule attached to the subscription that the local mirror
+    knew nothing about, which then blocked "Keep Annual" (it gates on
+    ``stripe_schedule_id``). One real orphan was produced this way in the
+    sandbox before the fix.
+    """
+
+    def test_criterion_8_stripe_error_is_a_clean_400_not_an_uncaught_500(
+        self,
+        mock_retrieve,
+        mock_sub_modify,
+        mock_sched_create,
+        mock_sched_modify,
+        mock_release,
+        _key,
+        owner_client,
+        household,
+        monthly_plan,
+        annual_plan,
+    ):
+        _live_sub(household, annual_plan)
+        mock_retrieve.return_value = _stripe_sub(annual_plan.stripe_price_id)
+        mock_sched_create.return_value = _stripe_schedule(annual_plan.stripe_price_id)
+        mock_sched_modify.side_effect = stripe.InvalidRequestError(
+            "Received unknown parameter: phases[iterations]", "phases[iterations]"
+        )
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(monthly_plan.id)}, format="json")
+
+        assert resp.status_code == 400
+        # Stripe's raw diagnostic text names internal request shapes; it belongs
+        # in Sentry, not in front of a customer.
+        assert "iterations" not in resp.json()["detail"]
+        assert resp.json()["detail"]
+
+    def test_criterion_8_a_schedule_created_this_request_is_rolled_back(
+        self,
+        mock_retrieve,
+        mock_sub_modify,
+        mock_sched_create,
+        mock_sched_modify,
+        mock_release,
+        _key,
+        owner_client,
+        household,
+        monthly_plan,
+        annual_plan,
+    ):
+        sub = _live_sub(household, annual_plan)
+        mock_retrieve.return_value = _stripe_sub(annual_plan.stripe_price_id)
+        mock_sched_create.return_value = _stripe_schedule(annual_plan.stripe_price_id)
+        mock_sched_modify.side_effect = stripe.APIConnectionError("network went away")
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(monthly_plan.id)}, format="json")
+
+        assert resp.status_code == 400
+        # The orphan is released rather than left attached.
+        mock_release.assert_called_once_with("sub_sched_1")
+        # And no half-written mirror is left behind either.
+        sub.refresh_from_db()
+        assert sub.stripe_schedule_id == ""
+        assert sub.pending_plan_id is None
+        assert sub.pending_plan_effective_at is None
+
+    def test_criterion_8_a_pre_existing_schedule_is_never_released_on_failure(
+        self,
+        mock_retrieve,
+        mock_sub_modify,
+        mock_sched_create,
+        mock_sched_modify,
+        mock_release,
+        _key,
+        owner_client,
+        household,
+        monthly_plan,
+        annual_plan,
+    ):
+        # Mirror drift: the schedule already existed, so it is not ours to undo.
+        # Releasing it here would destroy a plan change some earlier request
+        # legitimately parked.
+        _live_sub(household, annual_plan)
+        mock_retrieve.return_value = _stripe_sub(annual_plan.stripe_price_id, schedule="sub_sched_1")
+        mock_sched_modify.side_effect = stripe.InvalidRequestError("boom", "phases")
+
+        with patch("apps.subscriptions.services.stripe.SubscriptionSchedule.retrieve") as mock_sched_get:
+            mock_sched_get.return_value = _stripe_schedule(annual_plan.stripe_price_id)
+            resp = owner_client.post(SWITCH_URL, {"plan_id": str(monthly_plan.id)}, format="json")
+
+        assert resp.status_code == 400
+        mock_sched_create.assert_not_called()
+        mock_release.assert_not_called()
+
+    def test_criterion_8_a_failed_upgrade_is_also_a_clean_400(
+        self,
+        mock_retrieve,
+        mock_sub_modify,
+        mock_sched_create,
+        mock_sched_modify,
+        mock_release,
+        _key,
+        owner_client,
+        household,
+        monthly_plan,
+        annual_plan,
+    ):
+        # Same boundary covers the #550/#577 upgrade path — a card decline there
+        # was previously an uncaught 500 too.
+        _live_sub(household, monthly_plan)
+        mock_retrieve.return_value = _stripe_sub(monthly_plan.stripe_price_id, interval="month")
+        mock_sub_modify.side_effect = stripe.CardError("Your card was declined.", "card", "card_declined")
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
+
+        assert resp.status_code == 400
+        # A decline reason IS forwarded — it is written for the cardholder and
+        # withholding it leaves them nothing to act on. Unlike the generic
+        # diagnostics above, this is the one Stripe message that is display copy.
+        assert resp.json()["detail"] == "Your card was declined."
+        mock_release.assert_not_called()
 
 
 @patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)

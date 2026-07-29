@@ -27,6 +27,13 @@ from .models import HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
 logger = logging.getLogger(__name__)
 
 stripe.api_key = settings.STRIPE_SECRET_KEY
+# Pin the request shape. Left unset, stripe-python sends whichever API version
+# that library release defaults to, so a routine dependency bump silently
+# changes parameter schemas — that is exactly how the downgrade path shipped
+# `phases[iterations]` and 400'd in production against 2026-01-28.clover
+# (docs/sweeps/DOWNGRADE_500_DIAGNOSIS.md). Bumping this is a deliberate,
+# reviewable act; inheriting it was not.
+stripe.api_version = settings.STRIPE_API_VERSION
 
 
 class SubscriptionError(Exception):
@@ -39,6 +46,40 @@ _INTERVAL_FROM_STRIPE = {
     "month": SubscriptionPlan.Interval.MONTHLY.value,
     "year": SubscriptionPlan.Interval.YEARLY.value,
 }
+
+# The inverse, for building Stripe request payloads from our own plan rows.
+_INTERVAL_TO_STRIPE = {ours: theirs for theirs, ours in _INTERVAL_FROM_STRIPE.items()}
+
+
+def _stripe_error_message(e: stripe.StripeError, *, action: str) -> str:
+    """A user-safe message for a Stripe failure, with the detail sent to Sentry.
+
+    Stripe's raw message is diagnostic, not customer copy — it names request
+    parameters and internal shapes ("Received unknown parameter:
+    phases[iterations]"), so it goes to Sentry and the logs, never to the client.
+    Note that ``StripeError.user_message`` is NOT a curated display string
+    despite the name; stripe-python documents it as "usually the raw message
+    returned by Stripe's API", so passing it through leaks the same detail.
+
+    ``CardError`` is the one case worth forwarding: there the message is the
+    decline reason ("Your card was declined."), it is written for the cardholder,
+    and withholding it would leave them with no idea what to fix.
+    """
+    sentry_sdk.capture_exception(e)
+    logger.error(
+        "Stripe error while attempting to %s: %s (code=%s http_status=%s request_id=%s)",
+        action,
+        e.__class__.__name__,
+        getattr(e, "code", None),
+        getattr(e, "http_status", None),
+        getattr(e, "request_id", None),
+        exc_info=True,
+    )
+    if isinstance(e, stripe.CardError):
+        decline_reason = (e.user_message or "").strip()
+        if decline_reason:
+            return decline_reason
+    return f"We couldn't {action} just now. Please try again, or contact support if it keeps happening."
 
 
 def _stripe_key_is_placeholder() -> bool:
@@ -255,29 +296,36 @@ def switch_plan(household: Household, *, target_plan: SubscriptionPlan) -> House
     if _stripe_key_is_placeholder():
         raise SubscriptionError("Stripe is not configured on the server.")
 
-    stripe_sub = stripe.Subscription.retrieve(sub.stripe_subscription_id)
-    items = (stripe_sub.get("items") or {}).get("data") or []
-    if not items:
-        raise SubscriptionError("Subscription has no billable item to switch.")
-    current_item = items[0]
-    current_price = current_item.get("price") or {}
-    current_price_id = current_price.get("id") or ""
-    # Stripe's price on the live sub is the source of truth for "already on
-    # it" — the local plan FK can be NULL on a live row (price-id churn).
-    if current_price_id == target_plan.stripe_price_id:
-        raise SubscriptionError("You're already on that plan.")
+    # Every Stripe call in this flow sits inside one boundary. A raw StripeError
+    # escaping here is an uncaught 500 with no message, which is what the device
+    # saw when the downgrade sent a parameter Stripe had removed — the user got
+    # "Something went wrong (HTTP 5xx)" and we got no handled-error signal.
+    try:
+        stripe_sub = stripe.Subscription.retrieve(sub.stripe_subscription_id)
+        items = (stripe_sub.get("items") or {}).get("data") or []
+        if not items:
+            raise SubscriptionError("Subscription has no billable item to switch.")
+        current_item = items[0]
+        current_price = current_item.get("price") or {}
+        current_price_id = current_price.get("id") or ""
+        # Stripe's price on the live sub is the source of truth for "already on
+        # it" — the local plan FK can be NULL on a live row (price-id churn).
+        if current_price_id == target_plan.stripe_price_id:
+            raise SubscriptionError("You're already on that plan.")
 
-    if target_plan.interval == SubscriptionPlan.Interval.YEARLY:
-        return _switch_to_annual_immediately(
-            household=household, sub=sub, current_item=current_item, target_plan=target_plan
+        if target_plan.interval == SubscriptionPlan.Interval.YEARLY:
+            return _switch_to_annual_immediately(
+                household=household, sub=sub, current_item=current_item, target_plan=target_plan
+            )
+        return _schedule_downgrade_to_monthly(
+            household=household,
+            sub=sub,
+            stripe_sub=stripe_sub,
+            current_item=current_item,
+            target_plan=target_plan,
         )
-    return _schedule_downgrade_to_monthly(
-        household=household,
-        sub=sub,
-        stripe_sub=stripe_sub,
-        current_item=current_item,
-        target_plan=target_plan,
-    )
+    except stripe.StripeError as e:
+        raise SubscriptionError(_stripe_error_message(e, action="change your plan")) from e
 
 
 def _switch_to_annual_immediately(
@@ -358,7 +406,7 @@ def _schedule_downgrade_to_monthly(
         )
         return sub
 
-    schedule = _schedule_for_subscription(stripe_sub, subscription_id=sub.stripe_subscription_id)
+    schedule, created_now = _schedule_for_subscription(stripe_sub, subscription_id=sub.stripe_subscription_id)
     phases = schedule.get("phases") or []
     if not phases:
         raise SubscriptionError("Could not schedule the plan change. Please try again.")
@@ -370,29 +418,51 @@ def _schedule_downgrade_to_monthly(
         # guess a date and risk billing early.
         raise SubscriptionError("Could not determine your renewal date. Please contact support.")
 
-    stripe.SubscriptionSchedule.modify(
-        schedule["id"],
-        end_behavior="release",
-        phases=[
-            {
-                # Phase 0 — the paid annual term, untouched. Stripe requires
-                # the already-started phase to be restated on every modify.
-                "items": [{"price": current_price.get("id") or "", "quantity": 1}],
-                "start_date": current_phase.get("start_date"),
-                "end_date": phase_end,
-            },
-            {
-                # Phase 1 — monthly, starting exactly at the annual renewal.
-                # `iterations: 1` + `end_behavior: release` means the schedule
-                # completes after one monthly cycle and hands the subscription
-                # back as an ordinary monthly sub — no schedule left attached.
-                # Nothing to prorate at an exact period boundary.
-                "items": [{"price": target_plan.stripe_price_id, "quantity": 1}],
-                "iterations": 1,
-                "proration_behavior": "none",
-            },
-        ],
-    )
+    target_interval = _INTERVAL_TO_STRIPE.get(target_plan.interval)
+    if not target_interval:
+        # Only month/year are plans we sell; anything else cannot be expressed
+        # as a phase duration, and guessing would mis-price the phase.
+        raise SubscriptionError("That plan cannot be scheduled. Please contact support.")
+
+    # Stripe commits the schedule on create and the second phase on modify, so
+    # a failure between them leaves a live single-phase schedule attached to the
+    # subscription — an orphan our mirror does not know about, which then blocks
+    # "Keep Annual" (it gates on `stripe_schedule_id`). A schedule we created in
+    # THIS request is ours to roll back; one we found already attached is not.
+    try:
+        stripe.SubscriptionSchedule.modify(
+            schedule["id"],
+            end_behavior="release",
+            phases=[
+                {
+                    # Phase 0 — the paid annual term, untouched. Stripe requires
+                    # the already-started phase to be restated on every modify.
+                    "items": [{"price": current_price.get("id") or "", "quantity": 1}],
+                    "start_date": current_phase.get("start_date"),
+                    "end_date": phase_end,
+                },
+                {
+                    # Phase 1 — monthly, starting exactly at the annual renewal.
+                    # `duration` of one interval + `end_behavior: release` means
+                    # the schedule completes after one monthly cycle and hands
+                    # the subscription back as an ordinary monthly sub — no
+                    # schedule left attached. Nothing to prorate at an exact
+                    # period boundary.
+                    #
+                    # This was `iterations: 1` until #579. Stripe removed that
+                    # parameter; `duration` is its replacement in the version we
+                    # pin, and `end_date` must NOT also be set on this phase —
+                    # the two are mutually exclusive.
+                    "items": [{"price": target_plan.stripe_price_id, "quantity": 1}],
+                    "duration": {"interval": target_interval, "interval_count": 1},
+                    "proration_behavior": "none",
+                },
+            ],
+        )
+    except stripe.StripeError:
+        if created_now:
+            _release_schedule_quietly(schedule["id"])
+        raise
 
     effective_at = _from_ts(phase_end)
     sub.stripe_schedule_id = schedule["id"]
@@ -410,19 +480,32 @@ def _schedule_downgrade_to_monthly(
     return sub
 
 
-def _schedule_for_subscription(stripe_sub: dict[str, Any], *, subscription_id: str) -> dict[str, Any]:
+def _schedule_for_subscription(stripe_sub: dict[str, Any], *, subscription_id: str) -> tuple[dict[str, Any], bool]:
     """The subscription's SubscriptionSchedule, reusing one if already attached.
+
+    Returns ``(schedule, created_now)``. ``created_now`` tells the caller
+    whether this request brought the schedule into existence and may therefore
+    roll it back — releasing a schedule we merely found would destroy a plan
+    change some earlier request legitimately parked.
 
     ``SubscriptionSchedule.create(from_subscription=...)`` errors if the
     subscription already has a schedule, which happens if our mirror drifted
     (a schedule created and then not recorded). Retrieve instead of creating
     in that case, so a retry is safe rather than a hard 400.
+
+    Two calls, not one, is forced by Stripe: ``from_subscription`` mirrors the
+    live subscription's item and interval and explicitly refuses to be combined
+    with ``phases`` ("When using this parameter, other parameters (such as phase
+    values) cannot be set"). Building the schedule from ``customer`` + ``phases``
+    in a single call is not the same operation — it would provision a SECOND
+    subscription rather than take over the existing one. Hence create-then-modify
+    with rollback in the caller.
     """
     existing = stripe_sub.get("schedule")
     schedule_id = existing.get("id") if isinstance(existing, dict) else existing
     if schedule_id:
-        return dict(stripe.SubscriptionSchedule.retrieve(schedule_id))
-    return dict(stripe.SubscriptionSchedule.create(from_subscription=subscription_id))
+        return dict(stripe.SubscriptionSchedule.retrieve(schedule_id)), False
+    return dict(stripe.SubscriptionSchedule.create(from_subscription=subscription_id)), True
 
 
 def cancel_scheduled_plan_change(household: Household) -> HouseholdSubscription:

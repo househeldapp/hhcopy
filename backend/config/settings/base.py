@@ -249,6 +249,12 @@ CHORE_PHOTO_ALLOWED_TYPES = [
 
 # Stripe Settings
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")
+# Explicit Stripe API version. Unpinned, the effective version is whatever
+# stripe-python's current release defaults to, so a lockfile bump can change
+# request/response schemas with no code change. This value is the version the
+# downgrade/upgrade paths are written and tested against — change it only
+# alongside a re-read of the Stripe upgrade guide and a money-path device gate.
+STRIPE_API_VERSION = env("STRIPE_API_VERSION", default="2026-01-28.clover")
 STRIPE_PUBLISHABLE_KEY = env("STRIPE_PUBLISHABLE_KEY", default="")
 STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", default="")
 STRIPE_PRICE_ID_MONTHLY = env("STRIPE_PRICE_ID_MONTHLY", default="")
