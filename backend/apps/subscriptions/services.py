@@ -203,9 +203,12 @@ def switch_plan(household: Household, *, target_plan: SubscriptionPlan) -> House
     Two mechanisms, picked by DIRECTION — they are not interchangeable:
 
     **Upgrade (monthly→annual)** — immediate ``stripe.Subscription.modify``
-    price swap with ``proration_behavior='create_prorations'``. Unchanged
-    from #550 (docs/sweeps/ANNUAL_PURCHASABLE_RECON.md): the unused remainder
-    of the current month is credited against the annual invoice.
+    price swap with ``proration_behavior='always_invoice'``: the annual price
+    is invoiced NOW, credited by the unused remainder of the current month, so
+    the household pays the differential on the spot. #550 originally shipped
+    ``create_prorations`` here, which deferred that differential to the next
+    invoice — a year away once the interval is yearly — handing out a year of
+    annual for one month's price. See ``_switch_to_annual_immediately``.
 
     **Downgrade (annual→monthly)** — a two-phase
     ``stripe.SubscriptionSchedule``, effective at period end. A naive
@@ -284,11 +287,26 @@ def _switch_to_annual_immediately(
     current_item: dict[str, Any],
     target_plan: SubscriptionPlan,
 ) -> HouseholdSubscription:
-    """The #550 upgrade path, byte-for-byte. Do not merge with the downgrade."""
+    """The #550 upgrade path. Do not merge with the downgrade.
+
+    ``always_invoice``, NOT ``create_prorations`` — this is the whole point of
+    the path and reverting it silently gives away a year of annual access.
+    ``create_prorations`` writes the proration line items but leaves them
+    UNBILLED until the next invoice; because the interval becomes yearly, that
+    next invoice is a year out, so the household paid only its monthly $7.99
+    and held annual until the following renewal (verified against the Stripe
+    sandbox: sub_1TtxCd… collected $8.99 with +$32.13 sitting unbilled).
+    ``always_invoice`` invoices the prorations at the moment of the swap, so the
+    customer pays the annual price minus credit for the unused monthly time.
+
+    The DOWNGRADE (annual→monthly) must never adopt this: it bills nothing today
+    by design and runs through a SubscriptionSchedule instead (#575). Two other
+    proration settings live in this module for that path — do not sweep them in.
+    """
     stripe.Subscription.modify(
         sub.stripe_subscription_id,
         items=[{"id": current_item.get("id"), "price": target_plan.stripe_price_id}],
-        proration_behavior="create_prorations",
+        proration_behavior="always_invoice",
     )
     sub.plan = target_plan
     sub.billing_interval = target_plan.interval

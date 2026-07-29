@@ -299,6 +299,86 @@ class TestDowngradeSchedulesAtPeriodEnd:
         assert sub.billing_interval == SubscriptionPlan.Interval.MONTHLY
         # Effective immediately, so nothing is parked as pending.
         assert sub.pending_plan_id is None
+        # The UPGRADE now uses always_invoice to bill the annual differential on
+        # the spot. That must NEVER reach here: this household is mid-trial on a
+        # downgrade and owes nothing today. always_invoice would try to cut an
+        # invoice immediately. Kept as create_prorations deliberately.
+        assert kwargs["proration_behavior"] == "create_prorations"
+        assert kwargs["proration_behavior"] != "always_invoice"
+
+
+@patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
+@patch("apps.subscriptions.services.stripe.SubscriptionSchedule.modify")
+@patch("apps.subscriptions.services.stripe.SubscriptionSchedule.create")
+@patch("apps.subscriptions.services.stripe.Subscription.modify")
+@patch("apps.subscriptions.services.stripe.Subscription.retrieve")
+class TestUpgradeFixDidNotBleedIntoTheDowngrade:
+    """Criterion 3: the annual→monthly mechanism is untouched by the #550 fix.
+
+    The upgrade path switched ``create_prorations`` → ``always_invoice`` to stop
+    deferring the annual differential. The downgrade bills NOTHING today by
+    design, so if that string ever appears on this path a downgrading household
+    is charged at the moment they ask to pay LESS. These tests exist to make a
+    careless find-and-replace across services.py fail loudly.
+    """
+
+    def test_active_annual_downgrade_never_invoices_immediately(
+        self,
+        mock_retrieve,
+        mock_sub_modify,
+        mock_sched_create,
+        mock_sched_modify,
+        _key,
+        owner_client,
+        household,
+        monthly_plan,
+        annual_plan,
+    ):
+        _live_sub(household, annual_plan)
+        mock_retrieve.return_value = _stripe_sub(annual_plan.stripe_price_id)
+        mock_sched_create.return_value = _stripe_schedule(annual_plan.stripe_price_id)
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(monthly_plan.id)}, format="json")
+
+        assert resp.status_code == 200
+        # Still the schedule mechanism, still no in-place swap.
+        mock_sched_create.assert_called_once_with(from_subscription="sub_live")
+        mock_sub_modify.assert_not_called()
+
+        _, kwargs = mock_sched_modify.call_args
+        assert kwargs["end_behavior"] == "release"
+        phase_0, phase_1 = kwargs["phases"]
+        # Neither phase may carry always_invoice — phase 1 lands exactly on the
+        # renewal boundary, where there is nothing to prorate at all.
+        assert phase_1["proration_behavior"] == "none"
+        assert "always_invoice" not in str(phase_0)
+        assert "always_invoice" not in str(phase_1)
+
+    def test_downgrade_still_parks_a_pending_change_rather_than_billing(
+        self,
+        mock_retrieve,
+        mock_sub_modify,
+        mock_sched_create,
+        mock_sched_modify,
+        _key,
+        owner_client,
+        household,
+        monthly_plan,
+        annual_plan,
+    ):
+        sub = _live_sub(household, annual_plan)
+        mock_retrieve.return_value = _stripe_sub(annual_plan.stripe_price_id)
+        mock_sched_create.return_value = _stripe_schedule(annual_plan.stripe_price_id)
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(monthly_plan.id)}, format="json")
+
+        assert resp.status_code == 200
+        sub.refresh_from_db()
+        # The household stays on annual for the term they already paid for.
+        assert sub.plan == annual_plan
+        assert sub.pending_plan == monthly_plan
+        assert sub.pending_plan_effective_at is not None
+        assert sub.stripe_schedule_id == "sub_sched_1"
 
 
 @patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)

@@ -12,8 +12,9 @@ UNCHANGED by that work — an immediate, prorated Subscription.modify.
 Named criteria:
   criterion 1: an active-monthly subscriber switches → stripe.Subscription
                .modify swaps the item price with
-               proration_behavior='create_prorations' (immediate, prorated),
-               local plan FK updates, SUBSCRIPTION_UPDATED event logged
+               proration_behavior='always_invoice' (immediate, prorated AND
+               invoiced on the spot), local plan FK updates,
+               SUBSCRIPTION_UPDATED event logged
   criterion 2: a trialing subscriber switches → same in-place swap, NO
                trial parameter is sent (Stripe keeps trial_end; nothing is
                charged until the trial ends), local status stays trialing
@@ -91,7 +92,7 @@ class TestSwitchHappyPaths:
         mock_modify.assert_called_once_with(
             "sub_live",
             items=[{"id": "si_1", "price": annual_plan.stripe_price_id}],
-            proration_behavior="create_prorations",
+            proration_behavior="always_invoice",
         )
         sub.refresh_from_db()
         assert sub.plan == annual_plan
@@ -136,7 +137,14 @@ class TestSwitchHappyPaths:
         assert "trial_end" not in kwargs
         assert "trial_period_days" not in kwargs
         assert "billing_cycle_anchor" not in kwargs
-        assert kwargs["proration_behavior"] == "create_prorations"
+        # OPEN RISK, device-gated: the upgrade now sends always_invoice on the
+        # trialing path too. A trial has no billed time to prorate, so Stripe is
+        # expected to produce nothing (or a $0 invoice) and leave trial_end
+        # standing — but a mock cannot prove that, and if Stripe instead
+        # invoices the annual price here, a trialing household is charged
+        # mid-trial. This assertion pins only what WE send; the behaviour is
+        # verified on device. See UPGRADE_PRORATION_RECON.md.
+        assert kwargs["proration_behavior"] == "always_invoice"
         sub.refresh_from_db()
         assert sub.status == HouseholdSubscription.Status.TRIALING
         assert sub.plan == annual_plan
@@ -162,6 +170,74 @@ class TestSwitchHappyPaths:
         resp = owner_client.post(SWITCH_URL, {"stripe_price_id": annual_plan.stripe_price_id}, format="json")
         assert resp.status_code == 200
         mock_modify.assert_called_once()
+
+
+@patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
+@patch("apps.subscriptions.services.stripe.Subscription.modify")
+@patch("apps.subscriptions.services.stripe.Subscription.retrieve")
+class TestUpgradeBillsTheDifferentialNow:
+    """The upgrade must INVOICE the annual differential at the swap, not defer it.
+
+    Regression cover for the #550 revenue leak found in the Stripe sandbox:
+    ``create_prorations`` wrote the proration items but left them unbilled, and
+    because the interval becomes yearly the next invoice was a year out — the
+    household held annual for one month's price ($8.99 collected, $32.13 parked
+    unbilled on sub_1TtxCd…). ``always_invoice`` is the fix.
+
+    What a mock CAN pin: the parameter we send, and that we send it only on the
+    upgrade. The resulting invoice AMOUNT is Stripe's arithmetic and is verified
+    by the money-path device gate, not here.
+    """
+
+    def test_criterion_1_upgrade_sends_always_invoice_not_create_prorations(
+        self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan, annual_plan
+    ):
+        _live_sub(household, monthly_plan)
+        mock_retrieve.return_value = _stripe_sub(monthly_plan.stripe_price_id)
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
+
+        assert resp.status_code == 200
+        _, kwargs = mock_modify.call_args
+        assert kwargs["proration_behavior"] == "always_invoice"
+        # The exact string that caused the leak must never come back here.
+        assert kwargs["proration_behavior"] != "create_prorations"
+
+    def test_criterion_1_upgrade_does_not_suppress_proration(
+        self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan, annual_plan
+    ):
+        # 'none' would charge the full annual price with no credit for the
+        # unused month — the opposite failure to the one we just fixed.
+        _live_sub(household, monthly_plan)
+        mock_retrieve.return_value = _stripe_sub(monthly_plan.stripe_price_id)
+
+        resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
+
+        assert resp.status_code == 200
+        _, kwargs = mock_modify.call_args
+        assert kwargs["proration_behavior"] != "none"
+
+    def test_criterion_4_upgrade_modifies_in_place_no_second_subscription(
+        self, mock_retrieve, mock_modify, _key, owner_client, household, monthly_plan, annual_plan
+    ):
+        # No double-charge vector: one modify on the existing sub id, and
+        # neither a new Subscription nor a Checkout Session.
+        _live_sub(household, monthly_plan)
+        mock_retrieve.return_value = _stripe_sub(monthly_plan.stripe_price_id)
+
+        with (
+            patch("apps.subscriptions.services.stripe.Subscription.create") as mock_create,
+            patch("apps.subscriptions.services.stripe.checkout.Session.create") as mock_checkout,
+        ):
+            resp = owner_client.post(SWITCH_URL, {"plan_id": str(annual_plan.id)}, format="json")
+
+        assert resp.status_code == 200
+        mock_create.assert_not_called()
+        mock_checkout.assert_not_called()
+        mock_modify.assert_called_once()
+        args, _ = mock_modify.call_args
+        assert args[0] == "sub_live"
+        assert HouseholdSubscription.objects.filter(household=household).count() == 1
 
 
 @patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
