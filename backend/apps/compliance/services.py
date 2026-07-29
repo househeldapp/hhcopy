@@ -28,6 +28,8 @@ from .models import ConsentAuditEntry, DataDeletionRequest, DataExportRequest
 logger = logging.getLogger(__name__)
 
 stripe.api_key = settings.STRIPE_SECRET_KEY
+# Pinned deliberately — see apps/subscriptions/services.py for why.
+stripe.api_version = settings.STRIPE_API_VERSION
 
 
 # ---------------------------------------------------------------------------

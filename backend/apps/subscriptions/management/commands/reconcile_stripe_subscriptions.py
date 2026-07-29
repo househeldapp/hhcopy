@@ -66,6 +66,8 @@ class Command(BaseCommand):
             raise CommandError("STRIPE_SECRET_KEY is not configured; aborting reconciliation.")
 
         stripe.api_key = settings.STRIPE_SECRET_KEY
+        # Pinned deliberately — see apps/subscriptions/services.py for why.
+        stripe.api_version = settings.STRIPE_API_VERSION
         dry_run: bool = options["dry_run"]
         household_filter: list[str] | None = options["households"]
 
