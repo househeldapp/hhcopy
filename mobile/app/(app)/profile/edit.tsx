@@ -14,18 +14,11 @@ import {
 import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { useProfileStore } from '../../../src/stores';
 import { apiErrorAlert, showAlert } from '../../../src/utils/apiErrorAlert';
-import {
-  ActionSheet,
-  Button,
-  ConfirmDialog,
-  TextInput,
-  PinInput,
-  Toast,
-} from '../../../src/components/ui';
+import { pickImage } from '../../../src/utils/pickImage';
+import { Button, ConfirmDialog, TextInput, PinInput, Toast } from '../../../src/components/ui';
 import { Role } from '../../../src/types';
 import { AVATAR_PALETTE } from '../../../src/constants/avatarPalette';
 import { useUnsavedChangesGuard } from '../../../src/hooks';
@@ -59,7 +52,6 @@ export default function EditProfile() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
-  const [photoSourceVisible, setPhotoSourceVisible] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -110,34 +102,22 @@ export default function EditProfile() {
     return `${month}/${day}/${year}`;
   })();
 
-  const pickImage = (source: 'camera' | 'library') => async () => {
+  // Both sources go through the shared picker util, which keeps
+  // `allowsEditing` off the library branch (iOS legacy-picker trigger — the
+  // "Choose from Gallery does nothing" bug). Launched from DIRECT buttons,
+  // never an ActionSheet action: the modal dismiss races the iOS picker
+  // presentation and the library picker fails silently.
+  const handlePickImage = (source: 'camera' | 'library') => async () => {
+    let uri: string | null = null;
     try {
-      if (source === 'camera') {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) {
-          showAlert('Permission Needed', 'Camera access is required to take a photo.');
-          return;
-        }
-      }
-      const picker =
-        source === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
-      const result = await picker({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
-      if (!result.canceled && result.assets[0]) {
-        setAvatarImageUri(result.assets[0].uri);
-        setSelectedAvatarColor(null);
-      }
+      uri = await pickImage(source, { telemetryCategory: 'profile.avatar', quality: 0.8 });
     } catch {
       showAlert('Error', 'Could not open the image picker. Please try again.');
+      return;
     }
-  };
-
-  const handleAvatarPress = () => {
-    setPhotoSourceVisible(true);
+    if (!uri) return;
+    setAvatarImageUri(uri);
+    setSelectedAvatarColor(null);
   };
 
   const handleColorSelect = (color: string) => {
@@ -239,7 +219,7 @@ export default function EditProfile() {
               clipping circle (overflow hidden — same discipline as
               ui/Avatar.tsx) so the crop edge is clean; the camera badge
               stays a sibling so the clip can't cut it off. */}
-          <Pressable onPress={handleAvatarPress} style={styles.avatarPreviewWrapper}>
+          <View style={styles.avatarPreviewWrapper}>
             <View style={styles.avatarPreviewClip}>
               {avatarImageUri ? (
                 <Image
@@ -266,10 +246,34 @@ export default function EditProfile() {
                 </View>
               )}
             </View>
-            <View style={styles.cameraOverlay}>
+            <View style={styles.cameraOverlay} importantForAccessibility="no-hide-descendants">
               <Ionicons name="camera" size={16} color={Colors.white} />
             </View>
-          </Pressable>
+          </View>
+
+          {/* Direct source buttons — NOT an ActionSheet. Launching the picker
+              from an ActionSheet action races the iOS modal dismiss and the
+              gallery fails silently; matches the working reward surfaces. */}
+          <View style={styles.imageButtonRow}>
+            <Pressable
+              style={styles.imageButton}
+              onPress={handlePickImage('camera')}
+              accessibilityRole="button"
+              accessibilityLabel="Take photo"
+            >
+              <Ionicons name="camera-outline" size={18} color={Colors.primary} />
+              <Text style={styles.imageButtonText}>Take Photo</Text>
+            </Pressable>
+            <Pressable
+              style={styles.imageButton}
+              onPress={handlePickImage('library')}
+              accessibilityRole="button"
+              accessibilityLabel="Choose from gallery"
+            >
+              <Ionicons name="images-outline" size={18} color={Colors.primary} />
+              <Text style={styles.imageButtonText}>Choose from Gallery</Text>
+            </Pressable>
+          </View>
 
           {/* Name input */}
           <TextInput label="Name" value={name} onChangeText={setName} placeholder="Enter name" />
@@ -534,28 +538,6 @@ export default function EditProfile() {
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteConfirmVisible(false)}
       />
-      <ActionSheet
-        visible={photoSourceVisible}
-        title="Profile Photo"
-        message="Choose a source"
-        actions={[
-          {
-            label: 'Take Photo',
-            onPress: async () => {
-              setPhotoSourceVisible(false);
-              await pickImage('camera')();
-            },
-          },
-          {
-            label: 'Choose from Gallery',
-            onPress: async () => {
-              setPhotoSourceVisible(false);
-              await pickImage('library')();
-            },
-          },
-        ]}
-        onCancel={() => setPhotoSourceVisible(false)}
-      />
     </SafeAreaView>
   );
 }
@@ -611,6 +593,29 @@ const styles = StyleSheet.create({
   avatarPreviewWrapper: {
     alignSelf: 'center',
     marginBottom: Spacing.md,
+  },
+  // Mirrors the reward surfaces' image button row (rewards/create.tsx).
+  imageButtonRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  imageButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 44,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  imageButtonText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: 'Nunito_600SemiBold',
+    color: Colors.primary,
   },
   avatarPreviewClip: {
     width: 96,
