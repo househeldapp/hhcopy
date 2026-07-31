@@ -5,10 +5,30 @@ from rest_framework import serializers
 
 from apps.allowance.models import earned_points_today
 
+from .avatar_storage import is_household_avatar_key, signed_photo_url
 from .models import Household, Profile, User
 
 
 class ProfileSerializer(serializers.ModelSerializer):
+    # Profile.avatar_url now holds an S3 KEY (not a URL) — mirrors the reward
+    # image pipeline (rewards/serializers.py:12-19) and the chore-photo
+    # pipeline before it. Reads return a signed URL minted on access; writes
+    # accept the opaque key from /api/profiles/avatar-upload/ via the
+    # write-only `avatar_key` field (source=avatar_url). The model field stays
+    # a URLField at the DB (varchar) — its validators never fire because
+    # .save() doesn't call full_clean and we override the serializer field, so
+    # NO migration is needed. That URLField is exactly what broke the feature:
+    # DRF auto-mapped it to a URLField and rejected every locally-picked
+    # file:// URI with 400 "Enter a valid URL." NOTE: the field name
+    # `avatar_url` is a misnomer (it holds a key); kept for backward compat.
+    #
+    # Deliberate difference from RewardSerializer.get_image_url, which returns
+    # None when empty: this one returns "" so the long-standing
+    # `avatar_url: string` response contract is unchanged (mobile's
+    # ApiProfile.avatar_url is a non-nullable string and maps '' → null
+    # itself, services/auth.ts:82).
+    avatar_url = serializers.SerializerMethodField()
+    avatar_key = serializers.CharField(write_only=True, required=False, allow_blank=True, source="avatar_url")
     has_pin_set = serializers.BooleanField(read_only=True)
     is_admin = serializers.BooleanField(read_only=True)
     pin = serializers.CharField(write_only=True, required=False, allow_blank=True, allow_null=True)
@@ -24,6 +44,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             "household",
             "name",
             "avatar_url",
+            "avatar_key",
             "avatar_color",
             "role",
             "date_of_birth",
@@ -59,6 +80,28 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     def get_earned_today(self, obj: Profile) -> int:
         return earned_points_today(obj.pk)
+
+    def get_avatar_url(self, obj: Profile) -> str:
+        """Sign the stored S3 key on read (empty ⇒ empty string, see above)."""
+        return signed_photo_url(obj.avatar_url) if obj.avatar_url else ""
+
+    def validate_avatar_key(self, value):
+        """Reject an avatar key that isn't under THIS household's segment.
+
+        Parity with RewardSerializer.validate_image_key and
+        ChoreSerializer.validate_photos (PR-SEC-1): without this, an admin
+        could PATCH a profile's avatar_key to `avatars/{other}/…` (or any
+        foreign key) and get_avatar_url would sign it on read, disclosing a
+        photograph of another household's child. Empty ⇒ allowed (clears the
+        avatar). Fails CLOSED if the view didn't supply household_id in
+        context.
+        """
+        if not value:
+            return value
+        household_id = self.context.get("household_id")
+        if household_id is None or not is_household_avatar_key(value, household_id):
+            raise serializers.ValidationError("Invalid image reference.")
+        return value
 
     def create(self, validated_data):
         raw_pin = validated_data.pop("pin", "") or ""

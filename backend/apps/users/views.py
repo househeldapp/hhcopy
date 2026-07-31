@@ -4,12 +4,14 @@ import secrets
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.files.storage import default_storage
 from django.core.mail import send_mail
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, Throttled, ValidationError
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -18,7 +20,11 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from apps.chores.photo_storage import validate_image_signature
+
+from .avatar_storage import build_avatar_key
 from .models import Household, Profile
+from .permissions import IsAdminProfile
 from .serializers import (
     HouseholdSerializer,
     ProfileSerializer,
@@ -399,6 +405,55 @@ class ConfirmMasterPinRecoveryView(APIView):
         )
 
 
+class ProfileAvatarUploadView(APIView):
+    """Server-mediated profile-avatar upload.
+
+    Mirrors rewards.RewardImageUploadView (itself a mirror of
+    chores.UploadPhotoView): POST multipart `image` → stores under a private
+    per-household S3 key `avatars/{household_id}/...`, returns {key, url}. The
+    mobile editor persists the KEY in Profile.avatar_url; ProfileSerializer
+    signs it on read. Replaces the flow that sent a local file:// URI straight
+    into the URLField (400 "Enter a valid URL." — the avatar was the one image
+    field left behind when QA-7 PR-C fixed rewards).
+
+    Auth: the SAME gate as editing a profile (IsAuthenticated + IsAdminProfile
+    — see ProfileViewSet._ADMIN_ACTIONS). Deliberately NOT IsHouseholdEntitled:
+    profile PATCH doesn't require entitlement today, and adding it here would
+    silently take avatar editing away from un-entitled households.
+
+    These are photographs of minors: the bucket stays private (signed reads),
+    and both compliance deletion sweeps purge the `avatars/` prefix.
+    Reuses the chore-photo size/type caps and the magic-byte sniff.
+    """
+
+    permission_classes = [IsAuthenticated, IsAdminProfile]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request: Request) -> Response:
+        upload = request.FILES.get("image")
+        if upload is None:
+            raise ValidationError({"image": "No image file provided."})
+        content_type = (getattr(upload, "content_type", "") or "").lower()
+        if content_type not in settings.CHORE_PHOTO_ALLOWED_TYPES:
+            raise ValidationError({"image": f"Unsupported file type '{content_type}'. Allowed: images only."})
+        if upload.size > settings.CHORE_PHOTO_MAX_BYTES:
+            max_mb = settings.CHORE_PHOTO_MAX_BYTES // (1024 * 1024)
+            raise ValidationError({"image": f"File too large (max {max_mb} MB)."})
+        # Vuln #3 parity: don't trust the client Content-Type — sniff the bytes.
+        validate_image_signature(upload, field="image")
+
+        household = Household.objects.filter(owner=request.user).first()
+        if household is None:
+            raise ValidationError("User has no household.")
+
+        key = build_avatar_key(household.id)
+        saved_key = default_storage.save(key, upload)
+        return Response(
+            {"key": saved_key, "url": default_storage.url(saved_key)},
+            status=status.HTTP_201_CREATED,
+        )
+
+
 class ProfileViewSet(viewsets.ModelViewSet):
     serializer_class = ProfileSerializer
     permission_classes = [IsAuthenticated]
@@ -409,11 +464,20 @@ class ProfileViewSet(viewsets.ModelViewSet):
     _ADMIN_ACTIONS = {"create", "update", "partial_update", "destroy"}
 
     def get_permissions(self):
-        from .permissions import IsAdminProfile
-
         if self.action in self._ADMIN_ACTIONS:
             return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
         return super().get_permissions()
+
+    def get_serializer_context(self):
+        # Scope avatar_key writes to the caller's household —
+        # ProfileSerializer.validate_avatar_key rejects any key outside
+        # avatars/{household}/ and fails CLOSED when this is absent.
+        context = super().get_serializer_context()
+        if self.request.user.is_authenticated:
+            household = Household.objects.filter(owner=self.request.user).first()
+            if household is not None:
+                context["household_id"] = household.id
+        return context
 
     def get_queryset(self):
         user = self.request.user

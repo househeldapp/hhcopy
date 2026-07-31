@@ -12,7 +12,14 @@ interface ProfileState {
   setActiveProfile: (profile: Profile) => void;
   clearActiveProfile: () => void;
   addProfile: (profile: Profile) => void;
-  updateProfile: (profileId: string, updates: Partial<Omit<Profile, 'id'>>) => Promise<void>;
+  // `avatarKey` is transport-only: the S3 key from uploadProfileAvatar that
+  // the PATCH persists. It is NOT part of Profile (the server never returns
+  // one — reads come back as a signed `avatarUrl`), so it is threaded in
+  // alongside the profile fields and stripped before the optimistic merge.
+  updateProfile: (
+    profileId: string,
+    updates: Partial<Omit<Profile, 'id'>> & { avatarKey?: string }
+  ) => Promise<void>;
   deleteProfile: (profileId: string) => Promise<void>;
   setHousehold: (household: Household) => void;
   load: () => void;
@@ -41,12 +48,19 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
   updateProfile: async (profileId, updates) => {
     const prev = get().profiles.find(p => p.id === profileId);
     if (!prev) return;
+    // Split the transport-only avatar key off the Profile fields, so the
+    // optimistic merge never writes a non-Profile property into the store.
+    // `avatarUrl` still comes through here — as the LOCAL preview uri — so the
+    // picked image shows immediately and rolls back with everything else.
+    const { avatarKey, ...profileUpdates } = updates;
     // Optimistic update
     set(state => {
-      const profiles = state.profiles.map(p => (p.id === profileId ? { ...p, ...updates } : p));
+      const profiles = state.profiles.map(p =>
+        p.id === profileId ? { ...p, ...profileUpdates } : p
+      );
       const activeProfile =
         state.activeProfile?.id === profileId
-          ? { ...state.activeProfile, ...updates }
+          ? { ...state.activeProfile, ...profileUpdates }
           : state.activeProfile;
       return { profiles, activeProfile };
     });
@@ -54,7 +68,7 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
       const updated = await auth.patchProfile(profileId, {
         name: updates.name,
         role: updates.role,
-        avatarUrl: updates.avatarUrl,
+        avatarKey,
         avatarColor: updates.avatarColor,
         dateOfBirth: updates.dateOfBirth,
       });

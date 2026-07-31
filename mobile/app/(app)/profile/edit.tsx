@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
-  Image,
   StyleSheet,
   ScrollView,
   StatusBar,
@@ -18,7 +17,14 @@ import { Colors, Spacing, BorderRadius } from '../../../src/constants';
 import { useProfileStore } from '../../../src/stores';
 import { apiErrorAlert, showAlert } from '../../../src/utils/apiErrorAlert';
 import { pickImage } from '../../../src/utils/pickImage';
-import { Button, ConfirmDialog, TextInput, PinInput, Toast } from '../../../src/components/ui';
+import {
+  Button,
+  ConfirmDialog,
+  TextInput,
+  PinInput,
+  Toast,
+  CachedImage,
+} from '../../../src/components/ui';
 import { Role } from '../../../src/types';
 import { AVATAR_PALETTE } from '../../../src/constants/avatarPalette';
 import { useUnsavedChangesGuard } from '../../../src/hooks';
@@ -145,10 +151,26 @@ export default function EditProfile() {
 
     setSaving(true);
     try {
+      // Upload BEFORE the save, and only touch the avatar when it actually
+      // changed — same three-way as the reward editor (rewards/edit/[id].tsx):
+      //   - fresh local pick (not an http URL) → upload → send the new key
+      //   - existing avatar removed (color chosen) → send "" to clear
+      //   - unchanged (still the server-signed URL) → omit avatarKey entirely
+      // Sending the picker's file:// uri straight to the save is the bug this
+      // replaces: Profile.avatar_url is a URLField → 400 "Enter a valid URL."
+      let avatarKey: string | undefined;
+      if (avatarImageUri && !avatarImageUri.startsWith('http')) {
+        avatarKey = await auth.uploadProfileAvatar(avatarImageUri);
+      } else if (avatarImageUri === null && profile.avatarUrl !== null) {
+        avatarKey = '';
+      }
       await updateProfile(profile.id, {
         name: name.trim(),
         role,
+        // Local preview uri for the optimistic store update; the KEY above is
+        // what actually persists.
         avatarUrl: avatarImageUri,
+        ...(avatarKey !== undefined ? { avatarKey } : {}),
         avatarColor: selectedAvatarColor ?? undefined,
       });
       goBack();
@@ -180,11 +202,18 @@ export default function EditProfile() {
     }
   };
 
-  const renderAvatarItem = ({ item }: { item: string }) => {
+  // Labelled because these are the ONLY affordance that clears a photo avatar
+  // (handleColorSelect nulls the image) — an unlabelled swatch leaves that
+  // action unreachable with a screen reader. The palette has no colour names,
+  // so the 1-based position is what a user can actually act on.
+  const renderAvatarItem = ({ item, index }: { item: string; index: number }) => {
     const isSelected = selectedAvatarColor === item;
     return (
       <Pressable
         onPress={() => handleColorSelect(item)}
+        accessibilityRole="button"
+        accessibilityLabel={`Avatar color ${index + 1}`}
+        accessibilityState={{ selected: isSelected }}
         style={[
           styles.avatarCircle,
           { backgroundColor: item },
@@ -222,11 +251,13 @@ export default function EditProfile() {
           <View style={styles.avatarPreviewWrapper}>
             <View style={styles.avatarPreviewClip}>
               {avatarImageUri ? (
-                <Image
-                  source={{ uri: avatarImageUri }}
-                  style={styles.avatarPreviewImage}
-                  resizeMode="cover"
-                />
+                // CachedImage keys its disk cache on the S3 path with the
+                // query stripped, so the rotating `X-Amz-*` on each freshly
+                // signed avatar URL doesn't miss the cache on every remount.
+                // No resizeMode: it's deprecated on expo-image and both
+                // backends already default to cover (matches every other
+                // CachedImage call site).
+                <CachedImage source={{ uri: avatarImageUri }} style={styles.avatarPreviewImage} />
               ) : (
                 <View
                   style={[

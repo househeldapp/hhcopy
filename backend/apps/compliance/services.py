@@ -452,6 +452,14 @@ def build_profile_export(profile: Profile) -> dict[str, Any]:
                 "id",
                 "name",
                 "role",
+                # Exported as the raw S3 KEY, deliberately not signed. Matches
+                # the chore-photo precedent below ("photos" is a key list), and
+                # signing here would be worse than useless: the payload is
+                # persisted on DataExportRequest and served later, so a 1-hour
+                # signed URL (querystring_expire, prod.py) would already be
+                # dead by the time the parent downloads it. The key documents
+                # that an image exists and what was erased; the image bytes
+                # themselves are delivered through the app, not the export.
                 "avatar_url",
                 "avatar_color",
                 "date_of_birth",
@@ -613,11 +621,15 @@ def export_profile_data(
 
 
 def _delete_profile_photos(subject_profile: Profile) -> dict[str, Any]:
-    """Best-effort removal of a child's chore-completion photos from S3.
+    """Best-effort removal of a child's images from S3.
 
-    Collects every key under our chore-photo prefix from the profile's
-    ChoreInstances (legacy full URLs / foreign strings are skipped) and
-    deletes each from the configured storage. Returns a log dict
+    Covers BOTH namespaces that can hold a photograph of this specific child:
+      - chore-completion photos on their ChoreInstances (``chores/{household}/…``), and
+      - their profile AVATAR (``avatars/{household}/…``) — an uploaded photo of
+        the child just like the proof shots, so erasing the profile without it
+        would leave an image of a minor in the bucket after a COPPA deletion.
+
+    Legacy full URLs / foreign strings are skipped. Returns a log dict
     ``{"step", "deleted", "failed"}``.
 
     Never raises: a storage failure must not block the DB erasure (CCPA/GDPR
@@ -626,6 +638,7 @@ def _delete_profile_photos(subject_profile: Profile) -> dict[str, Any]:
     """
     from apps.chores.models import ChoreInstance
     from apps.chores.photo_storage import delete_photo_keys, is_our_photo_key
+    from apps.users.avatar_storage import is_our_avatar_key
 
     keys = [
         value
@@ -633,6 +646,8 @@ def _delete_profile_photos(subject_profile: Profile) -> dict[str, Any]:
         for value in (inst.photos or [])
         if is_our_photo_key(value)
     ]
+    if is_our_avatar_key(subject_profile.avatar_url):
+        keys.append(subject_profile.avatar_url)
 
     deleted, failed = delete_photo_keys(keys)
     return {"step": "s3_photo_cleanup", "deleted": deleted, "failed": failed}
@@ -642,11 +657,13 @@ def _delete_household_photos(household) -> dict[str, Any]:
     """Best-effort removal of every S3 object the household owns, BEFORE the
     cascade drops the rows that hold the keys.
 
-    Covers both child-data image namespaces so the full-account erasure leaves
-    no orphan in the bucket:
+    Covers all three child-data image namespaces so the full-account erasure
+    leaves no orphan in the bucket:
       - chore-completion photos (images of minors) on every profile's
-        ChoreInstances (``chores/{household}/…``), and
-      - reward images (``rewards/{household}/…``).
+        ChoreInstances (``chores/{household}/…``),
+      - reward images (``rewards/{household}/…``), and
+      - profile AVATARS for every profile in the household
+        (``avatars/{household}/…``) — uploaded photographs of the children.
 
     Legacy full URLs / foreign strings are skipped. Never raises — a storage
     failure must not block the DB erasure (right-to-erasure still completes),
@@ -657,6 +674,7 @@ def _delete_household_photos(household) -> dict[str, Any]:
     from apps.chores.photo_storage import delete_photo_keys, is_our_photo_key
     from apps.rewards.image_storage import REWARD_IMAGE_PREFIX
     from apps.rewards.models import Reward
+    from apps.users.avatar_storage import is_our_avatar_key
 
     # Photos belong to the assignee (a child of this household); key off the
     # assignee so we sweep every image of a minor in the home, matching the
@@ -671,6 +689,13 @@ def _delete_household_photos(household) -> dict[str, Any]:
         reward.image_url
         for reward in Reward.objects.filter(household=household).only("image_url")
         if isinstance(reward.image_url, str) and reward.image_url.startswith(f"{REWARD_IMAGE_PREFIX}/")
+    ]
+    # Avatars: every profile in the home, not just the children — a parent's
+    # avatar is still household PII the erasure must not leave behind.
+    keys += [
+        profile.avatar_url
+        for profile in Profile.objects.filter(household=household).only("avatar_url")
+        if is_our_avatar_key(profile.avatar_url)
     ]
 
     deleted, failed = delete_photo_keys(keys)
