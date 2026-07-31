@@ -1,5 +1,6 @@
 import { api, setTokens, clearTokens, getAccessToken, getRefreshToken } from './api';
 import { setAdminToken, clearAdminToken } from './adminToken';
+import { resizeForUpload } from './photos';
 import { deregisterDevicePush } from './push';
 import type { Profile, Household } from '../types';
 import { parsePinLockout } from '../utils/pinLockout';
@@ -296,10 +297,40 @@ export async function setProfileNotificationsEnabled(
   return mapApiProfileToProfile(resp.data);
 }
 
+/**
+ * Upload a locally-picked avatar to the backend, which stores it in the
+ * PRIVATE Bucketeer S3 bucket under `avatars/{household_id}/…` and returns an
+ * opaque KEY. Mirrors uploadRewardImage (services/rewards.ts) and
+ * uploadPhoto (services/photos.ts).
+ *
+ * Callers persist the KEY via `patchProfile({ avatarKey })`; the backend signs
+ * it on read. Sending the raw picker `file://` URI to the profile save is what
+ * returned 400 "Enter a valid URL." — Profile.avatar_url was a DRF URLField.
+ *
+ * Resize is GUARDED via resizeForUpload: native downscale on the 1.0.5+
+ * binary, original passed through on 1.0.4 (OTA-safe).
+ */
+export async function uploadProfileAvatar(localUri: string): Promise<string> {
+  const uploadUri = await resizeForUpload(localUri);
+  const form = new FormData();
+  form.append('image', {
+    uri: uploadUri,
+    name: 'profile-avatar.jpg',
+    type: 'image/jpeg',
+  } as unknown as Blob);
+  const resp = await api.post<{ key: string; url: string }>('/profiles/avatar-upload/', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return resp.data.key;
+}
+
 export interface PatchProfilePayload {
   name?: string;
   role?: 'admin' | 'member';
-  avatarUrl?: string | null;
+  // The uploaded S3 key from uploadProfileAvatar — NOT a URL and NOT the
+  // picker's local uri. Only include it when the avatar actually changed
+  // ('' clears it); omitting it leaves the stored avatar untouched.
+  avatarKey?: string;
   avatarColor?: string;
   dateOfBirth?: string;
   notificationsEnabled?: boolean;
@@ -326,7 +357,7 @@ export async function patchProfile(
   const body: Record<string, unknown> = {};
   if (updates.name !== undefined) body.name = updates.name;
   if (updates.role !== undefined) body.role = updates.role;
-  if (updates.avatarUrl !== undefined) body.avatar_url = updates.avatarUrl ?? '';
+  if (updates.avatarKey !== undefined) body.avatar_key = updates.avatarKey;
   if (updates.avatarColor !== undefined) body.avatar_color = updates.avatarColor;
   if (updates.dateOfBirth !== undefined) body.date_of_birth = updates.dateOfBirth || null;
   if (updates.notificationsEnabled !== undefined) {

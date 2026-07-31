@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from django.db import transaction
 from django.db.models import Sum
 
+from apps.users.avatar_storage import signed_photo_url
 from apps.users.models import Profile
 
 from .models import BadgeAward, ChoreProgress, XPTransaction, tier_for_count
@@ -128,7 +129,14 @@ def leaderboard_for_household(household, period: str | None = None) -> Iterable[
             {
                 "profile_id": str(profile.id),
                 "profile_name": profile.name,
-                "avatar_url": profile.avatar_url,
+                # SECOND READ PATH for the avatar. Profile.avatar_url holds an
+                # S3 KEY under a PRIVATE prefix, so it must be signed here too
+                # — handing the raw key to the client renders a broken image
+                # (and a bare bucket URL would 403). ProfileSerializer signs
+                # the other path; this dict bypasses that serializer entirely.
+                # Empty stays "" (LeaderboardEntrySerializer.avatar_url is a
+                # CharField(allow_blank=True), not nullable).
+                "avatar_url": signed_photo_url(profile.avatar_url) if profile.avatar_url else "",
                 "avatar_color": profile.avatar_color,
                 "role": profile.role,
                 "total_xp": xp,

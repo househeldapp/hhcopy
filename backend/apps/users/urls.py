@@ -11,6 +11,7 @@ from .views import (
     LoginView,
     LogoutView,
     MeView,
+    ProfileAvatarUploadView,
     ProfileViewSet,
     RecoverMasterPinView,
     RegisterView,
@@ -49,5 +50,8 @@ urlpatterns = [
         ConfirmMasterPinRecoveryView.as_view(),
         name="confirm-master-pin-recovery",
     ),
+    # Must precede the router include, else the profile detail route captures
+    # "avatar-upload" as a pk (DRF's default lookup regex is [^/.]+).
+    path("profiles/avatar-upload/", ProfileAvatarUploadView.as_view(), name="profile-avatar-upload"),
     path("", include(router.urls)),
 ]
