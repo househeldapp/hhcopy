@@ -4,8 +4,9 @@
 visitor; PATCH must cap the payload size so it can't be used to store
 arbitrarily large blobs.
 
-#15: signup-and-claim is the heaviest unauthenticated write path; it opts
-into a scoped per-IP throttle. DRF binds throttle classes at import time and
+#15: signup-lite is the heaviest unauthenticated write path; it opts
+into a scoped per-IP throttle (the `signup_claim` scope, inherited from the
+signup-and-claim endpoint R3 #2b removed). DRF binds throttle classes at import time and
 test settings disable throttling globally, so firing can't be exercised
 deterministically here — we assert the opt-in wiring instead (the realistic
 regression is dropping the scope or its rate). The throttle engine is DRF's.
@@ -17,7 +18,7 @@ import pytest
 from django.conf import settings
 
 from apps.onboarding.models import AnonymousSession
-from apps.onboarding.views import SignupAndClaimView
+from apps.onboarding.views import SignupLiteView
 
 pytestmark = pytest.mark.django_db
 
@@ -60,10 +61,10 @@ class TestAnonymousSessionDataCap:
         assert resp.status_code == 200
 
 
-class TestSignupClaimThrottleWiring:
+class TestSignupLiteThrottleWiring:
     def test_view_opts_into_signup_scope(self):
         # The opt-in is the real regression target. Test settings empty the
         # rate dict (so firing can't run here), but base.py defines the
         # `signup_claim` rate + enables ScopedRateThrottle, making this live
         # in prod alongside the other scoped throttles (auth_login, etc.).
-        assert SignupAndClaimView.throttle_scope == "signup_claim"
+        assert SignupLiteView.throttle_scope == "signup_claim"

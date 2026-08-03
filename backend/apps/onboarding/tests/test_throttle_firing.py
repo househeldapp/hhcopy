@@ -4,8 +4,10 @@ The test settings empty DEFAULT_THROTTLE_CLASSES/RATES, so existing tests only
 assert the wiring (scope opt-in, see test_s1b_hardening) — the 429 never fires.
 Here we attach the REAL `ScopedRateThrottle` (carrying a tiny hardcoded rate so
 the result is deterministic under xdist, instead of racing the process-global
-`api_settings` cache) to the AllowAny per-IP signup-and-claim endpoint and
-prove it returns 429 past the limit (audit #9: #15 signup_claim). The
+`api_settings` cache) to the AllowAny per-IP signup-lite endpoint and
+prove it returns 429 past the limit (audit #9: #15 signup_claim). R3 #2b removed
+signup-and-claim, which originally carried this scope; signup-lite is now the
+heaviest AllowAny write path and holds it. The
 PIN-verify failure-lockout 429 is covered separately in test_pin_lockout.py.
 (#16 feedback was dropped with the QA feedback relay — R3 item 1.)
 """
@@ -19,11 +21,11 @@ from django.core.cache import cache
 from rest_framework.test import APIClient
 from rest_framework.throttling import ScopedRateThrottle
 
-from apps.onboarding.views import SignupAndClaimView
+from apps.onboarding.views import SignupLiteView
 
 pytestmark = pytest.mark.django_db
 
-SIGNUP_CLAIM_URL = "/api/auth/signup-and-claim/"
+SIGNUP_LITE_URL = "/api/auth/signup-lite/"
 
 
 class _FixedRateScopedThrottle(ScopedRateThrottle):
@@ -41,10 +43,10 @@ def _hammer(url, n):
     return [client.post(url, {}, format="json").status_code for _ in range(n)]
 
 
-def test_signup_claim_returns_429_past_the_per_ip_limit():
+def test_signup_lite_returns_429_past_the_per_ip_limit():
     cache.clear()
-    with mock.patch.object(SignupAndClaimView, "throttle_classes", [_FixedRateScopedThrottle]):
-        statuses = _hammer(SIGNUP_CLAIM_URL, 3)
+    with mock.patch.object(SignupLiteView, "throttle_classes", [_FixedRateScopedThrottle]):
+        statuses = _hammer(SIGNUP_LITE_URL, 3)
     assert statuses[0] != 429
     assert statuses[1] != 429
     assert statuses[2] == 429
@@ -52,10 +54,10 @@ def test_signup_claim_returns_429_past_the_per_ip_limit():
 
 def test_429_carries_retry_after_header():
     cache.clear()
-    with mock.patch.object(SignupAndClaimView, "throttle_classes", [_FixedRateScopedThrottle]):
+    with mock.patch.object(SignupLiteView, "throttle_classes", [_FixedRateScopedThrottle]):
         client = APIClient()
         for _ in range(2):
-            client.post(SIGNUP_CLAIM_URL, {}, format="json")
-        resp = client.post(SIGNUP_CLAIM_URL, {}, format="json")
+            client.post(SIGNUP_LITE_URL, {}, format="json")
+        resp = client.post(SIGNUP_LITE_URL, {}, format="json")
     assert resp.status_code == 429
     assert resp.has_header("Retry-After")

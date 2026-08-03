@@ -1,19 +1,19 @@
 """Shared household-setup creation service (R1 — signup re-architecture).
 
 `commit_setup` builds the profiles / chores / rewards / allowance for a household
-from a setup payload. It is the single creation path called by BOTH:
-
-  * the legacy ``SignupAndClaimView._claim`` (pre-payment, optimistic consent
-    pre-stamp — behaviour unchanged), and
-  * the new ``CommitSetupView`` (post-payment, real webhook-stamped consent).
+from a setup payload. Its one production caller is ``CommitSetupView``
+(post-payment, real webhook-stamped consent). The legacy pre-payment caller
+(``SignupAndClaimView._claim``, which pre-stamped consent optimistically) was
+removed in R3 #2b; the ``session`` argument survives it because the anonymous
+setup-image upload endpoint (``SetupImageUploadView``) still writes
+``setup/{session}/…`` keys that only this service knows how to promote.
 
 All-or-nothing: wrapped in ``transaction.atomic`` so a mid-creation failure rolls
 back cleanly (ATOMIC_REQUESTS is unset project-wide, so without this a partial
 failure would orphan half-initialised rows — the shape behind the #4 orphaned
 ``consent=False`` child). Consent INHERITANCE for member profiles copies the
-household's real ``coppa_verification_ref`` onto each kid row; on the legacy path
-the household ref is "" (unchanged from today), on the new path it is the $1
-PaymentIntent id stamped by the invoice.paid webhook.
+household's real ``coppa_verification_ref`` onto each kid row — on the live path
+that is the $1 PaymentIntent id stamped by the invoice.paid webhook.
 
 No child PII is logged here (VULN #6): only object ids surface on best-effort
 failure of downstream instance generation.
@@ -46,12 +46,13 @@ logger = logging.getLogger(__name__)
 def _resolve_reward_image(*, image_key: str, household, session) -> str:
     """Resolve a reward draft's ``image_key`` to a stored key, or "".
 
-    Legacy claim path (``session`` provided): migrate a session-scoped
-    ``setup/{session}/…`` temp object to a permanent ``rewards/{household}/…``
-    key (Vuln #8 — scoped to the session's own segment; Vuln #9 — no http(s)
-    passthrough). New commit path (``session`` None): accept an
-    already-permanent ``rewards/{household}/…`` key as-is; anything else →
-    imageless (client image upload is wired in R2). Best-effort — never raises.
+    Setup-session path (``session`` provided): migrate a session-scoped
+    ``setup/{session}/…`` temp object — the kind ``SetupImageUploadView``
+    writes — to a permanent ``rewards/{household}/…`` key (Vuln #8 — scoped to
+    the session's own segment; Vuln #9 — no http(s) passthrough). Commit-setup
+    path (``session`` None): accept an already-permanent
+    ``rewards/{household}/…`` key as-is; anything else → imageless.
+    Best-effort — never raises.
     """
     image_key = (image_key or "").strip()
     if not image_key:
@@ -103,8 +104,8 @@ def commit_setup(
         if spec.get("date_of_birth"):
             profile.date_of_birth = spec["date_of_birth"]
         # Consent inheritance: a member inherits the household's verified consent.
-        # On the new path the household carries the real $1 PaymentIntent ref
-        # (webhook-stamped); on the legacy path it is "" (pre-stamp, unchanged).
+        # The household carries the real $1 PaymentIntent ref, webhook-stamped
+        # before commit-setup is allowed to run at all.
         if role == Profile.Role.MEMBER and household.coppa_consent_at:
             profile.coppa_consent_given = True
             profile.coppa_consent_date = now
@@ -112,8 +113,7 @@ def commit_setup(
             profile.coppa_verification_ref = household.coppa_verification_ref or ""
             # R1: persist the parent's third-party-disclosure attestation
             # (captured + audited at signup-lite) onto the child row — it was
-            # previously validated then discarded. Legacy path passes False, so
-            # its behaviour is unchanged.
+            # previously validated then discarded.
             if disclosure_consent:
                 profile.consent_third_party_disclosure = True
         pin = spec.get("pin")

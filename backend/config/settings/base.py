@@ -174,10 +174,11 @@ REST_FRAMEWORK = {
         # QA-7 PR-C: anonymous reward-image upload during setup. AllowAny +
         # session-UUID, so throttle per-IP to bound the abuse surface.
         "setup_image_upload": "30/hour",
-        # S1b #15: signup-and-claim is the heaviest unauthenticated write
-        # path (creates User + Household + profiles + chores + rewards in one
-        # transaction). Per-IP cap bounds mass account creation; generous
-        # enough for a real visitor to fix-and-retry a failed signup.
+        # S1b #15: signup-lite is the heaviest unauthenticated write path
+        # (creates User + Household). Per-IP cap bounds mass account creation;
+        # generous enough for a real visitor to fix-and-retry a failed signup.
+        # Scope name is historical — it was introduced for the since-removed
+        # signup-and-claim endpoint (R3 #2b) and is now signup-lite's.
         "signup_claim": "10/hour",
     },
 }
