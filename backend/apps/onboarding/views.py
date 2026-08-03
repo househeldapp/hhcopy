@@ -1,17 +1,29 @@
-"""CRUD endpoints for AnonymousSession + signup-and-claim.
+"""CRUD endpoints for AnonymousSession + the signup / commit-setup pair.
 
 The CRUD endpoints (AnonymousSessionViewSet) back the pre-signup setup
 screens — anonymous by design, AllowAny.
 
-The signup-and-claim endpoint (SignupAndClaimView) is the bridge: it
-takes a populated anonymous session + email/password + dual COPPA
-consent, atomically creates a User + Household + Profiles + Chores +
-Rewards + AllowanceConfig from session.data, marks the session
-claimed, and returns JWT tokens. It deliberately does NOT create a
-HouseholdSubscription — that lands via the Stripe webhook after the
-$1 trial payment clears. Until the subscription exists, the new
-household will 402 on any admin-gated endpoint via the existing
+The live signup flow is two-step and consent-ordered:
+
+  1. SignupLiteView — creates User + Household ONLY. No child data, no
+     consent stamp; the dual-consent checkboxes are audited as the
+     parent's *attestation*.
+  2. the $1 Stripe charge, whose invoice.paid webhook stamps
+     ``coppa_consent_at`` (the *verification*).
+  3. CommitSetupView — writes the child data, refusing with 409
+     ``consent_pending`` until that stamp exists.
+
+Neither step creates a HouseholdSubscription — that lands via the Stripe
+webhook after the $1 trial payment clears. Until the subscription exists
+the new household will 402 on any admin-gated endpoint via the existing
 IsHouseholdEntitled gate; that's the trial-pending state.
+
+R3 #2b: the legacy ``SignupAndClaimView`` (POST /api/auth/signup-and-claim/)
+was removed. It created the whole household — child profiles included — in one
+AllowAny transaction and stamped ``coppa_consent_at`` optimistically, *before*
+the $1 charge. It had already been dead in the app since R2 flipped onboarding
+to the two-step flow above; deleting it makes "child data cannot exist before
+verified parental consent" hold at the API level, not just by client convention.
 """
 
 from __future__ import annotations
@@ -25,7 +37,6 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -43,14 +54,13 @@ from apps.rewards.image_storage import (
     build_setup_image_key,
 )
 from apps.users.admin_token import issue_admin_token
-from apps.users.models import Household, Profile, User
+from apps.users.models import Household, User
 from apps.users.serializers import UserSerializer
 
 from .models import AnonymousSession
 from .serializers import (
     AnonymousSessionSerializer,
     CommitSetupSerializer,
-    SignupAndClaimSerializer,
     SignupLiteSerializer,
 )
 from .services import commit_setup
@@ -162,13 +172,6 @@ class SetupImageUploadView(APIView):
         )
 
 
-# Minimum setup state required to claim a session. Shape is enforced
-# here (at the boundary between anonymous setup and authenticated
-# household) rather than at PATCH time so the setup screens can write
-# partial state freely.
-REQUIRED_SESSION_KEYS = ("household_name", "master_pin", "members")
-
-
 def _format_django_validation_error(exc: DjangoValidationError) -> dict[str, list[str] | str]:
     """Convert a django.core.exceptions.ValidationError into a DRF-shaped
     error dict so the client receives a 400 with a useful detail rather
@@ -186,118 +189,6 @@ def _format_django_validation_error(exc: DjangoValidationError) -> dict[str, lis
     if "date format" in joined.lower():
         return {"members": ["One or more dates of birth are malformed (expected YYYY-MM-DD)."]}
     return {"detail": messages}
-
-
-class SignupAndClaimView(APIView):
-    """POST /api/auth/signup-and-claim/ — turn a populated AnonymousSession
-    into a User + Household + Profiles + Chores + Rewards + Allowance.
-
-    Atomicity: every model creation runs inside one transaction. If any
-    step fails (e.g. an invalid date_of_birth on a kid profile), the
-    entire payload rolls back and the session stays unclaimed so the
-    visitor can fix the offending field and retry.
-
-    The endpoint does NOT create a HouseholdSubscription — that's the
-    Stripe webhook's job after the $1 trial payment clears. Until then,
-    the new household is "trial-pending" and IsHouseholdEntitled will
-    return 402 on every admin mutation.
-    """
-
-    permission_classes = [AllowAny]
-    # S1b #15: per-IP scoped throttle (opt-in via DEFAULT_THROTTLE_CLASSES so
-    # test settings disable it cleanly) to bound mass account creation.
-    throttle_scope = "signup_claim"
-
-    def post(self, request: Request) -> Response:
-        serializer = SignupAndClaimSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        payload = serializer.validated_data
-
-        session = get_object_or_404(AnonymousSession, pk=payload["anonymous_session_id"])
-        if session.is_expired:
-            raise ValidationError({"anonymous_session_id": "Session has expired. Start over."})
-        if session.is_claimed:
-            raise ValidationError({"anonymous_session_id": "Session was already claimed."})
-
-        data = session.data or {}
-        missing = [k for k in REQUIRED_SESSION_KEYS if k not in data]
-        if missing:
-            raise ValidationError({"anonymous_session_id": f"Setup incomplete — missing: {', '.join(missing)}."})
-
-        members = data.get("members") or []
-        if not any(m.get("role") == Profile.Role.ADMIN for m in members):
-            raise ValidationError({"anonymous_session_id": "At least one admin profile is required."})
-
-        # Defer to Django's password validators (length, common-password,
-        # numeric-only, similarity to email). DRF's min_length=8 already
-        # ran in the serializer; this catches the rest.
-        try:
-            validate_password(payload["password"])
-        except DjangoValidationError as exc:
-            raise ValidationError({"password": list(exc.messages)}) from exc
-
-        # Defensive: model.save() can raise django ValidationError (e.g. a
-        # malformed date_of_birth string slipping past the JSON-shape check),
-        # which would otherwise bubble up as a 500. Catch it inside the
-        # atomic boundary's wrapper here and re-raise as a DRF 400 with a
-        # field-pointed detail so the client gets an actionable message.
-        # ValueError covers int()/float() coercion failures on numeric
-        # fields like reward_points or per_user_amounts.
-        try:
-            user, household, _profiles_by_name = self._claim(session, payload, data, members)
-        except DjangoValidationError as exc:
-            raise ValidationError(_format_django_validation_error(exc)) from exc
-        except ValueError as exc:
-            raise ValidationError({"members": f"Invalid setup data: {exc}"}) from exc
-        tokens = self._tokens_for(user)
-
-        return Response(
-            {
-                "user": UserSerializer(user).data,
-                "tokens": tokens,
-                # Intentionally no admin_token + no subscription state —
-                # the client will get those when the Stripe webhook fires
-                # and the customer.subscription.created event lands.
-            },
-            status=status.HTTP_201_CREATED,
-        )
-
-    @staticmethod
-    def _tokens_for(user) -> dict[str, str]:
-        refresh = RefreshToken.for_user(user)
-        return {"refresh": str(refresh), "access": str(refresh.access_token)}
-
-    @transaction.atomic
-    def _claim(self, session, payload, data, members):
-        user = User.objects.create_user(email=payload["email"], password=payload["password"])
-
-        household = Household(owner=user, name=data["household_name"])
-        household.set_master_pin(data["master_pin"])
-        # COPPA: parent's $1 charge (about to happen via Stripe Checkout
-        # after this endpoint returns) doubles as verifiable parental
-        # consent. We optimistically stamp consent_at + method here; if
-        # the charge fails the household is anyway locked out via
-        # IsHouseholdEntitled until the subscription clears, so the
-        # premature stamp can't be exploited.
-        now = timezone.now()
-        household.coppa_consent_at = now
-        household.coppa_consent_method = Profile.VerificationMethod.STRIPE_CHARGE
-        # Setup-first onboarding completes at claim time. No (onboarding)
-        # screens to walk through after login — that flow is deleted in
-        # the mobile commits.
-        household.onboarding_completed_at = now
-        household.save()
-
-        # R1: profiles/chores/rewards/allowance creation is delegated to the
-        # shared commit_setup service (also used by the new commit-setup
-        # endpoint). Legacy behaviour unchanged: the household consent is
-        # pre-stamped above, so member profiles inherit it exactly as before
-        # (ref stays empty on this path). session is passed so setup-session
-        # reward images still migrate.
-        profiles_by_name = commit_setup(household=household, data=data, session=session, now=now)
-
-        session.mark_claimed(user)
-        return user, household, profiles_by_name
 
 
 class SignupLiteView(APIView):

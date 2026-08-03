@@ -4,10 +4,13 @@ The ``AnonymousSession`` table backs the pre-signup setup experience: a
 visitor lands on ``/(setup)/welcome``, an ``AnonymousSession`` row is
 minted server-side, the UUID is stored in client-side AsyncStorage, and
 the visitor fills out members / chores / rewards / allowance through a
-sequence of PATCH requests. On completion the visitor hits the
-``signup-and-claim`` endpoint which converts the accumulated ``data``
-JSON into a User + Household + Profiles + chores + rewards + allowance
-config, and marks the session ``claimed``.
+sequence of PATCH requests.
+
+R2 moved that buffering client-side and R3 #2b removed the
+``signup-and-claim`` endpoint that used to convert the accumulated
+``data`` JSON into a household and mark the session ``claimed``. Nothing
+claims a session today; the row is a scratchpad for the setup screens
+(and the anonymous reward-image upload it authorises) until it expires.
 
 Unclaimed sessions expire 7 days after creation; a cron job
 (``expire_anonymous_sessions`` management command) deletes the dead
@@ -33,16 +36,17 @@ class AnonymousSession(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     # Free-form setup state. Shape is enforced at the serializer layer
-    # (signup-and-claim) rather than the model layer so the setup screens
-    # can write partial state without schema migrations every time the UX
-    # adds a new field.
+    # (commit-setup) rather than the model layer so the setup screens can
+    # write partial state without schema migrations every time the UX adds
+    # a new field.
     data = models.JSONField(default=dict, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     expires_at = models.DateTimeField()
 
-    # Set when signup-and-claim succeeds. The FK uses SET_NULL so that
+    # Set by ``mark_claimed``. No endpoint calls it since R3 #2b removed
+    # signup-and-claim; retained for the historical rows. The FK uses SET_NULL so that
     # if a user is later deleted, the historical claim record survives —
     # useful for forensics on a "the trial worked but my account is
     # gone" support ticket. Sessions whose owner has been deleted will

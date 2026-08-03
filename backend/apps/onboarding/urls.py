@@ -7,7 +7,6 @@ from .views import (
     AnonymousSessionViewSet,
     CommitSetupView,
     SetupImageUploadView,
-    SignupAndClaimView,
     SignupLiteView,
 )
 
@@ -23,8 +22,10 @@ urlpatterns = [
         name="setup-upload-image",
     ),
     path("", include(router.urls)),
-    path("auth/signup-and-claim/", SignupAndClaimView.as_view(), name="auth-signup-and-claim"),
-    # R1 (signup re-arch) — additive; the mobile app does not call these until R2.
+    # R3 #2b: the legacy `auth/signup-and-claim/` route was removed. It stamped
+    # coppa_consent_at optimistically (pre-charge) over an AllowAny surface; the
+    # live flow is signup-lite → $1 charge → webhook stamp → commit-setup, which
+    # makes "no child data before verified consent" true at the API level.
     path("auth/signup-lite/", SignupLiteView.as_view(), name="auth-signup-lite"),
     path("onboarding/commit-setup/", CommitSetupView.as_view(), name="onboarding-commit-setup"),
 ]

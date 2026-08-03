@@ -1,5 +1,5 @@
 /**
- * AnonymousSession + signup-and-claim API client.
+ * AnonymousSession + signup / commit-setup API client.
  *
  * The setup-first onboarding flow (Phase 3) uses these endpoints to
  * accumulate household setup state on the backend before a User exists:
@@ -9,7 +9,14 @@
  *   PATCH  /api/anonymous-session/<uuid>/ → 200 with shallow-merged data
  *   DELETE /api/anonymous-session/<uuid>/ → 204
  *
- *   POST   /api/auth/signup-and-claim/    → 201 with { user, tokens }
+ * R2 flipped signup to the two-step, consent-ordered pair:
+ *
+ *   POST   /api/auth/signup-lite/         → 201 with { user, tokens }
+ *   POST   /api/onboarding/commit-setup/  → 201 / 409 (consent-gated)
+ *
+ * The legacy `signupAndClaim` client (POST /api/auth/signup-and-claim/) was
+ * removed with its endpoint in R3 #2b — it stamped COPPA consent before the
+ * $1 charge.
  *
  * The setupStore drives these calls + persists the UUID across app
  * launches via secure storage. Backend B1-B6 work covers the contract.
@@ -180,48 +187,17 @@ export async function deleteSession(uuid: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Signup + claim
+// R2 — signup-lite + commit-setup (the new client-buffered flow)
 // ---------------------------------------------------------------------------
 
-export interface SignupAndClaimPayload {
-  email: string;
-  password: string;
-  anonymous_session_id: string;
-  coppa_consent: boolean;
-  parental_disclosure_consent: boolean;
-}
-
-export interface SignupAndClaimResponse {
+/** Shape returned by the account-creating half of signup. */
+export interface SignupResponse {
   user: ApiUser;
   tokens: {
     access: string;
     refresh: string;
   };
 }
-
-/**
- * Bridge between anonymous setup and authenticated household.
- * Atomically creates User + Household + Profiles + Chores + Rewards +
- * AllowanceConfig from the session.data, marks the session claimed,
- * and stashes the returned JWT pair in secure storage so subsequent
- * authenticated requests work out of the box.
- *
- * Does NOT create a HouseholdSubscription — the Stripe webhook handles
- * that after the $1 trial payment clears. Between this call and the
- * webhook, IsHouseholdEntitled will 402 on admin endpoints; the
- * payment screen handles that handoff by opening Stripe Checkout next.
- */
-export async function signupAndClaim(
-  payload: SignupAndClaimPayload
-): Promise<SignupAndClaimResponse> {
-  const resp = await api.post<SignupAndClaimResponse>('/auth/signup-and-claim/', payload);
-  await setTokens(resp.data.tokens.access, resp.data.tokens.refresh);
-  return resp.data;
-}
-
-// ---------------------------------------------------------------------------
-// R2 — signup-lite + commit-setup (the new client-buffered flow)
-// ---------------------------------------------------------------------------
 
 export interface SignupLitePayload {
   email: string;
@@ -238,8 +214,8 @@ export interface SignupLitePayload {
  * the verification is the $1 charge stamped by the webhook. Returns + stores
  * the JWT pair so the subsequent $1 checkout + commit-setup are authenticated.
  */
-export async function signupLite(payload: SignupLitePayload): Promise<SignupAndClaimResponse> {
-  const resp = await api.post<SignupAndClaimResponse>('/auth/signup-lite/', payload);
+export async function signupLite(payload: SignupLitePayload): Promise<SignupResponse> {
+  const resp = await api.post<SignupResponse>('/auth/signup-lite/', payload);
   await setTokens(resp.data.tokens.access, resp.data.tokens.refresh);
   return resp.data;
 }
