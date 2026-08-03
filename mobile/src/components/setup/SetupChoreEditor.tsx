@@ -57,7 +57,6 @@ import {
   Toast,
   ToggleSwitch,
 } from '../ui';
-import { FeedbackButton } from '../FeedbackButton';
 import {
   ChecklistReorderList,
   ChoreSchedulingExplainer,
@@ -997,13 +996,6 @@ export function SetupChoreEditor({
             onConfirm={handleDeleteConfirmed}
             onCancel={() => setConfirmDeleteVisible(false)}
           />
-
-          {/* QA-10 Item 2: feedback FAB rendered INSIDE the editor's
-              PortalSafeModal so its feedback modal presents over the open
-              editor on iOS (the QA-6 Issue 1/3 sibling-nesting fix — a
-              root-mounted FAB's modal can't stack over the editor modal).
-              Anon-session relay already supported. */}
-          <FeedbackButton />
 
           {/* QA-9 #10: validation errors as a visible popup (over the editor). */}
           <Toast

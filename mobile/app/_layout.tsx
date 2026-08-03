@@ -6,7 +6,6 @@ import * as Notifications from 'expo-notifications';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StripeProviderWrapper } from '../src/components/StripeProviderWrapper';
-import { FeedbackButton } from '../src/components/FeedbackButton';
 import { AdminPinPrompt } from '../src/components/AdminPinPrompt';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { GlobalToast } from '../src/components/GlobalToast';
@@ -100,9 +99,9 @@ function RootLayout() {
           {/* ErrorBoundary wraps the full screen tree so render-time
             throws inside any screen surface a recoverable fallback
             instead of a blank/red-screen. AdminPinPrompt + GlobalToast
-            + FeedbackButton render inside the boundary so they're
-            replaced by the fallback if THEY throw too. wrapRoot on the
-            default export adds telemetry around this whole tree. */}
+            render inside the boundary so they're replaced by the
+            fallback if THEY throw too. wrapRoot on the default export
+            adds telemetry around this whole tree. */}
           <ErrorBoundary>
             <Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
               <Stack.Screen name="index" />
@@ -117,7 +116,6 @@ function RootLayout() {
               from any screen, including post-navigation flows where a
               local <Toast> would unmount before being seen. */}
             <GlobalToast />
-            <FeedbackButton />
           </ErrorBoundary>
         </StripeProviderWrapper>
       </SafeAreaProvider>

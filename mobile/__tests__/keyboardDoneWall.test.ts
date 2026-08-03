@@ -39,10 +39,7 @@ const RAW_TEXTINPUT_ALLOWLIST = [
 ];
 
 // insets.bottom used for a floating FAB offset, not a footer reservation.
-const INSETS_ALLOWLIST = [
-  'src/components/FeedbackButton.tsx',
-  'src/components/ui/ScreenFooter.tsx',
-];
+const INSETS_ALLOWLIST = ['src/components/ui/ScreenFooter.tsx'];
 
 function listSourceFiles(): string[] {
   const out: string[] = [];
