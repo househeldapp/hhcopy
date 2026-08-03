@@ -5,9 +5,10 @@
  *   criterion 1: an active-monthly subscriber can switch — button → confirm
  *                dialog (proration copy) → POST /subscriptions/switch-plan/
  *                → the card reflects the annual plan
- *   criterion 2: a trialing subscriber can switch — dialog says the trial
- *                stays free until trial end; the post-switch card is still
- *                the trial card (trial preserved) on the annual plan
+ *   criterion 2: a trialing subscriber can switch — dialog says the trial runs
+ *                to its end with nothing more to pay (never "free": the week
+ *                was bought with the non-refundable $1); the post-switch card
+ *                is still the trial card (trial preserved) on the annual plan
  *   criterion 3: upgrade-only display gating — no switch entry when already
  *                annual, pending-cancel, cancelled, or expired (the last two
  *                keep their Resubscribe path unchanged)
@@ -136,13 +137,13 @@ describe('criterion 1 — active-monthly switches to annual', () => {
 });
 
 describe('criterion 2 — trialing switches with the trial preserved', () => {
-  it('dialog promises the free trial until trial end; post-switch card is still the trial card on Annual', async () => {
+  it('dialog promises nothing more to pay until trial end; post-switch card is still the trial card on Annual', async () => {
     primeLoad(apiSub('trialing'));
     mockedService.switchPlan.mockResolvedValue(apiSub('trialing', { plan: annualPlan }));
     render(<SubscriptionScreen />);
 
     fireEvent.press(await screen.findByText('Switch to Annual'));
-    expect(screen.getByText(/trial stays free until Jul 27, 2026/)).toBeTruthy();
+    expect(screen.getByText(/trial runs until Jul 27, 2026 with nothing more to pay/)).toBeTruthy();
 
     fireEvent.press(screen.getByText('Switch'));
     await waitFor(() =>

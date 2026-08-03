@@ -500,9 +500,11 @@ export default function SubscriptionScreen() {
         // Copy must match what the prorated in-place swap actually does:
         // trial → nothing charged until trial end, then the annual price;
         // active → immediate switch with unused monthly days credited.
+        // Never call the trial "free": it was bought with the non-refundable
+        // $1 at signup. What's deferred is the RECURRING price, not the week.
         message={
           status === 'trial'
-            ? `Your trial stays free until ${formatDate(subscription?.trialEndsAt ?? null)}. After that you'll be billed ${annualPlan ? `$${annualPlan.yearlyPrice.toFixed(2)}` : 'the annual price'}/year instead of monthly.`
+            ? `Your trial runs until ${formatDate(subscription?.trialEndsAt ?? null)} with nothing more to pay. After that you'll be billed ${annualPlan ? `$${annualPlan.yearlyPrice.toFixed(2)}` : 'the annual price'}/year instead of monthly.`
             : `You'll switch to the annual plan now — the unused part of your current month is credited toward it. Your plan becomes ${annualPlan ? `$${annualPlan.yearlyPrice.toFixed(2)}` : 'the annual price'}/year.`
         }
         confirmLabel="Switch"
@@ -519,7 +521,7 @@ export default function SubscriptionScreen() {
         // anything else here would be the misleading version of this feature.
         message={
           status === 'trial'
-            ? `Your trial stays free until ${formatDate(subscription?.trialEndsAt ?? null)}. After that you'll be billed ${monthlyPlan ? `$${monthlyPlan.monthlyPrice.toFixed(2)}` : 'the monthly price'}/month instead of yearly. Nothing is charged today.`
+            ? `Your trial runs until ${formatDate(subscription?.trialEndsAt ?? null)} with nothing more to pay. After that you'll be billed ${monthlyPlan ? `$${monthlyPlan.monthlyPrice.toFixed(2)}` : 'the monthly price'}/month instead of yearly. Nothing is charged today.`
             : `You'll stay on the annual plan until ${formatDate(subscription?.renewsAt ?? null)}. After that you'll be billed ${monthlyPlan ? `$${monthlyPlan.monthlyPrice.toFixed(2)}` : 'the monthly price'}/month${annualPlan ? ` instead of $${annualPlan.yearlyPrice.toFixed(2)}/year` : ''}. Nothing is charged or refunded today.`
         }
         confirmLabel="Switch"

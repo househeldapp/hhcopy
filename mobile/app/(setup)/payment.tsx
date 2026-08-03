@@ -207,8 +207,9 @@ export default function SetupPayment() {
         <View style={styles.hero}>
           <Text variant="h2">Start your trial</Text>
           <Text variant="body" color={Colors.textSecondary}>
-            We charge $1 today to verify your card and confirm parental consent. Your subscription
-            renews at $7.99/month after the 7-day trial — cancel anytime in Settings.
+            We charge a non-refundable $1 today to verify your card and confirm parental consent.
+            Your subscription renews at $7.99/month after the 7-day trial — cancel anytime in
+            Settings.
           </Text>
         </View>
 
@@ -222,7 +223,7 @@ export default function SetupPayment() {
             </Text>
           </View>
           <Text variant="caption" color={Colors.textSecondary}>
-            First-week trial · cancel anytime in Settings → Subscription
+            Non-refundable · first-week trial · cancel anytime in Settings → Subscription
           </Text>
 
           <View style={styles.divider} />

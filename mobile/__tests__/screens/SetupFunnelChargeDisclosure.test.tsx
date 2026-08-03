@@ -1,0 +1,140 @@
+/**
+ * (setup) funnel — $1 charge disclosure, pinned across all three screens
+ * that name it (intro → account → payment).
+ *
+ * Two invariants, both legal-facing:
+ *
+ *   1. The $1 is disclosed as NON-REFUNDABLE. Unlike the $0.50 VPC
+ *      authorization (which the backend refunds immediately, and whose copy
+ *      says so), the $1 is a real settled charge: the no-refund policy covers
+ *      it and the COPPA consent model depends on it settling.
+ *   2. No screen calls the first week FREE. The week costs $1. What's deferred
+ *      is the RECURRING $7.99/month, not the week — so "7-day free trial" was
+ *      a direct contradiction of the line above it.
+ *
+ * A refactor of any of these screens must not silently drop (1) or
+ * reintroduce (2).
+ */
+import React from 'react';
+import { render, screen } from '@testing-library/react-native';
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({
+    replace: jest.fn(),
+    push: jest.fn(),
+    back: jest.fn(),
+    navigate: jest.fn(),
+    canGoBack: () => false,
+  }),
+  useLocalSearchParams: () => ({}),
+}));
+
+jest.mock('../../src/services/subscriptions', () => ({
+  __esModule: true,
+  listPlans: jest.fn(() => Promise.resolve([])),
+  getMySubscription: jest.fn(() => Promise.resolve({ isEntitled: false })),
+  listTransactions: jest.fn(() => Promise.resolve([])),
+  createCheckout: jest.fn(),
+  cancelSubscription: jest.fn(),
+}));
+
+import SetupIntro from '../../app/(setup)/intro';
+import SetupAccount from '../../app/(setup)/account';
+import SetupPayment from '../../app/(setup)/payment';
+import { useAuthStore, useSetupStore } from '../../src/stores';
+import { useSubscriptionStore } from '../../src/stores/subscriptionStore';
+
+const monthlyPlan = {
+  id: 'plan-m',
+  name: 'Monthly',
+  monthlyPrice: 7.99,
+  yearlyPrice: 0,
+  maxMembers: 0,
+  maxChoresPerWeek: 0,
+  features: [],
+  isRecommended: false,
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  useSetupStore.getState().reset();
+  useAuthStore.setState({
+    isAuthenticated: true,
+    user: { id: 'u1', email: 'p@example.com' } as never,
+  });
+  useSubscriptionStore.setState({
+    plans: [monthlyPlan],
+    subscription: null,
+    loading: false,
+    load: jest.fn(() => Promise.resolve()),
+  });
+});
+
+describe('$1 disclosed as non-refundable', () => {
+  it('payment — hero paragraph (the point of purchase)', async () => {
+    render(<SetupPayment />);
+
+    expect(
+      await screen.findByText(
+        'We charge a non-refundable $1 today to verify your card and confirm parental consent. Your subscription renews at $7.99/month after the 7-day trial — cancel anytime in Settings.'
+      )
+    ).toBeTruthy();
+  });
+
+  it('payment — again on the caption under the Today · $1.00 line', async () => {
+    render(<SetupPayment />);
+
+    expect(await screen.findByText('Today')).toBeTruthy();
+    expect(screen.getByText('$1.00')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Non-refundable · first-week trial · cancel anytime in Settings → Subscription'
+      )
+    ).toBeTruthy();
+  });
+
+  it('intro — the trial step that previews the charge', () => {
+    render(<SetupIntro />);
+
+    expect(
+      screen.getByText(
+        'A non-refundable $1 today for the first week, then $7.99/month. Cancel anytime.'
+      )
+    ).toBeTruthy();
+  });
+
+  it('account — the what-happens-next card', () => {
+    render(<SetupAccount />);
+
+    expect(
+      screen.getByText(
+        /Verify your card with a non-refundable \$1 charge to start your 7-day trial\./
+      )
+    ).toBeTruthy();
+  });
+});
+
+describe('no screen calls the paid first week free', () => {
+  it('payment says nothing is free', async () => {
+    render(<SetupPayment />);
+    await screen.findByText('Today');
+
+    expect(screen.queryByText(/free/i)).toBeNull();
+  });
+
+  it('intro says nothing is free', () => {
+    render(<SetupIntro />);
+
+    expect(screen.queryByText(/free/i)).toBeNull();
+  });
+
+  it('account defers the RECURRING price instead of promising a free week', () => {
+    render(<SetupAccount />);
+
+    expect(screen.queryByText(/free/i)).toBeNull();
+    // The accurate model: the $7.99 is what waits, not the week.
+    expect(
+      screen.getByText(/\$7\.99\/month subscription isn.t charged until the trial ends/)
+    ).toBeTruthy();
+  });
+});
