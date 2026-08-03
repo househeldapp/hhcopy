@@ -179,9 +179,6 @@ REST_FRAMEWORK = {
         # transaction). Per-IP cap bounds mass account creation; generous
         # enough for a real visitor to fix-and-retry a failed signup.
         "signup_claim": "10/hour",
-        # S1b #16: AllowAny feedback relay to the QA webhook (carries a
-        # server-side token). Per-IP cap bounds the spam-relay surface.
-        "feedback": "20/hour",
     },
 }
 
@@ -271,14 +268,6 @@ STRIPE_PRICE_ID_TRIAL_FEE = env("STRIPE_PRICE_ID_TRIAL_FEE", default="")
 
 # Payment Website URL
 PAYMENT_WEBSITE_URL = env("PAYMENT_WEBSITE_URL", default="http://localhost:8001")
-
-# QA Webhook (Benmore client portal) — feedback button forwards to this
-QA_WEBHOOK_URL = env(
-    "QA_WEBHOOK_URL",
-    default="https://client.benmore.tech/client/api/qa/webhook/",
-)
-QA_WEBHOOK_TOKEN = env("QA_WEBHOOK_TOKEN", default="")
-QA_PROJECT_CODE = env("QA_PROJECT_CODE", default="BEN-147")
 
 # Sentry Configuration (will be configured in prod.py)
 SENTRY_DSN = env("SENTRY_DSN", default="")

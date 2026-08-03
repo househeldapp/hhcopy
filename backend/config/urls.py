@@ -8,8 +8,6 @@ from django.http import JsonResponse
 from django.urls import include, path, reverse_lazy
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
-from .feedback import FeedbackView
-
 
 def health_check(request):  # noqa: ARG001
     return JsonResponse({"status": "ok"})
@@ -77,7 +75,6 @@ urlpatterns = [
     path("api/compliance/", include("apps.compliance.urls")),
     path("api/subscriptions/", include("apps.subscriptions.urls")),
     path("api/", include("apps.onboarding.urls")),
-    path("api/feedback/", FeedbackView.as_view(), name="feedback"),
     # Password reset (web flow) — Sprint D
     *password_reset_urls,
     # Landing pages (home, privacy, terms, support, parent-rights) — mount last

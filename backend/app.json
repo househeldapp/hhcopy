@@ -81,10 +81,6 @@
       "description": "SMTP password (Gmail app password).",
       "required": false
     },
-    "QA_WEBHOOK_TOKEN": {
-      "description": "Bearer token for the Benmore client-portal feedback webhook. Optional — feedback button silently rejects without it. See DEFERRED.md.",
-      "required": false
-    },
     "JWT_ACCESS_TOKEN_LIFETIME_MINUTES": {
       "description": "Access JWT lifetime in minutes.",
       "value": "15"
