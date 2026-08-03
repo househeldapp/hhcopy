@@ -233,7 +233,7 @@ describe('criterion 4 — display gating', () => {
     render(<SubscriptionScreen />);
 
     fireEvent.press(await screen.findByText('Switch to Monthly'));
-    expect(screen.getByText(/trial stays free until Jul 27, 2026/)).toBeTruthy();
+    expect(screen.getByText(/trial runs until Jul 27, 2026 with nothing more to pay/)).toBeTruthy();
     expect(screen.getByText(/Nothing is charged today/)).toBeTruthy();
   });
 });
