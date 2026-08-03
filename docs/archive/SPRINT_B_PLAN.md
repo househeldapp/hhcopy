@@ -217,7 +217,7 @@ the org channel his binary polls. Rule out the publish gap (step 3) **before**
 messaging him.
 
 > ### Verification log — 2026-06-05 (pre-A4, ben-147 checkout)
-> - **device_tokens (prod):** **3 rows — Dad(admin)/Jack/Lily, all iOS active,
+> - **device_tokens (prod):** **3 rows — admin / child 1 / child 2, all iOS active,
 >   created 12:11–12:12 BST.** All **predate** #260's merge (12:43) → registered via
 >   the *old manual toggle* path, **not** the #260 fix. **No Bryson token.** One test
 >   household (almost certainly Leke's seed). → **Cannot "go A4 on data alone."**

@@ -82,7 +82,7 @@ heroku config:set \
   STRIPE_PUBLISHABLE_KEY="pk_test_..." \
   STRIPE_PRICE_ID_MONTHLY="price_1TNBgjJjgMCUe5QOmLhKMlv7" \
   STRIPE_PRICE_ID_ANNUAL="price_1TNBgnJjgMCUe5QOBEZIK2FU" \
-  SENTRY_DSN="https://7909ec47163c29c12ac1456f354908f8@o4510534307282944.ingest.us.sentry.io/4510936249466880" \
+  SENTRY_DSN="<from backend/.env>" \
   SENTRY_ENVIRONMENT="production" \
   CORS_ALLOWED_ORIGINS="https://househeld-web.vercel.app" \
   PAYMENT_WEBSITE_URL="https://househeld-web.vercel.app" \

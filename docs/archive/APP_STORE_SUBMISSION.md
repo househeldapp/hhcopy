@@ -7,7 +7,7 @@ on Richard (legal/COPPA)** / **decision needed**. Not the content itself — the
 Grounding (from `mobile/app.json` + `eas.json`):
 
 - App: **HouseHeld**, bundle **`com.benmore.househeld`**, version **1.0.5**, build **1**, runtime `exposdk:54.0.0`
-- ASC app record exists: **ascAppId `6769126579`**, Apple ID `House-Held@outlook.com`
+- ASC app record exists: **ascAppId `6769126579`**, Apple ID `<ASC account email>`
 - Permissions declared: camera + photo-library usage strings present (chore photos)
 
 ---
