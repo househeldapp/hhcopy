@@ -72,6 +72,7 @@ beforeEach(() => {
     user: null,
     error: null,
     hydrationStartedAt: null,
+    hydrationOffline: false,
   });
   useProfileStore.setState({ profiles: [], activeProfile: null, household: null });
   getItem.mockResolvedValue(null);
@@ -260,5 +261,142 @@ describe('authStore — checkStoredAuth coalescing', () => {
     await useAuthStore.getState().checkStoredAuth({ coalesce: true });
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
     expect(auth.me).toHaveBeenCalledTimes(2);
+  });
+});
+
+// OFFLINE HOLD. hydrate() used to have ONE failure bucket, so "no server
+// answered" and "the server said no" both became unauthenticated → `/` routed a
+// logged-in user to the welcome screen ("Get Started", which opens a fresh
+// signup draft). The split below is the fix: TRANSIENT (an axios error with no
+// response) + a stored credential = we HAVE a session we couldn't confirm →
+// hold. Everything else keeps the previous behavior exactly.
+//
+// The token must survive every one of these paths — that is D1, and it is what
+// makes the hold recoverable at all.
+describe('authStore — checkStoredAuth offline hold', () => {
+  const deleteItem = SecureStore.deleteItemAsync as jest.Mock;
+  const storedToken = () =>
+    getItem.mockImplementation((k: string) =>
+      Promise.resolve(k === ACCESS_TOKEN_KEY ? 'tok' : null)
+    );
+  /** An axios error with NO response — airplane mode, DNS failure, timeout. */
+  const networkError = () => ({ isAxiosError: true, message: 'Network Error' });
+
+  it('holds (does NOT route to welcome) when the network fails and a token is stored', async () => {
+    storedToken();
+    (auth.me as jest.Mock).mockRejectedValue(networkError());
+
+    await useAuthStore.getState().checkStoredAuth();
+
+    const state = useAuthStore.getState();
+    expect(state.hydrationOffline).toBe(true);
+    expect(state.loading).toBe(false);
+    // Not authenticated (we never confirmed), but not routed out either — the
+    // flag is what `/` holds on.
+    expect(state.isAuthenticated).toBe(false);
+    // D1: the session is kept, not discarded.
+    expect(deleteItem).not.toHaveBeenCalled();
+  });
+
+  it('does not report an offline launch to Sentry (a tunnel is not an error)', async () => {
+    storedToken();
+    (auth.me as jest.Mock).mockRejectedValue(networkError());
+
+    await useAuthStore.getState().checkStoredAuth();
+
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+    const messages = (Sentry.addBreadcrumb as jest.Mock).mock.calls.map(
+      c => (c[0] as { message?: string }).message
+    );
+    expect(messages).toContain('session hydration offline — stored session held, not discarded');
+    const finished = (Sentry.addBreadcrumb as jest.Mock).mock.calls.find(
+      c => (c[0] as { message?: string }).message === 'session hydration finished'
+    );
+    expect((finished?.[0] as { data?: { outcome?: string } }).data?.outcome).toBe('offline');
+  });
+
+  it('does NOT hold when the network fails with no token stored (welcome, unchanged)', async () => {
+    getItem.mockResolvedValue(null);
+    (auth.me as jest.Mock).mockRejectedValue(networkError());
+
+    await useAuthStore.getState().checkStoredAuth();
+
+    const state = useAuthStore.getState();
+    expect(state.hydrationOffline).toBe(false);
+    expect(state.isAuthenticated).toBe(false);
+    expect(state.loading).toBe(false);
+    // No credential → no request was even attempted.
+    expect(auth.me).not.toHaveBeenCalled();
+  });
+
+  it('does NOT hold on a definitive 401 — the server answered (D1 intact)', async () => {
+    storedToken();
+    (auth.me as jest.Mock).mockRejectedValue({ isAxiosError: true, response: { status: 401 } });
+
+    await useAuthStore.getState().checkStoredAuth();
+
+    const state = useAuthStore.getState();
+    expect(state.hydrationOffline).toBe(false);
+    expect(state.isAuthenticated).toBe(false);
+  });
+
+  it('does NOT hold on a 5xx — our backend participated, so it is not "offline"', async () => {
+    storedToken();
+    (auth.me as jest.Mock).mockRejectedValue({ isAxiosError: true, response: { status: 503 } });
+
+    await useAuthStore.getState().checkStoredAuth();
+
+    expect(useAuthStore.getState().hydrationOffline).toBe(false);
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  });
+
+  it('does NOT hold on a non-axios failure (a Keychain read is not a network verdict)', async () => {
+    storedToken();
+    (auth.me as jest.Mock).mockRejectedValue(new Error('500'));
+
+    await useAuthStore.getState().checkStoredAuth();
+
+    expect(useAuthStore.getState().hydrationOffline).toBe(false);
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  });
+
+  it('clears the hold when a later attempt succeeds (recovery routes in normally)', async () => {
+    storedToken();
+    (auth.me as jest.Mock).mockRejectedValueOnce(networkError());
+    await useAuthStore.getState().checkStoredAuth();
+    expect(useAuthStore.getState().hydrationOffline).toBe(true);
+
+    (auth.me as jest.Mock).mockResolvedValue(apiUser);
+    await useAuthStore.getState().checkStoredAuth();
+
+    const state = useAuthStore.getState();
+    expect(state.hydrationOffline).toBe(false);
+    expect(state.isAuthenticated).toBe(true);
+    expect(useProfileStore.getState().household?.id).toBe('h1');
+  });
+
+  it('clears the hold when a later attempt gets a definitive verdict', async () => {
+    storedToken();
+    (auth.me as jest.Mock).mockRejectedValueOnce(networkError());
+    await useAuthStore.getState().checkStoredAuth();
+    expect(useAuthStore.getState().hydrationOffline).toBe(true);
+
+    (auth.me as jest.Mock).mockRejectedValue({ isAxiosError: true, response: { status: 401 } });
+    await useAuthStore.getState().checkStoredAuth();
+
+    expect(useAuthStore.getState().hydrationOffline).toBe(false);
+  });
+
+  it('dismissOfflineHold releases the hold without clearing tokens', async () => {
+    storedToken();
+    (auth.me as jest.Mock).mockRejectedValue(networkError());
+    await useAuthStore.getState().checkStoredAuth();
+    expect(useAuthStore.getState().hydrationOffline).toBe(true);
+
+    useAuthStore.getState().dismissOfflineHold();
+
+    expect(useAuthStore.getState().hydrationOffline).toBe(false);
+    // Walking out of the hold is not a logout.
+    expect(deleteItem).not.toHaveBeenCalled();
   });
 });

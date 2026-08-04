@@ -56,6 +56,7 @@ import {
   REFRESH_TOKEN_KEY,
   clearTokens,
   ensureFreshAccessToken,
+  isTransientNetworkError,
 } from '../../src/services/api';
 
 const getItem = SecureStore.getItemAsync as jest.Mock;
@@ -266,5 +267,39 @@ describe('ensureFreshAccessToken — D2 clock-skew latch', () => {
     mockTopLevelPost.mockResolvedValue({ data: { access: jwtWithExp(nowSeconds() + 900) } });
     await ensureFreshAccessToken();
     expect(mockTopLevelPost).toHaveBeenCalledTimes(2);
+  });
+});
+
+// The transient/definitive split that decides between the offline HOLD and the
+// welcome screen. Duck-typed on the error object, NOT via axios.isAxiosError:
+// the global jest axios mock stubs that guard to `() => false`, which would have
+// made every faked network error read as definitive — the same trap the
+// forced-PIN screens hit.
+describe('isTransientNetworkError', () => {
+  it('is transient for an axios error with no response (airplane mode / DNS)', () => {
+    expect(isTransientNetworkError({ isAxiosError: true, message: 'Network Error' })).toBe(true);
+  });
+
+  it('is transient for a client-side timeout (ECONNABORTED, also no response)', () => {
+    expect(isTransientNetworkError({ isAxiosError: true, code: 'ECONNABORTED' })).toBe(true);
+  });
+
+  it('is NOT transient for a 401 — that is a verdict, not an outage', () => {
+    expect(isTransientNetworkError({ isAxiosError: true, response: { status: 401 } })).toBe(false);
+  });
+
+  it('is NOT transient for a 5xx — our backend answered', () => {
+    expect(isTransientNetworkError({ isAxiosError: true, response: { status: 503 } })).toBe(false);
+  });
+
+  it('is NOT transient for a non-axios failure (Keychain read, JSON parse, plain Error)', () => {
+    expect(isTransientNetworkError(new Error('keychain unavailable'))).toBe(false);
+    expect(isTransientNetworkError({ response: undefined })).toBe(false);
+  });
+
+  it('is NOT transient for null/undefined/primitives', () => {
+    expect(isTransientNetworkError(null)).toBe(false);
+    expect(isTransientNetworkError(undefined)).toBe(false);
+    expect(isTransientNetworkError('Network Error')).toBe(false);
   });
 });
