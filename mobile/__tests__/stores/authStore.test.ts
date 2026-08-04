@@ -150,4 +150,78 @@ describe('authStore — checkStoredAuth', () => {
     expect(state.isAuthenticated).toBe(false);
     expect(state.loading).toBe(false);
   });
+
+  it('does not escape a SecureStore read failure to the caller (fire-and-forget safe)', async () => {
+    getItem.mockRejectedValue(new Error('keychain unavailable'));
+    await expect(useAuthStore.getState().checkStoredAuth()).resolves.toBeUndefined();
+    const state = useAuthStore.getState();
+    expect(state.isAuthenticated).toBe(false);
+    expect(state.loading).toBe(false);
+  });
+});
+
+// PERF-COLDSTART: the root layout and `/` both hydrate on mount and land in
+// the same commit on a cold start, which cost TWO concurrent /auth/me calls.
+// Coalescing is opt-in precisely because post-mutation refreshes must not get
+// it — see the staleness test below.
+describe('authStore — checkStoredAuth coalescing', () => {
+  beforeEach(() => {
+    getItem.mockImplementation((k: string) =>
+      Promise.resolve(k === ACCESS_TOKEN_KEY ? 'tok' : null)
+    );
+  });
+
+  it('collapses concurrent coalesce:true callers into ONE /auth/me', async () => {
+    (auth.me as jest.Mock).mockResolvedValue(apiUser);
+
+    await Promise.all([
+      useAuthStore.getState().checkStoredAuth({ coalesce: true }),
+      useAuthStore.getState().checkStoredAuth({ coalesce: true }),
+    ]);
+
+    expect(auth.me).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it('still fetches for a coalesce:true call made AFTER the first settled', async () => {
+    (auth.me as jest.Mock).mockResolvedValue(apiUser);
+
+    await useAuthStore.getState().checkStoredAuth({ coalesce: true });
+    await useAuthStore.getState().checkStoredAuth({ coalesce: true });
+
+    expect(auth.me).toHaveBeenCalledTimes(2);
+  });
+
+  it('never coalesces a plain call onto an in-flight one (symmetric-refresh invariant)', async () => {
+    // refreshProfilesFromServer() runs right after a points-moving mutation and
+    // MUST see post-mutation data. If it piggybacked on a hydration that
+    // started BEFORE the mutation it would read stale balances — the exact bug
+    // the symmetric-refresh fix closed. So: one in-flight coalescing call, one
+    // plain call alongside it, and the plain one must issue its own request.
+    let releaseFirst: (u: unknown) => void = () => {};
+    (auth.me as jest.Mock).mockImplementationOnce(
+      () => new Promise(resolve => (releaseFirst = resolve))
+    );
+    (auth.me as jest.Mock).mockResolvedValue(apiUser);
+
+    const hydrating = useAuthStore.getState().checkStoredAuth({ coalesce: true });
+    const postMutation = useAuthStore.getState().checkStoredAuth();
+
+    await postMutation;
+    expect(auth.me).toHaveBeenCalledTimes(2);
+
+    releaseFirst(apiUser);
+    await hydrating;
+  });
+
+  it('releases the in-flight slot after a failed hydration so the next call retries', async () => {
+    (auth.me as jest.Mock).mockRejectedValueOnce(new Error('network'));
+    await useAuthStore.getState().checkStoredAuth({ coalesce: true });
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+
+    (auth.me as jest.Mock).mockResolvedValue(apiUser);
+    await useAuthStore.getState().checkStoredAuth({ coalesce: true });
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(auth.me).toHaveBeenCalledTimes(2);
+  });
 });

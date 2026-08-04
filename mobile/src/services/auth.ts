@@ -220,8 +220,17 @@ export async function logout(): Promise<void> {
   ]);
 }
 
+// Session hydration is on the cold-start critical path: `/` shows a loading
+// screen for exactly as long as this call takes. The api default (60s, sized
+// for slow photo uploads) let a weak connection park a launching user on the
+// logo screen for a full minute; 15s is well past the p99 for a JSON GET
+// against a non-sleeping dyno, and failing sooner surfaces a real error
+// instead of an endless spinner. Deliberately NOT a global change — uploads
+// still need the long leash.
+const AUTH_ME_TIMEOUT_MS = 15_000;
+
 export async function me(): Promise<ApiUser> {
-  const resp = await api.get<ApiUser>('/auth/me/');
+  const resp = await api.get<ApiUser>('/auth/me/', { timeout: AUTH_ME_TIMEOUT_MS });
   return resp.data;
 }
 

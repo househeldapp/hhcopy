@@ -147,6 +147,84 @@ export async function proactiveTokenRefresh(): Promise<void> {
   await refreshAccessToken();
 }
 
+// --- Access-token freshness (PERF-COLDSTART) --------------------------------
+//
+// The access token lives 15 minutes, so any launch after a real idle gap used
+// to spend a guaranteed round trip discovering that: request → 401 → refresh →
+// retry (3 hops before the first byte of real data). Reading `exp` out of the
+// token locally lets us refresh FIRST and send ONE request instead of three.
+//
+// The 401 interceptor below is deliberately untouched — it stays the safety
+// net for the cases a local check cannot cover: a token that expires
+// in-flight, device clock skew, and server-side invalidation we can't see.
+// Every failure mode here degrades to exactly today's 401-retry behavior.
+
+// Treat a token expiring within this window as already expired, so one that
+// would die between the freshness check and the server receiving it gets
+// rotated up front rather than 401-ing mid-flight.
+const EXPIRY_SKEW_MS = 5_000;
+
+const BASE64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/**
+ * Minimal base64url → binary-string decoder. Hand-rolled on purpose: `atob`
+ * and `Buffer` are both environment-dependent across Hermes / jsdom / node,
+ * and this only ever decodes a JWT payload we already treat as untrusted.
+ * Returns null on anything that isn't clean base64url.
+ */
+function decodeBase64Url(segment: string): string | null {
+  let accumulator = 0;
+  let bits = 0;
+  let out = '';
+  for (const char of segment.replace(/=+$/, '')) {
+    const value = BASE64URL_ALPHABET.indexOf(char);
+    if (value === -1) return null;
+    accumulator = (accumulator << 6) | value;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out += String.fromCharCode((accumulator >> bits) & 0xff);
+    }
+  }
+  return out;
+}
+
+/**
+ * `exp` (ms epoch) from a JWT payload, or null when the token isn't a
+ * decodable JWT with a numeric `exp`. This does NOT verify the signature and
+ * must never be used for authorization — only to decide whether it's worth
+ * sending. The server remains the only authority on validity.
+ */
+function jwtExpiresAtMs(token: string): number | null {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const payloadJson = decodeBase64Url(parts[1]);
+  if (!payloadJson) return null;
+  try {
+    const payload = JSON.parse(payloadJson) as { exp?: unknown };
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The stored access token, rotated first if it's already expired. Null means
+ * "no usable credential" — either nothing is stored, or the refresh failed
+ * (definitively → tokens cleared; transiently → tokens kept, per
+ * refreshAccessToken's semantics).
+ *
+ * An undecodable token is returned as-is: unknown freshness falls through to
+ * the 401 path rather than burning a refresh on a guess.
+ */
+export async function ensureFreshAccessToken(): Promise<string | null> {
+  const token = await getAccessToken();
+  if (!token) return null;
+  const expiresAtMs = jwtExpiresAtMs(token);
+  if (expiresAtMs === null || expiresAtMs - EXPIRY_SKEW_MS > Date.now()) return token;
+  return refreshAccessToken();
+}
+
 export const api: AxiosInstance = axios.create({
   baseURL: `${BASE_URL}/api`,
   headers: { 'Content-Type': 'application/json' },
@@ -173,7 +251,12 @@ function urlPath(url: string | undefined): string {
 }
 
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
-  const token = await getAccessToken();
+  // ensureFreshAccessToken (not the raw storage read) so an already-expired
+  // token is rotated before it's sent instead of costing a 401 round trip.
+  // Single-flight inside refreshAccessToken means N concurrent requests share
+  // ONE refresh — critical with ROTATE_REFRESH_TOKENS +
+  // BLACKLIST_AFTER_ROTATION on the backend.
+  const token = await ensureFreshAccessToken();
   if (token && config.headers) {
     config.headers.Authorization = `Bearer ${token}`;
   }
