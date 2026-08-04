@@ -8,14 +8,16 @@
  *     the same commit on a cold start),
  *   - it paints the splash background so the native → JS handoff has no seam,
  *   - a healthy launch shows the logo ONLY: no spinner pop-in under 700ms,
- *   - a slow launch discloses a spinner, then an explicit Retry — a weak
- *     connection must never present as a dead spinner,
- *   - Retry is NOT coalesced: joining the stuck in-flight call is exactly what
- *     the user is escaping.
+ *   - disclosure is timed from when HYDRATION started, not from this mount —
+ *     `/` mounts up to a font-gate later, so a mount-based timer described a
+ *     window it wasn't timing and fired its notice early,
+ *   - past 9s a calm line appears ALONGSIDE the spinner. No alarm inside the
+ *     normal cost of a token rotation, and no Retry button — retrying cannot
+ *     escape the single-flight refresh, so the affordance would be theatre.
  */
 import React from 'react';
 import { ActivityIndicator } from 'react-native';
-import { render, screen, act, fireEvent } from '@testing-library/react-native';
+import { render, screen, act } from '@testing-library/react-native';
 
 jest.mock('expo-router', () => ({
   Redirect: ({ href }: { href: string }) => {
@@ -31,16 +33,22 @@ import { Colors } from '../../src/constants';
 
 const mockCheckStoredAuth = jest.fn(() => Promise.resolve());
 
-beforeEach(() => {
-  jest.clearAllMocks();
-  jest.useFakeTimers();
+/** Hydration began `agoMs` before now (0 = right now, at this mount). */
+function primeStore(agoMs = 0) {
   useAuthStore.setState({
     isAuthenticated: false,
     loading: true,
     user: null,
     error: null,
+    hydrationStartedAt: Date.now() - agoMs,
     checkStoredAuth: mockCheckStoredAuth as never,
   });
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.useFakeTimers();
+  primeStore(0);
   useProfileStore.setState({ profiles: [], activeProfile: null, household: null });
 });
 
@@ -49,6 +57,7 @@ afterEach(() => {
 });
 
 const advance = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+const spinners = () => screen.UNSAFE_queryAllByType(ActivityIndicator);
 
 describe('launch screen — hydration call', () => {
   it('hydrates exactly once, coalesced onto the root layout call', () => {
@@ -75,54 +84,76 @@ describe('launch screen — splash parity', () => {
   it('shows the logo alone for the first 700ms — no spinner pop-in on a fast launch', () => {
     render(<Index />);
     expect(screen.getByLabelText('HouseHeld')).toBeTruthy();
-    expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+    expect(spinners()).toHaveLength(0);
 
     advance(699);
-    expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+    expect(spinners()).toHaveLength(0);
   });
 });
 
-describe('launch screen — slow-network disclosure', () => {
-  it('reveals a spinner once the launch is visibly slow', () => {
+describe('launch screen — disclosure is timed from hydration start', () => {
+  it('reveals the spinner once the launch is visibly slow', () => {
     render(<Index />);
     advance(700);
-    expect(screen.UNSAFE_queryAllByType(ActivityIndicator).length).toBeGreaterThan(0);
+    expect(spinners().length).toBeGreaterThan(0);
+    expect(screen.queryByText('Signing you in…')).toBeNull();
+  });
+
+  it('does NOT alarm inside the normal cost of a token rotation (4s is silent now)', () => {
+    render(<Index />);
+    advance(4000);
+    // The 4s notice was the false alarm the device gate caught: an idle cold
+    // start legitimately costs a rotation plus /auth/me.
+    expect(screen.queryByText('Signing you in…')).toBeNull();
+    expect(spinners().length).toBeGreaterThan(0);
+  });
+
+  it('shows the calm line past 9s, WITH the spinner still visible', () => {
+    render(<Index />);
+    advance(9000);
+    expect(screen.getByText('Signing you in…')).toBeTruthy();
+    // The work is still in flight — hiding the spinner made a live launch look
+    // stalled.
+    expect(spinners().length).toBeGreaterThan(0);
+  });
+
+  it('credits time already spent hydrating before this screen mounted', () => {
+    // The root layout starts hydration; `/` mounts a font-gate later. 8.5s of
+    // the budget is already gone at mount, so the line is due in 500ms — a
+    // mount-based timer would have waited a further 9s.
+    primeStore(8500);
+    render(<Index />);
+    expect(screen.queryByText('Signing you in…')).toBeNull();
+
+    advance(500);
+    expect(screen.getByText('Signing you in…')).toBeTruthy();
+  });
+
+  it('shows the spinner immediately when the spinner delay already elapsed pre-mount', () => {
+    primeStore(3000);
+    render(<Index />);
+    advance(0);
+    expect(spinners().length).toBeGreaterThan(0);
+  });
+
+  it('offers no Retry button — it could not escape the single-flight refresh', () => {
+    render(<Index />);
+    advance(20000);
     expect(screen.queryByText('Retry')).toBeNull();
-  });
-
-  it('replaces the spinner with an explicit Retry affordance after 4s', () => {
-    render(<Index />);
-    advance(4000);
-    expect(screen.getByText('Still connecting…')).toBeTruthy();
-    expect(screen.getByText('Retry')).toBeTruthy();
-    // No dead spinner alongside the actionable state.
-    expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
-  });
-
-  it('Retry re-hydrates WITHOUT coalescing and restarts the disclosure timers', () => {
-    render(<Index />);
-    advance(4000);
-
-    fireEvent.press(screen.getByText('Retry'));
-
-    expect(mockCheckStoredAuth).toHaveBeenCalledTimes(2);
-    expect(mockCheckStoredAuth).toHaveBeenLastCalledWith();
-    // Timers restarted: the notice is gone until the new attempt is slow too.
-    expect(screen.queryByText('Still connecting…')).toBeNull();
-    advance(4000);
-    expect(screen.getByText('Still connecting…')).toBeTruthy();
+    // Still exactly the one hydration; nothing re-triggers it from here.
+    expect(mockCheckStoredAuth).toHaveBeenCalledTimes(1);
   });
 
   it('drops the loader entirely once hydration resolves', () => {
     render(<Index />);
-    advance(4000);
-    expect(screen.getByText('Retry')).toBeTruthy();
+    advance(9000);
+    expect(screen.getByText('Signing you in…')).toBeTruthy();
 
     act(() => {
       useAuthStore.setState({ loading: false, isAuthenticated: false });
     });
 
-    expect(screen.queryByText('Retry')).toBeNull();
+    expect(screen.queryByText('Signing you in…')).toBeNull();
     expect(screen.getByTestId('redirect').props.children).toBe('/(setup)/welcome');
   });
 });
