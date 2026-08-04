@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { View, Image, ActivityIndicator, StyleSheet } from 'react-native';
 import { Redirect, Href } from 'expo-router';
 import { useAuthStore, useProfileStore } from '../src/stores';
-import { Text } from '../src/components/ui';
+import { Button, Text } from '../src/components/ui';
 import { Colors, Spacing } from '../src/constants';
+import { useOfflineHydrationRecovery } from '../src/hooks';
 import { nextRouteAfterAuth } from '../src/utils/onboardingGate';
 
 // PERF-COLDSTART — the launch screen is the seam between the native splash and
@@ -36,6 +37,20 @@ import { nextRouteAfterAuth } from '../src/utils/onboardingGate';
 // with the same refresh token, and rotate-then-blacklist makes that a genuine
 // logout. Both network legs are bounded (30s refresh, 15s /auth/me), so a stuck
 // launch always resolves itself — to the app, or to the welcome screen.
+// OFFLINE HOLD — the third terminal state. Hydration used to have two outcomes
+// (authenticated → gate, anything else → welcome), so an offline cold start
+// showed a logged-in user "Get Started", whose CTA opens a fresh signup draft on
+// top of a perfectly good session. authStore.hydrationOffline marks the case
+// where NO server answered and a credential is stored: there is a session, we
+// just couldn't confirm it, so `/` holds instead of routing.
+//
+// The held frame stays splash-parity — same background, same logo geometry as
+// the loader — because it is still "starting", not an error. No red, no banner,
+// no icon.
+//
+// It must never be a dead end: the escape CTA below clears the hold, which drops
+// `/` through to its existing welcome redirect. A held screen whose only exit is
+// force-quit is worse than the gap being fixed (see the forced-PIN modal trap).
 const SPINNER_DELAY_MS = 700;
 const REASSURANCE_DELAY_MS = 9_000;
 
@@ -47,8 +62,12 @@ export default function Index() {
   const household = useProfileStore(s => s.household);
   const profiles = useProfileStore(s => s.profiles);
   const hydrationStartedAt = useAuthStore(s => s.hydrationStartedAt);
+  const hydrationOffline = useAuthStore(s => s.hydrationOffline);
   const [showSpinner, setShowSpinner] = useState(false);
   const [showReassurance, setShowReassurance] = useState(false);
+  // Backoff + re-foreground recovery, so the hold resolves in place instead of
+  // parking the user until they relaunch. Inert unless hydrationOffline is set.
+  const { retrying, exhausted, retryNow } = useOfflineHydrationRecovery();
 
   // coalesce: the root layout hydrates on mount as well, and on a cold start
   // both mount in the same commit — this used to mean two concurrent
@@ -108,6 +127,53 @@ export default function Index() {
       </View>
     </View>
   );
+
+  // Same frame as the loader — only the status area below the logo differs, so
+  // the transition from "starting" to "held" moves nothing on screen.
+  const renderOfflineHold = () => (
+    <View style={styles.container} testID="launch-offline-hold">
+      <Image
+        source={require('../assets/images/househeld-logo-white.png')}
+        style={styles.logo}
+        resizeMode="contain"
+        accessibilityRole="image"
+        accessibilityLabel="HouseHeld"
+      />
+      <View style={styles.statusSlot}>
+        <Text
+          variant="caption"
+          color={Colors.textSecondary}
+          style={styles.reassuranceText}
+          accessibilityLiveRegion="polite"
+        >
+          No connection — we&apos;ll sign you back in when you&apos;re online.
+        </Text>
+        {/* Manual retry appears only once the automatic backoff is spent:
+            offering it while an attempt is already scheduled would invite a tap
+            that changes nothing. It routes through the same checkStoredAuth as
+            the automatic attempts — never a force path. */}
+        {exhausted && (
+          <Button title="Try again" variant="secondary" loading={retrying} onPress={retryNow} />
+        )}
+        {/* The escape. Dismissing the hold falls through to the welcome
+            redirect below; tokens are untouched, so a later online launch still
+            signs this session straight back in. */}
+        <Button
+          title="Set up a new household"
+          variant="ghost"
+          onPress={useAuthStore.getState().dismissOfflineHold}
+        />
+      </View>
+    </View>
+  );
+
+  // Ordered ahead of `loading` on purpose: a recovery attempt sets loading true
+  // again, and falling back to the loader mid-retry would flicker the held frame
+  // away and back. `!isAuthenticated` keeps a mid-session blip (which leaves the
+  // session intact) from ever showing the hold to a signed-in user.
+  if (hydrationOffline && !isAuthenticated) {
+    return renderOfflineHold();
+  }
 
   if (loading) {
     return renderLoader();

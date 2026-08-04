@@ -140,6 +140,30 @@ async function refreshAccessToken(): Promise<string | null> {
 }
 
 /**
+ * True when a request failed with NO server participation: an axios error
+ * carrying no response at all (ERR_NETWORK / DNS failure / airplane mode) or a
+ * client-side timeout (ECONNABORTED, which also has no response). Anything
+ * carrying an HTTP status means the server answered and is NOT transient — a
+ * 401 is a real verdict, and even a 5xx is a statement from our backend.
+ *
+ * Deliberately duck-typed on the error object rather than calling
+ * `axios.isAxiosError`: `isAxiosError: true` is an own property axios sets on
+ * every AxiosError (its own type guard checks exactly that), and the jest axios
+ * mock stubs the module-level guard to `() => false`, which silently
+ * misclassified real network errors as definitive. Same reason the forced-PIN
+ * screens duck-type `error.response.status`.
+ *
+ * Non-axios failures (a SecureStore/Keychain read, a JSON parse) return false:
+ * unknown provenance must not be treated as "the network is down".
+ */
+export function isTransientNetworkError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const candidate = err as { isAxiosError?: boolean; response?: unknown };
+  if (candidate.isAxiosError !== true) return false;
+  return candidate.response === undefined || candidate.response === null;
+}
+
+/**
  * Proactively rotate the JWT pair. Used at commit-setup completion: the pair
  * was minted at signup-lite, BEFORE the $1 checkout + setup screens, so by
  * commit time the 15-min access token can be near expiry — this hands
