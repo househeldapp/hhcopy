@@ -10,7 +10,8 @@ import { AdminPinPrompt } from '../src/components/AdminPinPrompt';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { GlobalToast } from '../src/components/GlobalToast';
 import { useAuthStore } from '../src/stores';
-import { initTelemetry, wrapRoot } from '../src/services/telemetry';
+import { Colors } from '../src/constants';
+import { captureException, initTelemetry, wrapRoot } from '../src/services/telemetry';
 import {
   useFonts,
   Nunito_400Regular,
@@ -43,8 +44,16 @@ Notifications.setNotificationHandler({
   }),
 });
 
+// PERF-COLDSTART: the splash-hold cap. Was 3000ms, which was also the *only*
+// release path when font loading failed outright (the error slot below was
+// ignored), so a font failure bought a 3s stare at the native splash — which
+// is a bare white screen on the shipped binary. Fonts are local bundled
+// assets; 1200ms is generous headroom over their real load time, and the
+// error slot now releases immediately rather than waiting for this cap.
+const FONT_GATE_TIMEOUT_MS = 1200;
+
 function RootLayout() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Nunito_400Regular,
     Nunito_500Medium,
     Nunito_600SemiBold,
@@ -54,24 +63,42 @@ function RootLayout() {
   const [fontTimeout, setFontTimeout] = useState(false);
 
   useEffect(() => {
-    const timer = setTimeout(() => setFontTimeout(true), 3000);
+    const timer = setTimeout(() => setFontTimeout(true), FONT_GATE_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, []);
 
+  // A font failure must not hold first paint: RN falls back to the system
+  // face, which is far better than a white screen. Reported once so a real
+  // bundling regression is visible instead of silently costing every launch.
   useEffect(() => {
-    if (fontsLoaded || fontTimeout) {
-      SplashScreen.hideAsync();
+    if (fontError) {
+      captureException(fontError, { level: 'warning', tags: { area: 'startup', step: 'fonts' } });
     }
-  }, [fontsLoaded, fontTimeout]);
+  }, [fontError]);
+
+  const fontsSettled = fontsLoaded || !!fontError || fontTimeout;
+
+  useEffect(() => {
+    if (fontsSettled) {
+      // Fire-and-forget with an explicit catch: hideAsync rejects if the
+      // splash is already gone, and an unhandled rejection at launch is
+      // exactly the kind of noise that buries a real startup error.
+      void SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [fontsSettled]);
 
   // Hydrate auth + profiles from the stored token on every entry point, not
   // just `/`. Otherwise a hard-refresh on `/profile-select` lands with an
   // empty store because `app/index.tsx` never mounts.
+  //
+  // coalesce: `/` hydrates on mount too, and both mount in the same commit on
+  // a cold start — without this the launch fired TWO concurrent /auth/me
+  // calls. This root call stays the deliberate one for deep entry points.
   useEffect(() => {
-    useAuthStore.getState().checkStoredAuth();
+    void useAuthStore.getState().checkStoredAuth({ coalesce: true });
   }, []);
 
-  if (!fontsLoaded && !fontTimeout) {
+  if (!fontsSettled) {
     return null;
   }
 
@@ -103,7 +130,17 @@ function RootLayout() {
             fallback if THEY throw too. wrapRoot on the default export
             adds telemetry around this whole tree. */}
           <ErrorBoundary>
-            <Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
+            {/* contentStyle: without it every screen card defaults to white,
+              so the <Redirect> hop out of `/` flashed a white frame between
+              the launch loader and the destination screen painting. Pinning
+              the app background makes the handoff invisible. */}
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                gestureEnabled: false,
+                contentStyle: { backgroundColor: Colors.background },
+              }}
+            >
               <Stack.Screen name="index" />
               <Stack.Screen name="(setup)" />
               <Stack.Screen name="(auth)" />

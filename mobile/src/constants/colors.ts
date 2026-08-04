@@ -74,4 +74,12 @@ export const Colors = {
 
   // Modal backdrop dim — shared across all modals
   modalBackdrop: 'rgba(0,0,0,0.5)',
+
+  // Launch background. MUST equal the compiled native splash background
+  // (ios/HouseHeld/Images.xcassets/SplashScreenBackground.colorset and
+  // app.json's expo-splash-screen backgroundColor) — the JS launch loader
+  // paints this so the native-splash → JS handoff has no visible seam. That
+  // colorset is baked into the binary, so changing this alone would reopen
+  // the seam: change both, in the same binary cut.
+  splashBackground: '#FFFFFF',
 };
