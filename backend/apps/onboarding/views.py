@@ -1,7 +1,4 @@
-"""CRUD endpoints for AnonymousSession + the signup / commit-setup pair.
-
-The CRUD endpoints (AnonymousSessionViewSet) back the pre-signup setup
-screens — anonymous by design, AllowAny.
+"""The signup / commit-setup pair.
 
 The live signup flow is two-step and consent-ordered:
 
@@ -24,152 +21,49 @@ AllowAny transaction and stamped ``coppa_consent_at`` optimistically, *before*
 the $1 charge. It had already been dead in the app since R2 flipped onboarding
 to the two-step flow above; deleting it makes "child data cannot exist before
 verified parental consent" hold at the API level, not just by client convention.
+
+R3 §6: ``AnonymousSessionViewSet`` (CRUD over /api/anonymous-session/) and
+``SetupImageUploadView`` (POST /api/anonymous-session/upload-image/) were
+removed for the same reason. Both were AllowAny WRITE surfaces — the first
+minted rows and merged attacker-supplied free-form JSON into them, the second
+wrote objects into the prod S3 bucket on possession of a UUID the caller could
+mint itself. R2 moved the whole setup payload client-side (COPPA
+data-minimisation), leaving them with no caller in the app and no prod traffic
+since 2026-07-01, while /api/docs/ advertised them unauthenticated. The model
+and table are retained (inert without a route); the dead serializer, storage
+helpers and ``commit_setup(session=…)`` plumbing are a post-launch cleanup.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 
-from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.files.storage import default_storage
 from django.db import transaction
 from django.shortcuts import get_object_or_404
-from rest_framework import status, viewsets
-from rest_framework.exceptions import NotFound, ValidationError
-from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.chores.photo_storage import validate_image_signature
 from apps.compliance.models import ConsentAuditEntry
 from apps.compliance.services import log_audit
 from apps.compliance.views import _ip, _ua
-from apps.rewards.image_storage import (
-    build_setup_image_key,
-)
 from apps.users.admin_token import issue_admin_token
 from apps.users.models import Household, User
 from apps.users.serializers import UserSerializer
 
-from .models import AnonymousSession
 from .serializers import (
-    AnonymousSessionSerializer,
     CommitSetupSerializer,
     SignupLiteSerializer,
 )
 from .services import commit_setup
 
 logger = logging.getLogger(__name__)
-
-
-class AnonymousSessionViewSet(viewsets.ModelViewSet):
-    """POST create, GET retrieve, PATCH update (shallow merge), DELETE."""
-
-    queryset = AnonymousSession.objects.all()
-    serializer_class = AnonymousSessionSerializer
-    permission_classes = [AllowAny]
-    http_method_names = ["post", "get", "patch", "delete", "head", "options"]
-
-    def get_object(self) -> AnonymousSession:
-        session: AnonymousSession = super().get_object()
-        # Expired or already-claimed sessions are functionally gone —
-        # the client should clear its UUID and bounce back to /welcome.
-        if session.is_expired or session.is_claimed:
-            raise NotFound("Session no longer available.")
-        return session
-
-    def create(self, request, *args, **kwargs):
-        # Ignore any client-supplied data on POST — fresh sessions
-        # always start empty so the setup screens see a known baseline.
-        # Subsequent PATCHes add the real state.
-        session = AnonymousSession.objects.create()
-        serializer = self.get_serializer(session)
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
-
-    def partial_update(self, request, *args, **kwargs):
-        session = self.get_object()
-        new_data = request.data.get("data")
-        if not isinstance(new_data, dict):
-            return Response(
-                {"data": "Must be a JSON object."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        # Shallow merge: top-level keys from the request overwrite
-        # existing keys; untouched keys persist. List-valued keys are
-        # replaced wholesale by the request (which is what setup
-        # screens want — e.g. removing a member means the screen
-        # PATCHes the full new members list).
-        merged = {**(session.data or {}), **new_data}
-        # S1b #14: cap the stored payload — this is unauthenticated free-form
-        # JSON, so an attacker mustn't be able to stash arbitrarily large blobs.
-        serialized_size = len(json.dumps(merged, separators=(",", ":")).encode("utf-8"))
-        if serialized_size > settings.ANON_SESSION_MAX_DATA_BYTES:
-            return Response(
-                {"data": "Payload too large."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        session.data = merged
-        session.save(update_fields=["data", "updated_at"])
-        serializer = self.get_serializer(session)
-        return Response(serializer.data)
-
-
-class SetupImageUploadView(APIView):
-    """Anonymous reward-image upload during setup (QA-7 PR-C, Surface 2).
-
-    POST multipart `image` + `anonymous_session_id` → stores under a
-    temporary per-session S3 key `setup/{session_id}/...`, returns
-    {key, url}. The setup editor persists the KEY in the reward draft's
-    image_key; _claim() migrates it to a permanent rewards/{household_id}/
-    key at signup (and deletes the temp object).
-
-    Auth: AllowAny (no user exists yet) — gated on a live, unclaimed
-    session and rate-limited per-IP (setup_image_upload scope) since the
-    only credential is possession of the session UUID. Reuses the
-    chore-photo size/type caps.
-    """
-
-    permission_classes = [AllowAny]
-    parser_classes = [MultiPartParser, FormParser]
-    # Opt into the scoped rate (30/hour/IP) via DEFAULT_THROTTLE_CLASSES,
-    # matching the auth views. Not hardcoded as throttle_classes so test
-    # settings (which empty DEFAULT_THROTTLE_CLASSES) disable it cleanly.
-    throttle_scope = "setup_image_upload"
-
-    def post(self, request: Request) -> Response:
-        session_id = request.data.get("anonymous_session_id")
-        if not session_id:
-            raise ValidationError({"anonymous_session_id": "This field is required."})
-        session = AnonymousSession.objects.filter(pk=session_id).first()
-        if session is None or session.is_expired or session.is_claimed:
-            # Same opaque response as the session viewset — a stale/invalid
-            # UUID shouldn't be able to upload.
-            raise ValidationError({"anonymous_session_id": "Session no longer available."})
-
-        upload = request.FILES.get("image")
-        if upload is None:
-            raise ValidationError({"image": "No image file provided."})
-        content_type = (getattr(upload, "content_type", "") or "").lower()
-        if content_type not in settings.CHORE_PHOTO_ALLOWED_TYPES:
-            raise ValidationError({"image": f"Unsupported file type '{content_type}'. Allowed: images only."})
-        if upload.size > settings.CHORE_PHOTO_MAX_BYTES:
-            max_mb = settings.CHORE_PHOTO_MAX_BYTES // (1024 * 1024)
-            raise ValidationError({"image": f"File too large (max {max_mb} MB)."})
-        # Vuln #3: don't trust the client Content-Type — sniff the real bytes.
-        validate_image_signature(upload, field="image")
-
-        key = build_setup_image_key(session.id)
-        saved_key = default_storage.save(key, upload)
-        return Response(
-            {"key": saved_key, "url": default_storage.url(saved_key)},
-            status=status.HTTP_201_CREATED,
-        )
 
 
 def _format_django_validation_error(exc: DjangoValidationError) -> dict[str, list[str] | str]:

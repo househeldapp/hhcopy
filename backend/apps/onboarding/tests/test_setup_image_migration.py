@@ -1,15 +1,18 @@
 """Setup-session reward-image migration slice (was T-1 Phase B / QA-7 PR-C).
 
-`SetupImageUploadView` (POST /api/anonymous-session/upload-image/) stores an
-anonymous visitor's reward image under a session-scoped temp key
-(`setup/{session}/…`). `commit_setup(session=...)` is the only code that
-promotes such a key to a permanent per-household key (`rewards/{household}/…`)
+`commit_setup(session=...)` promotes a session-scoped temp key
+(`setup/{session}/…`) to a permanent per-household key (`rewards/{household}/…`)
 and deletes the temp object.
 
-These cases previously drove that slice through `POST /api/auth/signup-and-claim/`,
-removed in R3 #2b for stamping COPPA consent before the $1 charge. The migration
-logic itself is untouched, so they now call the service directly — including the
-two security guards it carries:
+Two removals have since orphaned the *producer* side of that slice without
+touching the logic under test: R3 #2b deleted
+`POST /api/auth/signup-and-claim/` (it stamped COPPA consent before the $1
+charge), and R3 §6 deleted `POST /api/anonymous-session/upload-image/`, the
+AllowAny endpoint that used to write the temp object. So nothing can create a
+`setup/…` key any more and the live commit passes no `session` — the
+`session is not None` branch is unreachable in production and is queued for the
+post-launch dead-code sweep. The cases below call the service directly and stay
+until that sweep, because they still pin the two security guards it carries:
 
   * Vuln #8 — migration is scoped to the session's OWN `setup/{session_id}/`
     segment, so a payload can't point at another family's draft image.
