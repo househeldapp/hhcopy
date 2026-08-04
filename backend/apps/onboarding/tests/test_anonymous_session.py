@@ -5,26 +5,29 @@ Covers the contract that the rest of Phase 3 backend code depends on:
 - is_expired / is_claimed properties
 - mark_claimed transitions state correctly
 - expire_anonymous_sessions deletes only unclaimed + expired rows
+
+R3 §6 removed every AnonymousSession HTTP route, so nothing mints rows any
+more. The model, table and reaper are deliberately kept: 10 claimed prod rows
+are support-forensics records the model docstring says are retained, and with
+no route the table is inert. The anonymous upload-endpoint cases that used to
+live at the bottom of this file moved to `test_views.py`, which now pins that
+the routes 404. Route removal is the security control; these cases keep the
+retained model honest.
 """
 
 from __future__ import annotations
 
 from datetime import timedelta
 from io import StringIO
-from unittest.mock import patch
 
 import pytest
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.utils import timezone
-from rest_framework.test import APIClient
 
 from apps.onboarding.models import SESSION_TTL, AnonymousSession
 from apps.users.models import User
-
-UPLOAD_URL = "/api/anonymous-session/upload-image/"
 
 
 @pytest.mark.django_db
@@ -191,67 +194,3 @@ class TestExpireAnonymousSessionsCommand:
         finally:
             if default_storage.exists(setup_key):
                 default_storage.delete(setup_key)
-
-
-@pytest.mark.django_db
-class TestSetupImageUpload:
-    """QA-7 PR-C — anonymous reward-image upload during setup."""
-
-    def _img(self, name="r.jpg", size=512, content_type="image/jpeg"):
-        # Real JPEG magic bytes so the Vuln #3 signature sniff accepts the body.
-        magic = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00"
-        body = magic + b"\x00" * max(0, size - len(magic))
-        return SimpleUploadedFile(name, body, content_type=content_type)
-
-    @patch("apps.onboarding.views.default_storage")
-    def test_valid_upload_returns_setup_key(self, mock_storage):
-        mock_storage.save.side_effect = lambda k, _f: k
-        mock_storage.url.return_value = "https://signed/x"
-        session = AnonymousSession.objects.create()
-        resp = APIClient().post(
-            UPLOAD_URL,
-            {"image": self._img(), "anonymous_session_id": str(session.id)},
-            format="multipart",
-        )
-        assert resp.status_code == 201, resp.data
-        assert resp.json()["key"].startswith(f"setup/{session.id}/")
-
-    def test_missing_session_id_400(self):
-        resp = APIClient().post(UPLOAD_URL, {"image": self._img()}, format="multipart")
-        assert resp.status_code == 400
-        assert "anonymous_session_id" in resp.data
-
-    def test_expired_session_rejected(self):
-        session = AnonymousSession.objects.create(expires_at=timezone.now() - timedelta(seconds=1))
-        resp = APIClient().post(
-            UPLOAD_URL,
-            {"image": self._img(), "anonymous_session_id": str(session.id)},
-            format="multipart",
-        )
-        assert resp.status_code == 400
-        assert "anonymous_session_id" in resp.data
-
-    def test_claimed_session_rejected(self):
-        user = User.objects.create_user(email="claimed@example.com", password="pw")
-        session = AnonymousSession.objects.create()
-        session.mark_claimed(user)
-        resp = APIClient().post(
-            UPLOAD_URL,
-            {"image": self._img(), "anonymous_session_id": str(session.id)},
-            format="multipart",
-        )
-        assert resp.status_code == 400
-
-    @patch("apps.onboarding.views.default_storage")
-    def test_invalid_file_type_400(self, _mock_storage):
-        session = AnonymousSession.objects.create()
-        resp = APIClient().post(
-            UPLOAD_URL,
-            {
-                "image": self._img(name="x.pdf", content_type="application/pdf"),
-                "anonymous_session_id": str(session.id),
-            },
-            format="multipart",
-        )
-        assert resp.status_code == 400
-        assert "image" in resp.json()

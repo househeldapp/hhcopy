@@ -1,172 +1,108 @@
-"""Tests for the AnonymousSession CRUD endpoints.
+"""R3 §6 — the AnonymousSession endpoints are gone.
 
-Covers the contract /(setup)/* relies on:
-- POST creates an empty session, returns 201 with UUID + expires_at
-- GET retrieves data
-- PATCH merges into existing data (shallow)
-- DELETE removes the session
-- Expired / claimed sessions return 404 on subsequent reads
-- Endpoint requires no authentication (anonymous by design)
+This file used to pin the CRUD contract of `/api/anonymous-session/`
+(POST create, GET retrieve, PATCH shallow-merge, DELETE) plus the anonymous
+`upload-image/` surface. All five were `AllowAny` **write** endpoints — the
+CRUD ones minted rows and merged attacker-supplied free-form JSON into them,
+the upload one wrote objects into the prod S3 bucket keyed only on a session
+UUID the caller could mint itself — and all five were publicly listed at
+`/api/docs/`. R2 had already moved the entire setup payload client-side
+(COPPA data-minimisation), so nothing in the app called them and prod saw no
+session created after 2026-07-01.
+
+Following the R3 #2b precedent (`signup-and-claim`), the cases are retargeted
+rather than deleted: what's worth pinning now is that the routes do not
+resolve, so a re-registration can't slip back in unnoticed. The model and
+table are deliberately retained (see `test_anonymous_session.py`) — inert
+without a route, and the claimed rows are support-forensics records.
 """
 
 from __future__ import annotations
 
-from datetime import timedelta
 from uuid import uuid4
 
 import pytest
-from django.utils import timezone
+from django.urls import NoReverseMatch, reverse
 from rest_framework.test import APIClient
 
 from apps.onboarding.models import AnonymousSession
-from apps.users.models import User
 
 BASE_URL = "/api/anonymous-session/"
+UPLOAD_URL = "/api/anonymous-session/upload-image/"
 
 
 @pytest.fixture
 def client() -> APIClient:
-    """Unauthenticated client — the entire endpoint is AllowAny."""
+    """Unauthenticated client — the removed surface was AllowAny, so an
+    anonymous caller is exactly the one that must now be refused."""
     return APIClient()
 
 
 @pytest.mark.django_db
-class TestCreate:
-    def test_post_creates_empty_session_returns_201(self, client):
+class TestCollectionRouteRemoved:
+    def test_post_create_is_404(self, client):
         resp = client.post(BASE_URL, {}, format="json")
-        assert resp.status_code == 201
-        body = resp.json()
-        assert "id" in body
-        assert body["data"] == {}
-        assert "expires_at" in body
-        assert AnonymousSession.objects.count() == 1
+        assert resp.status_code == 404
+        # And no row was minted by the attempt.
+        assert AnonymousSession.objects.count() == 0
 
-    def test_post_ignores_client_supplied_id_and_data(self, client):
-        """Fresh sessions always start empty — client can't pre-seed."""
-        forged_id = str(uuid4())
-        resp = client.post(
-            BASE_URL,
-            {"id": forged_id, "data": {"backdoor": True}},
-            format="json",
-        )
-        assert resp.status_code == 201
-        body = resp.json()
-        # Backend mints its own UUID + ignores supplied data on create.
-        assert body["id"] != forged_id
-        assert body["data"] == {}
-
-    def test_post_requires_no_authentication(self, client):
-        """AllowAny: no JWT, no admin token, no session cookie needed."""
-        resp = client.post(BASE_URL, {}, format="json")
-        assert resp.status_code == 201
+    def test_get_list_is_404(self, client):
+        assert client.get(BASE_URL).status_code == 404
 
 
 @pytest.mark.django_db
-class TestRetrieve:
-    def test_get_returns_session_data(self, client):
+class TestDetailRouteRemoved:
+    """An existing row is unreachable — the table survives, the surface doesn't."""
+
+    def test_get_existing_session_is_404(self, client):
         session = AnonymousSession.objects.create(data={"members": [{"name": "Mom"}]})
-        resp = client.get(f"{BASE_URL}{session.id}/")
-        assert resp.status_code == 200
-        assert resp.json()["data"] == {"members": [{"name": "Mom"}]}
+        assert client.get(f"{BASE_URL}{session.id}/").status_code == 404
 
-    def test_get_nonexistent_uuid_returns_404(self, client):
-        resp = client.get(f"{BASE_URL}{uuid4()}/")
-        assert resp.status_code == 404
-
-    def test_get_expired_session_returns_404(self, client):
-        session = AnonymousSession.objects.create(expires_at=timezone.now() - timedelta(seconds=1))
-        resp = client.get(f"{BASE_URL}{session.id}/")
-        assert resp.status_code == 404
-
-    def test_get_claimed_session_returns_404(self, client):
-        user = User.objects.create_user(email="c@example.com", password="pw")
-        session = AnonymousSession.objects.create()
-        session.mark_claimed(user)
-        resp = client.get(f"{BASE_URL}{session.id}/")
-        assert resp.status_code == 404
-
-
-@pytest.mark.django_db
-class TestPatch:
-    def test_patch_merges_shallow_keys_into_existing_data(self, client):
-        session = AnonymousSession.objects.create(data={"members": [{"name": "Mom"}], "household_name": "Smith"})
+    def test_patch_existing_session_is_404_and_writes_nothing(self, client):
+        session = AnonymousSession.objects.create(data={"household_name": "Smith"})
         resp = client.patch(
             f"{BASE_URL}{session.id}/",
             {"data": {"chores": ["walk_dog"]}},
             format="json",
         )
-        assert resp.status_code == 200
-        body = resp.json()
-        # Original keys preserved, new key added.
-        assert body["data"] == {
-            "members": [{"name": "Mom"}],
-            "household_name": "Smith",
-            "chores": ["walk_dog"],
-        }
-
-    def test_patch_top_level_key_replaces_wholesale(self, client):
-        """List-valued keys are replaced, not deep-merged — important for
-        "remove a member" flows where the screen sends the new list."""
-        session = AnonymousSession.objects.create(data={"members": [{"name": "Mom"}, {"name": "Jack"}]})
-        resp = client.patch(
-            f"{BASE_URL}{session.id}/",
-            {"data": {"members": [{"name": "Mom"}]}},
-            format="json",
-        )
-        assert resp.status_code == 200
-        assert resp.json()["data"]["members"] == [{"name": "Mom"}]
-
-    def test_patch_rejects_non_object_data(self, client):
-        session = AnonymousSession.objects.create()
-        resp = client.patch(
-            f"{BASE_URL}{session.id}/",
-            {"data": ["not", "an", "object"]},
-            format="json",
-        )
-        assert resp.status_code == 400
-
-    def test_patch_expired_session_returns_404(self, client):
-        session = AnonymousSession.objects.create(expires_at=timezone.now() - timedelta(seconds=1))
-        resp = client.patch(
-            f"{BASE_URL}{session.id}/",
-            {"data": {"members": []}},
-            format="json",
-        )
         assert resp.status_code == 404
+        session.refresh_from_db()
+        assert session.data == {"household_name": "Smith"}
 
-    def test_patch_claimed_session_returns_404(self, client):
-        user = User.objects.create_user(email="claimed@example.com", password="pw")
+    def test_delete_existing_session_is_404_and_row_survives(self, client):
         session = AnonymousSession.objects.create()
-        session.mark_claimed(user)
-        resp = client.patch(
-            f"{BASE_URL}{session.id}/",
-            {"data": {"members": []}},
-            format="json",
-        )
-        assert resp.status_code == 404
+        assert client.delete(f"{BASE_URL}{session.id}/").status_code == 404
+        assert AnonymousSession.objects.filter(pk=session.id).exists()
+
+    def test_unknown_uuid_is_404(self, client):
+        assert client.get(f"{BASE_URL}{uuid4()}/").status_code == 404
 
 
 @pytest.mark.django_db
-class TestDelete:
-    def test_delete_removes_session(self, client):
+class TestUploadImageRouteRemoved:
+    def test_upload_image_is_404(self, client):
         session = AnonymousSession.objects.create()
-        resp = client.delete(f"{BASE_URL}{session.id}/")
-        assert resp.status_code == 204
-        assert not AnonymousSession.objects.filter(pk=session.id).exists()
-
-    def test_delete_nonexistent_returns_404(self, client):
-        resp = client.delete(f"{BASE_URL}{uuid4()}/")
+        resp = client.post(
+            UPLOAD_URL,
+            {"anonymous_session_id": str(session.id)},
+            format="multipart",
+        )
         assert resp.status_code == 404
 
 
-@pytest.mark.django_db
-class TestPutNotAllowed:
-    def test_put_method_is_not_allowed(self, client):
-        """PUT (full replace) is intentionally disabled — PATCH-only."""
-        session = AnonymousSession.objects.create()
-        resp = client.put(
-            f"{BASE_URL}{session.id}/",
-            {"data": {"members": []}},
-            format="json",
-        )
-        assert resp.status_code == 405
+class TestRoutesAreUnregistered:
+    """Structural check: the router registration itself is gone, so the
+    endpoints can't reappear in the public schema at /api/docs/."""
+
+    @pytest.mark.parametrize(
+        "name",
+        ["anonymous-session-list", "anonymous-session-detail", "setup-upload-image"],
+    )
+    def test_no_reverse(self, name):
+        with pytest.raises(NoReverseMatch):
+            reverse(name)
+
+    def test_live_signup_routes_still_reverse(self):
+        # Guard the removal's blast radius: the live flow is untouched.
+        assert reverse("auth-signup-lite") == "/api/auth/signup-lite/"
+        assert reverse("onboarding-commit-setup") == "/api/onboarding/commit-setup/"
