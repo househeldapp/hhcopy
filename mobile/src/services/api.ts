@@ -57,6 +57,10 @@ export async function setTokens(access: string, refresh: string): Promise<void> 
 }
 
 export async function clearTokens(): Promise<void> {
+  // A cleared token pair is a session boundary, so the clock-skew latch below
+  // resets with it — a new session shouldn't inherit the previous one's
+  // verdict about this device's clock.
+  clockUnreliable = false;
   await storageDelete(ACCESS_TOKEN_KEY);
   await storageDelete(REFRESH_TOKEN_KEY);
 }
@@ -164,6 +168,17 @@ export async function proactiveTokenRefresh(): Promise<void> {
 // rotated up front rather than 401-ing mid-flight.
 const EXPIRY_SKEW_MS = 5_000;
 
+// D2 (clock-skew churn bound). A token the server minted seconds ago cannot
+// really be expired, so if a JUST-REFRESHED token decodes as expired, this
+// device's clock — not the token — is wrong (>15min fast, the access-token
+// lifetime). Latch that verdict and stop consulting `exp` for the rest of the
+// session: without this, EVERY request re-rotates, and rotate-then-blacklist
+// turns that churn into a real logout the moment two rotations interleave.
+// (/api/auth/refresh/ also carries no throttle_scope, so it sits under the
+// anon 100/hour bucket — churn can exhaust it.) Falling back to the pure
+// 401-interceptor path costs one extra round trip and always works.
+let clockUnreliable = false;
+
 const BASE64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
 /**
@@ -209,10 +224,12 @@ function jwtExpiresAtMs(token: string): number | null {
 }
 
 /**
- * The stored access token, rotated first if it's already expired. Null means
- * "no usable credential" — either nothing is stored, or the refresh failed
- * (definitively → tokens cleared; transiently → tokens kept, per
- * refreshAccessToken's semantics).
+ * The stored access token, rotated first if it's already expired.
+ *
+ * Null means "no usable credential at all" and is returned in exactly two
+ * cases: nothing is stored, or the refresh was DEFINITIVELY rejected (which
+ * clears the pair). A *transient* refresh failure deliberately falls back to
+ * the stored token — see D1 below.
  *
  * An undecodable token is returned as-is: unknown freshness falls through to
  * the 401 path rather than burning a refresh on a guess.
@@ -220,9 +237,38 @@ function jwtExpiresAtMs(token: string): number | null {
 export async function ensureFreshAccessToken(): Promise<string | null> {
   const token = await getAccessToken();
   if (!token) return null;
+  // D2: clock verdict already latched — never consult `exp` again this session.
+  if (clockUnreliable) return token;
   const expiresAtMs = jwtExpiresAtMs(token);
   if (expiresAtMs === null || expiresAtMs - EXPIRY_SKEW_MS > Date.now()) return token;
-  return refreshAccessToken();
+
+  const refreshed = await refreshAccessToken();
+  if (refreshed) {
+    // D2: a token minted moments ago that already reads as expired means the
+    // local clock is untrustworthy. Latch and stop pre-checking.
+    const refreshedExpiresAtMs = jwtExpiresAtMs(refreshed);
+    if (refreshedExpiresAtMs !== null && refreshedExpiresAtMs - EXPIRY_SKEW_MS <= Date.now()) {
+      clockUnreliable = true;
+      addBreadcrumb({
+        category: 'auth',
+        message: 'device clock unreliable — freshness pre-check disabled for this session',
+        level: 'warning',
+      });
+    }
+    return refreshed;
+  }
+
+  // D1 (regression fix). refreshAccessToken returns null for BOTH a definitive
+  // rejection and a transient failure, and the two must not be treated alike:
+  //   - definitive (401) → it cleared the pair, so this read returns null and
+  //     the caller correctly sees "no credential".
+  //   - transient (offline / 5xx / timeout) → it KEPT the pair, so we hand back
+  //     the locally-believed-expired token and let the server arbitrate via the
+  //     401 interceptor.
+  // Without this fallback a flaky network turned a session whose token was only
+  // *locally* believed dead (clock skew) into a bounce to the welcome screen —
+  // strictly worse than the pre-#597 behavior, which always sent the request.
+  return getAccessToken();
 }
 
 export const api: AxiosInstance = axios.create({

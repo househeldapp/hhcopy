@@ -20,6 +20,7 @@ jest.mock('../../src/services/auth', () => {
 });
 
 import * as SecureStore from 'expo-secure-store';
+import * as Sentry from '@sentry/react-native';
 
 import { useAuthStore } from '../../src/stores/authStore';
 import { useProfileStore } from '../../src/stores/profileStore';
@@ -65,7 +66,13 @@ const getItem = SecureStore.getItemAsync as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  useAuthStore.setState({ isAuthenticated: false, loading: true, user: null, error: null });
+  useAuthStore.setState({
+    isAuthenticated: false,
+    loading: true,
+    user: null,
+    error: null,
+    hydrationStartedAt: null,
+  });
   useProfileStore.setState({ profiles: [], activeProfile: null, household: null });
   getItem.mockResolvedValue(null);
 });
@@ -212,6 +219,36 @@ describe('authStore — checkStoredAuth coalescing', () => {
 
     releaseFirst(apiUser);
     await hydrating;
+  });
+
+  it('stamps hydrationStartedAt so the launch screen times the WORK, not its own mount', async () => {
+    (auth.me as jest.Mock).mockResolvedValue(apiUser);
+    const before = Date.now();
+
+    await useAuthStore.getState().checkStoredAuth({ coalesce: true });
+
+    const stamped = useAuthStore.getState().hydrationStartedAt;
+    expect(stamped).not.toBeNull();
+    expect(stamped as number).toBeGreaterThanOrEqual(before);
+  });
+
+  it('brackets the hydration with start/finish breadcrumbs carrying the duration', async () => {
+    (auth.me as jest.Mock).mockResolvedValue(apiUser);
+
+    await useAuthStore.getState().checkStoredAuth({ coalesce: true });
+
+    const messages = (Sentry.addBreadcrumb as jest.Mock).mock.calls.map(
+      c => (c[0] as { message?: string }).message
+    );
+    expect(messages).toContain('session hydration started');
+    expect(messages).toContain('session hydration finished');
+    const finished = (Sentry.addBreadcrumb as jest.Mock).mock.calls.find(
+      c => (c[0] as { message?: string }).message === 'session hydration finished'
+    );
+    expect((finished?.[0] as { data?: { outcome?: string } }).data?.outcome).toBe('authenticated');
+    expect(
+      (finished?.[0] as { data?: { duration_ms?: number } }).data?.duration_ms
+    ).toBeGreaterThanOrEqual(0);
   });
 
   it('releases the in-flight slot after a failed hydration so the next call retries', async () => {

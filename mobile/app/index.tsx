@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Image, ActivityIndicator, StyleSheet } from 'react-native';
 import { Redirect, Href } from 'expo-router';
 import { useAuthStore, useProfileStore } from '../src/stores';
-import { Button, Text } from '../src/components/ui';
+import { Text } from '../src/components/ui';
 import { Colors, Spacing } from '../src/constants';
 import { nextRouteAfterAuth } from '../src/utils/onboardingGate';
 
@@ -15,13 +15,29 @@ import { nextRouteAfterAuth } from '../src/utils/onboardingGate';
 //
 // Progressive disclosure instead of an always-on spinner:
 //   - <700ms  → logo only. A healthy launch shows ONE continuous branded frame.
-//   - >700ms  → spinner, so a slow network still looks alive.
-//   - >4s     → an explicit "still trying" message + Retry, so a weak
-//               connection can never present as a dead spinner. /auth/me is
-//               separately bounded at 15s (services/auth.ts), so the hard
-//               failure path also terminates.
+//   - >700ms  → spinner, so a slow launch still looks alive.
+//   - >9s     → a calm reassurance line ALONGSIDE the spinner.
+//
+// Both delays are measured from when HYDRATION started, not from this screen's
+// mount: `/` mounts up to a font-gate (1200ms) after the root layout kicks off
+// hydration, so a mount-based timer described a window it wasn't timing.
+//
+// The 9s threshold (was 4s) is the fix for a false alarm this screen created:
+// an idle cold start legitimately costs a token rotation plus /auth/me — two
+// sequential round trips, TLS setup, and ~5 Keychain ops, which measured 1.8s
+// on a good network and comfortably over 4s on a mediocre one (worse while a
+// fresh OTA bundle downloads in the background). Alarming inside the normal
+// cost of the work made a working launch look broken.
+//
+// There is deliberately NO Retry button. It cannot work: retrying calls
+// ensureFreshAccessToken → refreshAccessToken, which is single-flight and hands
+// back the SAME in-flight promise, so the button could only restart these
+// timers. A force path that bypassed single-flight would fire a second rotation
+// with the same refresh token, and rotate-then-blacklist makes that a genuine
+// logout. Both network legs are bounded (30s refresh, 15s /auth/me), so a stuck
+// launch always resolves itself — to the app, or to the welcome screen.
 const SPINNER_DELAY_MS = 700;
-const SLOW_NOTICE_DELAY_MS = 4_000;
+const REASSURANCE_DELAY_MS = 9_000;
 
 // Matches the native splash imageView: 100pt, centred, aspect-fit.
 const SPLASH_LOGO_SIZE = 100;
@@ -30,11 +46,9 @@ export default function Index() {
   const { isAuthenticated, loading, checkStoredAuth } = useAuthStore();
   const household = useProfileStore(s => s.household);
   const profiles = useProfileStore(s => s.profiles);
+  const hydrationStartedAt = useAuthStore(s => s.hydrationStartedAt);
   const [showSpinner, setShowSpinner] = useState(false);
-  const [showSlowNotice, setShowSlowNotice] = useState(false);
-  // Bumped by Retry so the disclosure timers restart even though `loading`
-  // never left true.
-  const [attempt, setAttempt] = useState(0);
+  const [showReassurance, setShowReassurance] = useState(false);
 
   // coalesce: the root layout hydrates on mount as well, and on a cold start
   // both mount in the same commit — this used to mean two concurrent
@@ -47,26 +61,27 @@ export default function Index() {
 
   useEffect(() => {
     setShowSpinner(false);
-    setShowSlowNotice(false);
+    setShowReassurance(false);
     if (!loading) return;
-    const spinnerTimer = setTimeout(() => setShowSpinner(true), SPINNER_DELAY_MS);
-    const slowTimer = setTimeout(() => setShowSlowNotice(true), SLOW_NOTICE_DELAY_MS);
+    // Time from when the work began, not from this mount. Falling back to
+    // "now" covers a `/` that somehow renders before any hydration ran.
+    const elapsed = Date.now() - (hydrationStartedAt ?? Date.now());
+    const spinnerTimer = setTimeout(
+      () => setShowSpinner(true),
+      Math.max(0, SPINNER_DELAY_MS - elapsed)
+    );
+    const reassuranceTimer = setTimeout(
+      () => setShowReassurance(true),
+      Math.max(0, REASSURANCE_DELAY_MS - elapsed)
+    );
     return () => {
       clearTimeout(spinnerTimer);
-      clearTimeout(slowTimer);
+      clearTimeout(reassuranceTimer);
     };
-  }, [loading, attempt]);
-
-  // Explicit user action: deliberately NOT coalesced. Joining the in-flight
-  // (evidently stuck) hydration is precisely what the user is asking to
-  // escape.
-  const handleRetry = useCallback(() => {
-    setAttempt(a => a + 1);
-    void checkStoredAuth();
-  }, [checkStoredAuth]);
+  }, [loading, hydrationStartedAt]);
 
   // The logo is absolutely centred and the status area is anchored below it,
-  // so nothing shifts when the spinner or the notice appears.
+  // so nothing shifts when the spinner or the line appears.
   const renderLoader = () => (
     <View style={styles.container} testID="launch-loader">
       <Image
@@ -77,19 +92,18 @@ export default function Index() {
         accessibilityLabel="HouseHeld"
       />
       <View style={styles.statusSlot}>
-        {showSpinner && !showSlowNotice && (
-          <ActivityIndicator size="large" color={Colors.primary} />
-        )}
-        {showSlowNotice && (
-          <View style={styles.slowNotice} accessibilityLiveRegion="polite">
-            <Text variant="body" color={Colors.textSecondary} style={styles.slowText}>
-              Still connecting…
-            </Text>
-            <Text variant="caption" color={Colors.textTertiary} style={styles.slowText}>
-              Check your connection and try again.
-            </Text>
-            <Button title="Retry" onPress={handleRetry} />
-          </View>
+        {/* The spinner STAYS while the line shows — the work is still in
+            flight, and hiding it made a live launch look stalled. */}
+        {showSpinner && <ActivityIndicator size="large" color={Colors.primary} />}
+        {showReassurance && (
+          <Text
+            variant="caption"
+            color={Colors.textTertiary}
+            style={styles.reassuranceText}
+            accessibilityLiveRegion="polite"
+          >
+            Signing you in…
+          </Text>
         )}
       </View>
     </View>
@@ -148,12 +162,9 @@ const styles = StyleSheet.create({
     left: Spacing.lg,
     right: Spacing.lg,
     alignItems: 'center',
+    gap: Spacing.smPlus,
   },
-  slowNotice: {
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  slowText: {
+  reassuranceText: {
     textAlign: 'center',
   },
 });

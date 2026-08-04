@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { captureException } from '../services/telemetry';
+import { addBreadcrumb, captureException } from '../services/telemetry';
 import * as auth from '../services/auth';
 import { ensureFreshAccessToken } from '../services/api';
 import type { ApiUser } from '../services/auth';
@@ -10,6 +10,13 @@ interface AuthState {
   loading: boolean;
   user: ApiUser | null;
   error: string | null;
+  /**
+   * Epoch ms when the current hydration began, so a launch screen can time its
+   * progressive disclosure against the WORK rather than against its own mount.
+   * `/` mounts up to a font-gate later than hydration starts, so a mount-based
+   * timer measured the wrong window and fired its notice early.
+   */
+  hydrationStartedAt: number | null;
   login: (email: string, password: string) => Promise<void>;
   register: (payload: {
     email: string;
@@ -45,6 +52,7 @@ export const useAuthStore = create<AuthState>(set => ({
   loading: true,
   user: null,
   error: null,
+  hydrationStartedAt: null,
 
   login: async (email, password) => {
     set({ loading: true, error: null });
@@ -84,7 +92,21 @@ export const useAuthStore = create<AuthState>(set => ({
     // The whole body is failure-tolerant (never rejects), which is what makes
     // the shared promise below safe to hand to multiple awaiting callers.
     const hydrate = async (): Promise<void> => {
-      set({ loading: true });
+      const startedAt = Date.now();
+      // Breadcrumbs bracket the whole hydration so a slow launch shows up as a
+      // measured span in Sentry instead of being inferred. The refresh itself
+      // already drops its own 'auth' breadcrumbs between these two, so the
+      // trail distinguishes "slow rotation" from "slow /auth/me".
+      addBreadcrumb({ category: 'auth', message: 'session hydration started', level: 'info' });
+      set({ loading: true, hydrationStartedAt: startedAt });
+      const finish = (outcome: 'authenticated' | 'unauthenticated' | 'failed') => {
+        addBreadcrumb({
+          category: 'auth',
+          message: 'session hydration finished',
+          level: 'info',
+          data: { outcome, duration_ms: Date.now() - startedAt },
+        });
+      };
       try {
         // ensureFreshAccessToken rotates an already-expired token BEFORE the
         // /auth/me call, so the common "launched after 15+ min idle" path is
@@ -94,11 +116,13 @@ export const useAuthStore = create<AuthState>(set => ({
         const token = await ensureFreshAccessToken();
         if (!token) {
           set({ isAuthenticated: false, loading: false, user: null });
+          finish('unauthenticated');
           return;
         }
         const user = await auth.me();
         useProfileStore.getState().loadFromApiUser(user);
         set({ isAuthenticated: true, user, loading: false });
+        finish('authenticated');
         void auth.reportTimezone();
       } catch (err) {
         // Also covers a SecureStore read failure, which previously escaped to
@@ -110,6 +134,7 @@ export const useAuthStore = create<AuthState>(set => ({
           tags: { area: 'background-sync', store: 'authStore' },
         });
         set({ isAuthenticated: false, loading: false, user: null });
+        finish('failed');
       }
     };
 

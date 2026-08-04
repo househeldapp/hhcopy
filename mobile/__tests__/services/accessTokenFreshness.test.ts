@@ -54,10 +54,12 @@ import * as SecureStore from 'expo-secure-store';
 import {
   ACCESS_TOKEN_KEY,
   REFRESH_TOKEN_KEY,
+  clearTokens,
   ensureFreshAccessToken,
 } from '../../src/services/api';
 
 const getItem = SecureStore.getItemAsync as jest.Mock;
+const deleteItem = SecureStore.deleteItemAsync as jest.Mock;
 const mockTopLevelPost = (jest.requireMock('axios') as { __topPost: jest.Mock }).__topPost;
 
 /** Unsigned JWT with the given exp (seconds). Only the payload is ever read. */
@@ -80,9 +82,19 @@ function storeTokens(access: string | null, refresh: string | null = 'refresh-to
   });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.clearAllMocks();
+  // mockImplementation SURVIVES clearAllMocks, and the definitive-rejection
+  // tests install a deleteItem implementation that rewrites getItem. Reset both
+  // so these tests stay order-independent.
+  getItem.mockReset();
   getItem.mockResolvedValue(null);
+  deleteItem.mockReset();
+  deleteItem.mockResolvedValue(undefined);
+  // Releases the D2 clock-skew latch (cleared at every session boundary), so a
+  // latch test can't leak into its neighbours either.
+  await clearTokens();
+  jest.clearAllMocks();
 });
 
 describe('ensureFreshAccessToken', () => {
@@ -134,10 +146,18 @@ describe('ensureFreshAccessToken', () => {
   });
 
   it('returns null when the token is expired and the refresh is rejected', async () => {
-    storeTokens(jwtWithExp(nowSeconds() - 60));
+    const expired = jwtWithExp(nowSeconds() - 60);
+    storeTokens(expired);
     mockTopLevelPost.mockRejectedValue({ isAxiosError: true, response: { status: 401 } });
+    // A definitive rejection clears the pair, so the D1 fallback read below
+    // finds nothing — which is what makes "null" mean "no credential".
+    deleteItem.mockImplementation(() => {
+      getItem.mockResolvedValue(null);
+      return Promise.resolve();
+    });
 
     await expect(ensureFreshAccessToken()).resolves.toBeNull();
+    expect(deleteItem).toHaveBeenCalledWith(ACCESS_TOKEN_KEY);
   });
 
   it('collapses concurrent expired-token callers onto ONE refresh (single-flight intact)', async () => {
@@ -155,5 +175,96 @@ describe('ensureFreshAccessToken', () => {
     // double rotation a session-killer, so this is a correctness assertion,
     // not just an efficiency one.
     expect(mockTopLevelPost).toHaveBeenCalledTimes(1);
+  });
+});
+
+// D1 — the #597 regression. refreshAccessToken returns null for BOTH a
+// definitive rejection and a transient failure; treating them alike bounced a
+// live session to the welcome screen whenever the network was flaky and the
+// token was only LOCALLY believed expired. Pre-#597 always sent the request.
+describe('ensureFreshAccessToken — D1 transient-failure fallback', () => {
+  it('falls back to the stored token when the refresh fails on a network error', async () => {
+    const expired = jwtWithExp(nowSeconds() - 60);
+    storeTokens(expired);
+    mockTopLevelPost.mockRejectedValue({ isAxiosError: true, message: 'Network Error' });
+
+    // The token is handed back so the request still goes out and the SERVER
+    // arbitrates via the 401 interceptor.
+    await expect(ensureFreshAccessToken()).resolves.toBe(expired);
+    // Transient failure must never clear the pair.
+    expect(deleteItem).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the stored token when the refresh endpoint 5xxs', async () => {
+    const expired = jwtWithExp(nowSeconds() - 60);
+    storeTokens(expired);
+    mockTopLevelPost.mockRejectedValue({ isAxiosError: true, response: { status: 503 } });
+
+    await expect(ensureFreshAccessToken()).resolves.toBe(expired);
+    expect(deleteItem).not.toHaveBeenCalled();
+  });
+
+  it('does NOT fall back when the refresh was definitively rejected (401 → session over)', async () => {
+    storeTokens(jwtWithExp(nowSeconds() - 60));
+    mockTopLevelPost.mockRejectedValue({ isAxiosError: true, response: { status: 401 } });
+    deleteItem.mockImplementation(() => {
+      getItem.mockResolvedValue(null);
+      return Promise.resolve();
+    });
+
+    await expect(ensureFreshAccessToken()).resolves.toBeNull();
+  });
+});
+
+// D2 — clock-skew churn bound. A token the server minted seconds ago cannot
+// really be expired; if it decodes that way the device clock is wrong. Without
+// the latch every request re-rotates, and rotate-then-blacklist turns that into
+// a real logout.
+describe('ensureFreshAccessToken — D2 clock-skew latch', () => {
+  it('stops consulting exp for the session once a freshly-minted token reads as expired', async () => {
+    const expired = jwtWithExp(nowSeconds() - 60);
+    // The "new" token the server returns also decodes as expired — only
+    // possible if this device's clock is >15min fast.
+    const alsoExpired = jwtWithExp(nowSeconds() - 30);
+    storeTokens(expired);
+    mockTopLevelPost.mockResolvedValue({ data: { access: alsoExpired } });
+
+    await expect(ensureFreshAccessToken()).resolves.toBe(alsoExpired);
+    expect(mockTopLevelPost).toHaveBeenCalledTimes(1);
+
+    // Latched: subsequent calls hand the stored token straight back and let the
+    // 401 interceptor arbitrate — no further rotations, no blacklist churn.
+    storeTokens(alsoExpired);
+    await expect(ensureFreshAccessToken()).resolves.toBe(alsoExpired);
+    await expect(ensureFreshAccessToken()).resolves.toBe(alsoExpired);
+    expect(mockTopLevelPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps pre-checking when the refreshed token is genuinely fresh (no false latch)', async () => {
+    storeTokens(jwtWithExp(nowSeconds() - 60));
+    const healthy = jwtWithExp(nowSeconds() + 900);
+    mockTopLevelPost.mockResolvedValue({ data: { access: healthy } });
+
+    await expect(ensureFreshAccessToken()).resolves.toBe(healthy);
+
+    // A later expired token still triggers a rotation — the latch did not fire.
+    storeTokens(jwtWithExp(nowSeconds() - 60));
+    await expect(ensureFreshAccessToken()).resolves.toBe(healthy);
+    expect(mockTopLevelPost).toHaveBeenCalledTimes(2);
+  });
+
+  it('releases the latch at a session boundary (clearTokens)', async () => {
+    const alsoExpired = jwtWithExp(nowSeconds() - 30);
+    storeTokens(jwtWithExp(nowSeconds() - 60));
+    mockTopLevelPost.mockResolvedValue({ data: { access: alsoExpired } });
+    await ensureFreshAccessToken();
+    expect(mockTopLevelPost).toHaveBeenCalledTimes(1);
+
+    await clearTokens();
+
+    storeTokens(jwtWithExp(nowSeconds() - 60));
+    mockTopLevelPost.mockResolvedValue({ data: { access: jwtWithExp(nowSeconds() + 900) } });
+    await ensureFreshAccessToken();
+    expect(mockTopLevelPost).toHaveBeenCalledTimes(2);
   });
 });
