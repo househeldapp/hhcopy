@@ -11,114 +11,21 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 
-import { Colors, Spacing, BorderRadius } from '../../src/constants';
-import { Avatar, Button, Text, TextInput, Toast } from '../../src/components/ui';
+import { Colors, Spacing } from '../../src/constants';
+import { Button, Text, TextInput } from '../../src/components/ui';
 import { useAuthStore, useProfileStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
 import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
 
-const DEMO_EMAIL = 'bryson@demo.household';
-const DEMO_PASSWORD = 'demoPassword123';
-
-// Matches the backend seed (seed_demo --reset). Names + colors must stay in sync.
-const DEMO_PROFILE_BUTTONS: {
-  name: string;
-  role: 'admin' | 'member';
-  avatarColor: string;
-}[] = [
-  { name: 'Mom', role: 'admin', avatarColor: Colors.accent },
-  { name: 'Dad', role: 'admin', avatarColor: Colors.primary },
-  { name: 'Emma', role: 'member', avatarColor: Colors.secondary },
-  { name: 'Jack', role: 'member', avatarColor: Colors.primaryLight },
-  { name: 'Lily', role: 'member', avatarColor: Colors.badgeUncommon },
-];
-
 export default function Login() {
   const router = useRouter();
   const login = useAuthStore(s => s.login);
-  const setActiveProfile = useProfileStore(s => s.setActiveProfile);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
-  const [resettingDemo, setResettingDemo] = useState(false);
-  const [resetToastVisible, setResetToastVisible] = useState(false);
-
-  const handleResetDemo = async () => {
-    setResettingDemo(true);
-    setApiError(null);
-    try {
-      // Unauthed endpoint — uses BASE_URL without axios interceptor auth header
-      const base =
-        (typeof process !== 'undefined' && process.env.EXPO_PUBLIC_API_URL) ||
-        'http://localhost:8003';
-      const resp = await fetch(`${base}/api/demo/reset/`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}',
-      });
-      if (!resp.ok) {
-        const text = await resp.text();
-        setApiError(`Reset failed: ${text.slice(0, 200)}`);
-      } else {
-        // Show success toast briefly, then remount the login screen so any
-        // local component state from this session is cleared. Stores reload
-        // from the freshly-reset backend on the next demo-login tap.
-        setResetToastVisible(true);
-        setTimeout(() => {
-          router.replace('/(auth)/login' as Href);
-        }, 500);
-      }
-    } catch (err) {
-      setApiError(`Reset failed: ${String(err)}`);
-    } finally {
-      setResettingDemo(false);
-    }
-  };
-
-  const handleDemoLogin = async (profileName: string) => {
-    setSubmitting(true);
-    setApiError(null);
-    try {
-      await login(DEMO_EMAIL, DEMO_PASSWORD);
-      const { profiles } = useProfileStore.getState();
-      const target = profiles.find(p => p.name === profileName);
-      if (!target) {
-        router.replace('/(app)' as Href);
-        return;
-      }
-      // Under-13 + not verified → route through COPPA consent before entering.
-      if (needsVPC(target)) {
-        const query = new URLSearchParams({
-          child_ids: target.id,
-          child_names: target.name,
-        }).toString();
-        router.replace(`/(auth)/direct-notice?${query}` as Href);
-        return;
-      }
-      setActiveProfile(target);
-      router.replace('/(app)' as Href);
-    } catch {
-      setApiError('Demo login failed. Is the backend running?');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const needsVPC = (p: { role: string; dateOfBirth: string; coppaVerificationMethod?: string }) => {
-    if (p.role === 'admin') return false;
-    if (!p.dateOfBirth) return false;
-    const dob = new Date(p.dateOfBirth);
-    if (Number.isNaN(dob.getTime())) return false;
-    const now = new Date();
-    let age = now.getFullYear() - dob.getFullYear();
-    const monthDiff = now.getMonth() - dob.getMonth();
-    if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < dob.getDate())) age--;
-    const verified = p.coppaVerificationMethod && p.coppaVerificationMethod !== 'none';
-    return age < 13 && !verified;
-  };
 
   const emailError =
     attempted && !/\S+@\S+\.\S+/.test(email) ? 'Please enter a valid email' : undefined;
@@ -232,58 +139,8 @@ export default function Login() {
               </Text>
             </Pressable>
           </View>
-
-          <View style={styles.demoDivider}>
-            <View style={styles.demoLine} />
-            <Text variant="caption" color={Colors.textTertiary} style={styles.demoDividerText}>
-              or quick demo login
-            </Text>
-            <View style={styles.demoLine} />
-          </View>
-
-          <View style={styles.demoRow}>
-            {DEMO_PROFILE_BUTTONS.map(profile => (
-              <Pressable
-                key={profile.name}
-                onPress={() => handleDemoLogin(profile.name)}
-                disabled={submitting}
-                style={[styles.demoButton, submitting && styles.demoButtonDisabled]}
-                accessibilityRole="button"
-                accessibilityLabel={`Log in as ${profile.name}`}
-              >
-                <Avatar name={profile.name} size="md" backgroundColor={profile.avatarColor} />
-                <Text variant="bodySmall" weight="medium" style={styles.demoName}>
-                  {profile.name}
-                </Text>
-                <Text variant="caption" color={Colors.textTertiary}>
-                  {profile.role === 'admin' ? 'Parent' : 'Child'}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-
-          {apiError ? (
-            <Text variant="bodySmall" color={Colors.error} style={styles.resetError}>
-              {apiError}
-            </Text>
-          ) : null}
-
-          <View style={styles.resetWrapper}>
-            <Button
-              title={resettingDemo ? 'Resetting demo…' : 'Reset Demo Data'}
-              onPress={handleResetDemo}
-              variant="secondary"
-              disabled={resettingDemo}
-            />
-          </View>
         </ScrollView>
       </KeyboardAvoidingView>
-      <Toast
-        message="Demo data reset ✓"
-        type="success"
-        visible={resetToastVisible}
-        onHide={() => setResetToastVisible(false)}
-      />
     </SafeAreaView>
   );
 }
@@ -332,52 +189,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: Spacing.md,
   },
-  demoDivider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '100%',
-    marginTop: Spacing.lg,
-    marginBottom: Spacing.md,
-  },
-  demoLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: Colors.border,
-  },
-  demoDividerText: {
-    paddingHorizontal: Spacing.sm,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  demoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    width: '100%',
-    gap: Spacing.xs,
-  },
-  demoButton: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: Spacing.sm,
-    gap: Spacing.xs,
-  },
-  demoName: {
-    marginTop: Spacing.xs,
-  },
-  demoButtonDisabled: {
-    opacity: 0.5,
-  },
-  resetWrapper: {
-    alignSelf: 'center',
-    marginTop: Spacing.md,
-    borderRadius: BorderRadius.circle,
-  },
   apiError: {
     marginTop: Spacing.sm,
-    textAlign: 'center',
-  },
-  resetError: {
-    marginTop: Spacing.md,
     textAlign: 'center',
   },
 });
