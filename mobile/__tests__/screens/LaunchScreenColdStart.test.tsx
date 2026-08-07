@@ -15,6 +15,9 @@
  *     normal cost of a token rotation, and no Retry button — retrying cannot
  *     escape the single-flight refresh, so the affordance would be theatre.
  */
+import * as fs from 'fs';
+import * as path from 'path';
+
 import React from 'react';
 import { ActivityIndicator } from 'react-native';
 import { render, screen, act } from '@testing-library/react-native';
@@ -78,7 +81,47 @@ describe('launch screen — splash parity', () => {
     // Splash parity is a two-file invariant: this token must equal the
     // compiled colorset. Guard the token value itself so a drift in either
     // direction is loud.
-    expect(Colors.splashBackground).toBe('#FFFFFF');
+    expect(Colors.splashBackground).toBe('#2563EB');
+  });
+
+  it('matches the compiled iOS colorset exactly — the invariant, not just the token', () => {
+    // The token above is only half the contract; the other half is baked into
+    // the binary. Read the actual asset catalog so a change to either side
+    // without the other fails here instead of on a device.
+    const catalog = JSON.parse(
+      fs.readFileSync(
+        path.resolve(
+          __dirname,
+          '../../ios/HouseHeld/Images.xcassets/SplashScreenBackground.colorset/Contents.json'
+        ),
+        'utf8'
+      )
+    );
+    const c = catalog.colors[0].color.components;
+    const hex = (v: string) =>
+      Math.round(parseFloat(v) * 255)
+        .toString(16)
+        .padStart(2, '0')
+        .toUpperCase();
+    expect(`#${hex(c.red)}${hex(c.green)}${hex(c.blue)}`).toBe(Colors.splashBackground);
+  });
+
+  it('paints the launch foreground with real contrast against the background', () => {
+    // textPrimary (3.45:1), textSecondary (1.09:1) and primary (1.00:1) all
+    // fail or vanish on the blue frame — the reason splashForeground exists.
+    const lin = (n: number) => {
+      const c = n / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    const lum = (h: string) => {
+      const v = h.replace('#', '');
+      const [r, g, b] = [0, 2, 4].map(i => parseInt(v.slice(i, i + 2), 16));
+      return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    };
+    const a = lum(Colors.splashForeground);
+    const b = lum(Colors.splashBackground);
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
   });
 
   it('shows the logo alone for the first 700ms — no spinner pop-in on a fast launch', () => {

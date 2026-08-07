@@ -80,6 +80,15 @@ export const Colors = {
   // app.json's expo-splash-screen backgroundColor) — the JS launch loader
   // paints this so the native-splash → JS handoff has no visible seam. That
   // colorset is baked into the binary, so changing this alone would reopen
-  // the seam: change both, in the same binary cut.
-  splashBackground: '#FFFFFF',
+  // the seam: change both, in the same binary cut. Brand blue, matching the
+  // icon system (icon.png and the Android adaptive-icon background are the
+  // same hue, so splash → icon reads as one surface).
+  splashBackground: PRIMARY,
+
+  // Everything painted ON the launch frame — logo tint, spinner, status copy.
+  // The launch screen is the one surface with a saturated background, so the
+  // normal text/icon tokens (textPrimary 3.45:1, textSecondary 1.09:1,
+  // primary 1.00:1) either fail contrast or vanish outright against it. This
+  // pairs with splashBackground and must be re-checked if that hue changes.
+  splashForeground: '#FFFFFF',
 };
