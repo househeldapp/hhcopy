@@ -112,12 +112,14 @@ export default function Index() {
       />
       <View style={styles.statusSlot}>
         {/* The spinner STAYS while the line shows — the work is still in
-            flight, and hiding it made a live launch look stalled. */}
-        {showSpinner && <ActivityIndicator size="large" color={Colors.primary} />}
+            flight, and hiding it made a live launch look stalled. Tinted
+            splashForeground: Colors.primary IS the splash background, so the
+            old tint rendered a 1.00:1 invisible spinner on the blue frame. */}
+        {showSpinner && <ActivityIndicator size="large" color={Colors.splashForeground} />}
         {showReassurance && (
           <Text
             variant="caption"
-            color={Colors.textTertiary}
+            color={Colors.splashForeground}
             style={styles.reassuranceText}
             accessibilityLiveRegion="polite"
           >
@@ -142,7 +144,7 @@ export default function Index() {
       <View style={styles.statusSlot}>
         <Text
           variant="caption"
-          color={Colors.textSecondary}
+          color={Colors.splashForeground}
           style={styles.reassuranceText}
           accessibilityLiveRegion="polite"
         >
@@ -220,7 +222,11 @@ const styles = StyleSheet.create({
   logo: {
     width: SPLASH_LOGO_SIZE,
     height: SPLASH_LOGO_SIZE,
-    tintColor: Colors.textPrimary,
+    // The source asset is already a white mark; this tint keeps it explicit
+    // and pinned to the same token as the rest of the launch frame. It used
+    // to be textPrimary — a dark tint that only made sense on a white
+    // background and would read as near-black on the blue frame.
+    tintColor: Colors.splashForeground,
   },
   statusSlot: {
     position: 'absolute',
