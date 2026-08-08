@@ -6,9 +6,9 @@ import { create } from 'zustand';
 //
 // Single-replace semantics: a new show() supersedes whatever's
 // currently visible. Auto-hide is delegated to the Toast component's
-// internal AUTO_DISMISS_MS timer (3 seconds); the store just toggles
-// `visible`. No queue — simpler, and stacking error messages is
-// usually noise.
+// timer; the store just toggles `visible` and carries the optional
+// per-message duration. No queue — simpler, and stacking error messages
+// is usually noise.
 
 type ToastType = 'success' | 'error' | 'info';
 
@@ -16,7 +16,9 @@ interface ToastState {
   message: string;
   type: ToastType;
   visible: boolean;
-  show: (message: string, type?: ToastType) => void;
+  /** Per-message auto-dismiss override; undefined = Toast's 3s default. */
+  durationMs?: number;
+  show: (message: string, type?: ToastType, durationMs?: number) => void;
   hide: () => void;
 }
 
@@ -24,6 +26,9 @@ export const useToastStore = create<ToastState>(set => ({
   message: '',
   type: 'info',
   visible: false,
-  show: (message, type = 'info') => set({ message, type, visible: true }),
+  durationMs: undefined,
+  // durationMs is set unconditionally (not omitted when absent) so a long
+  // notice can't leak its window onto the next, ordinary toast.
+  show: (message, type = 'info', durationMs) => set({ message, type, durationMs, visible: true }),
   hide: () => set({ visible: false }),
 }));

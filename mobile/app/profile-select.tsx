@@ -13,7 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Spacing, BorderRadius } from '../src/constants';
+import { Colors, Spacing, BorderRadius, ADMIN_MASTER_PIN_RECOVERY_HREF } from '../src/constants';
 import { CachedImage } from '../src/components/ui';
 import { showAlert } from '../src/utils/apiErrorAlert';
 import {
@@ -427,6 +427,22 @@ export default function ProfileSelect() {
     setMandatorySaveFailed(false);
   }, []);
 
+  // "Forgot Master PIN?" from the master-PIN step of this modal. The old
+  // placeholder toast claimed an email with the master PIN was on its way and
+  // then admitted the feature wasn't wired — neither true: the real flow lives
+  // in `(admin)` and emails a 6-digit code, never the PIN.
+  //
+  // Two ordering requirements, both load-bearing:
+  //  - handleCancelPin() FIRST. The PIN entry lives in a PortalSafeModal — a
+  //    native iOS modal window — which would otherwise stay presented over
+  //    `/(admin)` and hide the recovery screen behind it.
+  //  - the recovery href, not a plain `/(admin)` push, so the gate opens on
+  //    email entry instead of another PIN prompt.
+  const handleForgotMasterPin = useCallback(() => {
+    handleCancelPin();
+    router.push(ADMIN_MASTER_PIN_RECOVERY_HREF as Href);
+  }, [handleCancelPin, router]);
+
   // Escape hatch out of the mandatory-create modal when the save cannot
   // succeed (dead session, silent admin-403, persistent 5xx). NOT a skip
   // path: the PIN never landed, so hasPinSet stays false server-side and
@@ -764,16 +780,7 @@ export default function ProfileSelect() {
                 </Pressable>
               )}
               {showForgotPin && (
-                <Pressable
-                  onPress={() => {
-                    showAlert(
-                      'Master PIN Recovery',
-                      'An email with your master PIN will be sent to the account email. This feature will be available once connected to the server.'
-                    );
-                  }}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                >
+                <Pressable onPress={handleForgotMasterPin} hitSlop={8} accessibilityRole="button">
                   <Text variant="body" color={Colors.primary}>
                     Forgot Master PIN?
                   </Text>

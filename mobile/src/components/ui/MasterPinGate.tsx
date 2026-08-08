@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 
-import { Colors, Spacing } from '../../constants';
+import { ADMIN_MASTER_PIN_RECOVERY_HREF, Colors, Spacing } from '../../constants';
 import { useProfileStore } from '../../stores';
 import * as auth from '../../services/auth';
 import { Button } from './Button';
@@ -28,8 +28,13 @@ interface MasterPinGateProps {
  * accepted here. Household management actions warrant the master credential.
  *
  * Recovery flow lives in `(admin)/_layout.tsx`. Tapping "Forgot Master PIN?"
- * dismisses this gate and routes to `/(admin)`, which presents the same
- * gate plus the email/token reset flow.
+ * dismisses this gate and routes to `ADMIN_MASTER_PIN_RECOVERY_HREF` —
+ * `/(admin)` with the `recover` flag, so that layout's gate opens directly on
+ * email entry. The plain `/(admin)` push this used to do landed on the gate's
+ * own PIN prompt instead: a second, identical-looking "Enter Master PIN"
+ * screen with the same "Forgot Master PIN?" link, which reads as a no-op to
+ * someone who has forgotten the PIN. The flag seeds only the recovery step —
+ * it unlocks nothing (see the security note in that layout).
  *
  * `description` renders a line under the title. Apple Guideline 1.3 asks for a
  * *designated* parental gate, not merely an action that happens to sit behind
@@ -84,9 +89,12 @@ export const MasterPinGate: React.FC<MasterPinGateProps> = ({
     [validateMasterPin, onSuccess]
   );
 
+  // onCancel BEFORE the push: this gate renders inside a Modal (a native iOS
+  // modal window), which would otherwise stay presented over `/(admin)` and
+  // hide the recovery screen entirely.
   const handleForgot = useCallback(() => {
     onCancel();
-    router.push('/(admin)' as Href);
+    router.push(ADMIN_MASTER_PIN_RECOVERY_HREF as Href);
   }, [onCancel, router]);
 
   return (

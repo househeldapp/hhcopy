@@ -18,6 +18,7 @@ import { render, screen } from '@testing-library/react-native';
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
   useLocalSearchParams: () => ({ child_ids: 'kid-1', child_names: 'Emma' }),
+  useGlobalSearchParams: () => ({}),
   Stack: Object.assign(() => null, { Screen: () => null }),
 }));
 jest.mock('../../src/services/adminToken', () => ({ getAdminToken: jest.fn(async () => null) }));

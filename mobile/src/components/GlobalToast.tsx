@@ -14,9 +14,12 @@ export function GlobalToast() {
   const message = useToastStore(s => s.message);
   const type = useToastStore(s => s.type);
   const visible = useToastStore(s => s.visible);
+  const durationMs = useToastStore(s => s.durationMs);
   const hide = useToastStore(s => s.hide);
 
-  const toast = <Toast message={message} type={type} visible={visible} onHide={hide} />;
+  const toast = (
+    <Toast message={message} type={type} visible={visible} durationMs={durationMs} onHide={hide} />
+  );
 
   // iOS presents Modals in a layer above the root view hierarchy, so a
   // root-hosted toast is occluded by any open modal — and error handlers
