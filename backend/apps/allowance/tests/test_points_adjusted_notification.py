@@ -3,9 +3,15 @@
 A parent adjusting a kid's points (allowance/adjust -> PointAdjustment
 create) notifies the adjusted profile with EXACT Bryson copy:
 
-    Title: "[name] - Points Adjusted"   (notify() renders the name prefix)
+    Title: "Points Adjusted"
     Body:  "[points] pts have been [added|removed] from your profile."
            + " For: [reason]" ONLY when the parent supplied a reason.
+
+★ The title was originally "[name] - Points Adjusted" (notify()'s recipient
+prefix). APPLE_KIDS_1_3 §B2 strips the name from KID-BOUND titles, because
+this notification's recipient IS the adjusted child and the title transits
+Expo. Bryson's exact-copy spec is superseded for the title only; the body is
+untouched.
 
 One push per adjustment (dedupe key + the idempotency-replay early return).
 """
@@ -43,7 +49,7 @@ class TestPointsAdjustedNotification:
         )
         assert resp.status_code == 201
         note = Notification.objects.get(profile=kid, type=Notification.Type.POINTS_ADJUSTED)
-        assert note.title == "Emma - Points Adjusted"
+        assert note.title == "Points Adjusted"  # Kids 1.3: kid-bound title carries no name
         assert note.body == "50 pts have been added from your profile. For: Great week"
 
     def test_negative_adjustment_says_removed(self, admin_client, household):
@@ -56,7 +62,7 @@ class TestPointsAdjustedNotification:
         )
         assert resp.status_code == 201
         note = Notification.objects.get(profile=kid, type=Notification.Type.POINTS_ADJUSTED)
-        assert note.title == "Ben - Points Adjusted"
+        assert note.title == "Points Adjusted"  # Kids 1.3: kid-bound title carries no name
         assert note.body == "30 pts have been removed from your profile. For: Broke a rule"
 
     def test_no_reason_omits_for_segment_entirely(self, admin_client, household):

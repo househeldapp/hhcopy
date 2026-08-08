@@ -131,7 +131,13 @@ def initiate_stripe_vpc(
         intent = stripe.PaymentIntent.create(
             amount=amount_cents,
             currency=currency,
-            description=f"COPPA VPC verification for profile {subject_profile.name}",
+            # APPLE_KIDS_1_3 §B3: the child's name must NOT reach Stripe. The
+            # direct notice (mobile direct-notice.tsx) tells parents "Stripe
+            # never receives your child's data", and a name in the description
+            # made that false. `subject_profile_id` below is the pseudonymous
+            # handle support/debugging actually uses — keep the description
+            # generic.
+            description="COPPA parental consent verification",
             metadata={
                 "purpose": "coppa_vpc",
                 "subject_profile_id": str(subject_profile.id),

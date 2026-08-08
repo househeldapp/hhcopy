@@ -397,9 +397,8 @@ class PointAdjustmentViewSet(viewsets.ModelViewSet):
         )
         # Bryson #8: tell the adjusted profile. Copy is verbatim Bryson —
         # "For: ..." is omitted entirely when the parent gave no reason.
-        # notify() prefixes "{profile.name} - " onto the title (the app-wide
-        # per-recipient convention) and owns the push + disabled-notifications
-        # gate; the dedupe key keeps replays to one push per adjustment
+        # notify() owns the push + disabled-notifications gate; the dedupe key
+        # keeps replays to one push per adjustment
         # (mirrors ALLOWANCE_PAID).
         verb = "added" if amount >= 0 else "removed"
         body = f"{abs(amount)} pts have been {verb} from your profile."

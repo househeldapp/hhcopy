@@ -174,6 +174,24 @@ class TestInitiateVPC:
         assert kwargs["metadata"]["subject_profile_id"] == str(profile.id)
         assert _audit(ConsentAuditEntry.Action.VPC_INITIATED, profile).exists()
 
+    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
+    @patch(f"{SERVICES}.stripe.PaymentIntent.create")
+    def test_child_name_never_reaches_stripe(self, mock_create, _ph, household, user):
+        """APPLE_KIDS_1_3 §B2/§B3 + the COPPA direct notice.
+
+        direct-notice.tsx tells parents "Stripe never receives your child's
+        data". Nothing sent to Stripe on this path may carry the child's name;
+        `subject_profile_id` is the pseudonymous handle support uses instead.
+        """
+        profile = ProfileFactory(household=household, name="Bartholomew")
+        mock_create.return_value = Mock(id="pi_live", client_secret="cs_live")
+
+        initiate_stripe_vpc(actor=user, subject_profile=profile)
+
+        _, kwargs = mock_create.call_args
+        assert profile.name not in str(kwargs)
+        assert kwargs["description"] == "COPPA parental consent verification"
+
     @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=True)
     def test_dev_bypass_returns_sentinel(self, _ph, household, user):
         profile = ProfileFactory(household=household)
