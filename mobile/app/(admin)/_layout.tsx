@@ -1,11 +1,17 @@
 import { useEffect, useState, useRef } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useRouter, useGlobalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
 
-import { Colors, Spacing, BorderRadius } from '../../src/constants';
+import {
+  Colors,
+  Spacing,
+  BorderRadius,
+  ADMIN_RECOVERY_PARAM,
+  ADMIN_RECOVERY_ON,
+} from '../../src/constants';
 import { useProfileStore, useToastStore } from '../../src/stores';
 import { Button, PinInput, Text, TextInput } from '../../src/components/ui';
 import { SubscriptionLapsedBanner } from '../../src/components/subscription/SubscriptionLapsedBanner';
@@ -50,10 +56,30 @@ export default function AdminLayout() {
   const [error, setError] = useState<string | undefined>(undefined);
   const errorCounter = useRef(0);
 
+  // `?recover=1` — entered from a "Forgot Master PIN?" link (profile-select's
+  // PIN modal, or the shared MasterPinGate). Those callers front a FORGOTTEN
+  // PIN, so dropping the user on the gate below would be circular: another PIN
+  // prompt carrying the same "Forgot Master PIN?" link they just tapped.
+  //
+  // useGlobalSearchParams, NOT useLocalSearchParams: this is a group layout,
+  // so the Route node wrapping it carries React Navigation's nested
+  // `{ screen, params }` payload rather than the flattened query — the local
+  // hook would never see `recover`. The global hook subscribes to URL changes,
+  // which are user navigations only; far rarer than the store writes the Perf
+  // #6 selector above unsubscribed this layout from.
+  const params = useGlobalSearchParams<{ recover?: string }>();
+  const wantsRecovery = params[ADMIN_RECOVERY_PARAM] === ADMIN_RECOVERY_ON;
+
   useEffect(() => {
     let cancelled = false;
     const check = async () => {
-      if (isAdminProfile) {
+      // A cached admin token silently unlocks admin mode — correct for normal
+      // entry, wrong here: someone arriving from "Forgot Master PIN?" with a
+      // warm token would land on the admin dashboard and never see the
+      // recovery flow at all. An explicit recovery intent suppresses the
+      // silent unlock. This can only ever be MORE restrictive: it withholds
+      // an unlock, never grants one.
+      if (isAdminProfile && !wantsRecovery) {
         const token = await getAdminToken();
         if (!cancelled && token) {
           setIsUnlocked(true);
@@ -65,13 +91,28 @@ export default function AdminLayout() {
     return () => {
       cancelled = true;
     };
-  }, [isAdminProfile]);
+  }, [isAdminProfile, wantsRecovery]);
 
   // Recovery flow
   const [recoveryStep, setRecoveryStep] = useState<'idle' | 'email' | 'token' | 'new'>('idle');
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryToken, setRecoveryToken] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
+
+  // ★ SECURITY: `?recover=1` seeds the recovery STEP and nothing else. It
+  // never touches `isUnlocked`, so the gate below still renders and the only
+  // ways into admin mode remain what they were: a verified master PIN, the
+  // active admin's verified personal PIN, a fresh admin token, or a COMPLETED
+  // recovery (emailed 6-digit code, 15-min expiry, 5-attempt burn, 3/hour
+  // throttle, plus a new PIN). Landing on email entry hands out no access —
+  // it is the same form the gate's own link opens, one tap earlier.
+  //
+  // Keyed on the flag, not on mount: the effect does not re-fire when the
+  // user taps "Back" to `idle`, so the recovery step is seeded but never
+  // sticky — no trap.
+  useEffect(() => {
+    if (wantsRecovery) setRecoveryStep('email');
+  }, [wantsRecovery]);
 
   const requestRecovery = async () => {
     if (!recoveryEmail.trim()) return;

@@ -9,11 +9,14 @@ import { useToastStore } from '../stores/toastStore';
 // at the app root and surfaces the message via the existing animated
 // Toast component on every platform.
 //
-// Title + message are concatenated into a single line because the
-// Toast component is single-line. For cases where a destructive blocking
-// dialog is correct (e.g. "Delete profile?"), use ConfirmDialog instead.
-export function showAlert(title: string, message: string): void {
-  useToastStore.getState().show(`${title}: ${message}`, 'error');
+// Title + message are concatenated into one string; the Toast wraps it to
+// its natural height. For cases where a destructive blocking dialog is
+// correct (e.g. "Delete profile?"), use ConfirmDialog instead.
+//
+// `durationMs` is an opt-in per-message auto-dismiss override for notices
+// too long to read in the 3s default (pass `TOAST_DURATION_LONG`).
+export function showAlert(title: string, message: string, durationMs?: number): void {
+  useToastStore.getState().show(`${title}: ${message}`, 'error', durationMs);
 }
 
 interface ConfirmOptions {

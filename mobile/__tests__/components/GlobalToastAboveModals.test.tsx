@@ -21,6 +21,11 @@
  *   criterion 4: the #534 Toast contract is untouched — GlobalToast still
  *                renders the one shared Toast component (auto-dismiss /
  *                pointerEvents behavior is pinned by Toast.test.tsx)
+ *
+ * Bryson (forgot-master-PIN notice) added an opt-in per-message auto-dismiss
+ * window that has to survive the showAlert → store → GlobalToast → Toast hop:
+ *   criterion 5: showAlert's durationMs reaches the rendered Toast, and a
+ *                following ordinary alert does NOT inherit that window
  */
 import React, { useState } from 'react';
 import { Modal, Button, View } from 'react-native';
@@ -28,12 +33,12 @@ import { FullWindowOverlay } from 'react-native-screens';
 import { act, render, screen, fireEvent, within } from '@testing-library/react-native';
 
 import { GlobalToast } from '../../src/components/GlobalToast';
-import { Toast } from '../../src/components/ui';
+import { Toast, TOAST_DURATION_LONG } from '../../src/components/ui';
 import { showAlert, apiErrorAlert } from '../../src/utils/apiErrorAlert';
 import { useToastStore } from '../../src/stores/toastStore';
 
 beforeEach(() => {
-  useToastStore.setState({ visible: false, message: '', type: 'info' });
+  useToastStore.setState({ visible: false, message: '', type: 'info', durationMs: undefined });
 });
 
 // A modal deliberately NOT among the six recon surfaces, with NO toast
@@ -104,5 +109,19 @@ describe('GlobalToast renders above modals (D2)', () => {
     act(() => showAlert('One', 'Shared component'));
 
     expect(screen.UNSAFE_getAllByType(Toast)).toHaveLength(1);
+  });
+
+  it('criterion 5: a long-read window reaches the Toast and never leaks to the next alert', () => {
+    render(<GlobalToast />);
+
+    act(() =>
+      showAlert('Heads Up', 'A notice too long to read in three seconds…', TOAST_DURATION_LONG)
+    );
+    expect(screen.UNSAFE_getByType(Toast).props.durationMs).toBe(TOAST_DURATION_LONG);
+
+    // The next, ordinary alert must fall back to the 3s default — a sticky
+    // duration would slow down every toast that followed a long notice.
+    act(() => showAlert('Save Failed', 'Try again'));
+    expect(screen.UNSAFE_getByType(Toast).props.durationMs).toBeUndefined();
   });
 });

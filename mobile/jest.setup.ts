@@ -171,6 +171,10 @@ jest.mock('expo-router', () => ({
     setParams: jest.fn(),
   }),
   useLocalSearchParams: () => ({}),
+  // Group layouts must read query params with the GLOBAL hook — their Route
+  // node carries React Navigation's nested { screen, params } payload, so the
+  // local hook never sees a flattened query (see (admin)/_layout.tsx).
+  useGlobalSearchParams: () => ({}),
   useSegments: () => [],
   usePathname: () => '/',
   useFocusEffect: jest.fn(),

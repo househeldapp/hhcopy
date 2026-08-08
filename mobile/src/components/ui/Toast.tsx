@@ -10,6 +10,12 @@ interface ToastProps {
   type?: ToastType;
   visible: boolean;
   onHide: () => void;
+  /**
+   * Auto-dismiss window. Omit for the 3s default — pass
+   * `TOAST_DURATION_LONG` for a multi-sentence notice the user has to
+   * actually read (see the constant's note).
+   */
+  durationMs?: number;
 }
 
 const TOAST_ICONS: Record<ToastType, React.ComponentProps<typeof Ionicons>['name']> = {
@@ -24,9 +30,24 @@ const TOAST_COLORS: Record<ToastType, string> = {
   info: Colors.primary,
 };
 
+// Default auto-dismiss. Almost every toast is a few words ("Saved!",
+// "Master PIN updated") and 3s reads comfortably, so this stays put.
 const AUTO_DISMISS_MS = 3000;
 
-export const Toast: React.FC<ToastProps> = ({ message, type = 'info', visible, onHide }) => {
+// Opt-in window for a long, multi-sentence notice: 3s is not enough time
+// to read one (Bryson — the master-PIN recovery notice "shows up too
+// fast"). ~26 words at a conservative 180wpm is ~9s of reading, plus a
+// beat to notice the toast arriving. The toast stays tap-to-dismiss, so a
+// longer window costs the user nothing.
+export const TOAST_DURATION_LONG = 10000;
+
+export const Toast: React.FC<ToastProps> = ({
+  message,
+  type = 'info',
+  visible,
+  onHide,
+  durationMs = AUTO_DISMISS_MS,
+}) => {
   const opacity = useRef(new Animated.Value(0)).current;
 
   // Every call site passes an inline arrow as onHide, so its identity
@@ -57,14 +78,14 @@ export const Toast: React.FC<ToastProps> = ({ message, type = 'info', visible, o
       }).start();
 
       // Auto-dismiss. Keyed on message (a replacement message restarts its
-      // own 3s window) — never on the onHide identity (see ref above).
-      const timer = setTimeout(dismiss, AUTO_DISMISS_MS);
+      // own window) — never on the onHide identity (see ref above).
+      const timer = setTimeout(dismiss, durationMs);
       return () => clearTimeout(timer);
     } else {
       opacity.setValue(0);
       return undefined;
     }
-  }, [visible, message, dismiss, opacity]);
+  }, [visible, message, durationMs, dismiss, opacity]);
 
   if (!visible) return null;
 
@@ -82,9 +103,12 @@ export const Toast: React.FC<ToastProps> = ({ message, type = 'info', visible, o
         accessibilityHint="Dismisses this message"
       >
         <Ionicons name={TOAST_ICONS[type]} size={20} color={Colors.white} style={styles.icon} />
-        <Text style={styles.message} numberOfLines={2}>
-          {message}
-        </Text>
+        {/* No numberOfLines: the card grows to the message's natural
+            height. A 2-line clamp silently truncated anything longer than
+            a short sentence — the master-PIN recovery notice lost its
+            second half entirely. The pill is bottom-anchored, so extra
+            lines expand upward and short toasts look identical. */}
+        <Text style={styles.message}>{message}</Text>
         <View style={styles.closeWrapper}>
           <Ionicons name="close" size={18} color={Colors.white} />
         </View>

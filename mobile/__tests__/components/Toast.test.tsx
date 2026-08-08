@@ -18,11 +18,27 @@
  *   criterion 3: the root container is pointerEvents="box-none" — only the
  *                toast card itself captures taps; everywhere else passes
  *                through to the UI underneath
+ *
+ * Bryson (forgot-master-PIN notice): the same shared component clamped every
+ * message to 2 lines and always auto-hid at 3s, so a two-sentence notice was
+ * both truncated and gone before it could be read.
+ *   criterion 4: the message wraps to its natural height — no numberOfLines
+ *                clamp on the text node
+ *   criterion 5: `durationMs` overrides the auto-hide window, and omitting
+ *                it leaves the 3s default for every existing call site
  */
 import React from 'react';
 import { render, screen, act, fireEvent } from '@testing-library/react-native';
 
-import { Toast } from '../../src/components/ui/Toast';
+import { Toast, TOAST_DURATION_LONG } from '../../src/components/ui/Toast';
+
+// A two-sentence notice of the length that triggered Bryson's report (~150
+// chars — a 2-line clamp ate the whole second half). Deliberately NOT the
+// original master-PIN placeholder copy: that string was deleted from the app
+// and reproducing it here would false-positive any grep proving it is gone.
+const LONG_NOTICE =
+  "Save Failed: We couldn't reach the server, so your changes were not saved. " +
+  'Check your connection and try again — nothing has been lost in the meantime.';
 
 jest.useFakeTimers();
 
@@ -99,5 +115,50 @@ describe('criterion 3 — taps outside the card still pass through', () => {
   it('renders nothing at all when not visible (no invisible tap-blocker)', () => {
     render(<Toast message="gone" type="info" visible={false} onHide={jest.fn()} />);
     expect(screen.toJSON()).toBeNull();
+  });
+});
+
+describe('criterion 4 — the full message is visible, never clamped', () => {
+  it('renders the whole long notice with no numberOfLines truncation', () => {
+    render(<Toast message={LONG_NOTICE} type="error" visible onHide={jest.fn()} />);
+
+    const text = screen.getByText(LONG_NOTICE);
+    // A numberOfLines of ANY value re-introduces the clamp Bryson hit; the
+    // card must grow to the message's natural height instead.
+    expect(text.props.numberOfLines).toBeUndefined();
+    // …and the tail — the half that was being cut — is what rendered.
+    expect(text.props.children).toContain('nothing has been lost in the meantime.');
+  });
+});
+
+describe('criterion 5 — per-message auto-dismiss window', () => {
+  it('a long notice survives well past the 3s default', () => {
+    const onHide = jest.fn();
+    render(
+      <Toast
+        message={LONG_NOTICE}
+        type="error"
+        visible
+        durationMs={TOAST_DURATION_LONG}
+        onHide={onHide}
+      />
+    );
+
+    advance(3000 + 400); // where it used to disappear
+    expect(onHide).not.toHaveBeenCalled();
+
+    advance(TOAST_DURATION_LONG - 3000 + 400);
+    expect(onHide).toHaveBeenCalledTimes(1);
+  });
+
+  it('omitting durationMs leaves every other call site on the 3s default', () => {
+    const onHide = jest.fn();
+    render(<Toast message="Saved!" type="success" visible onHide={onHide} />);
+
+    advance(2500);
+    expect(onHide).not.toHaveBeenCalled();
+
+    advance(500 + 400);
+    expect(onHide).toHaveBeenCalledTimes(1);
   });
 });
