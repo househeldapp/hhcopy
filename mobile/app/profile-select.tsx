@@ -39,6 +39,7 @@ import { shouldShowNotificationPrompt } from '../src/services/push';
 import type { Profile } from '../src/types';
 import { sortProfilesParentsFirst } from '../src/utils/sortProfiles';
 import { PinLockoutError, formatLockoutMessage } from '../src/utils/pinLockout';
+import { clearParentalGateProof, markParentalGatePassed } from '../src/utils/parentalGate';
 import { usePressScale } from '../src/hooks/usePressScale';
 
 const CARD_GAP = Spacing.sm;
@@ -206,6 +207,10 @@ export default function ProfileSelect() {
   // renders in its place — the modal must never be a force-quit-only trap.
   const [mandatorySaveFailed, setMandatorySaveFailed] = useState(false);
   const [addUserGateVisible, setAddUserGateVisible] = useState(false);
+  // Apple 1.3 GAP-1: the pending under-13 profile whose consent flow is
+  // waiting on the parental gate.
+  const [vpcGateVisible, setVpcGateVisible] = useState(false);
+  const [vpcGateProfile, setVpcGateProfile] = useState<Profile | null>(null);
   const [signOutVisible, setSignOutVisible] = useState(false);
   const pinErrorCounter = useRef(0);
 
@@ -234,6 +239,10 @@ export default function ProfileSelect() {
 
   const enterProfile = useCallback(
     (profile: Profile) => {
+      // A profile session is starting — possibly a kid's. Any parental-gate
+      // proof standing from an earlier VPC verification must not survive into
+      // it (Apple 1.3).
+      clearParentalGateProof();
       useProfileStore.getState().setActiveProfile(profile);
       setSelectedProfile(profile);
       setShowPinModal(false);
@@ -267,12 +276,16 @@ export default function ProfileSelect() {
 
   const handleProfilePress = useCallback(
     (profile: Profile) => {
+      // ★ Apple 1.3 GAP-1: this branch used to push straight to
+      // /(auth)/direct-notice, which walks to a live Stripe PaymentSheet — so a
+      // child tapping their own "needs consent" tile reached a card/Apple Pay
+      // sheet in three taps, stopped only by a checkbox they could tick
+      // themselves. It now sits behind the same MasterPinGate that already
+      // fronts Add Profile below, and the gate is what mints the session proof
+      // vpc-verification checks before it will prepare a PaymentSheet.
       if (needsVPC(profile)) {
-        const query = new URLSearchParams({
-          child_ids: profile.id,
-          child_names: profile.name,
-        }).toString();
-        router.push(`/(auth)/direct-notice?${query}` as Href);
+        setVpcGateProfile(profile);
+        setVpcGateVisible(true);
         return;
       }
       // Bryson #7: a personal PIN is mandatory for every parent. Absence of
@@ -515,6 +528,25 @@ export default function ProfileSelect() {
     navigateToApp();
   }, [selectedProfile, navigateToApp]);
 
+  const handleVpcGateSuccess = useCallback(() => {
+    const profile = vpcGateProfile;
+    setVpcGateVisible(false);
+    setVpcGateProfile(null);
+    if (!profile) return;
+    // Proof is minted ONLY here — after a master PIN actually verified.
+    markParentalGatePassed();
+    const query = new URLSearchParams({
+      child_ids: profile.id,
+      child_names: profile.name,
+    }).toString();
+    router.push(`/(auth)/direct-notice?${query}` as Href);
+  }, [vpcGateProfile, router]);
+
+  const handleVpcGateCancel = useCallback(() => {
+    setVpcGateVisible(false);
+    setVpcGateProfile(null);
+  }, []);
+
   const handleAddUser = useCallback(() => {
     setAddUserGateVisible(true);
   }, []);
@@ -537,6 +569,7 @@ export default function ProfileSelect() {
   }, []);
 
   const handleSignOutConfirm = useCallback(async () => {
+    clearParentalGateProof();
     await useAuthStore.getState().logout();
     setSignOutVisible(false);
     router.replace('/(setup)/welcome' as Href);
@@ -631,6 +664,16 @@ export default function ProfileSelect() {
         onSuccess={handleAddUserGateSuccess}
         onCancel={handleAddUserGateCancel}
         title="Enter master PIN to add a profile"
+      />
+
+      {/* ★ Apple 1.3 GAP-1: designated parental gate in front of the COPPA
+          consent flow, which ends in a live Stripe PaymentSheet. */}
+      <MasterPinGate
+        visible={vpcGateVisible}
+        onSuccess={handleVpcGateSuccess}
+        onCancel={handleVpcGateCancel}
+        title="Parents only"
+        description="Verifying parental consent involves a payment card. Enter the household master PIN to continue."
       />
 
       {/* Sign-out confirm */}

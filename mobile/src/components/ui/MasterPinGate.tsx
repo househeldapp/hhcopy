@@ -16,6 +16,7 @@ interface MasterPinGateProps {
   onSuccess: () => void;
   onCancel: () => void;
   title?: string;
+  description?: string;
 }
 
 /**
@@ -29,12 +30,18 @@ interface MasterPinGateProps {
  * Recovery flow lives in `(admin)/_layout.tsx`. Tapping "Forgot Master PIN?"
  * dismisses this gate and routes to `/(admin)`, which presents the same
  * gate plus the email/token reset flow.
+ *
+ * `description` renders a line under the title. Apple Guideline 1.3 asks for a
+ * *designated* parental gate, not merely an action that happens to sit behind
+ * authentication — call sites fronting a purchase or a link-out pass copy that
+ * names the gate as parents-only, so App Review has something to point at.
  */
 export const MasterPinGate: React.FC<MasterPinGateProps> = ({
   visible,
   onSuccess,
   onCancel,
   title = 'Enter master PIN',
+  description,
 }) => {
   const router = useRouter();
   const validateMasterPin = useProfileStore(s => s.validateMasterPin);
@@ -85,6 +92,11 @@ export const MasterPinGate: React.FC<MasterPinGateProps> = ({
   return (
     <Modal visible={visible} onClose={onCancel} title={title}>
       <View style={styles.content}>
+        {description ? (
+          <Text variant="bodySmall" color={Colors.textSecondary} style={styles.description}>
+            {description}
+          </Text>
+        ) : null}
         <PinInput key={`master-${attempt}`} onComplete={handleComplete} error={error} />
         <Pressable
           onPress={handleForgot}
@@ -109,6 +121,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: Spacing.sm,
     gap: Spacing.md,
+  },
+  description: {
+    textAlign: 'center',
   },
   forgotPressable: {
     minHeight: 44,
