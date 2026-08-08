@@ -40,6 +40,15 @@ def notify(
     # path — direct sends AND notify_admins/notify_household fan-outs (each
     # admin's own name). Call sites pass the bare label. Account-level notices
     # (e.g. "Trial Ends In 3 Days") opt out via prefix_recipient_name=False.
+    #
+    # APPLE_KIDS_1_3 §B2: titles transit Expo's push service (a third party
+    # under Guideline 1.3) in cleartext, so a CHILD recipient's name in the
+    # title informs only Expo — the child already knows whose device this is.
+    # Kid-bound sends therefore take the same opt-out path as account-level
+    # notices. Parent (admin) recipients keep their own name: it distinguishes
+    # co-parents on a shared household fan-out, and it is not child PII.
+    if prefix_recipient_name and profile.role != Profile.Role.ADMIN:
+        prefix_recipient_name = False
     if prefix_recipient_name and title:
         title = f"{profile.name} - {title}"
     if dedupe_key:

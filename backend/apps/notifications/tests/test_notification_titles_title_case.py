@@ -10,6 +10,12 @@ word capitalised, per Bryson's spec). One test per app.
 A source scan (rather than triggering each notification via fixtures)
 covers *all* titles in each module — including any added later — and can
 never silently miss a path a fixture-based test forgot to exercise.
+
+Scope note: these literals are the BARE label. ``notify()`` still prefixes
+the recipient's own name for PARENT (admin) recipients; kid-bound titles
+render the literal verbatim after APPLE_KIDS_1_3 §B2 (see
+``test_title_prefix.py``). Either way the label itself must be Title Case,
+so this scan is unaffected by that carve-out.
 """
 
 from __future__ import annotations

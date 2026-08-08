@@ -1,10 +1,17 @@
-"""Notif refresh (v2) — recipient-name title prefix.
+"""Notif refresh (v2) — recipient-name title prefix, and the Kids 1.3 carve-out.
 
 Per-person notifications carry the recipient's name on the TITLE ("[name] -
 <label>"). Because notify() runs once per recipient, the prefix renders the
 right name for direct sends AND for notify_admins/notify_household fan-outs
 (each admin's OWN name). Account-level notices opt out via
 prefix_recipient_name=False.
+
+APPLE_KIDS_1_3 §B2 narrows that to PARENT (admin) recipients only. A title
+transits Expo's push service in cleartext, so a child's name on a title bound
+for that child's own device informs nobody but Expo — a third party under
+Apple Guideline 1.3. Kid-bound titles therefore render bare, via the same
+opt-out path. Parent-facing BODIES are deliberately untouched (a parent with
+three kids needs to know which one) — that is a separate product decision.
 """
 
 from __future__ import annotations
@@ -14,7 +21,7 @@ from unittest.mock import patch
 import pytest
 
 from apps.notifications.models import Notification
-from apps.notifications.services import notify, notify_admins
+from apps.notifications.services import notify, notify_admins, notify_household
 from factories import HouseholdFactory, ProfileFactory
 
 pytestmark = pytest.mark.django_db
@@ -26,12 +33,33 @@ def _no_push():
         yield
 
 
-def test_notify_prefixes_recipient_name_on_title():
+def test_notify_prefixes_admin_recipient_name_on_title():
+    hh = HouseholdFactory(timezone="UTC")
+    parent = ProfileFactory(household=hh, admin=True, name="Mom")
+    n = notify(parent, type=Notification.Type.CHORE_PENDING, title="Chore Awaiting Approval", body="b")
+    assert n is not None
+    assert n.title == "Mom - Chore Awaiting Approval"
+
+
+def test_notify_omits_child_name_from_kid_bound_title():
+    # Kids 1.3: no child name may reach Expo on the title.
     hh = HouseholdFactory(timezone="UTC")
     kid = ProfileFactory(household=hh, name="Sam")
     n = notify(kid, type=Notification.Type.CHORE_APPROVED, title="Chore Approved", body="b")
     assert n is not None
-    assert n.title == "Sam - Chore Approved"
+    assert n.title == "Chore Approved"
+    assert "Sam" not in n.title
+
+
+def test_household_fanout_names_parents_only():
+    # One send, mixed audience: the parent's title carries their name, the
+    # kid's does not.
+    hh = HouseholdFactory(timezone="UTC")
+    parent = ProfileFactory(household=hh, admin=True, name="Mom")
+    kid = ProfileFactory(household=hh, name="Sam")
+    notify_household(hh, type=Notification.Type.DAILY_OVERVIEW, title="Daily Check-In", body="b")
+    assert Notification.objects.get(profile=parent).title == "Mom - Daily Check-In"
+    assert Notification.objects.get(profile=kid).title == "Daily Check-In"
 
 
 def test_notify_admins_uses_each_admins_own_name():
