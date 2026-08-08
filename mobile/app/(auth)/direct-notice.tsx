@@ -91,7 +91,11 @@ export default function DirectNotice() {
         </Section>
 
         <Section title="Third parties that process this data">
-          <Bullet text="DigitalOcean Spaces — stores chore proof photos (integral to the service)." />
+          {/* Production storage is Bucketeer (AWS S3) — backend
+              config/settings/prod.py:41-51 uses S3Boto3Storage with
+              BUCKETEER_AWS_* credentials. The notice previously named
+              DigitalOcean Spaces, which the app has never used in prod. */}
+          <Bullet text="Bucketeer (AWS S3) — stores chore proof photos (integral to the service)." />
           <Bullet text="Expo Push — delivers notifications (integral if notifications enabled)." />
           <Bullet text="Sentry — error tracking (operational)." />
           <Bullet text="Stripe — parental identity verification and (if you subscribe) billing. Stripe never receives your child's data." />
@@ -145,7 +149,7 @@ export default function DirectNotice() {
             />
             <Text variant="bodySmall" style={styles.checkText}>
               I understand that {isMultiChild ? "my children's" : "my child's"} data will be
-              processed by DigitalOcean, Expo, Sentry, and Stripe as required for HouseHeld to
+              processed by Bucketeer (AWS), Expo, Sentry, and Stripe as required for HouseHeld to
               function. These processors are listed above with their roles.
             </Text>
           </Pressable>

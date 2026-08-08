@@ -14,6 +14,7 @@ import { stripeSheetErrorMessage } from '../../src/utils/stripeErrorMessage';
 // Metro resolves stripeHook.native.ts or stripeHook.web.ts per platform,
 // so stripe-react-native is never touched on web.
 import { useStripeVpc } from '../../src/services/stripeHook';
+import { hasParentalGateProof } from '../../src/utils/parentalGate';
 
 const IS_WEB = Platform.OS === 'web';
 
@@ -43,7 +44,7 @@ export default function VPCVerification() {
   const { initPaymentSheet, presentPaymentSheet } = useStripeVpc();
 
   const [state, setState] = useState<
-    'idle' | 'initiating' | 'ready' | 'presenting' | 'confirming' | 'verified' | 'error'
+    'idle' | 'initiating' | 'ready' | 'presenting' | 'confirming' | 'verified' | 'error' | 'blocked'
   >('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [amountCents, setAmountCents] = useState<number>(50);
@@ -58,6 +59,18 @@ export default function VPCVerification() {
     if (!profileId) {
       setErrorMsg('Missing profile id.');
       setState('error');
+      return;
+    }
+    // ★ Apple 1.3 belt-and-braces: this screen is the last thing before a live
+    // card / Apple Pay sheet, so it does not trust its caller. profile-select's
+    // MasterPinGate mints a session proof; without one, refuse to initiate.
+    // A future caller that pushes here directly cannot reopen GAP-1 — it gets
+    // this wall instead of a PaymentSheet.
+    if (!hasParentalGateProof()) {
+      setErrorMsg(
+        'For your child’s safety, parental consent verification must be started from the profile screen by a parent.'
+      );
+      setState('blocked');
       return;
     }
     setState('initiating');
@@ -229,30 +242,46 @@ export default function VPCVerification() {
             </Text>
           ) : null}
           <Ionicons
-            name={state === 'verified' ? 'checkmark-circle' : 'card'}
+            name={
+              state === 'verified'
+                ? 'checkmark-circle'
+                : state === 'blocked'
+                  ? 'lock-closed'
+                  : 'card'
+            }
             size={64}
             color={state === 'verified' ? Colors.success : Colors.primary}
           />
           <Text variant="h1" style={styles.headingSpacing}>
-            {state === 'verified' ? 'Verification Complete' : 'Verify You Are a Parent'}
-          </Text>
-          <Text variant="body" color={Colors.textSecondary} style={styles.subheadingSpacing}>
             {state === 'verified'
-              ? hasRemaining
-                ? `Thanks — ${params.name || 'your child'}'s profile is now active. ${remainingIds.length} more child${remainingIds.length === 1 ? '' : 'ren'} to verify next.`
-                : `Thanks — ${params.name || 'your child'}'s profile is now active.`
-              : `We'll authorize $${amountDollars} on your card to confirm you are an adult parent or guardian. The charge is refunded immediately. This satisfies the FTC's Verifiable Parental Consent requirement.`}
+              ? 'Verification Complete'
+              : state === 'blocked'
+                ? 'Parents Only'
+                : 'Verify You Are a Parent'}
           </Text>
+          {/* Blocked deliberately shows NO charge copy — the point is that a
+              child who reached this route sees a wall, not a price. */}
+          {state === 'blocked' ? null : (
+            <Text variant="body" color={Colors.textSecondary} style={styles.subheadingSpacing}>
+              {state === 'verified'
+                ? hasRemaining
+                  ? `Thanks — ${params.name || 'your child'}'s profile is now active. ${remainingIds.length} more child${remainingIds.length === 1 ? '' : 'ren'} to verify next.`
+                  : `Thanks — ${params.name || 'your child'}'s profile is now active.`
+                : `We'll authorize $${amountDollars} on your card to confirm you are an adult parent or guardian. The charge is refunded immediately. This satisfies the FTC's Verifiable Parental Consent requirement.`}
+            </Text>
+          )}
         </View>
 
-        <View style={styles.infoBox}>
-          <InfoRow icon="shield-checkmark-outline" text="FTC-approved verification method" />
-          <InfoRow icon="refresh-outline" text={`$${amountDollars} refunded instantly`} />
-          <InfoRow
-            icon="lock-closed-outline"
-            text="Payment processed by Stripe; we never see your card"
-          />
-        </View>
+        {state === 'blocked' ? null : (
+          <View style={styles.infoBox}>
+            <InfoRow icon="shield-checkmark-outline" text="FTC-approved verification method" />
+            <InfoRow icon="refresh-outline" text={`$${amountDollars} refunded instantly`} />
+            <InfoRow
+              icon="lock-closed-outline"
+              text="Payment processed by Stripe; we never see your card"
+            />
+          </View>
+        )}
 
         {errorMsg ? (
           <View style={styles.errorBox}>
@@ -292,6 +321,17 @@ export default function VPCVerification() {
           ) : null}
           {state === 'error' ? (
             <Button title="Try again" onPress={prepare} variant="primary" fullWidth />
+          ) : null}
+          {/* Blocked has no "Try again" — retrying without a gate proof would
+              fail identically. The only way forward is back to the gated
+              entry point on profile-select. */}
+          {state === 'blocked' ? (
+            <Button
+              title="Back to profiles"
+              onPress={() => router.replace('/profile-select' as Href)}
+              variant="primary"
+              fullWidth
+            />
           ) : null}
           {state === 'verified' ? (
             <Button

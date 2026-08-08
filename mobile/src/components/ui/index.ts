@@ -28,6 +28,7 @@ export { SearchBar } from './SearchBar';
 export { PortalSafeModal } from './PortalSafeModal';
 export { TabHeader } from './TabHeader';
 export { MasterPinGate } from './MasterPinGate';
+export { ParentalGateChallenge } from './ParentalGateChallenge';
 export { ConfirmDialog } from './ConfirmDialog';
 export { ActionSheet, type ActionSheetAction } from './ActionSheet';
 export { Checkbox } from './Checkbox';

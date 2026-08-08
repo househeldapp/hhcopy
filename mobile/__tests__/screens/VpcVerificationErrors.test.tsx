@@ -42,6 +42,7 @@ jest.mock('../../src/services/stripeHook', () => ({
 }));
 
 import VPCVerification from '../../app/(auth)/vpc-verification';
+import { clearParentalGateProof, markParentalGatePassed } from '../../src/utils/parentalGate';
 
 // Axios-shaped rejection — matches how the api client rejects in prod
 // (jest's axios mock returns false from isAxiosError, so response shape is
@@ -61,6 +62,12 @@ const initResponse = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // Apple 1.3: the screen refuses to initiate without a parental-gate proof.
+  // These suites exercise the legitimate PARENT path, which reaches here only
+  // via profile-select's MasterPinGate — so stand the proof up. The
+  // no-proof/blocked path is covered in KidsParentalGates.test.tsx.
+  clearParentalGateProof();
+  markParentalGatePassed();
   mockInitiateVPC.mockResolvedValue(initResponse);
   mockInitPaymentSheet.mockResolvedValue({});
   mockPresentPaymentSheet.mockResolvedValue({});

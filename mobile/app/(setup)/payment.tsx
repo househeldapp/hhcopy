@@ -27,7 +27,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Href, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
-import { Button, ScreenFooter, Text } from '../../src/components/ui';
+import { Button, ParentalGateChallenge, ScreenFooter, Text } from '../../src/components/ui';
 import { useSubscriptionStore, useExternalCheckoutStore } from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
 import { checkoutErrorMessage } from '../../src/utils/checkoutGuard';
@@ -67,6 +67,10 @@ export default function SetupPayment() {
   // at the money step.
   const [plansSettled, setPlansSettled] = useState(false);
   const [plansAttempt, setPlansAttempt] = useState(0);
+  // ★ Apple 1.3 GAP-4: the $1 CTA links out to Stripe Checkout and, until now,
+  // had no gate of any kind in front of it. No master PIN exists this early in
+  // signup, so this is the designated gate for this surface.
+  const [gateVisible, setGateVisible] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -151,6 +155,11 @@ export default function SetupPayment() {
   // explicit filtering will be needed here.
   const monthlyPlan = plans.find(p => p.monthlyPrice > 0);
   const plansFailed = plansSettled && !monthlyPlan;
+
+  const handleGatePassed = () => {
+    setGateVisible(false);
+    void handleStart();
+  };
 
   const handleStart = async () => {
     if (!monthlyPlan) return;
@@ -283,10 +292,19 @@ export default function SetupPayment() {
             }
             fullWidth
             disabled={!monthlyPlan || step !== 'idle'}
-            onPress={handleStart}
+            onPress={() => setGateVisible(true)}
           />
         )}
       </ScreenFooter>
+
+      {/* ★ Apple 1.3 GAP-4: designated parental gate immediately before the
+          link-out to Stripe Checkout. */}
+      <ParentalGateChallenge
+        visible={gateVisible}
+        onSuccess={handleGatePassed}
+        onCancel={() => setGateVisible(false)}
+        description="This next step takes a payment. Answer this to confirm a grown-up is here."
+      />
     </SafeAreaView>
   );
 }

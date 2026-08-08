@@ -45,9 +45,15 @@ afterAll(() => {
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const VPCVerification = require('../../app/(auth)/vpc-verification').default;
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { clearParentalGateProof, markParentalGatePassed } = require('../../src/utils/parentalGate');
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // Apple 1.3: the parental-gate proof guards the web branch too — the
+  // legitimate parent path arrives here through profile-select's gate.
+  clearParentalGateProof();
+  markParentalGatePassed();
 });
 
 describe('surface 5 — web checkout failure (was String(err) at :142)', () => {

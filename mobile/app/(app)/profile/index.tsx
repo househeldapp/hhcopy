@@ -15,7 +15,16 @@ import {
 import { useProfileStore, useGamificationStore, useToastStore } from '../../../src/stores';
 import * as auth from '../../../src/services/auth';
 import { PinLockoutError, formatLockoutMessage } from '../../../src/utils/pinLockout';
-import { Avatar, Button, Chip, EmojiIcon, Modal, PinInput, Text } from '../../../src/components/ui';
+import {
+  Avatar,
+  Button,
+  Chip,
+  EmojiIcon,
+  MasterPinGate,
+  Modal,
+  PinInput,
+  Text,
+} from '../../../src/components/ui';
 import { LevelProgress } from '../../../src/components/gamification/LevelProgress';
 import { StatsCard } from '../../../src/components/gamification/StatsCard';
 import { PointsBalanceBar } from '../../../src/components/rewards/PointsBalanceBar';
@@ -80,8 +89,17 @@ export default function ProfileTab() {
   const [newPinVal, setNewPinVal] = useState('');
   const [pinError, setPinError] = useState<string | undefined>(undefined);
   const [pinAttempt, setPinAttempt] = useState(0);
+  // ★ Apple 1.3 GAP-2: the legal links leave the app, and this tab is fully
+  // kid-reachable. Hold the destination until a parent passes the gate.
+  const [legalGateUrl, setLegalGateUrl] = useState<string | null>(null);
 
   const hasPin = activeProfile?.hasPinSet ?? false;
+
+  const handleLegalGateSuccess = useCallback(() => {
+    const url = legalGateUrl;
+    setLegalGateUrl(null);
+    if (url) void Linking.openURL(url);
+  }, [legalGateUrl]);
 
   const handleOpenChangePin = useCallback(() => {
     setPinStep(hasPin ? 'current' : 'new');
@@ -332,11 +350,14 @@ export default function ProfileTab() {
             <Ionicons name="chevron-forward" size={20} color={Colors.textTertiary} />
           </Pressable>
 
-          {/* Legal — Privacy Policy + Terms of Service (QA-9 #19). Open the
-              public policy pages in the browser. */}
+          {/* Legal — Privacy Policy + Terms of Service (QA-9 #19). These open
+              the public policy pages in an external browser, i.e. they are
+              link-outs under Apple Guideline 1.3, and this tab is reachable in
+              kid mode. Both now stage the URL behind the parental gate below
+              instead of calling Linking.openURL directly. */}
           <Pressable
             style={({ pressed }) => [styles.navCard, pressed && styles.navCardPressed]}
-            onPress={() => Linking.openURL(PRIVACY_URL)}
+            onPress={() => setLegalGateUrl(PRIVACY_URL)}
             accessibilityRole="link"
             accessibilityLabel="Privacy Policy"
           >
@@ -353,7 +374,7 @@ export default function ProfileTab() {
           </Pressable>
           <Pressable
             style={({ pressed }) => [styles.navCard, pressed && styles.navCardPressed]}
-            onPress={() => Linking.openURL(TERMS_URL)}
+            onPress={() => setLegalGateUrl(TERMS_URL)}
             accessibilityRole="link"
             accessibilityLabel="Terms of Service"
           >
@@ -370,6 +391,16 @@ export default function ProfileTab() {
           </Pressable>
         </View>
       </ScrollView>
+
+      {/* ★ Apple 1.3 GAP-2: designated parental gate in front of the two
+          link-outs above. */}
+      <MasterPinGate
+        visible={legalGateUrl !== null}
+        onSuccess={handleLegalGateSuccess}
+        onCancel={() => setLegalGateUrl(null)}
+        title="Parents only"
+        description="This opens a web page outside the app. Enter the household master PIN to continue."
+      />
 
       {/* Change PIN Modal */}
       <Modal

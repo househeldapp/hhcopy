@@ -69,9 +69,20 @@ beforeEach(() => {
   }) as never);
 });
 
+// APPLE_KIDS_1_3 §A GAP-4: the $1 CTA now raises a designated parental gate
+// before it links out. The question is randomised per presentation, so read it
+// off the screen and answer it rather than hard-coding a product.
+async function passParentalGate() {
+  const question = await screen.findByText(/^What is \d+ × \d+\?$/);
+  const [left, right] = String(question.props.children).match(/\d+/g)!.map(Number);
+  fireEvent.changeText(screen.getByPlaceholderText('Answer'), String(left * right));
+  fireEvent.press(screen.getByText('Continue'));
+}
+
 async function startCheckout() {
   render(<SetupPayment />);
   fireEvent.press(await screen.findByText('Pay $1 and start trial'));
+  await passParentalGate();
   await waitFor(() => expect(Linking.openURL).toHaveBeenCalled());
 }
 

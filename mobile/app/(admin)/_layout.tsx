@@ -186,6 +186,14 @@ export default function AdminLayout() {
                 <Text variant="h3" style={styles.headingSpacing}>
                   Enter Master PIN
                 </Text>
+                {/* ★ Apple 1.3 GAP-3: this gate already stood in front of every
+                    subscription and payment surface, but its copy framed it as
+                    settings authentication. Naming it as a parents-only gate is
+                    what makes the App Review note writable: purchase and
+                    link-out surfaces sit behind a designated parental gate. */}
+                <Text variant="bodySmall" color={Colors.textSecondary} style={styles.gateSubtitle}>
+                  Parents only — this area contains subscription and payment settings.
+                </Text>
                 <View style={styles.pinArea}>
                   <PinInput
                     key={errorCounter.current}
@@ -347,6 +355,9 @@ const styles = StyleSheet.create({
   },
   headingSpacing: {
     marginTop: Spacing.sm,
+  },
+  gateSubtitle: {
+    textAlign: 'center',
   },
   pinArea: {
     marginTop: Spacing.md,
