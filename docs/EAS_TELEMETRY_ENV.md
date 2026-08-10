@@ -18,39 +18,47 @@ the local `.env`.
 ## The variable/value matrix to set
 
 Set for the **@househeld/househeld** project (org project `dded0aa9`), one
-`eas env:create` per cell. Visibility `plain text` is correct — `EXPO_PUBLIC_*`
-values are client-visible by definition.
+`eas env:set` per cell (**not** `env:create` — that does not exist in eas-cli
+21.7.0). Visibility `plaintext` is correct — `EXPO_PUBLIC_*` values are
+client-visible by definition.
 
 | Variable                        | development                | preview   | production                                                        |
 | ------------------------------- | -------------------------- | --------- | ----------------------------------------------------------------- |
 | `EXPO_PUBLIC_ENV`               | `development`              | `preview` | `production`                                                      |
-| `EXPO_PUBLIC_SENTRY_DSN`        | _(omit — keep local-only)_ | prod DSN  | **deleted** — see [Kids-Category flip](#kids-category-flip) below |
-| `EXPO_PUBLIC_TELEMETRY_ENABLED` | `false`                    | `true`    | **`false`** — see [Kids-Category flip](#kids-category-flip) below |
+| `EXPO_PUBLIC_SENTRY_DSN`        | _(omit — keep local-only)_ | **deleted** | **deleted** — see [Kids-Category flip](#kids-category-flip) below |
+| `EXPO_PUBLIC_TELEMETRY_ENABLED` | `false`                    | **`false`** | **`false`** — see [Kids-Category flip](#kids-category-flip) below |
 
-> **The production column changed on 2026-08-10.** It previously read
-> `EXPO_PUBLIC_SENTRY_DSN` = prod DSN and `EXPO_PUBLIC_TELEMETRY_ENABLED` =
-> `true`. The Kids-Category determination has landed, so mobile telemetry is
-> **off in production**. The section at the bottom of this doc is authoritative
-> for production; the matrix above is retained for development/preview.
+> **★ Both the production and preview columns changed on 2026-08-10.** They
+> previously read `EXPO_PUBLIC_SENTRY_DSN` = prod DSN and
+> `EXPO_PUBLIC_TELEMETRY_ENABLED` = `true`. The Kids-Category determination has
+> landed and the flip has been executed on **both** environments, so mobile
+> telemetry is **off everywhere**. **[Kids-Category flip](#kids-category-flip) is
+> authoritative** — the matrix above is retained only for `EXPO_PUBLIC_ENV` and
+> for the history.
 
 Commands (run from `mobile/`, Node 20+, logged into the org account).
 
-> ★ **Do not run the two struck-through production lines** — they would
-> re-enable production telemetry and break the Kids-Category claim. Use
-> [Kids-Category flip](#kids-category-flip) for production instead.
+> ★ **Do not run the commented-out lines** — they would re-enable telemetry on
+> production or preview and break the Kids-Category claim. Use
+> [Kids-Category flip](#kids-category-flip) instead.
+>
+> ★ **`env:create` does not exist** in `eas-cli@21.7.0` — it is `env:set`. The
+> block below has been corrected; see the
+> [syntax notes](#the-values-and-the-commands-that-set-them).
 
 ```bash
-eas env:create --environment production --name EXPO_PUBLIC_ENV --value production --visibility plaintext
+eas env:set --environment production --name EXPO_PUBLIC_ENV --value production --visibility plaintext
 # SUPERSEDED 2026-08-10 — do NOT run these two:
-# eas env:create --environment production --name EXPO_PUBLIC_SENTRY_DSN --value '<prod DSN from mobile/.env>' --visibility plaintext
-# eas env:create --environment production --name EXPO_PUBLIC_TELEMETRY_ENABLED --value true --visibility plaintext
+# eas env:set --environment production --name EXPO_PUBLIC_SENTRY_DSN --value '<prod DSN from mobile/.env>' --visibility plaintext
+# eas env:set --environment production --name EXPO_PUBLIC_TELEMETRY_ENABLED --value true --visibility plaintext
 
-eas env:create --environment preview --name EXPO_PUBLIC_ENV --value preview --visibility plaintext
-eas env:create --environment preview --name EXPO_PUBLIC_SENTRY_DSN --value '<prod DSN>' --visibility plaintext
-eas env:create --environment preview --name EXPO_PUBLIC_TELEMETRY_ENABLED --value true --visibility plaintext
+eas env:set --environment preview --name EXPO_PUBLIC_ENV --value preview --visibility plaintext
+# SUPERSEDED 2026-08-10 (preview was flipped too) — do NOT run these two:
+# eas env:set --environment preview --name EXPO_PUBLIC_SENTRY_DSN --value '<prod DSN>' --visibility plaintext
+# eas env:set --environment preview --name EXPO_PUBLIC_TELEMETRY_ENABLED --value true --visibility plaintext
 
-eas env:create --environment development --name EXPO_PUBLIC_ENV --value development --visibility plaintext
-eas env:create --environment development --name EXPO_PUBLIC_TELEMETRY_ENABLED --value false --visibility plaintext
+eas env:set --environment development --name EXPO_PUBLIC_ENV --value development --visibility plaintext
+eas env:set --environment development --name EXPO_PUBLIC_TELEMETRY_ENABLED --value false --visibility plaintext
 ```
 
 Verify with `eas env:list --environment production`.
@@ -73,7 +81,7 @@ prod Sentry **OFF** unless the gate resolves to `true` at publish time.
 To keep prod crash telemetry uninterrupted, do ONE of these **before/with**
 that release:
 
-1. **Preferred:** run the `eas env:create` commands above, then publish with
+1. **Preferred:** run the `eas env:set` commands above, then publish with
    `--environment production`.
 2. ~~**Stopgap:** add `EXPO_PUBLIC_TELEMETRY_ENABLED=true` and
    `EXPO_PUBLIC_ENV=production` to the local `mobile/.env` used for
@@ -102,44 +110,109 @@ crash reporting.
 
 ## Kids-Category flip
 
-**Landed 2026-08-10.** App Store Guideline 1.3 bars a Kids Category app from
-sending PII or device information to third parties, so **mobile Sentry is off in
-production.** Recon: `docs/sweeps/SENTRY_KIDS_FLIP_RECON.md`.
+**Landed 2026-08-10 — and EXECUTED 2026-08-10 on both `production` and `preview`.**
+App Store Guideline 1.3 bars a Kids Category app from sending PII or device
+information to third parties, so **mobile Sentry is off.** Recon:
+`docs/sweeps/SENTRY_KIDS_FLIP_RECON.md`.
+
+| Environment   | `EXPO_PUBLIC_TELEMETRY_ENABLED` | `EXPO_PUBLIC_SENTRY_DSN` |
+| ------------- | ------------------------------- | ------------------------ |
+| `production`  | `"false"` ✅ set 2026-08-10      | **deleted** ✅ 2026-08-10 |
+| `preview`     | `"false"` ✅ set 2026-08-10      | **deleted** ✅ 2026-08-10 |
+| `development` | `"false"` — already was          | never set                |
+
+`development` **needed nothing** — it was already `false` and has no DSN. Nothing
+else was touched on any environment; every other variable (including
+`EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY`) kept its original `Updated at` timestamp,
+which is the cheapest proof a targeted change touched nothing else.
 
 **Backend Sentry (Heroku `SENTRY_DSN`) stays ON and is untouched** — that is
 first-party operator collection, not a third-party transmission by the app, and
 it catches most issues since the app is API-driven.
 
-### Production values (Leke's dashboard steps)
+### The values, and the commands that set them
 
-| Variable                        | production value                       |
-| ------------------------------- | -------------------------------------- |
-| `EXPO_PUBLIC_TELEMETRY_ENABLED` | **`false`** — the primary gate         |
+| Variable                        | production / preview value             |
+| ------------------------------- | ------------------------------------- |
+| `EXPO_PUBLIC_TELEMETRY_ENABLED` | **`false`** — the primary gate        |
 | `EXPO_PUBLIC_SENTRY_DSN`        | **deleted** (not set-to-empty; remove) |
-| `EXPO_PUBLIC_ENV`               | `production` — unchanged               |
+| `EXPO_PUBLIC_ENV`               | unchanged                             |
+
+Run from `mobile/`, Node 20+ (`export PATH="$HOME/.nvm/versions/node/v20.20.2/bin:$PATH"`),
+logged into the org account. Confirm the target first with `eas project:info` —
+it must report `@househeld/househeld` / `dded0aa9-…`, not `ben-147`.
 
 ```bash
-eas env:update --environment production --name EXPO_PUBLIC_TELEMETRY_ENABLED --value false
-eas env:delete  --environment production --name EXPO_PUBLIC_SENTRY_DSN
-eas env:list    --environment production   # verify
+# Production
+eas env:set --name EXPO_PUBLIC_TELEMETRY_ENABLED --value false \
+  --visibility plaintext --environment production --non-interactive
+eas env:delete --variable-name EXPO_PUBLIC_SENTRY_DSN \
+  --variable-environment production --non-interactive
+
+# Preview — flipped too, 2026-08-10
+eas env:set --name EXPO_PUBLIC_TELEMETRY_ENABLED --value false \
+  --visibility plaintext --environment preview --non-interactive
+eas env:delete --variable-name EXPO_PUBLIC_SENTRY_DSN \
+  --variable-environment preview --non-interactive
+
+eas env:list production --format long   # verify (there is no --json flag)
 ```
 
-Either one alone is sufficient — the gate in `mobile/src/services/telemetry.ts`
+**★ eas-cli syntax notes** (verified against `eas-cli/21.7.0`, 2026-08-10 — the
+CLI changes between versions, so re-check `eas env --help` rather than trusting
+this block blindly):
+
+1. **There is no `env:create` and no `env:update`** — both are **`env:set`**
+   (create-or-update). Earlier revisions of this doc used those forms; they error.
+2. **`env:delete` takes `--variable-name` / `--variable-environment`**, not
+   `--name` / `--environment`. `env:set` takes `--name` / `--value` /
+   `--visibility` / `--environment`. The flag-only form above avoids the
+   positional-argument ambiguity entirely.
+3. **Visibility displays as `PUBLIC` / `SENSITIVE` / `SECRET`, but the flag value
+   is `plaintext` / `sensitive` / `secret`.** PUBLIC == plaintext. Pass
+   `--visibility` explicitly on a `set` so an update doesn't silently change the
+   variable's visibility class.
+4. **★ Never pass `--include-sensitive` to `env:list`** — it prints real secret
+   values (Stripe keys, DSNs) to your terminal and into any transcript or log.
+   To audit safely, list with `--format long` and read only names, visibility and
+   timestamps; reveal a value only for a specific variable you know is not secret.
+
+Either change alone is sufficient — the gate in `mobile/src/services/telemetry.ts`
 is **fail-closed** and requires `EXPO_PUBLIC_TELEMETRY_ENABLED === 'true'` (the
-exact string) **AND** a real, non-placeholder DSN. Do both: deleting the DSN also
-keeps the DSN string out of the JS bundle, which is what makes the bundle-grep
-verification below possible.
+exact string) **AND** a real, non-placeholder DSN. Both were done: deleting the
+DSN also keeps the DSN string out of the JS bundle, which is what makes the
+bundle-grep verification below possible.
 
-**Preview:** decide deliberately. Leaving preview hot is fine for internal QA,
-but it means an accidental preview→TestFlight path would ship telemetry on. Flip
-preview to `false` too once a submission build is the active concern.
+### ★ Restore path — the DSN now survives in exactly one place
 
-**Takes effect in the next binary.** `EXPO_PUBLIC_*` are inlined at build *and*
-publish time, so an `eas update --environment production` would also disable
-telemetry on already-installed binaries — but do **not** publish one for this:
-`main` carries deliberately un-OTA'd releases (#607 branded splash, #611/#612
-Kids 1.3 gates, #613/#614 forgot-master-PIN toast), and any OTA from `main`
-would publish that JS too.
+`env:delete` is **one-shot**; EAS keeps no copy. After the flip the DSN survives
+only in the **gitignored `mobile/.env`**, under two keys:
+`EXPO_PUBLIC_SENTRY_DSN` and a bare `SENTRY_DSN`.
+
+**★ If that file is lost — new machine, disk wipe, accidental delete — the value
+must be re-read from the Sentry dashboard. There is no other copy.** It is not in
+git (gitignored by design), not in EAS any more, and not in this doc. Before
+reinstalling or migrating machines, make sure you can still reach the Sentry
+project that owns it (Bryson's, post-DSN-unification — see
+`docs/sweeps/SENTRY_MOBILE_DSN_UNIFICATION_RECON.md`).
+
+### ★ The flip reaches only the NEXT BINARY
+
+`EXPO_PUBLIC_*` are inlined at build **and** publish time, so changing the EAS
+environment affects **future builds and future OTA publishes only**.
+
+**The installed production binary and every already-published OTA still have
+telemetry ON.** They carry the values that were inlined when they were built or
+published. Nothing about this flip reaches a device retroactively.
+
+**So the Guideline 1.3 claim holds for the submission build, not retroactively.**
+State it that way if it is ever asked.
+
+An `eas update --environment production` *would* also disable telemetry on
+already-installed binaries — but do **not** publish one for this: `main` carries
+four deliberately un-OTA'd releases (#607 branded splash, #611/#612 Kids 1.3
+gates, #613/#614 forgot-master-PIN toast, #616/#617 the Sentry plugin removal),
+and any OTA from `main` would publish that held JS too.
 
 ### The local-`.env` landmine
 
@@ -164,8 +237,11 @@ Two rules, both non-negotiable:
 2. **Always** publish with `--environment production`, so EAS-resolved values —
    not local ones — are what get inlined.
 
-Consider also removing `EXPO_PUBLIC_SENTRY_DSN` from the local `mobile/.env`, so
-that even rule 1 being broken leaves nothing to send to.
+★ **Do not "harden" this by deleting the DSN from `mobile/.env`.** That would once
+have been belt-and-braces, but since the EAS delete that file is the **only
+surviving copy** — see [Restore path](#-restore-path--the-dsn-now-survives-in-exactly-one-place).
+Rule 1 (never add the gate var) is what keeps a stray publish safe; the DSN alone
+cannot enable telemetry, because the gate needs both.
 
 ### Verifying the flip on the built binary
 
