@@ -37,9 +37,14 @@
 
   <div class="border border-gray-200 rounded-md p-6">
     <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">Mailing address</h2>
+    {% comment %}
+      Registered entity + address as executed in the legal documents — note
+      "House Held LLC" (two words) is the legal name, distinct from the
+      "HouseHeld" product name used everywhere else.
+    {% endcomment %}
     <p class="text-gray-700">
-      {{ company_name }}<br />
-      [COMPANY_ADDRESS]
+      {{ company_legal_name }}<br />
+      {{ company_address }}
     </p>
   </div>
 </div>

@@ -55,6 +55,24 @@ INSTALLED_APPS = [
 SUPPORT_EMAIL = env("SUPPORT_EMAIL", default="support@househeld.app")
 PRIVACY_EMAIL = env("PRIVACY_EMAIL", default="privacy@househeld.app")
 COMPANY_NAME = env("COMPANY_NAME", default="HouseHeld LLC")
+# Registered-entity identity, for postal/legal blocks only. Deliberately
+# distinct from COMPANY_NAME (the marketing/email display name, "HouseHeld
+# LLC"): the finalized legal documents are executed as "House Held LLC", two
+# words. Do not conflate them — COMPANY_NAME also renders in transactional
+# email (apps/notifications/email.py).
+COMPANY_LEGAL_NAME = env("COMPANY_LEGAL_NAME", default="House Held LLC")
+COMPANY_ADDRESS = env("COMPANY_ADDRESS", default="206 Trolley Car Way, Morrisville, NC 27560, United States")
+
+# Canonical legal documents. These are authored and hosted in iubenda — one
+# document, one source of truth. /privacy/ and /terms/ are 302 redirects to
+# them (apps/landing/views.py), NOT local copies: a hand-maintained template
+# is a third place the processor list can drift, and it already had (it named
+# DigitalOcean Spaces long after prod moved to Bucketeer/S3).
+#
+# TEMPORARY (302) on purpose — a 301 is cached hard by browsers and by Apple's
+# tooling, which would strand us if these ever need to come back in-house.
+LEGAL_PRIVACY_URL = env("LEGAL_PRIVACY_URL", default="https://www.iubenda.com/privacy-policy/67211706")
+LEGAL_TERMS_URL = env("LEGAL_TERMS_URL", default="https://www.iubenda.com/terms-and-conditions/67211706")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@househeld.app")
 # Password-reset token validity. The reset email copy promises "valid for 24
 # hours" — pin the token TTL to match (Django's default is 3 days).

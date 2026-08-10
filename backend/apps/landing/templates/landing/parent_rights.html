@@ -56,7 +56,18 @@
 <p><strong>In the app:</strong> Settings &rarr; Child Profiles &rarr; select the child &rarr; Consent History.</p>
 
 <div class="mt-10 border-l-3 border-primary pl-5 py-4" style="border-left-width:3px;">
-  <p class="font-semibold text-gray-900 mb-1" style="margin-top:0;">We respond within [RESPONSE_WINDOW_DAYS] days.</p>
+  {% comment %}
+    Wording taken verbatim from the finalized privacy policy rather than
+    asserting a day count: the policy commits to "without undue delay... within
+    the timeframe required by applicable law" and states no fixed number
+    anywhere, so a number here would be an invented SLA the policy cannot back.
+    NB the pre-existing "within 30 days" under "Delete your child's data" above
+    is likewise unsourced — left as found (changing a published commitment is
+    counsel's call, not a placeholder fix).
+  {% endcomment %}
+  <p class="font-semibold text-gray-900 mb-1" style="margin-top:0;">
+    We respond without undue delay, and in all cases within the timeframe required by applicable law.
+  </p>
   <p class="text-sm text-gray-700" style="margin-bottom:0;">
     If you have contacted us and have not received a response, escalate to <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a>. Under COPPA you also have the right to contact the FTC directly at <a href="https://reportfraud.ftc.gov/">reportfraud.ftc.gov</a>.
   </p>
