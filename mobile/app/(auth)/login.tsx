@@ -7,11 +7,12 @@ import {
   ScrollView,
   Platform,
   Pressable,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 
-import { Colors, Spacing } from '../../src/constants';
+import { Colors, Spacing, PASSWORD_RESET_URL } from '../../src/constants';
 import { Button, Text, TextInput } from '../../src/components/ui';
 import { useAuthStore, useProfileStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
@@ -110,6 +111,25 @@ export default function Login() {
             error={passwordError}
           />
 
+          {/* The only route back in for a parent who has forgotten their
+              password: everything else in the app sits behind this screen.
+              Opens the browser reset flow served by our own backend — no
+              parental gate, because this screen is pre-auth and no profile
+              session (child or otherwise) exists yet. Contrast the Privacy /
+              Terms links on the Profile tab, which ARE gated because that tab
+              is reachable from inside a kid's session. */}
+          <View style={styles.forgotRow}>
+            <Pressable
+              onPress={() => Linking.openURL(PASSWORD_RESET_URL)}
+              hitSlop={8}
+              accessibilityRole="link"
+            >
+              <Text variant="bodySmall" color={Colors.primary}>
+                Forgot password?
+              </Text>
+            </Pressable>
+          </View>
+
           {apiError ? (
             <Text variant="bodySmall" color={Colors.error} style={styles.apiError}>
               {apiError}
@@ -178,6 +198,11 @@ const styles = StyleSheet.create({
   },
   inputGap: {
     height: Spacing.sm,
+  },
+  forgotRow: {
+    width: '100%',
+    alignItems: 'flex-end',
+    marginTop: Spacing.xs,
   },
   buttonWrapper: {
     width: '100%',

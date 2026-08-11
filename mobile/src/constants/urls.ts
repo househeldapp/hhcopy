@@ -11,3 +11,16 @@
 // 200 (slash-less 301s through Django APPEND_SLASH).
 export const PRIVACY_URL = 'https://www.househeld.app/privacy/';
 export const TERMS_URL = 'https://www.househeld.app/terms/';
+
+/**
+ * Account password reset — Django's web reset flow, served by our own backend
+ * (`config/urls.py`), not a third party. The login screen is the only caller:
+ * a parent who can't sign in has no in-app surface left, so the link out to
+ * the browser is the whole recovery path.
+ *
+ * NOT the master-PIN recovery flow — that one is native and lives in
+ * `profile-select` ("Forgot Master PIN?"). Different secret, different flow.
+ *
+ * Same www + trailing-slash rule as above.
+ */
+export const PASSWORD_RESET_URL = 'https://www.househeld.app/accounts/password_reset/';

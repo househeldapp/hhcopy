@@ -3,29 +3,46 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.contrib.auth import views as auth_views
 from django.http import JsonResponse
 from django.urls import include, path, reverse_lazy
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+
+from apps.users.password_reset_views import (
+    BrandedPasswordResetCompleteView,
+    BrandedPasswordResetConfirmView,
+    BrandedPasswordResetDoneView,
+    BrandedPasswordResetView,
+)
 
 
 def health_check(request):  # noqa: ARG001
     return JsonResponse({"status": "ok"})
 
 
-# Sprint D: Django's built-in password reset views (web-based reset flow).
-# The mobile app links to /accounts/password_reset/ in its login screen for
-# forgot-password. Email body + subject come from templates/emails/.
-# The link in the email points to /accounts/reset/<uidb64>/<token>/ which
-# renders a Django form for the new password (this is web-only — not deep
-# linked into the app; users finish the flow in the browser and log back
-# in with the new password). Templates use Django's defaults for the
-# in-browser pages; only the EMAIL is custom-branded (matches the rest of
-# Sprint D's transactional emails).
+# Account password reset — the web-based flow (Sprint D), now surfaced.
+#
+# The mobile login screen's "Forgot password?" link opens
+# /accounts/password_reset/ in the browser (mobile/src/constants/urls.ts →
+# PASSWORD_RESET_URL). It is the ONLY route back in for a parent who has
+# forgotten their password, which also makes it a COPPA-rights path: without
+# it a locked-out parent cannot export or delete their child's data, or cancel
+# a subscription they're still being billed for.
+#
+# Flow: request form → "check your email" → the emailed link lands on
+# /accounts/reset/<uidb64>/<token>/ → new-password form → done. Web-only, not
+# deep-linked back into the app; the parent finishes in the browser and signs
+# in again with the new password.
+#
+# Views come from apps.users.password_reset_views rather than auth_views
+# directly — they add landing-site branding, scoped throttling on both input
+# steps, and refresh-token revocation on success. See that module.
+#
+# ★ Distinct from MASTER PIN recovery (RecoverMasterPinView /
+# ConfirmMasterPinRecoveryView, native, in-app). Different secret.
 password_reset_urls = [
     path(
         "accounts/password_reset/",
-        auth_views.PasswordResetView.as_view(
+        BrandedPasswordResetView.as_view(
             email_template_name="emails/password_reset.txt",
             html_email_template_name="emails/password_reset.html",
             subject_template_name="emails/password_reset_subject.txt",
@@ -39,19 +56,19 @@ password_reset_urls = [
     ),
     path(
         "accounts/password_reset/done/",
-        auth_views.PasswordResetDoneView.as_view(),
+        BrandedPasswordResetDoneView.as_view(),
         name="password_reset_done",
     ),
     path(
         "accounts/reset/<uidb64>/<token>/",
-        auth_views.PasswordResetConfirmView.as_view(
+        BrandedPasswordResetConfirmView.as_view(
             success_url=reverse_lazy("password_reset_complete"),
         ),
         name="password_reset_confirm",
     ),
     path(
         "accounts/reset/done/",
-        auth_views.PasswordResetCompleteView.as_view(),
+        BrandedPasswordResetCompleteView.as_view(),
         name="password_reset_complete",
     ),
 ]

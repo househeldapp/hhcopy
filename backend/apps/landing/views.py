@@ -5,16 +5,13 @@ from typing import Any
 from django.conf import settings
 from django.views.generic import RedirectView, TemplateView
 
+from .context import landing_context
+
 
 class BaseLandingView(TemplateView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["support_email"] = getattr(settings, "SUPPORT_EMAIL", "support@househeld.app")
-        ctx["privacy_email"] = getattr(settings, "PRIVACY_EMAIL", "privacy@househeld.app")
-        ctx["company_name"] = getattr(settings, "COMPANY_NAME", "HouseHeld LLC")
-        ctx["company_legal_name"] = getattr(settings, "COMPANY_LEGAL_NAME", "House Held LLC")
-        ctx["company_address"] = getattr(settings, "COMPANY_ADDRESS", "")
-        ctx["privacy_policy_version"] = getattr(settings, "PRIVACY_POLICY_VERSION", "1.0.0")
+        ctx.update(landing_context())
         return ctx
 
 

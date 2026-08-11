@@ -8,7 +8,7 @@ export { REWARD_ICON_CATEGORIES } from './rewardIcons';
 export type { IconCategory } from './choreIcons';
 export { rewardTemplates } from './rewardTemplates';
 export type { RewardTemplate } from './rewardTemplates';
-export { PRIVACY_URL, TERMS_URL } from './urls';
+export { PRIVACY_URL, TERMS_URL, PASSWORD_RESET_URL } from './urls';
 export { ADMIN_RECOVERY_PARAM, ADMIN_RECOVERY_ON, ADMIN_MASTER_PIN_RECOVERY_HREF } from './routes';
 export { TIMEZONE_OPTIONS, timezoneLabel } from './timezones';
 export type { TimezoneOption } from './timezones';
