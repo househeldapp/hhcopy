@@ -21,6 +21,23 @@
   </div>
 
   <div class="border border-gray-200 rounded-md p-6">
+    <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">Can't sign in</h2>
+    <p class="text-gray-600 mb-3">
+      Forgotten your account password? Reset it yourself — no need to email us.
+    </p>
+    <a href="{% url 'password_reset' %}" class="text-primary font-medium">Reset your password</a>
+    {% comment %}
+      Called out explicitly because the master PIN and the account password are
+      routinely confused, and the recovery paths are completely separate: the
+      PIN is recovered natively in the app, the password only here.
+    {% endcomment %}
+    <p class="text-sm text-gray-500 mt-3">
+      Forgotten your <strong>master PIN</strong> instead? Reset that in the app — tap a profile, then
+      <em>Forgot PIN?</em> → <em>Forgot Master PIN?</em>.
+    </p>
+  </div>
+
+  <div class="border border-gray-200 rounded-md p-6">
     <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">Privacy and data requests</h2>
     <p class="text-gray-600 mb-3">Data access, deletion, COPPA and consent concerns.</p>
     <a href="mailto:{{ privacy_email }}" class="text-primary font-medium">{{ privacy_email }}</a>

@@ -188,6 +188,17 @@ REST_FRAMEWORK = {
         "auth_check_email": "30/min",
         "master_pin_recovery": "3/hour",
         "master_pin_confirm": "10/hour",
+        # Account password reset (the Django web flow at /accounts/…). Rates
+        # deliberately mirror the master-PIN recovery pair above so the two
+        # recovery paths can't be played off against each other, and so there
+        # is one number to reason about. Applied by
+        # `apps.users.password_reset_views` — these are plain Django views, so
+        # DRF's automatic throttling does not reach them on its own.
+        # Request step: the email-bomb / enumeration vector, so the tighter
+        # cap. Confirm step: token guessing, but the token is a signed
+        # uidb64+HMAC pair rather than 6 digits, so the looser cap is fine.
+        "password_reset": "3/hour",
+        "password_reset_confirm": "10/hour",
         "demo_reset": "1/hour",
         # QA-7 PR-C: anonymous reward-image upload during setup. AllowAny +
         # session-UUID, so throttle per-IP to bound the abuse surface.
