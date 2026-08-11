@@ -46,7 +46,7 @@ export default function SetupComplete() {
   const [phase, setPhase] = useState<Phase>('working');
   const cancelledRef = useRef(false);
 
-  // Bryson #3: route through the SAME gate login/vpc-complete use (mirrors
+  // Bryson #3: route through the SAME gate login uses (mirrors
   // login.tsx). commitSetup already re-hydrated profileStore from /auth/me/,
   // so the gate sees the committed profiles: committed household → the gate
   // returns /profile-select (activeProfile gets set there; the pinless new

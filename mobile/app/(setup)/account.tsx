@@ -237,6 +237,20 @@ export default function SetupAccount() {
               label="I have read and agree to the third-party disclosure notice."
               description="Covers the limited data-sharing practices in the 2025 COPPA amendment."
             />
+            {/* The notice this checkbox attests to previously had no link — the
+                parent was ticking "I have read" against a screen they had no
+                way to open. It is a plain push, not a gate: reading the
+                disclosure must never be harder than agreeing to it. */}
+            <Pressable
+              onPress={() => router.push('/(auth)/direct-notice' as Href)}
+              hitSlop={8}
+              accessibilityRole="link"
+              style={styles.noticeLink}
+            >
+              <Text variant="bodySmall" weight="medium" color={Colors.primary}>
+                Read the third-party disclosure notice →
+              </Text>
+            </Pressable>
           </View>
 
           {error ? (
@@ -287,6 +301,10 @@ const styles = StyleSheet.create({
   consentHeading: {
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+  },
+  noticeLink: {
+    marginTop: Spacing.xs,
+    marginLeft: Spacing.lg,
   },
   cta: {
     paddingHorizontal: Spacing.md,

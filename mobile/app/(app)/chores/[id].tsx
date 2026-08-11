@@ -595,10 +595,15 @@ export default function ChoreDetailScreen() {
         )}
       </SafeAreaView>
 
+      {/* scrollable={false}: the body is already a ScrollView. Nesting one
+          inside the Modal's would make both compete for the same gesture.
+          NOTE: the reject modal below is NOT exempt — its body is plain
+          content, so it takes the new scrolling behaviour. */}
       <Modal
         visible={completionModalVisible}
         onClose={() => setCompletionModalVisible(false)}
         title={`Complete: ${instance.choreName}`}
+        scrollable={false}
       >
         <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator={false}>
           {hasChecklist && (

@@ -43,20 +43,26 @@ describe('direct notice — third-party processor accuracy (§B4)', () => {
     expect(screen.queryAllByText(/DigitalOcean/)).toEqual([]);
   });
 
-  it('the consent checkbox lists the same processors as the section above it', () => {
+  it('no longer carries a second, hand-maintained processor list', () => {
     render(<DirectNotice />);
-    // The checkbox enumerates processors the parent is consenting to — it must
-    // not drift from the list it refers to.
-    expect(
-      screen.getByText(/processed by Bucketeer \(AWS\), Expo, Sentry, and Stripe/)
-    ).toBeTruthy();
+    // The consent checkbox used to re-enumerate the processors in prose, which
+    // is exactly how the two lists drifted apart. The checkbox went with the
+    // $0.50 VPC flow (the attestation is captured on /(setup)/account and
+    // audited at signup-lite), leaving the Section as the single list.
+    expect(screen.queryByText(/processed by Bucketeer/)).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
-  it('still discloses the other three processors', () => {
+  it('still discloses the other processors', () => {
     render(<DirectNotice />);
     expect(screen.getByText(/^Expo Push —/)).toBeTruthy();
     expect(screen.getByText(/^Sentry —/)).toBeTruthy();
     expect(screen.getByText(/^Stripe —/)).toBeTruthy();
+    // Added with the content audit; the full seven-processor set is pinned in
+    // DirectNoticeDisclosure.test.tsx.
+    expect(screen.getByText(/^Heroku \(Salesforce\) —/)).toBeTruthy();
+    expect(screen.getByText(/^Vercel —/)).toBeTruthy();
+    expect(screen.getByText(/^Resend —/)).toBeTruthy();
   });
 });
 

@@ -90,6 +90,14 @@ PROFILES = [
         "total_xp": 820,
         "current_level": 3,
         "points_balance": 150,
+        # Jack was the only member spec missing these, which left him at the
+        # model default `none`. Combined with a then-under-13 DOB that made him
+        # the single profile in all of prod that ever satisfied the old
+        # needsVPC gate — he aged out of it on 2025-11-28 rather than being
+        # fixed. The gate is gone now, but a seed child must not be the thing
+        # that decides whether a consent branch is reachable.
+        "coppa_consent_given": True,
+        "coppa_verification_method": "stripe_charge",
     },
     {
         "name": "Lily",

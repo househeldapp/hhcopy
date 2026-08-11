@@ -1,7 +1,7 @@
 /**
- * APPLE_KIDS_1_3 §A — the exploit chain, re-walked.
+ * APPLE_KIDS_1_3 §A (GAP-1) — the exploit chain, now closed by REMOVAL.
  *
- * The recon traced this, call by call, in the shipped code:
+ * The original chain, traced call-by-call in the shipped code:
  *
  *   kid signed into their own profile
  *     → taps their avatar → /profile-select
@@ -10,21 +10,26 @@
  *     → two ungated link-outs + a checkbox the child ticks themselves
  *     → /(auth)/vpc-verification → presentPaymentSheet()
  *
- * Three taps from kid mode to a live Stripe card / Apple Pay sheet. These
- * tests walk that chain and assert each link is now closed, and — just as
- * importantly — that the legitimate parent path still completes.
+ * Three taps from kid mode to a live Stripe card / Apple Pay sheet.
  *
- * GAP-1 is covered here at both layers: the gate on the entry point, and the
- * route-level proof guard that stops a direct push to vpc-verification from
- * reopening it.
+ * That was first fixed with a MasterPinGate in front of the entry point. This
+ * suite used to test that gate. The $0.50 VPC flow has since been retired
+ * outright, which closes the chain more strongly than any gate could: there is
+ * no consent tile, no branch, no verification screen, and no client call.
+ *
+ * Retargeted rather than deleted — the risk now is regression by
+ * reintroduction, so every link in the old chain gets an assertion that it
+ * stays absent. Where a gate assertion still means something (proof lifetime),
+ * it is kept.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { render, screen, fireEvent } from '@testing-library/react-native';
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, back: jest.fn(), replace: mockReplace }),
-  useLocalSearchParams: () => ({ profile_id: 'kid-1', name: 'Emma' }),
+  useLocalSearchParams: () => ({}),
+  Href: {},
 }));
 jest.mock('expo-linear-gradient', () => {
   const { View } = jest.requireActual('react-native');
@@ -41,24 +46,9 @@ jest.mock('../../src/services/auth', () => ({
   verifyMasterPin: jest.fn(),
 }));
 
-const mockInitiateVPC = jest.fn();
-const mockInitPaymentSheet = jest.fn();
-const mockPresentPaymentSheet = jest.fn();
-jest.mock('../../src/services/compliance', () => ({
-  initiateVPC: (...args: unknown[]) => mockInitiateVPC(...args),
-  initiateVPCCheckout: jest.fn(),
-  confirmVPC: jest.fn(),
-}));
-jest.mock('../../src/services/stripeHook', () => ({
-  useStripeVpc: () => ({
-    initPaymentSheet: mockInitPaymentSheet,
-    presentPaymentSheet: mockPresentPaymentSheet,
-  }),
-}));
-
 import ProfileSelect from '../../app/profile-select';
-import VPCVerification from '../../app/(auth)/vpc-verification';
-import * as auth from '../../src/services/auth';
+import DirectNotice from '../../app/(auth)/direct-notice';
+import * as complianceService from '../../src/services/compliance';
 import {
   useAuthStore,
   useProfileStore,
@@ -70,10 +60,8 @@ import {
 import { clearParentalGateProof, hasParentalGateProof } from '../../src/utils/parentalGate';
 import type { Profile } from '../../src/types';
 
-const mockedVerifyMasterPin = auth.verifyMasterPin as jest.Mock;
-
-// Under-13 DOB, no COPPA verification → needsVPC() is true, which is the
-// tile state the exploit chain started from.
+// The exact profile shape the old needsVPC() returned true for: under 13, no
+// COPPA verification. It must now be an entirely ordinary tile.
 const UNDER_13_DOB = '2018-01-01';
 
 const mkKid = (over: Partial<Profile> = {}): Profile =>
@@ -97,22 +85,9 @@ const mkKid = (over: Partial<Profile> = {}): Profile =>
     ...over,
   }) as Profile;
 
-const typePin = (digits: string) => {
-  for (const d of digits) fireEvent.press(screen.getByText(d));
-};
-
 beforeEach(() => {
   jest.clearAllMocks();
   clearParentalGateProof();
-  mockedVerifyMasterPin.mockResolvedValue({ valid: true });
-  mockInitiateVPC.mockResolvedValue({
-    payment_intent_id: 'pi_live_1',
-    client_secret: 'cs_test_1',
-    amount_cents: 50,
-    currency: 'usd',
-  });
-  mockInitPaymentSheet.mockResolvedValue({});
-  mockPresentPaymentSheet.mockResolvedValue({});
   useAuthStore.setState({ isAuthenticated: false });
   useProfileStore.setState({
     profiles: [mkKid()],
@@ -125,109 +100,87 @@ beforeEach(() => {
   useAllowanceStore.setState({ loadFromApi: jest.fn() });
 });
 
-describe('GAP-1 link 1 — the needsVPC tile no longer walks straight to the notice', () => {
-  it('tapping an unverified under-13 tile raises the parental gate instead of routing', () => {
+describe('GAP-1 link 1 — the consent tile state no longer exists', () => {
+  it('an unverified under-13 tile renders no consent affordance', () => {
     render(<ProfileSelect />);
-    fireEvent.press(screen.getByText('Emma'));
 
-    // The chain's first link: this used to be a router.push with no check.
-    expect(mockPush).not.toHaveBeenCalled();
-    expect(screen.getByText('Parents only')).toBeTruthy();
+    expect(screen.getByText('Emma')).toBeTruthy();
+    expect(screen.queryByText('Tap to verify')).toBeNull();
+    expect(screen.queryByLabelText('Needs parental consent verification')).toBeNull();
   });
 
-  it('the gate is named as a parental gate, not generic settings auth', () => {
+  it('tapping that tile never routes toward the notice or a verification screen', () => {
     render(<ProfileSelect />);
+
     fireEvent.press(screen.getByText('Emma'));
 
-    expect(
-      screen.getByText(
-        'Verifying parental consent involves a payment card. Enter the household master PIN to continue.'
-      )
-    ).toBeTruthy();
+    const routed = [...mockPush.mock.calls, ...mockReplace.mock.calls].flat().join(' ');
+    expect(routed).not.toContain('direct-notice');
+    expect(routed).not.toContain('vpc-verification');
   });
 
-  it('cancelling the gate routes nowhere and mints no proof', () => {
+  it('no "Parents only" consent gate is rendered at all', () => {
     render(<ProfileSelect />);
-    fireEvent.press(screen.getByText('Emma'));
-    fireEvent.press(screen.getByText('Cancel'));
-
-    expect(mockPush).not.toHaveBeenCalled();
-    expect(hasParentalGateProof()).toBe(false);
-  });
-
-  it('a WRONG master PIN routes nowhere and mints no proof', async () => {
-    mockedVerifyMasterPin.mockResolvedValue({ valid: false });
-    render(<ProfileSelect />);
-    fireEvent.press(screen.getByText('Emma'));
-    typePin('1234');
-
-    await waitFor(() => expect(screen.getByText('Incorrect PIN')).toBeTruthy());
-    expect(mockPush).not.toHaveBeenCalled();
-    expect(hasParentalGateProof()).toBe(false);
+    expect(screen.queryByText('Parents only')).toBeNull();
   });
 });
 
-describe('GAP-1 — the legitimate parent path still completes', () => {
-  it('a correct master PIN routes to the notice with the child in tow, and mints the proof', async () => {
-    render(<ProfileSelect />);
-    fireEvent.press(screen.getByText('Emma'));
-    typePin('1234');
+describe('GAP-1 link 2 — the notice is read-only', () => {
+  it('collects nothing: no checkboxes and no continue-to-payment button', () => {
+    render(<DirectNotice />);
 
-    await waitFor(() =>
-      expect(mockPush).toHaveBeenCalledWith(
-        '/(auth)/direct-notice?child_ids=kid-1&child_names=Emma'
-      )
-    );
-    expect(hasParentalGateProof()).toBe(true);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByText('Continue to verification')).toBeNull();
+  });
+
+  it('shows no charge copy — there is no per-child charge to describe', () => {
+    render(<DirectNotice />);
+    expect(screen.queryByText(/\$0\.50/)).toBeNull();
+  });
+
+  it('still renders the disclosure itself — removal must not gut the notice', () => {
+    render(<DirectNotice />);
+
+    expect(screen.getByText('Parent Notice Required')).toBeTruthy();
+    expect(screen.getByText('What we collect')).toBeTruthy();
+    expect(screen.getByText('How we use it')).toBeTruthy();
+    expect(screen.getByText('Third parties that process this data')).toBeTruthy();
+    expect(screen.getByText('Your rights as parent')).toBeTruthy();
+    expect(screen.getByText('Read the full Privacy Policy →')).toBeTruthy();
+    expect(screen.getByText('Read the full Terms of Service →')).toBeTruthy();
+  });
+
+  it('carries no child PII — it is shown before any child profile exists', () => {
+    render(<DirectNotice />);
+    expect(screen.queryByText(/Emma/)).toBeNull();
   });
 });
 
-describe('GAP-1 belt-and-braces — vpc-verification does not trust its caller', () => {
-  it('WITHOUT a gate proof it refuses to initiate: no API call, no PaymentSheet, no price shown', async () => {
-    render(<VPCVerification />);
-
-    await waitFor(() => expect(screen.getByText('Parents Only')).toBeTruthy());
-    // The three things a child must not reach.
-    expect(mockInitiateVPC).not.toHaveBeenCalled();
-    expect(mockInitPaymentSheet).not.toHaveBeenCalled();
-    expect(mockPresentPaymentSheet).not.toHaveBeenCalled();
-    // Not even the charge is advertised on the blocked wall.
-    expect(screen.queryByText('Verify with $0.50 refunded charge')).toBeNull();
-    expect(screen.queryByText('$0.50 refunded instantly')).toBeNull();
+describe('GAP-1 link 3 — the payment surface and its client calls are gone', () => {
+  it('the vpc-verification route module no longer exists', () => {
+    expect(() => require('../../app/(auth)/vpc-verification')).toThrow();
   });
 
-  it('the blocked wall offers no retry — only a route back to the gated entry point', async () => {
-    render(<VPCVerification />);
-
-    await waitFor(() => expect(screen.getByText('Back to profiles')).toBeTruthy());
-    expect(screen.queryByText('Try again')).toBeNull();
+  it('the vpc-complete route module no longer exists', () => {
+    expect(() => require('../../app/(auth)/vpc-complete')).toThrow();
   });
 
-  it('WITH a gate proof it prepares normally (parent path unbroken)', async () => {
-    render(<ProfileSelect />);
-    fireEvent.press(screen.getByText('Emma'));
-    typePin('1234');
-    await waitFor(() => expect(hasParentalGateProof()).toBe(true));
+  it('the compliance client exposes no VPC calls', () => {
+    expect(complianceService).not.toHaveProperty('initiateVPC');
+    expect(complianceService).not.toHaveProperty('initiateVPCCheckout');
+    expect(complianceService).not.toHaveProperty('confirmVPC');
+  });
 
-    render(<VPCVerification />);
-
-    await waitFor(() => expect(mockInitiateVPC).toHaveBeenCalledWith('kid-1'));
-    await waitFor(() => expect(screen.getByText('Verify with $0.50 refunded charge')).toBeTruthy());
+  it('parent data rights survive on the same client — this was a removal, not a rewrite', () => {
+    expect(complianceService).toHaveProperty('withdrawConsent');
+    expect(complianceService).toHaveProperty('deleteAccount');
+    expect(complianceService).toHaveProperty('deleteProfileData');
   });
 });
 
-describe('proof lifetime — it must not outlive the parent', () => {
-  it('entering ANY profile clears it, so a kid session never inherits a standing proof', async () => {
-    // Verified kid → no VPC branch, straight into the profile.
-    useProfileStore.setState({
-      profiles: [mkKid({ id: 'kid-2', name: 'Sam', coppaVerificationMethod: 'stripe_charge' })],
-      setActiveProfile: jest.fn(),
-    });
+describe('proof lifetime — still cleared when a profile session begins', () => {
+  it('no proof is standing on a fresh profile-select render', () => {
     render(<ProfileSelect />);
-
-    fireEvent.press(screen.getByText('Sam'));
-
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(app)'));
     expect(hasParentalGateProof()).toBe(false);
   });
 });

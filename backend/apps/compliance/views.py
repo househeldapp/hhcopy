@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from django.conf import settings
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.permissions import IsAuthenticated
@@ -16,18 +15,12 @@ from .serializers import (
     ConsentAuditEntrySerializer,
     DataDeletionRequestSerializer,
     DataExportRequestSerializer,
-    VPCCheckoutSerializer,
-    VPCConfirmSerializer,
-    VPCInitiateSerializer,
 )
 from .services import (
     VPCError,
-    confirm_stripe_vpc,
     delete_account_data,
     delete_profile_data,
     export_profile_data,
-    initiate_stripe_checkout_vpc,
-    initiate_stripe_vpc,
     log_audit,
 )
 
@@ -46,97 +39,6 @@ def _ua(request: Request) -> str:
 
 def _profile_in_household(request, profile_id) -> Profile:
     return get_object_or_404(Profile, pk=profile_id, household__owner=request.user)
-
-
-# ---------------------------------------------------------------------------
-# VPC endpoints
-# ---------------------------------------------------------------------------
-
-
-class VPCInitiateView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request: Request) -> Response:
-        serializer = VPCInitiateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        profile = _profile_in_household(request, serializer.validated_data["profile_id"])
-        try:
-            result = initiate_stripe_vpc(
-                actor=request.user,
-                subject_profile=profile,
-                ip=_ip(request),
-                user_agent=_ua(request),
-            )
-        except VPCError as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(
-            {
-                "payment_intent_id": result["payment_intent_id"],
-                "client_secret": result["client_secret"],
-                "publishable_key": settings.STRIPE_PUBLISHABLE_KEY,
-                "amount_cents": settings.COPPA_VPC_CHARGE_CENTS,
-                "currency": "usd",
-            }
-        )
-
-
-class VPCCheckoutView(APIView):
-    """Create a Stripe Checkout session for VPC (used by mobile web).
-
-    On success_url, the browser is redirected back into the app; the
-    `payment_intent.succeeded` webhook handles server-side confirmation.
-    """
-
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request: Request) -> Response:
-        serializer = VPCCheckoutSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        profile = _profile_in_household(request, serializer.validated_data["profile_id"])
-
-        base = (settings.PAYMENT_WEBSITE_URL or "").rstrip("/")
-        default_success = (
-            f"{base}/profile-select?vpc=success" if base else "https://househeld.app/profile-select?vpc=success"
-        )
-        default_cancel = (
-            f"{base}/profile-select?vpc=cancel" if base else "https://househeld.app/profile-select?vpc=cancel"
-        )
-
-        try:
-            result = initiate_stripe_checkout_vpc(
-                actor=request.user,
-                subject_profile=profile,
-                success_url=serializer.validated_data.get("success_url") or default_success,
-                cancel_url=serializer.validated_data.get("cancel_url") or default_cancel,
-                ip=_ip(request),
-                user_agent=_ua(request),
-            )
-        except VPCError as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(result)
-
-
-class VPCConfirmView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request: Request) -> Response:
-        serializer = VPCConfirmSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        profile = _profile_in_household(request, serializer.validated_data["profile_id"])
-        try:
-            updated = confirm_stripe_vpc(
-                actor=request.user,
-                subject_profile=profile,
-                payment_intent_id=serializer.validated_data["payment_intent_id"],
-                consent_third_party_disclosure=serializer.validated_data.get("consent_third_party_disclosure", False),
-                ip=_ip(request),
-                user_agent=_ua(request),
-            )
-        except VPCError as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        from apps.users.serializers import ProfileSerializer
-
-        return Response(ProfileSerializer(updated).data)
 
 
 # NOTE (PAYMENTS_SWEEP #6): the duplicate Stripe webhook endpoint that lived

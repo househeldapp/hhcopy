@@ -44,7 +44,14 @@ export const RewardSuggestionPicker: React.FC<RewardSuggestionPickerProps> = ({ 
         <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
       </Pressable>
 
-      <Modal visible={visible} onClose={() => setVisible(false)} title="Choose a Reward">
+      {/* scrollable={false}: the body is already a ScrollView. Nesting one
+          inside the Modal's would make both compete for the same gesture. */}
+      <Modal
+        visible={visible}
+        onClose={() => setVisible(false)}
+        title="Choose a Reward"
+        scrollable={false}
+      >
         <ScrollView
           style={styles.modalScroll}
           showsVerticalScrollIndicator={false}

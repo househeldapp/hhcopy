@@ -39,21 +39,13 @@ import { shouldShowNotificationPrompt } from '../src/services/push';
 import type { Profile } from '../src/types';
 import { sortProfilesParentsFirst } from '../src/utils/sortProfiles';
 import { PinLockoutError, formatLockoutMessage } from '../src/utils/pinLockout';
-import { clearParentalGateProof, markParentalGatePassed } from '../src/utils/parentalGate';
+import { clearParentalGateProof } from '../src/utils/parentalGate';
 import { usePressScale } from '../src/hooks/usePressScale';
 
 const CARD_GAP = Spacing.sm;
 
 // --- Profile Card with spring animation ---
-function ProfileCard({
-  profile,
-  onPress,
-  needsConsent = false,
-}: {
-  profile: Profile;
-  onPress: () => void;
-  needsConsent?: boolean;
-}) {
+function ProfileCard({ profile, onPress }: { profile: Profile; onPress: () => void }) {
   const {
     scale: scaleAnim,
     onPressIn: handlePressIn,
@@ -111,16 +103,6 @@ function ProfileCard({
               <Ionicons name="lock-closed" size={12} color={Colors.primary} />
             </View>
           )}
-          {/* Warning indicator — under-13 child not yet COPPA-verified */}
-          {needsConsent && (
-            <View
-              style={styles.warningIcon}
-              accessibilityLabel="Needs parental consent verification"
-              accessibilityRole="image"
-            >
-              <Ionicons name="warning" size={12} color={Colors.warning} />
-            </View>
-          )}
         </View>
 
         {/* Name */}
@@ -140,13 +122,6 @@ function ProfileCard({
             {roleLabel}
           </Text>
         </View>
-
-        {/* Verification hint — only when consent is still missing */}
-        {needsConsent && (
-          <Text variant="caption" color={Colors.whiteLow} style={styles.tapToVerifyText}>
-            Tap to verify
-          </Text>
-        )}
       </Animated.View>
     </Pressable>
   );
@@ -209,8 +184,6 @@ export default function ProfileSelect() {
   const [addUserGateVisible, setAddUserGateVisible] = useState(false);
   // Apple 1.3 GAP-1: the pending under-13 profile whose consent flow is
   // waiting on the parental gate.
-  const [vpcGateVisible, setVpcGateVisible] = useState(false);
-  const [vpcGateProfile, setVpcGateProfile] = useState<Profile | null>(null);
   const [signOutVisible, setSignOutVisible] = useState(false);
   const pinErrorCounter = useRef(0);
 
@@ -240,7 +213,7 @@ export default function ProfileSelect() {
   const enterProfile = useCallback(
     (profile: Profile) => {
       // A profile session is starting — possibly a kid's. Any parental-gate
-      // proof standing from an earlier VPC verification must not survive into
+      // proof standing from an earlier parental gate must not survive into
       // it (Apple 1.3).
       clearParentalGateProof();
       useProfileStore.getState().setActiveProfile(profile);
@@ -260,34 +233,12 @@ export default function ProfileSelect() {
     [router]
   );
 
-  const needsVPC = useCallback((profile: Profile) => {
-    if (profile.role === 'admin') return false;
-    if (!profile.dateOfBirth) return false;
-    const dob = new Date(profile.dateOfBirth);
-    if (Number.isNaN(dob.getTime())) return false;
-    const now = new Date();
-    let age = now.getFullYear() - dob.getFullYear();
-    const monthDiff = now.getMonth() - dob.getMonth();
-    if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < dob.getDate())) age--;
-    const under13 = age < 13;
-    const verified = profile.coppaVerificationMethod && profile.coppaVerificationMethod !== 'none';
-    return under13 && !verified;
-  }, []);
-
   const handleProfilePress = useCallback(
     (profile: Profile) => {
-      // ★ Apple 1.3 GAP-1: this branch used to push straight to
-      // /(auth)/direct-notice, which walks to a live Stripe PaymentSheet — so a
-      // child tapping their own "needs consent" tile reached a card/Apple Pay
-      // sheet in three taps, stopped only by a checkbox they could tick
-      // themselves. It now sits behind the same MasterPinGate that already
-      // fronts Add Profile below, and the gate is what mints the session proof
-      // vpc-verification checks before it will prepare a PaymentSheet.
-      if (needsVPC(profile)) {
-        setVpcGateProfile(profile);
-        setVpcGateVisible(true);
-        return;
-      }
+      // The per-child COPPA consent branch that used to sit here is gone with
+      // the $0.50 VPC flow. Consent is a household fact set once by the $1
+      // signup charge and inherited by every child, so no profile can be in a
+      // "needs verification" state at this screen any more.
       // Bryson #7: a personal PIN is mandatory for every parent. Absence of
       // a PIN on an admin IS the "hasn't created it yet" signal (no flag
       // needed — there is no opted-out state once the PIN is mandatory), so
@@ -544,25 +495,6 @@ export default function ProfileSelect() {
     navigateToApp();
   }, [selectedProfile, navigateToApp]);
 
-  const handleVpcGateSuccess = useCallback(() => {
-    const profile = vpcGateProfile;
-    setVpcGateVisible(false);
-    setVpcGateProfile(null);
-    if (!profile) return;
-    // Proof is minted ONLY here — after a master PIN actually verified.
-    markParentalGatePassed();
-    const query = new URLSearchParams({
-      child_ids: profile.id,
-      child_names: profile.name,
-    }).toString();
-    router.push(`/(auth)/direct-notice?${query}` as Href);
-  }, [vpcGateProfile, router]);
-
-  const handleVpcGateCancel = useCallback(() => {
-    setVpcGateVisible(false);
-    setVpcGateProfile(null);
-  }, []);
-
   const handleAddUser = useCallback(() => {
     setAddUserGateVisible(true);
   }, []);
@@ -658,11 +590,7 @@ export default function ProfileSelect() {
                     </View>
                   ) : (
                     <View key={item.id} style={styles.gridCell}>
-                      <ProfileCard
-                        profile={item}
-                        onPress={() => handleProfilePress(item)}
-                        needsConsent={needsVPC(item)}
-                      />
+                      <ProfileCard profile={item} onPress={() => handleProfilePress(item)} />
                     </View>
                   )
                 )}
@@ -680,16 +608,6 @@ export default function ProfileSelect() {
         onSuccess={handleAddUserGateSuccess}
         onCancel={handleAddUserGateCancel}
         title="Enter master PIN to add a profile"
-      />
-
-      {/* ★ Apple 1.3 GAP-1: designated parental gate in front of the COPPA
-          consent flow, which ends in a live Stripe PaymentSheet. */}
-      <MasterPinGate
-        visible={vpcGateVisible}
-        onSuccess={handleVpcGateSuccess}
-        onCancel={handleVpcGateCancel}
-        title="Parents only"
-        description="Verifying parental consent involves a payment card. Enter the household master PIN to continue."
       />
 
       {/* Sign-out confirm */}
@@ -972,22 +890,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  warningIcon: {
-    position: 'absolute',
-    top: -2,
-    left: -4,
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.circle,
-    width: 20,
-    height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tapToVerifyText: {
-    marginTop: 2,
-    textAlign: 'center',
-  },
-
   // Card text
   roleTag: {
     backgroundColor: Colors.glassOverlay,
