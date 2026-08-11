@@ -10,19 +10,16 @@ from .views import (
     ProfileDataExportView,
     ProfileDeletionView,
     ThirdPartyDisclosureConsentView,
-    VPCCheckoutView,
-    VPCConfirmView,
-    VPCInitiateView,
 )
 
 router = DefaultRouter()
 router.register(r"audit-log", ConsentAuditEntryViewSet, basename="consent-audit")
 
 urlpatterns = [
-    # VPC
-    path("vpc/initiate/", VPCInitiateView.as_view(), name="vpc-initiate"),
-    path("vpc/checkout/", VPCCheckoutView.as_view(), name="vpc-checkout"),
-    path("vpc/confirm/", VPCConfirmView.as_view(), name="vpc-confirm"),
+    # The per-child $0.50 VPC routes (vpc/initiate, vpc/checkout, vpc/confirm)
+    # were retired here. VPC is the $1 charge on the signup Checkout session,
+    # stamped by the invoice.paid webhook; these routes were unreachable from
+    # the app but would still have charged a real card if called directly.
     # The Stripe webhook formerly here moved to /api/subscriptions/webhook/
     # (PAYMENTS_SWEEP #6 — one endpoint, one signing secret).
     # Parent data rights

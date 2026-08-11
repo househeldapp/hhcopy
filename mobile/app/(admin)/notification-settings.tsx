@@ -213,7 +213,14 @@ export default function NotificationSettings() {
       </ScrollView>
 
       {/* Timezone picker modal */}
-      <Modal visible={tzModalVisible} onClose={() => setTzModalVisible(false)} title="Time zone">
+      {/* scrollable={false}: the body is already a ScrollView. Nesting one
+          inside the Modal's would make both compete for the same gesture. */}
+      <Modal
+        visible={tzModalVisible}
+        onClose={() => setTzModalVisible(false)}
+        title="Time zone"
+        scrollable={false}
+      >
         <ScrollView style={styles.tzList} showsVerticalScrollIndicator={false}>
           {tzOptions.map(option => {
             const selected = option.value === household?.timezone;

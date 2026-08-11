@@ -6,9 +6,10 @@
  * sequence. The one case history cannot cover is a deep link / cold start
  * where the target screen is the first thing mounted: `canGoBack()` is false
  * and a bare `back()` would dead-end. This helper generalizes the pattern
- * (auth)/vpc-verification and (admin)/rewards/delivery-history established:
- * pop real history when it exists, land on an explicit fallback when it
- * doesn't. ScreenHero uses it as its default onBack.
+ * (admin)/rewards/delivery-history established: pop real history when it
+ * exists, land on an explicit fallback when it doesn't. ScreenHero uses it as
+ * its default onBack. (The pattern's other original site,
+ * (auth)/vpc-verification, was removed with the $0.50 VPC flow.)
  */
 import type { Href, Router } from 'expo-router';
 

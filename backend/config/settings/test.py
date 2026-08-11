@@ -21,7 +21,3 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {}
 
 # Disable Sentry in tests
 SENTRY_DSN = ""
-
-# Dev-bypass tests exercise the sentinel path explicitly; the fail-closed
-# tests override this back to False (PAYMENTS_SWEEP #8).
-COPPA_VPC_DEV_BYPASS = True

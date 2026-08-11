@@ -81,8 +81,11 @@ PASSWORD_RESET_TIMEOUT = 86400  # 24 hours, in seconds
 # Compliance-related config
 PRIVACY_POLICY_VERSION = env("PRIVACY_POLICY_VERSION", default="1.0.0")
 DATA_EXPORT_EXPIRY_HOURS = env.int("DATA_EXPORT_EXPIRY_HOURS", default=48)
-# Dollar amount (in cents) charged to verify parental consent. Stripe minimum is $0.50.
-COPPA_VPC_CHARGE_CENTS = env.int("COPPA_VPC_CHARGE_CENTS", default=50)
+# COPPA_VPC_CHARGE_CENTS lived here. The per-child $0.50 charge it sized was
+# retired; VPC is now the $1 first-week line item on the signup Checkout
+# session, and that amount is owned by Stripe (STRIPE_PRICE_ID_TRIAL_FEE), not
+# by a repo constant. Neither this nor COPPA_VPC_DEV_BYPASS was ever set as a
+# Heroku config var, so removing them changes no deployed value.
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -222,15 +225,6 @@ ANON_SESSION_MAX_DATA_BYTES = env.int("ANON_SESSION_MAX_DATA_BYTES", default=256
 # alone to gate destructive operations. prod.py hard-overrides this to False.
 DEMO_RESET_ALLOWED = env.bool("DEMO_RESET_ALLOWED", default=False)
 DEMO_RESET_SECRET = env("DEMO_RESET_SECRET", default="")
-
-# VPC dev bypass (PAYMENTS_SWEEP #8). When True AND no real Stripe key is
-# configured, the COPPA VPC flow returns a pi_dev_* sentinel instead of a
-# real PaymentIntent so local dev works offline. Same convention as
-# DEMO_RESET_ALLOWED: explicit env flag, never DEBUG (pytest-django forces
-# DEBUG=False, and a consent-critical gate must not hinge on it anyway).
-# prod.py hard-overrides this to False: in production a missing/invalid
-# Stripe key FAILS CLOSED rather than stamping $0 consent.
-COPPA_VPC_DEV_BYPASS = env.bool("COPPA_VPC_DEV_BYPASS", default=False)
 
 # JWT Settings
 SIMPLE_JWT = {

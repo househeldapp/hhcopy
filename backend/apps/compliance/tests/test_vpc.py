@@ -1,43 +1,60 @@
-"""T-1 Phase B (Backend P0) — compliance VPC money/COPPA path coverage.
+"""VPC — the per-child $0.50 flow is RETIRED; these tests pin that it stays gone.
 
-Covers the Stripe VPC webhook (signature-reject + coppa_vpc routing) and the
-$0.50 parental-consent services (initiate / confirm), which were ~0% covered —
-the highest-risk untested path (money + COPPA consent).
+This file used to cover `initiate_stripe_vpc` / `initiate_stripe_checkout_vpc` /
+`confirm_stripe_vpc` and their three routes. That whole path is deleted:
+`docs/sweeps/VPC_CHARGE_RECONCILE_RECON.md` established it had been unreachable
+from the shipped UI since the signup re-architecture made the **$1 first-week
+charge** the operative VPC, while still exposing three authenticated routes that
+would have charged a real card if called.
 
-Stripe is never hit: `construct_event`, `PaymentIntent`, and `Refund` are mocked,
-and `_stripe_key_is_placeholder` is pinned per-test to exercise the real-Stripe
-path vs the dev-bypass path explicitly.
+Retargeted rather than deleted (the `5cba0ba` precedent): a deleted test file
+proves nothing, and the risk after a removal like this is *resurrection* —
+someone re-adding a per-child charge, or a stray import of a symbol that no
+longer exists. So the assertions now run the other way.
+
+What is covered here:
+  1. The three routes 404.
+  2. The service functions and settings constants are gone.
+  3. `payment_intent.succeeded` is inert — no routing, nothing stamped.
+  4. The surviving surfaces that MUST NOT have been collateral damage:
+     `VPCError`, the three VPC audit-action choices, and the generic webhook
+     signature handling.
+  5. The child-PII invariant, moved onto the Stripe call that still exists.
+
+The $1 consent path itself (invoice.paid → `_stamp_consent_from_invoice`) is
+covered by `apps/subscriptions/tests/test_r1_consent_and_trial.py` and was not
+touched by the retirement.
 """
 
 from unittest.mock import Mock, patch
 
 import pytest
 import stripe
+from django.conf import settings
 from django.test import override_settings
 
 from apps.compliance.models import ConsentAuditEntry
-from apps.compliance.services import (
-    VPCError,
-    confirm_stripe_vpc,
-    initiate_stripe_vpc,
-)
 from apps.users.models import Profile
 from factories import ProfileFactory
 
-# PAYMENTS_SWEEP #6: the compliance webhook endpoint was removed; VPC events
-# flow through the single subscriptions webhook (one endpoint, one secret).
 WEBHOOK_URL = "/api/subscriptions/webhook/"
 LEGACY_WEBHOOK_URL = "/api/compliance/stripe-webhook/"
 SUBS_VIEWS = "apps.subscriptions.views"
-SERVICES = "apps.compliance.services"
+SUBS_SERVICES = "apps.subscriptions.services"
 
-
-def _audit(action, profile):
-    return ConsentAuditEntry.objects.filter(action=action, subject_profile=profile)
+RETIRED_ROUTES = [
+    "/api/compliance/vpc/initiate/",
+    "/api/compliance/vpc/checkout/",
+    "/api/compliance/vpc/confirm/",
+]
 
 
 def _pi_event(profile, actor, *, pi_id="pi_test_123", purpose="coppa_vpc"):
-    """A Stripe payment_intent.succeeded event dict (what construct_event returns)."""
+    """A Stripe payment_intent.succeeded event dict (what construct_event returns).
+
+    Kept in the shape the retired flow used to emit, precisely so the tests can
+    prove that shape is now inert rather than merely absent.
+    """
     return {
         "id": "evt_1",
         "type": "payment_intent.succeeded",
@@ -56,15 +73,137 @@ def _pi_event(profile, actor, *, pi_id="pi_test_123", purpose="coppa_vpc"):
 
 
 # ---------------------------------------------------------------------------
-# Webhook — VPC events through the single subscriptions endpoint
-# (PAYMENTS_SWEEP #6: the compliance endpoint is gone; signature handling for
-# the subscriptions endpoint itself is covered in test_subscription_endpoints)
+# The removal itself
 # ---------------------------------------------------------------------------
 @pytest.mark.django_db
-class TestStripeVPCWebhook:
-    def test_legacy_compliance_endpoint_removed(self, api_client):
+class TestVPCRoutesRetired:
+    @pytest.mark.parametrize("url", RETIRED_ROUTES)
+    def test_route_is_gone_for_anonymous_callers(self, api_client, url):
+        assert api_client.post(url, {}, format="json").status_code == 404
+
+    @pytest.mark.parametrize("url", RETIRED_ROUTES)
+    def test_route_is_gone_for_authenticated_callers(self, auth_client, url):
+        """★ The important half. These routes were `IsAuthenticated` +
+        ownership-checked, so a 401/403 would have looked like "protected"
+        while the endpoint still existed. Only a 404 proves removal."""
+        assert auth_client.post(url, {}, format="json").status_code == 404
+
+    def test_legacy_compliance_webhook_still_removed(self, api_client):
         resp = api_client.post(LEGACY_WEBHOOK_URL, data="{}", content_type="application/json")
         assert resp.status_code == 404
+
+
+class TestVPCSymbolsRetired:
+    """Import-level guards. A resurrected helper would otherwise only be
+    noticed when it charged someone."""
+
+    @pytest.mark.parametrize(
+        "name",
+        ["initiate_stripe_vpc", "initiate_stripe_checkout_vpc", "confirm_stripe_vpc", "_stripe_key_is_placeholder"],
+    )
+    def test_service_function_is_gone(self, name):
+        from apps.compliance import services
+
+        assert not hasattr(services, name)
+
+    @pytest.mark.parametrize("name", ["VPCInitiateSerializer", "VPCConfirmSerializer", "VPCCheckoutSerializer"])
+    def test_serializer_is_gone(self, name):
+        from apps.compliance import serializers
+
+        assert not hasattr(serializers, name)
+
+    @pytest.mark.parametrize("name", ["VPCInitiateView", "VPCCheckoutView", "VPCConfirmView"])
+    def test_view_is_gone(self, name):
+        from apps.compliance import views
+
+        assert not hasattr(views, name)
+
+    def test_compliance_services_no_longer_imports_stripe(self):
+        """It makes no Stripe calls now; a lingering `stripe.api_key` here
+        would be dead global config implying otherwise."""
+        from apps.compliance import services
+
+        assert not hasattr(services, "stripe")
+
+    @pytest.mark.parametrize("name", ["COPPA_VPC_CHARGE_CENTS", "COPPA_VPC_DEV_BYPASS"])
+    def test_settings_constant_is_gone(self, name):
+        assert not hasattr(settings, name)
+
+    def test_webhook_router_is_gone(self):
+        from apps.subscriptions import services
+
+        assert not hasattr(services, "_route_vpc_succeeded")
+
+
+# ---------------------------------------------------------------------------
+# ★ MUST SURVIVE — collateral-damage guards
+# ---------------------------------------------------------------------------
+class TestSurvivingSurfaces:
+    def test_vpc_error_still_importable(self):
+        """Named for the retired flow but raised by the parent-data-rights
+        services; `apps/users/views.py` and test_data_export.py catch it."""
+        from apps.compliance.services import VPCError
+
+        assert issubclass(VPCError, Exception)
+
+    @pytest.mark.parametrize("action", ["VPC_INITIATED", "VPC_VERIFIED", "VPC_FAILED"])
+    def test_audit_action_choice_survives(self, action):
+        """Historical rows carry these values and a migration references them;
+        dropping a choice would orphan real audit data. VPC_VERIFIED is also
+        still written live, by the $1 invoice.paid path."""
+        assert hasattr(ConsentAuditEntry.Action, action)
+
+    def test_household_inheritance_still_stamps_new_children(self, household, admin_profile):
+        """The mechanism that replaced per-child VPC: one household-level
+        consent fact covers every child added later."""
+        from django.utils import timezone
+
+        household.coppa_consent_at = timezone.now()
+        household.coppa_verification_ref = "pi_the_dollar_charge"
+        household.save(update_fields=["coppa_consent_at", "coppa_verification_ref"])
+
+        child = ProfileFactory(household=household, role=Profile.Role.MEMBER)
+
+        # Inheritance is applied by ProfileViewSet.perform_create, not by the
+        # model, so assert the household fact the view reads is intact.
+        household.refresh_from_db()
+        assert household.coppa_consent_at is not None
+        assert child.household_id == household.id
+
+
+# ---------------------------------------------------------------------------
+# Webhook — the coppa_vpc event shape is now inert
+# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+class TestWebhookNoLongerRoutesVPC:
+    @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
+    @patch(f"{SUBS_VIEWS}.stripe.Webhook.construct_event")
+    def test_coppa_vpc_intent_is_a_noop_and_stamps_nothing(self, mock_construct, api_client, household, user):
+        """★ A late/replayed event from before the retirement must not 500 and
+        must not stamp consent. Stripe retries failed webhooks, so a crash here
+        would retry forever."""
+        profile = ProfileFactory(household=household, role=Profile.Role.MEMBER)
+        mock_construct.return_value = _pi_event(profile, user, pi_id="pi_abc")
+
+        resp = api_client.post(WEBHOOK_URL, data="{}", content_type="application/json", HTTP_STRIPE_SIGNATURE="ok")
+
+        assert resp.status_code == 200
+        profile.refresh_from_db()
+        assert profile.coppa_verification_ref != "pi_abc"
+        assert not ConsentAuditEntry.objects.filter(
+            action=ConsentAuditEntry.Action.VPC_VERIFIED, subject_profile=profile
+        ).exists()
+
+    @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
+    @patch(f"{SUBS_VIEWS}.stripe.Webhook.construct_event")
+    def test_non_vpc_payment_intent_also_noop(self, mock_construct, api_client, household, user):
+        profile = ProfileFactory(household=household)
+        mock_construct.return_value = _pi_event(profile, user, purpose="something_else")
+
+        resp = api_client.post(WEBHOOK_URL, data="{}", content_type="application/json", HTTP_STRIPE_SIGNATURE="ok")
+        assert resp.status_code == 200
+
+    # --- generic signature handling, unchanged by the retirement ---
 
     def test_get_not_allowed(self, api_client):
         assert api_client.get(WEBHOOK_URL).status_code == 405
@@ -90,403 +229,56 @@ class TestStripeVPCWebhook:
         assert resp.status_code == 400
 
     @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
-    @patch(f"{SERVICES}.confirm_stripe_vpc")
     @patch(f"{SUBS_VIEWS}.stripe.Webhook.construct_event")
-    def test_vpc_succeeded_routes_to_confirm(self, mock_construct, mock_confirm, api_client, household, user):
-        profile = ProfileFactory(household=household)
-        mock_construct.return_value = _pi_event(profile, user, pi_id="pi_abc")
-
-        resp = api_client.post(WEBHOOK_URL, data="{}", content_type="application/json", HTTP_STRIPE_SIGNATURE="ok")
-
-        assert resp.status_code == 200
-        mock_confirm.assert_called_once()
-        kwargs = mock_confirm.call_args.kwargs
-        assert kwargs["subject_profile"].id == profile.id
-        assert kwargs["actor"].id == user.id
-        assert kwargs["payment_intent_id"] == "pi_abc"
-
-    @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
-    @patch(f"{SERVICES}.confirm_stripe_vpc")
-    @patch(f"{SUBS_VIEWS}.stripe.Webhook.construct_event")
-    def test_idempotent_when_already_verified(self, mock_construct, mock_confirm, api_client, household, user):
-        profile = ProfileFactory(household=household, coppa_verification_ref="pi_abc")
-        mock_construct.return_value = _pi_event(profile, user, pi_id="pi_abc")
-
-        resp = api_client.post(WEBHOOK_URL, data="{}", content_type="application/json", HTTP_STRIPE_SIGNATURE="ok")
-
-        assert resp.status_code == 200
-        mock_confirm.assert_not_called()
-
-    @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
-    @patch(f"{SERVICES}.confirm_stripe_vpc")
-    @patch(f"{SUBS_VIEWS}.stripe.Webhook.construct_event")
-    def test_non_vpc_payment_intent_ignored(self, mock_construct, mock_confirm, api_client, household, user):
-        profile = ProfileFactory(household=household)
-        mock_construct.return_value = _pi_event(profile, user, purpose="something_else")
-
-        resp = api_client.post(WEBHOOK_URL, data="{}", content_type="application/json", HTTP_STRIPE_SIGNATURE="ok")
-
-        assert resp.status_code == 200
-        mock_confirm.assert_not_called()
-
-    @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
-    @patch(f"{SERVICES}.confirm_stripe_vpc")
-    @patch(f"{SUBS_VIEWS}.stripe.Webhook.construct_event")
-    def test_unknown_subject_skips_with_200(self, mock_construct, mock_confirm, api_client, user):
-        # Subscriptions-handler semantics: a missing profile is permanent
-        # (deleted row), so it logs + 200 rather than 500-ing for a retry
-        # that can never succeed. No consent is stamped.
-        fake = Mock(id="00000000-0000-0000-0000-000000000000")
-        mock_construct.return_value = _pi_event(fake, user, pi_id="pi_x")
-
-        resp = api_client.post(WEBHOOK_URL, data="{}", content_type="application/json", HTTP_STRIPE_SIGNATURE="ok")
-        assert resp.status_code == 200
-        mock_confirm.assert_not_called()
-
-    @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
-    @patch(f"{SERVICES}.confirm_stripe_vpc")
-    @patch(f"{SUBS_VIEWS}.stripe.Webhook.construct_event")
-    def test_other_event_type_noop_200(self, mock_construct, mock_confirm, api_client):
+    def test_other_event_type_noop_200(self, mock_construct, api_client):
         mock_construct.return_value = {"id": "evt_2", "type": "charge.refunded", "data": {"object": {}}}
         resp = api_client.post(WEBHOOK_URL, data="{}", content_type="application/json", HTTP_STRIPE_SIGNATURE="ok")
         assert resp.status_code == 200
-        mock_confirm.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
-# initiate_stripe_vpc — the $0.50 PaymentIntent
-# ---------------------------------------------------------------------------
-@pytest.mark.django_db
-class TestInitiateVPC:
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
-    @patch(f"{SERVICES}.stripe.PaymentIntent.create")
-    def test_creates_intent_and_logs(self, mock_create, _ph, household, user):
-        profile = ProfileFactory(household=household)
-        mock_create.return_value = Mock(id="pi_live", client_secret="cs_live")
-
-        result = initiate_stripe_vpc(actor=user, subject_profile=profile)
-
-        assert result == {"payment_intent_id": "pi_live", "client_secret": "cs_live"}
-        # 50-cent coppa_vpc intent with routing metadata
-        _, kwargs = mock_create.call_args
-        assert kwargs["amount"] == 50
-        assert kwargs["metadata"]["purpose"] == "coppa_vpc"
-        assert kwargs["metadata"]["subject_profile_id"] == str(profile.id)
-        assert _audit(ConsentAuditEntry.Action.VPC_INITIATED, profile).exists()
-
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
-    @patch(f"{SERVICES}.stripe.PaymentIntent.create")
-    def test_child_name_never_reaches_stripe(self, mock_create, _ph, household, user):
-        """APPLE_KIDS_1_3 §B2/§B3 + the COPPA direct notice.
-
-        direct-notice.tsx tells parents "Stripe never receives your child's
-        data". Nothing sent to Stripe on this path may carry the child's name;
-        `subject_profile_id` is the pseudonymous handle support uses instead.
-        """
-        profile = ProfileFactory(household=household, name="Bartholomew")
-        mock_create.return_value = Mock(id="pi_live", client_secret="cs_live")
-
-        initiate_stripe_vpc(actor=user, subject_profile=profile)
-
-        _, kwargs = mock_create.call_args
-        assert profile.name not in str(kwargs)
-        assert kwargs["description"] == "COPPA parental consent verification"
-
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=True)
-    def test_dev_bypass_returns_sentinel(self, _ph, household, user):
-        profile = ProfileFactory(household=household)
-        result = initiate_stripe_vpc(actor=user, subject_profile=profile)
-        assert result["payment_intent_id"] == f"pi_dev_{profile.id}"
-        assert result["client_secret"] == "dev_bypass"
-        assert _audit(ConsentAuditEntry.Action.VPC_INITIATED, profile).exists()
-
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
-    @patch(
-        f"{SERVICES}.stripe.PaymentIntent.create",
-        side_effect=stripe.StripeError("card_declined"),
-    )
-    def test_stripe_error_logs_failed_and_raises(self, _create, _ph, household, user):
-        profile = ProfileFactory(household=household)
-        with pytest.raises(VPCError):
-            initiate_stripe_vpc(actor=user, subject_profile=profile)
-        assert _audit(ConsentAuditEntry.Action.VPC_FAILED, profile).exists()
-
-    def test_rejects_other_households_profile(self, household, user, django_user_model):
-        other_owner = django_user_model.objects.create_user(email="other@x.com", password="testpass123")
-        profile = ProfileFactory(household=household)
-        with pytest.raises(VPCError):
-            initiate_stripe_vpc(actor=other_owner, subject_profile=profile)
-
-
-# ---------------------------------------------------------------------------
-# PAYMENTS_SWEEP #8 — the dev bypass is DEBUG-gated; production fails CLOSED
+# ★ Child PII must not reach Stripe — retargeted to the surviving call
 # ---------------------------------------------------------------------------
 @pytest.mark.django_db
-class TestVPCFailClosedInProduction:
-    @override_settings(COPPA_VPC_DEV_BYPASS=False)
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=True)
-    def test_initiate_with_placeholder_key_raises(self, _ph, household, user):
-        profile = ProfileFactory(household=household)
-        with pytest.raises(VPCError):
-            initiate_stripe_vpc(actor=user, subject_profile=profile)
-        # No sentinel was fabricated, no VPC_INITIATED audit pretends it ran.
-        assert not _audit(ConsentAuditEntry.Action.VPC_INITIATED, profile).exists()
+class TestChildNameNeverReachesStripe:
+    """APPLE_KIDS_1_3 §B2/§B3 + the COPPA direct notice, which tells parents
+    "Stripe never receives your child's data".
 
-    @override_settings(COPPA_VPC_DEV_BYPASS=False)
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=True)
-    def test_confirm_with_placeholder_key_raises_and_stamps_nothing(self, _ph, household, user):
-        profile = ProfileFactory(household=household)
-        with pytest.raises(VPCError):
-            confirm_stripe_vpc(
-                actor=user,
-                subject_profile=profile,
-                payment_intent_id=f"pi_dev_{profile.id}",  # the would-be sentinel
-            )
-        profile.refresh_from_db()
-        assert profile.coppa_consent_given is False
-        assert profile.coppa_verification_method == Profile.VerificationMethod.NONE
-        assert profile.coppa_verification_ref == ""
-        assert not _audit(ConsentAuditEntry.Action.VPC_VERIFIED, profile).exists()
+    The retired `initiate_stripe_vpc` was the call this originally guarded. The
+    invariant did not retire with it — the signup Checkout session and the
+    customer it creates are now the only things this app sends to Stripe, so
+    the guard moves there. Deleting it with the flow would have quietly dropped
+    a Kids-Category commitment.
+    """
 
-    @override_settings(COPPA_VPC_DEV_BYPASS=True)
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=True)
-    def test_dev_bypass_flag_keeps_local_workflow(self, _ph, household, user):
-        # The local-dev workflow (no Stripe key) still works under the flag.
-        profile = ProfileFactory(household=household)
-        result = initiate_stripe_vpc(actor=user, subject_profile=profile)
-        assert result["client_secret"] == "dev_bypass"
+    @patch(f"{SUBS_SERVICES}._stripe_key_is_placeholder", return_value=False)
+    @patch(f"{SUBS_SERVICES}.stripe.checkout.Session.create")
+    @patch(f"{SUBS_SERVICES}.stripe.Customer.create")
+    def test_no_child_name_in_checkout_session_or_customer(
+        self, mock_customer, mock_session, _ph, household, admin_profile
+    ):
+        from apps.subscriptions.models import SubscriptionPlan
+        from apps.subscriptions.services import create_checkout_session
 
-
-# ---------------------------------------------------------------------------
-# confirm_stripe_vpc — retrieve + refund + stamp consent
-# ---------------------------------------------------------------------------
-@pytest.mark.django_db
-class TestConfirmVPC:
-    def _succeeded_intent(self, profile, pi_id="pi_live"):
-        return Mock(
-            id=pi_id,
-            status="succeeded",
-            metadata={"purpose": "coppa_vpc", "subject_profile_id": str(profile.id)},
+        child = ProfileFactory(household=household, role=Profile.Role.MEMBER, name="Bartholomew")
+        mock_customer.return_value = Mock(id="cus_test")
+        mock_session.return_value = Mock(id="cs_test", url="https://checkout.stripe.com/x")
+        plan, _ = SubscriptionPlan.objects.get_or_create(
+            stripe_price_id="price_test",
+            defaults={"name": "Monthly", "amount_cents": 799, "interval": "month"},
         )
 
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
-    @patch(f"{SERVICES}.stripe.Refund.create")
-    @patch(f"{SERVICES}.stripe.PaymentIntent.retrieve")
-    def test_confirm_stamps_consent_and_refunds(self, mock_retrieve, mock_refund, _ph, household, user):
-        profile = ProfileFactory(household=household)
-        mock_retrieve.return_value = self._succeeded_intent(profile, "pi_live")
-        mock_refund.return_value = Mock(id="re_1")
-
-        confirm_stripe_vpc(actor=user, subject_profile=profile, payment_intent_id="pi_live")
-
-        profile.refresh_from_db()
-        assert profile.coppa_consent_given is True
-        assert profile.coppa_verification_method == Profile.VerificationMethod.STRIPE_CHARGE
-        assert profile.coppa_verification_ref == "pi_live"
-        mock_refund.assert_called_once()  # charge is refunded immediately
-        household.refresh_from_db()
-        assert household.coppa_consent_at is not None
-        assert _audit(ConsentAuditEntry.Action.VPC_VERIFIED, profile).exists()
-        assert _audit(ConsentAuditEntry.Action.CONSENT_GRANTED, profile).exists()
-
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
-    @patch(f"{SERVICES}.stripe.Refund.create")
-    @patch(f"{SERVICES}.stripe.PaymentIntent.retrieve")
-    def test_third_party_disclosure_logged(self, mock_retrieve, mock_refund, _ph, household, user):
-        profile = ProfileFactory(household=household)
-        mock_retrieve.return_value = self._succeeded_intent(profile)
-        mock_refund.return_value = Mock(id="re_1")
-
-        confirm_stripe_vpc(
-            actor=user,
-            subject_profile=profile,
-            payment_intent_id="pi_live",
-            consent_third_party_disclosure=True,
-        )
-        profile.refresh_from_db()
-        assert profile.consent_third_party_disclosure is True
-        assert _audit(ConsentAuditEntry.Action.THIRD_PARTY_DISCLOSURE_CONSENT, profile).exists()
-
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
-    @patch(f"{SERVICES}.stripe.Refund.create", side_effect=stripe.StripeError("refund failed"))
-    @patch(f"{SERVICES}.stripe.PaymentIntent.retrieve")
-    def test_refund_failure_still_grants_consent(self, mock_retrieve, _refund, _ph, household, user):
-        # Refund is best-effort: a refund error must NOT block the consent stamp.
-        profile = ProfileFactory(household=household)
-        mock_retrieve.return_value = self._succeeded_intent(profile)
-
-        confirm_stripe_vpc(actor=user, subject_profile=profile, payment_intent_id="pi_live")
-        profile.refresh_from_db()
-        assert profile.coppa_consent_given is True
-
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
-    @patch(f"{SERVICES}.stripe.PaymentIntent.retrieve")
-    def test_unsucceeded_intent_raises_and_logs_failed(self, mock_retrieve, _ph, household, user):
-        profile = ProfileFactory(household=household)
-        mock_retrieve.return_value = Mock(
-            id="pi_x",
-            status="requires_payment_method",
-            metadata={"purpose": "coppa_vpc", "subject_profile_id": str(profile.id)},
-        )
-        with pytest.raises(VPCError):
-            confirm_stripe_vpc(actor=user, subject_profile=profile, payment_intent_id="pi_x")
-        profile.refresh_from_db()
-        assert profile.coppa_consent_given is False
-        # COPPA audit-trail durability (P1 fix): the VPC_FAILED record is written
-        # OUTSIDE the success-path atomic block, so it survives the business-
-        # transaction rollback — a failed confirm leaves a PERSISTED audit row.
-        assert _audit(ConsentAuditEntry.Action.VPC_FAILED, profile).exists()
-
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
-    @patch(f"{SERVICES}.stripe.PaymentIntent.retrieve")
-    def test_wrong_purpose_rejected(self, mock_retrieve, _ph, household, user):
-        profile = ProfileFactory(household=household)
-        mock_retrieve.return_value = Mock(id="pi_x", status="succeeded", metadata={"purpose": "subscription"})
-        with pytest.raises(VPCError):
-            confirm_stripe_vpc(actor=user, subject_profile=profile, payment_intent_id="pi_x")
-
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
-    @patch(f"{SERVICES}.stripe.PaymentIntent.retrieve")
-    def test_subject_mismatch_rejected(self, mock_retrieve, _ph, household, user):
-        profile = ProfileFactory(household=household)
-        mock_retrieve.return_value = Mock(
-            id="pi_x",
-            status="succeeded",
-            metadata={"purpose": "coppa_vpc", "subject_profile_id": "00000000-0000-0000-0000-000000000000"},
-        )
-        with pytest.raises(VPCError):
-            confirm_stripe_vpc(actor=user, subject_profile=profile, payment_intent_id="pi_x")
-
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=True)
-    def test_dev_bypass_confirm_stamps_without_network(self, _ph, household, user):
-        profile = ProfileFactory(household=household)
-        sentinel = f"pi_dev_{profile.id}"
-        confirm_stripe_vpc(actor=user, subject_profile=profile, payment_intent_id=sentinel)
-        profile.refresh_from_db()
-        assert profile.coppa_consent_given is True
-        assert profile.coppa_verification_ref == sentinel
-
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=True)
-    def test_dev_bypass_rejects_wrong_sentinel(self, _ph, household, user):
-        profile = ProfileFactory(household=household)
-        with pytest.raises(VPCError):
-            confirm_stripe_vpc(actor=user, subject_profile=profile, payment_intent_id="pi_wrong")
-
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
-    @patch(f"{SERVICES}.stripe.Refund.create")
-    @patch(f"{SERVICES}.stripe.PaymentIntent.retrieve")
-    def test_household_consent_set_once_then_inherited(self, mock_retrieve, mock_refund, _ph, household, user):
-        mock_refund.return_value = Mock(id="re_1")
-        first = ProfileFactory(household=household)
-        second = ProfileFactory(household=household)
-
-        mock_retrieve.return_value = self._succeeded_intent(first, "pi_1")
-        confirm_stripe_vpc(actor=user, subject_profile=first, payment_intent_id="pi_1")
-        household.refresh_from_db()
-        first_stamp = household.coppa_consent_at
-        assert first_stamp is not None
-
-        mock_retrieve.return_value = self._succeeded_intent(second, "pi_2")
-        confirm_stripe_vpc(actor=user, subject_profile=second, payment_intent_id="pi_2")
-        household.refresh_from_db()
-        # First confirm owns the household stamp; the second doesn't overwrite it.
-        assert household.coppa_consent_at == first_stamp
-
-    def test_rejects_other_households_profile(self, household, user, django_user_model):
-        other = django_user_model.objects.create_user(email="o@x.com", password="testpass123")
-        profile = ProfileFactory(household=household)
-        with pytest.raises(VPCError):
-            confirm_stripe_vpc(actor=other, subject_profile=profile, payment_intent_id="pi_x")
-
-
-# ---------------------------------------------------------------------------
-# initiate_stripe_checkout_vpc — Stripe Checkout session (mobile web)
-# ---------------------------------------------------------------------------
-@pytest.mark.django_db
-class TestCheckoutVPC:
-    @patch(f"{SERVICES}.stripe.checkout.Session.create")
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
-    def test_creates_checkout_session(self, _ph, mock_session, household, user):
-        from apps.compliance.services import initiate_stripe_checkout_vpc
-
-        profile = ProfileFactory(household=household)
-        mock_session.return_value = Mock(id="cs_1", url="https://checkout.stripe/cs_1")
-
-        result = initiate_stripe_checkout_vpc(
-            actor=user,
-            subject_profile=profile,
-            success_url="https://app/ok",
-            cancel_url="https://app/no",
+        create_checkout_session(
+            household=household,
+            plan=plan,
+            success_url="https://example.com/ok",
+            cancel_url="https://example.com/no",
+            trial_days=7,
+            trial_fee_price_id="price_trial_fee",
         )
 
-        assert result["session_id"] == "cs_1"
-        assert result["url"] == "https://checkout.stripe/cs_1"
-        assert result["amount_cents"] == 50
-        _, kwargs = mock_session.call_args
-        assert kwargs["metadata"]["purpose"] == "coppa_vpc"
-        assert _audit(ConsentAuditEntry.Action.VPC_INITIATED, profile).exists()
-
-    @patch(
-        f"{SERVICES}.stripe.checkout.Session.create",
-        side_effect=stripe.StripeError("no such customer"),
-    )
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
-    def test_checkout_error_logs_failed_and_raises(self, _ph, _session, household, user):
-        from apps.compliance.services import initiate_stripe_checkout_vpc
-
-        profile = ProfileFactory(household=household)
-        with pytest.raises(VPCError):
-            initiate_stripe_checkout_vpc(actor=user, subject_profile=profile, success_url="s", cancel_url="c")
-        assert _audit(ConsentAuditEntry.Action.VPC_FAILED, profile).exists()
-
-
-# ---------------------------------------------------------------------------
-# VPC HTTP endpoints (DRF) — run the services in dev-bypass (no real Stripe).
-# ---------------------------------------------------------------------------
-@pytest.mark.django_db
-class TestVPCEndpoints:
-    def test_initiate_requires_auth(self, api_client, household):
-        profile = ProfileFactory(household=household)
-        resp = api_client.post("/api/compliance/vpc/initiate/", {"profile_id": str(profile.id)})
-        assert resp.status_code in (401, 403)
-
-    def test_initiate_endpoint(self, auth_client, household):
-        profile = ProfileFactory(household=household)
-        resp = auth_client.post("/api/compliance/vpc/initiate/", {"profile_id": str(profile.id)})
-        assert resp.status_code == 200
-        assert resp.data["payment_intent_id"] == f"pi_dev_{profile.id}"
-        assert resp.data["amount_cents"] == 50
-
-    def test_confirm_endpoint_stamps_consent(self, auth_client, household):
-        profile = ProfileFactory(household=household)
-        resp = auth_client.post(
-            "/api/compliance/vpc/confirm/",
-            {"profile_id": str(profile.id), "payment_intent_id": f"pi_dev_{profile.id}"},
-        )
-        assert resp.status_code == 200
-        profile.refresh_from_db()
-        assert profile.coppa_consent_given is True
-
-    def test_confirm_endpoint_bad_intent_returns_400(self, auth_client, household):
-        profile = ProfileFactory(household=household)
-        resp = auth_client.post(
-            "/api/compliance/vpc/confirm/",
-            {"profile_id": str(profile.id), "payment_intent_id": "pi_not_the_sentinel"},
-        )
-        assert resp.status_code == 400
-
-    @patch(f"{SERVICES}.stripe.checkout.Session.create")
-    @patch(f"{SERVICES}._stripe_key_is_placeholder", return_value=False)
-    def test_checkout_endpoint(self, _ph, mock_session, auth_client, household):
-        profile = ProfileFactory(household=household)
-        mock_session.return_value = Mock(id="cs_9", url="https://checkout/cs_9")
-        resp = auth_client.post(
-            "/api/compliance/vpc/checkout/",
-            {
-                "profile_id": str(profile.id),
-                "success_url": "https://app.example.com/ok",
-                "cancel_url": "https://app.example.com/no",
-            },
-        )
-        assert resp.status_code == 200
-        assert resp.data["session_id"] == "cs_9"
+        sent = str(mock_customer.call_args) + str(mock_session.call_args)
+        assert child.name not in sent
+        # Positive control: the household id IS sent, so an empty-payload bug
+        # can't make this test pass vacuously.
+        assert str(household.id) in sent

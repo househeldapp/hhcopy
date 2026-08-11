@@ -1,14 +1,22 @@
-"""Compliance business logic.
+"""Compliance business logic — audit logging and parent data rights.
 
-Primary service: Stripe-based Verifiable Parental Consent (VPC).
+**VPC no longer lives here.** Verifiable Parental Consent is obtained by the
+$1 first-week charge on the signup Checkout session: the `invoice.paid` webhook
+calls `_stamp_consent_from_invoice` (`apps/subscriptions/services.py`), which
+sets `household.coppa_consent_at` / `_method` / `coppa_verification_ref` and
+writes the `VPC_VERIFIED` audit entry. Child profiles inherit that household
+fact — at signup via `apps/onboarding/services.py` and afterwards via
+`ProfileViewSet.perform_create` — so one verifying action covers every child in
+the home.
 
-Flow:
-  1. Parent initiates VPC for an under-13 profile → we create a Stripe
-     PaymentIntent for $0.50.
-  2. Mobile confirms the payment (Stripe PaymentSheet).
-  3. We verify the PaymentIntent succeeded, issue a refund, stamp the profile's
-     coppa_consent_given + coppa_verification_ref + coppa_verification_method,
-     and write an immutable ConsentAuditEntry.
+The per-child $0.50 PaymentSheet/Checkout flow that used to live in this module
+was retired: it had been unreachable from the shipped UI since the signup
+re-architecture made the $1 the operative VPC, while still exposing three live
+routes that would charge a real card if called. See
+`docs/sweeps/VPC_CHARGE_RECONCILE_RECON.md` for the full disposition, and note
+that the `VPC_INITIATED` / `VPC_VERIFIED` / `VPC_FAILED` audit actions survive —
+historical rows reference them, and `VPC_VERIFIED` is still written by the $1
+webhook path.
 """
 
 from __future__ import annotations
@@ -17,7 +25,6 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
-import stripe
 from django.conf import settings
 from django.db import transaction
 
@@ -27,9 +34,12 @@ from .models import ConsentAuditEntry, DataDeletionRequest, DataExportRequest
 
 logger = logging.getLogger(__name__)
 
-stripe.api_key = settings.STRIPE_SECRET_KEY
-# Pinned deliberately — see apps/subscriptions/services.py for why.
-stripe.api_version = settings.STRIPE_API_VERSION
+# No `import stripe` here any more. This module made no Stripe calls once the
+# $0.50 VPC flow was retired, and the `stripe.api_key` / `api_version`
+# assignments it used to carry were duplicates of the authoritative pair in
+# `apps/subscriptions/services.py` — which is imported by every live Stripe
+# path. Leaving dead global configuration behind would imply this module still
+# talks to Stripe.
 
 
 # ---------------------------------------------------------------------------
@@ -60,354 +70,18 @@ def log_audit(
 
 
 # ---------------------------------------------------------------------------
-# VPC via Stripe
+# Shared error type
 # ---------------------------------------------------------------------------
 
 
 class VPCError(Exception):
-    """Raised when VPC flow fails in a way the caller needs to handle."""
+    """Raised when a compliance operation fails in a way the caller must handle.
 
-
-def _stripe_key_is_placeholder() -> bool:
-    """True when STRIPE_SECRET_KEY isn't a real Stripe key (empty or dev stub)."""
-    key = (settings.STRIPE_SECRET_KEY or "").strip()
-    if not key:
-        return True
-    # Real Stripe keys are ~100 chars of random hex after sk_test_/sk_live_.
-    # Accept anything that's obviously a stub (too short, contains 'local',
-    # contains 'placeholder', etc).
-    if len(key) < 40:
-        return True
-    if "local" in key or "placeholder" in key or "stub" in key:
-        return True
-    if not (key.startswith("sk_test_") or key.startswith("sk_live_")):
-        return True
-    return False
-
-
-def initiate_stripe_vpc(
-    *,
-    actor,
-    subject_profile: Profile,
-    ip: str | None = None,
-    user_agent: str = "",
-) -> dict[str, str]:
-    """Create a Stripe PaymentIntent for the VPC charge and log the event.
-
-    Returns a dict with `payment_intent_id` and `client_secret` for the mobile
-    Stripe SDK to confirm.
+    Named for the retired $0.50 VPC flow it was introduced with. The name is
+    kept deliberately: the parent-data-rights services below raise it, and
+    `apps/users/views.py` and `test_data_export.py` catch it by that name.
+    Renaming would be churn across surfaces that have nothing to do with VPC.
     """
-    if subject_profile.household.owner_id != actor.id:
-        raise VPCError("You can only initiate VPC for your own household's profiles.")
-
-    amount_cents = getattr(settings, "COPPA_VPC_CHARGE_CENTS", 50)
-    currency = "usd"
-
-    # Dev demo mode: skip real Stripe when no real API key is configured.
-    # Returns a sentinel intent id the mobile client can echo back to confirm.
-    #
-    # PAYMENTS_SWEEP #8: the bypass is gated on the explicit
-    # COPPA_VPC_DEV_BYPASS flag (prod.py hard-overrides it False), not just
-    # key shape. In production a missing/invalid Stripe key must FAIL
-    # CLOSED — fabricating a sentinel here would let confirm_stripe_vpc stamp
-    # real COPPA consent with no charge behind it, silently, the first time
-    # a config-var slip drops the key (e.g. during the live-key flip).
-    if _stripe_key_is_placeholder():
-        if not settings.COPPA_VPC_DEV_BYPASS:
-            raise VPCError("Stripe is not configured on the server; cannot run parental-consent verification.")
-        sentinel_id = f"pi_dev_{subject_profile.id}"
-        log_audit(
-            action=ConsentAuditEntry.Action.VPC_INITIATED,
-            actor=actor,
-            subject_profile=subject_profile,
-            scope={"amount_cents": amount_cents, "currency": currency, "method": "dev_bypass"},
-            ip=ip,
-            user_agent=user_agent,
-            metadata={"payment_intent_id": sentinel_id, "note": "Stripe key not configured"},
-        )
-        return {"payment_intent_id": sentinel_id, "client_secret": "dev_bypass"}
-
-    try:
-        intent = stripe.PaymentIntent.create(
-            amount=amount_cents,
-            currency=currency,
-            # APPLE_KIDS_1_3 §B3: the child's name must NOT reach Stripe. The
-            # direct notice (mobile direct-notice.tsx) tells parents "Stripe
-            # never receives your child's data", and a name in the description
-            # made that false. `subject_profile_id` below is the pseudonymous
-            # handle support/debugging actually uses — keep the description
-            # generic.
-            description="COPPA parental consent verification",
-            metadata={
-                "purpose": "coppa_vpc",
-                "subject_profile_id": str(subject_profile.id),
-                "household_id": str(subject_profile.household.id),
-                "actor_user_id": str(actor.id),
-            },
-            automatic_payment_methods={"enabled": True},
-        )
-    except stripe.StripeError as e:
-        log_audit(
-            action=ConsentAuditEntry.Action.VPC_FAILED,
-            actor=actor,
-            subject_profile=subject_profile,
-            ip=ip,
-            user_agent=user_agent,
-            metadata={"stage": "initiate", "stripe_error": str(e)},
-        )
-        raise VPCError(f"Stripe error initiating VPC charge: {e}") from e
-
-    log_audit(
-        action=ConsentAuditEntry.Action.VPC_INITIATED,
-        actor=actor,
-        subject_profile=subject_profile,
-        scope={"amount_cents": amount_cents, "currency": currency, "method": "stripe_charge"},
-        ip=ip,
-        user_agent=user_agent,
-        metadata={"payment_intent_id": intent.id},
-    )
-
-    return {"payment_intent_id": intent.id, "client_secret": intent.client_secret or ""}
-
-
-def initiate_stripe_checkout_vpc(
-    *,
-    actor,
-    subject_profile: Profile,
-    success_url: str,
-    cancel_url: str,
-    ip: str | None = None,
-    user_agent: str = "",
-) -> dict[str, str]:
-    """Create a Stripe Checkout session (mode=payment) for the $0.50 VPC charge.
-
-    Used by the mobile web flow (stripe-react-native is native-only). Stripe
-    redirects back to `success_url` after payment; the `payment_intent.succeeded`
-    webhook then stamps the profile's consent server-side.
-    """
-    if subject_profile.household.owner_id != actor.id:
-        raise VPCError("You can only initiate VPC for your own household's profiles.")
-
-    amount_cents = getattr(settings, "COPPA_VPC_CHARGE_CENTS", 50)
-    currency = "usd"
-
-    if _stripe_key_is_placeholder():
-        raise VPCError("Stripe is not configured on the server. Set STRIPE_SECRET_KEY to a real test key.")
-
-    metadata = {
-        "purpose": "coppa_vpc",
-        "subject_profile_id": str(subject_profile.id),
-        "household_id": str(subject_profile.household.id),
-        "actor_user_id": str(actor.id),
-    }
-
-    try:
-        session = stripe.checkout.Session.create(
-            mode="payment",
-            line_items=[
-                {
-                    "price_data": {
-                        "currency": currency,
-                        "product_data": {
-                            "name": "HouseHeld — Parental Consent Verification",
-                            "description": "Authorized and refunded immediately (FTC COPPA requirement).",
-                        },
-                        "unit_amount": amount_cents,
-                    },
-                    "quantity": 1,
-                }
-            ],
-            payment_intent_data={"metadata": metadata},
-            metadata=metadata,
-            customer_email=actor.email,
-            success_url=success_url,
-            cancel_url=cancel_url,
-        )
-    except stripe.StripeError as e:
-        log_audit(
-            action=ConsentAuditEntry.Action.VPC_FAILED,
-            actor=actor,
-            subject_profile=subject_profile,
-            ip=ip,
-            user_agent=user_agent,
-            metadata={"stage": "initiate_checkout", "stripe_error": str(e)},
-        )
-        raise VPCError(f"Stripe error creating VPC checkout session: {e}") from e
-
-    log_audit(
-        action=ConsentAuditEntry.Action.VPC_INITIATED,
-        actor=actor,
-        subject_profile=subject_profile,
-        scope={"amount_cents": amount_cents, "currency": currency, "method": "stripe_checkout"},
-        ip=ip,
-        user_agent=user_agent,
-        metadata={"checkout_session_id": session.id},
-    )
-
-    return {
-        "session_id": session.id,
-        "url": session.url or "",
-        "amount_cents": amount_cents,
-        "currency": currency,
-    }
-
-
-def confirm_stripe_vpc(
-    *,
-    actor,
-    subject_profile: Profile,
-    payment_intent_id: str,
-    consent_third_party_disclosure: bool = False,
-    ip: str | None = None,
-    user_agent: str = "",
-) -> Profile:
-    """Verify the Stripe PaymentIntent succeeded, issue a refund, stamp consent.
-
-    COPPA audit-trail durability (P1): this function is intentionally NOT
-    decorated `@transaction.atomic`. The VPC_FAILED audit on the failure path
-    must SURVIVE — if the whole function were one transaction, the failure log
-    written just before `raise` would roll back with it, leaving no record that
-    a verification was attempted and failed (FTC defensibility gap). Instead the
-    success-path mutations (profile + household consent stamp + the consent
-    audits) are wrapped in their own `with transaction.atomic()` so they stay
-    all-or-nothing, while the failure audit — written outside any atomic block,
-    in autocommit — is durable.
-    """
-    if subject_profile.household.owner_id != actor.id:
-        raise VPCError("You can only confirm VPC for your own household's profiles.")
-
-    # Dev bypass: accept the sentinel id when no real Stripe key is configured.
-    # PAYMENTS_SWEEP #8: gated on COPPA_VPC_DEV_BYPASS (prod hard-overrides
-    # False) — see initiate_stripe_vpc. In production a placeholder key must
-    # never accept a sentinel and stamp $0 consent.
-    if _stripe_key_is_placeholder():
-        if not settings.COPPA_VPC_DEV_BYPASS:
-            raise VPCError("Stripe is not configured on the server; cannot confirm parental consent.")
-        expected = f"pi_dev_{subject_profile.id}"
-        if payment_intent_id != expected:
-            raise VPCError("Dev VPC payment intent mismatch.")
-        now = datetime.now(UTC)
-        # Success-path mutations are atomic together (consent stamp + audit).
-        with transaction.atomic():
-            subject_profile.coppa_consent_given = True
-            subject_profile.coppa_consent_date = now
-            subject_profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
-            subject_profile.coppa_verification_ref = payment_intent_id
-            subject_profile.consent_third_party_disclosure = bool(consent_third_party_disclosure)
-            subject_profile.save()
-            # Stamp the household so subsequent under-13 profiles inherit consent.
-            household = subject_profile.household
-            if not household.coppa_consent_at:
-                household.coppa_consent_at = now
-                household.coppa_consent_method = "stripe_charge"
-                household.save(update_fields=["coppa_consent_at", "coppa_consent_method"])
-            log_audit(
-                action=ConsentAuditEntry.Action.VPC_VERIFIED,
-                actor=actor,
-                subject_profile=subject_profile,
-                scope={"method": "dev_bypass"},
-                ip=ip,
-                user_agent=user_agent,
-                metadata={"payment_intent_id": payment_intent_id, "note": "Dev bypass — no charge"},
-            )
-        return subject_profile
-
-    try:
-        intent = stripe.PaymentIntent.retrieve(payment_intent_id)
-    except stripe.StripeError as e:
-        raise VPCError(f"Could not retrieve PaymentIntent: {e}") from e
-
-    # Sanity-check the intent is for this profile and purpose
-    meta = intent.metadata or {}
-    if meta.get("purpose") != "coppa_vpc":
-        raise VPCError("PaymentIntent is not a COPPA VPC charge.")
-    if meta.get("subject_profile_id") != str(subject_profile.id):
-        raise VPCError("PaymentIntent subject mismatch.")
-
-    if intent.status != "succeeded":
-        log_audit(
-            action=ConsentAuditEntry.Action.VPC_FAILED,
-            actor=actor,
-            subject_profile=subject_profile,
-            ip=ip,
-            user_agent=user_agent,
-            metadata={"stage": "confirm", "intent_status": intent.status, "payment_intent_id": payment_intent_id},
-        )
-        raise VPCError(f"PaymentIntent not succeeded (status={intent.status}).")
-
-    # Refund immediately (best-effort: log but don't fail verification if refund errors)
-    refund_id = None
-    refund_error = None
-    try:
-        refund = stripe.Refund.create(payment_intent=payment_intent_id, reason="requested_by_customer")
-        refund_id = refund.id
-    except stripe.StripeError as e:
-        refund_error = str(e)
-        logger.error("Refund failed for VPC PaymentIntent %s: %s", payment_intent_id, e)
-
-    # Success-path mutations are atomic together (consent stamp + the consent
-    # audits). This block is reached only AFTER the failure paths above (which
-    # write their VPC_FAILED audit outside any transaction, so it persists).
-    now = datetime.now(UTC)
-    with transaction.atomic():
-        # Stamp the profile
-        subject_profile.coppa_consent_given = True
-        subject_profile.coppa_consent_date = now
-        subject_profile.coppa_verification_method = Profile.VerificationMethod.STRIPE_CHARGE
-        subject_profile.coppa_verification_ref = payment_intent_id
-        subject_profile.consent_third_party_disclosure = bool(consent_third_party_disclosure)
-        subject_profile.save(
-            update_fields=[
-                "coppa_consent_given",
-                "coppa_consent_date",
-                "coppa_verification_method",
-                "coppa_verification_ref",
-                "consent_third_party_disclosure",
-            ]
-        )
-        # Stamp the household so subsequent under-13 profiles inherit consent.
-        household = subject_profile.household
-        if not household.coppa_consent_at:
-            household.coppa_consent_at = now
-            household.coppa_consent_method = "stripe_charge"
-            household.save(update_fields=["coppa_consent_at", "coppa_consent_method"])
-
-        # Audit
-        log_audit(
-            action=ConsentAuditEntry.Action.VPC_VERIFIED,
-            actor=actor,
-            subject_profile=subject_profile,
-            scope={
-                "method": "stripe_charge",
-                "payment_intent_id": payment_intent_id,
-                "refund_id": refund_id,
-                "refund_error": refund_error,
-                "consent_third_party_disclosure": bool(consent_third_party_disclosure),
-            },
-            ip=ip,
-            user_agent=user_agent,
-        )
-        log_audit(
-            action=ConsentAuditEntry.Action.CONSENT_GRANTED,
-            actor=actor,
-            subject_profile=subject_profile,
-            scope={
-                "method": "stripe_charge",
-                "privacy_policy_version": getattr(settings, "PRIVACY_POLICY_VERSION", "1.0.0"),
-            },
-            ip=ip,
-            user_agent=user_agent,
-        )
-        if consent_third_party_disclosure:
-            log_audit(
-                action=ConsentAuditEntry.Action.THIRD_PARTY_DISCLOSURE_CONSENT,
-                actor=actor,
-                subject_profile=subject_profile,
-                ip=ip,
-                user_agent=user_agent,
-            )
-
-    return subject_profile
 
 
 # ---------------------------------------------------------------------------

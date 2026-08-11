@@ -102,9 +102,12 @@ function RootLayout() {
     return null;
   }
 
-  // Stripe publishable key is fetched from the backend on VPC initiate and
-  // cached; this provider only needs any non-empty string at mount time.
-  // Pulling from env lets production builds ship with a fixed key.
+  // This provider only needs any non-empty string at mount time. Nothing in
+  // the app uses the native Stripe SDK any more — the $1 signup charge is a
+  // link-out to hosted Stripe Checkout, and the PaymentSheet that used to need
+  // this went with the $0.50 VPC flow. The provider is left mounted rather
+  // than removed because dropping it would mean touching the native dependency
+  // and the root tree, which is a binary-level change, not a cleanup.
   const stripePk = process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || 'pk_test_placeholder';
 
   return (

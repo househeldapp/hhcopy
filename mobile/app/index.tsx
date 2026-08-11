@@ -189,14 +189,14 @@ export default function Index() {
     if (!household) {
       return renderLoader();
     }
-    // Route through the same gate as add-members / vpc-complete / login so a
+    // Route through the same gate as login so a
     // user who reloads at root URL `/` mid-onboarding lands back in the flow
     // instead of skipping into /profile-select with onboarding incomplete.
     //
     // Note: shouldStampCompletion's API call can't be awaited inside a render
     // path. We don't stamp here. Adult-only households still get routed to
     // profile-select correctly via the gate; the next imperative entry point
-    // (add-members, vpc-complete, login) handles stamping. If somehow a user
+    // (login, setup completion) handles stamping. If somehow a user
     // reaches `/` without ever passing through an imperative path, the gate
     // simply re-evaluates on next entry — no data loss.
     const gate = nextRouteAfterAuth(household, profiles);

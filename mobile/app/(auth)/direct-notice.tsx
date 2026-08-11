@@ -1,55 +1,46 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { View, ScrollView, StyleSheet, Pressable, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, Href, useLocalSearchParams } from 'expo-router';
+import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, BorderRadius, PRIVACY_URL, TERMS_URL } from '../../src/constants';
-import { Button, Text } from '../../src/components/ui';
+import { Colors, Spacing, PRIVACY_URL, TERMS_URL } from '../../src/constants';
+import { Text } from '../../src/components/ui';
 
-// FTC 2025 amended rule requires direct notice BEFORE collecting PI from a
-// child. This screen satisfies the notice requirement. The checkboxes below
-// are the UX mechanism to record that the parent saw each required section.
-
-function formatNameList(names: string[]): string {
-  if (names.length === 0) return 'your child';
-  if (names.length === 1) return names[0];
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
-}
-
+/**
+ * COPPA direct notice — the disclosure a parent attests to at signup.
+ *
+ * The FTC 2025 amended rule requires direct notice BEFORE personal information
+ * is collected from a child. This screen IS that notice.
+ *
+ * ★ Read-only by design. It used to carry two checkboxes and a "Continue to
+ * verification" button that walked to the per-child $0.50 PaymentSheet. That
+ * flow is retired, and the consent it recorded was already being captured
+ * twice: `/(setup)/account` posts `coppa_consent` + `parental_disclosure_consent`,
+ * signup-lite writes the CONSENT_GRANTED and THIRD_PARTY_DISCLOSURE_CONSENT
+ * audit entries, and commit-setup replays the disclosure attestation onto every
+ * child row (`consent_third_party_disclosure`). Nothing here needs to collect
+ * anything — the screen's whole job is to be readable.
+ *
+ * It is reached from the attestation checkbox on `/(setup)/account`, which
+ * previously linked nowhere: the disclosure a parent was ticking "I have read"
+ * against had no way to be read. That is the gap this closes.
+ *
+ * Generic in its wording — no child names. The screen is now shown BEFORE any
+ * child profile exists, and keeping child PII out of it matches the
+ * Kids-Category posture everywhere else.
+ */
 export default function DirectNotice() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ child_ids?: string; child_names?: string }>();
-  const [readNotice, setReadNotice] = useState(false);
-  const [thirdPartyConsent, setThirdPartyConsent] = useState(false);
-
-  const childIds = (params.child_ids ?? '').split(',').filter(Boolean);
-  const childNames = (params.child_names ?? '').split(',').filter(Boolean);
-  const formattedNames = formatNameList(childNames);
-  const isMultiChild = childIds.length > 1;
-
-  const handleContinue = () => {
-    if (!readNotice) return;
-    if (childIds.length === 0) return;
-    const [firstId, ...rest] = childIds;
-    const [firstName, ...restNames] = childNames;
-    const query = new URLSearchParams({
-      profile_id: firstId,
-      name: firstName ?? '',
-      third_party: thirdPartyConsent ? '1' : '0',
-      remaining_ids: rest.join(','),
-      remaining_names: restNames.join(','),
-      total: String(childIds.length),
-    }).toString();
-    router.push(`/(auth)/vpc-verification?${query}` as Href);
-  };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
         <Pressable
           onPress={() =>
-            router.canGoBack() ? router.back() : router.replace('/profile-select' as Href)
+            // Fallback is the setup account step, not profile-select: this is
+            // now a pre-signup disclosure, and a parent who deep-links here has
+            // no household to return to yet.
+            router.canGoBack() ? router.back() : router.replace('/(setup)/account' as Href)
           }
           style={styles.backButton}
           hitSlop={12}
@@ -68,19 +59,23 @@ export default function DirectNotice() {
             Parent Notice Required
           </Text>
           <Text variant="body" color={Colors.textSecondary} style={styles.subheadingSpacing}>
-            Federal law (COPPA) requires us to tell you what data we collect about{' '}
-            <Text variant="body" weight="bold">
-              {formattedNames}
-            </Text>{' '}
+            Federal law (COPPA) requires us to tell you what data we collect about children under 13
             before you consent.
           </Text>
         </View>
 
         <Section title="What we collect">
-          <Bullet text={`${formattedNames}'s name, avatar, and date of birth.`} />
+          <Bullet text="Your child's name, avatar, and date of birth." />
           <Bullet text="Chores assigned and completed, with optional photo proof." />
           <Bullet text="XP, level, badges, streaks, and points balance." />
+          <Bullet text="Allowance amount, if you set one for them." />
+          <Bullet text="A profile PIN, if you set one — stored hashed, never in readable form." />
           <Bullet text="Push notification token (if enabled on this device)." />
+          {/* Folded rather than enumerated: has_seen_notification_prompt,
+              notification_prompt_count and notification_prompt_dismissed_at are
+              all the same kind of fact, and listing each one buries the items a
+              parent actually cares about. */}
+          <Bullet text="Basic app-usage settings, such as whether notification prompts have been shown." />
         </Section>
 
         <Section title="How we use it">
@@ -91,13 +86,15 @@ export default function DirectNotice() {
         </Section>
 
         <Section title="Third parties that process this data">
-          {/* Production storage is Bucketeer (AWS S3) — backend
-              config/settings/prod.py:41-51 uses S3Boto3Storage with
-              BUCKETEER_AWS_* credentials. The notice previously named
-              DigitalOcean Spaces, which the app has never used in prod. */}
+          {/* All seven match the published iubenda privacy policy. Production
+              storage is Bucketeer (AWS S3) — backend config/settings/prod.py
+              uses S3Boto3Storage with BUCKETEER_AWS_* credentials. */}
+          <Bullet text="Heroku (Salesforce) — hosts the HouseHeld backend and database (integral to the service)." />
           <Bullet text="Bucketeer (AWS S3) — stores chore proof photos (integral to the service)." />
+          <Bullet text="Vercel — hosts the payment return pages used during signup (integral to the service)." />
           <Bullet text="Expo Push — delivers notifications (integral if notifications enabled)." />
-          <Bullet text="Sentry — error tracking (operational)." />
+          <Bullet text="Resend — sends transactional email to the parent, such as password resets (operational)." />
+          <Bullet text="Sentry — server-side error tracking (operational)." />
           <Bullet text="Stripe — parental identity verification and (if you subscribe) billing. Stripe never receives your child's data." />
         </Section>
 
@@ -105,6 +102,8 @@ export default function DirectNotice() {
           <Bullet text="Review or download everything we have about your child at any time." />
           <Bullet text="Delete your child's profile and all associated data." />
           <Bullet text="Withdraw consent; we will stop collecting new data immediately." />
+          {/* Retention copy is accurate and stays as written: purge_old_data
+              runs daily at 00:00 UTC on the Heroku Scheduler. */}
           <Bullet text="Data is retained only as long as needed, then automatically purged." />
         </Section>
 
@@ -118,56 +117,6 @@ export default function DirectNotice() {
             Read the full Terms of Service →
           </Text>
         </Pressable>
-
-        <View style={styles.consentBox}>
-          <Pressable
-            onPress={() => setReadNotice(v => !v)}
-            style={styles.checkRow}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: readNotice }}
-          >
-            <Ionicons
-              name={readNotice ? 'checkbox' : 'square-outline'}
-              size={24}
-              color={readNotice ? Colors.primary : Colors.textSecondary}
-            />
-            <Text variant="bodySmall" style={styles.checkText}>
-              I am the parent or legal guardian of {formattedNames} and I have read the information
-              above.
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setThirdPartyConsent(v => !v)}
-            style={[styles.checkRow, styles.checkRowSecondary]}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: thirdPartyConsent }}
-          >
-            <Ionicons
-              name={thirdPartyConsent ? 'checkbox' : 'square-outline'}
-              size={24}
-              color={thirdPartyConsent ? Colors.primary : Colors.textSecondary}
-            />
-            <Text variant="bodySmall" style={styles.checkText}>
-              I understand that {isMultiChild ? "my children's" : "my child's"} data will be
-              processed by Bucketeer (AWS), Expo, Sentry, and Stripe as required for HouseHeld to
-              function. These processors are listed above with their roles.
-            </Text>
-          </Pressable>
-        </View>
-
-        <Text variant="bodySmall" color={Colors.textSecondary} style={styles.nextStepHint}>
-          {isMultiChild
-            ? `Next: we'll verify your identity as a parent via a $0.50 charge per child (${childIds.length} total) — all refunded immediately. This is an FTC-approved method to confirm you are an adult.`
-            : "Next: we'll verify your identity as a parent via a $0.50 charge to your card — refunded immediately. This is an FTC-approved method to confirm you are an adult."}
-        </Text>
-
-        <Button
-          title="Continue to verification"
-          onPress={handleContinue}
-          variant="primary"
-          disabled={!readNotice}
-          fullWidth
-        />
       </ScrollView>
     </SafeAreaView>
   );
@@ -232,21 +181,6 @@ const styles = StyleSheet.create({
   },
   bulletText: { flex: 1 },
   policyLink: {
-    textAlign: 'center',
-    marginBottom: Spacing.md,
-  },
-  consentBox: {
-    backgroundColor: Colors.surface,
-    padding: Spacing.md,
-    borderRadius: BorderRadius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    marginBottom: Spacing.md,
-  },
-  checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm },
-  checkRowSecondary: { marginTop: Spacing.sm },
-  checkText: { flex: 1 },
-  nextStepHint: {
     textAlign: 'center',
     marginBottom: Spacing.md,
   },
