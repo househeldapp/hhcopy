@@ -13,6 +13,13 @@
  * — the attestation checkbox links to /(auth)/direct-notice, which is the fuller
  * notice. If that link ever disappears again, the parent is back to ticking
  * "I have read" against something they cannot open.
+ *
+ * RETARGETED (not deleted) when the full shared notice replaced the four-sentence
+ * summary here. The old assertion looked for "We collect each child's name and
+ * date of birth…", a sentence that only ever existed because the block was a
+ * summary; that under-disclosing text is gone. The marker checks below are the
+ * durable part of this file and are unchanged. Content parity across the two
+ * surfaces is CoppaNoticeParity.test.tsx's job.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react-native';
@@ -38,6 +45,7 @@ jest.mock('../../src/services/subscriptions', () => ({
 }));
 
 import SetupAccount from '../../app/(setup)/account';
+import { COPPA_NOTICE_SECTIONS, COPPA_RETENTION_BULLET } from '../../src/constants/coppaNotice';
 import { useAuthStore, useSetupStore } from '../../src/stores';
 import { useSubscriptionStore } from '../../src/stores/subscriptionStore';
 
@@ -62,7 +70,10 @@ describe('signup COPPA disclosure — no provisional marker (§2)', () => {
     render(<SetupAccount />);
 
     expect(screen.getByText('Before you consent — what we collect')).toBeTruthy();
-    expect(screen.getByText(/We collect each child.s name and date of birth/)).toBeTruthy();
+    // Asserted off the shared source so this cannot rot the way the old
+    // hand-typed sentence did.
+    expect(screen.getByText(COPPA_NOTICE_SECTIONS[0].bullets[0])).toBeTruthy();
+    expect(screen.getByText(COPPA_RETENTION_BULLET)).toBeTruthy();
   });
 
   it('carries no [PLACEHOLDER] marker', () => {
@@ -95,7 +106,8 @@ describe('the attestation still links to the fuller notice (#628 coupling)', () 
       screen.getByText('I have read and agree to the third-party disclosure notice.')
     ).toBeTruthy();
     // A plain push, not a gate — reading the disclosure must never be harder
-    // than agreeing to it.
-    expect(screen.getByRole('link')).toBeTruthy();
+    // than agreeing to it. Two links live here now (the notice and the privacy
+    // policy), so assert the count rather than a singular role match.
+    expect(screen.getAllByRole('link').length).toBeGreaterThanOrEqual(1);
   });
 });

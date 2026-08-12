@@ -19,6 +19,7 @@
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -29,7 +30,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
-import { Colors, Spacing } from '../../src/constants';
+import { Colors, Spacing, PRIVACY_URL } from '../../src/constants';
+import { COPPA_POLICY_LINK_LABEL } from '../../src/constants/coppaNotice';
+import { CoppaNoticeBody } from '../../src/components/coppa/CoppaNoticeBody';
 import { Button, Checkbox, ScreenFooter, Text, TextInput } from '../../src/components/ui';
 import { useAuthStore, useSetupStore } from '../../src/stores';
 import { apiErrorAlert, extractApiErrorMessage } from '../../src/utils/apiErrorAlert';
@@ -202,32 +205,54 @@ export default function SetupAccount() {
           </View>
 
           {/* R2 / COPPA §312.4: the direct notice MUST precede the consent
-              action. Anchored here, before the checkboxes below.
+              action, so the FULL notice is rendered here — above the checkboxes,
+              physically present rather than one tap away.
 
-              The provisional marker that used to head this paragraph is gone —
-              counsel is engaged and the decisions are settled in the published
-              iubenda policy. Nothing disclosed here changed with the removal.
+              §312.4(c) contemplates a notice that states the items of personal
+              information collected AND links to the fuller privacy policy. A
+              four-sentence summary that deferred the specifics inverted that: it
+              left the §312.4(c)-satisfying text behind a link, making "did the
+              parent receive the notice" depend on them tapping through before
+              ticking the box. The old summary named 2 of the collected items and
+              0 of the 7 processors, and omitted retention.
 
-              ★ This paragraph and /(auth)/direct-notice (linked from the
-              attestation checkbox below) are now TWO disclosure surfaces. The
-              fuller one is direct-notice: nine collection categories, seven
-              named processors, retention. This one names two categories and
-              defers processors to the Privacy Policy. Whether it collapses into
-              a short summary that defers to direct-notice is an open decision —
-              until it is taken, do NOT grow this into a parallel list. A second
-              hand-maintained list is exactly how "DigitalOcean on one surface,
-              Bucketeer on another" happened (KidsNoticeAccuracy.test.tsx). */}
+              ★ This block and /(auth)/direct-notice render from ONE source
+              (src/constants/coppaNotice.ts) via CoppaNoticeBody, so they cannot
+              drift — which was the only real argument for keeping a summary
+              here. CoppaNoticeParity.test.tsx fails if either surface drops an
+              item. Do NOT hand-write notice text into this screen; change the
+              shared module (and iubenda first, for substance).
+
+              The block scrolls inside a fixed max height — the standard pattern
+              for terms text — so the notice is present in full without burying
+              the email/password fields under it. */}
           <View style={styles.noticeCard}>
             <Text variant="caption" color={Colors.textSecondary} style={styles.consentHeading}>
               Before you consent — what we collect
             </Text>
-            <Text variant="caption" color={Colors.textSecondary}>
-              We collect each child&apos;s name and date of birth to run their chores, points, and
-              rewards. We do not sell children&apos;s personal information. Limited data may be
-              shared with the third parties listed in our Privacy Policy, only as needed to operate
-              the service. You can review, delete, or withdraw consent at any time in Settings. See
-              the full notice in our Privacy Policy.
-            </Text>
+            <ScrollView
+              style={styles.noticeScroll}
+              contentContainerStyle={styles.noticeScrollContent}
+              nestedScrollEnabled
+              // The parent ScrollView owns the page; this one owns the notice.
+              // Without this the outer view steals the drag on Android.
+              onStartShouldSetResponder={() => true}
+            >
+              <CoppaNoticeBody variant="compact" />
+            </ScrollView>
+            {/* §312.4(c) pairs the notice with a route to the fuller policy.
+                Previously this screen only MENTIONED the policy in prose inside
+                the summary; the route itself was two taps away via the notice
+                screen. Same label as the standalone screen, shared constant. */}
+            <Pressable
+              onPress={() => Linking.openURL(PRIVACY_URL)}
+              hitSlop={8}
+              accessibilityRole="link"
+            >
+              <Text variant="caption" weight="medium" color={Colors.primary}>
+                {COPPA_POLICY_LINK_LABEL}
+              </Text>
+            </Pressable>
           </View>
 
           <View style={styles.consentGroup}>
@@ -302,6 +327,20 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     gap: Spacing.xs,
     marginTop: Spacing.xs,
+    // Bordered so the notice reads as a discrete document rather than more form
+    // chrome — it is the thing being consented to.
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+  },
+  // Fixed height: tall enough that the notice is obviously a full document and
+  // several items are visible without interaction, short enough that the
+  // email/password fields and the consent checkboxes stay on screen with it.
+  noticeScroll: {
+    maxHeight: 220,
+  },
+  noticeScrollContent: {
+    paddingRight: Spacing.xs,
+    paddingBottom: Spacing.xs,
   },
   consentGroup: {
     gap: Spacing.sm,
