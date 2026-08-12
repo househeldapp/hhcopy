@@ -202,22 +202,31 @@ export default function SetupAccount() {
           </View>
 
           {/* R2 / COPPA §312.4: the direct notice MUST precede the consent
-              action. Anchored here, before the checkboxes below. COPY IS A
-              PLACEHOLDER — the COPPA attorney finalizes the wording (2025 rule:
-              name the third parties, the separate-consent option, the retention
-              policy) before launch; the swap is a trivial OTA and is gated by
-              the same counsel/privacy-policy launch gate. Structure is locked
-              now; words are not. */}
+              action. Anchored here, before the checkboxes below.
+
+              The provisional marker that used to head this paragraph is gone —
+              counsel is engaged and the decisions are settled in the published
+              iubenda policy. Nothing disclosed here changed with the removal.
+
+              ★ This paragraph and /(auth)/direct-notice (linked from the
+              attestation checkbox below) are now TWO disclosure surfaces. The
+              fuller one is direct-notice: nine collection categories, seven
+              named processors, retention. This one names two categories and
+              defers processors to the Privacy Policy. Whether it collapses into
+              a short summary that defers to direct-notice is an open decision —
+              until it is taken, do NOT grow this into a parallel list. A second
+              hand-maintained list is exactly how "DigitalOcean on one surface,
+              Bucketeer on another" happened (KidsNoticeAccuracy.test.tsx). */}
           <View style={styles.noticeCard}>
             <Text variant="caption" color={Colors.textSecondary} style={styles.consentHeading}>
               Before you consent — what we collect
             </Text>
             <Text variant="caption" color={Colors.textSecondary}>
-              [PLACEHOLDER — pending COPPA counsel] We collect each child&apos;s name and date of
-              birth to run their chores, points, and rewards. We do not sell children&apos;s
-              personal information. Limited data may be shared with the third parties listed in our
-              Privacy Policy, only as needed to operate the service. You can review, delete, or
-              withdraw consent at any time in Settings. See the full notice in our Privacy Policy.
+              We collect each child&apos;s name and date of birth to run their chores, points, and
+              rewards. We do not sell children&apos;s personal information. Limited data may be
+              shared with the third parties listed in our Privacy Policy, only as needed to operate
+              the service. You can review, delete, or withdraw consent at any time in Settings. See
+              the full notice in our Privacy Policy.
             </Text>
           </View>
 
