@@ -38,7 +38,10 @@ interface AdminSection {
   sprint: string;
 }
 
-const ADMIN_SECTIONS: AdminSection[] = [
+// Exported for AdminSectionRoutes.test.tsx, which presses every entry and fails
+// the build if one falls through to /(admin)/placeholder ("Coming Soon · Coming
+// in Sprint ??"). Add a section here and you must add its route below.
+export const ADMIN_SECTIONS: AdminSection[] = [
   { title: 'Manage Profiles', icon: 'people', sprint: 'M1' },
   { title: 'Manage Chores', icon: 'list', sprint: 'M2' },
   { title: 'Assign Chores', icon: 'person-add', sprint: 'M2' },
