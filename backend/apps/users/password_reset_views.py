@@ -27,6 +27,7 @@ different secrets, two different flows — don't merge them.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 import sentry_sdk
@@ -38,6 +39,22 @@ from rest_framework.throttling import ScopedRateThrottle
 from apps.landing.context import landing_context
 
 logger = logging.getLogger(__name__)
+
+# Set on the session the moment a reset succeeds, read once by the confirm
+# view's dead-link branch. See BrandedPasswordResetConfirmView for why.
+#
+# A bare float timestamp — no PII, no token, nothing that could authorize
+# anything. It is a UI hint and must never be treated as proof of anything:
+# the reset already happened before it was written, and the page it unlocks is
+# read-only text.
+RESET_COMPLETED_SESSION_KEY = "password_reset_completed_at"
+
+# How long after a successful reset the dead link still reads as "you already
+# did this" rather than "expired". Deliberately much shorter than
+# SESSION_COOKIE_AGE (two weeks by default): a parent who resets today and
+# clicks a genuinely stale link next week must see the expired page, not a
+# stale success message.
+RESET_COMPLETED_WINDOW_SECONDS = 15 * 60
 
 
 def _blacklist_refresh_tokens(user: Any) -> int:
@@ -156,7 +173,27 @@ class BrandedPasswordResetDoneView(_LandingChromeMixin, auth_views.PasswordReset
 
 
 class BrandedPasswordResetConfirmView(_ThrottledPostMixin, _LandingChromeMixin, auth_views.PasswordResetConfirmView):
-    """Step 3 — parent sets a new password via the signed link."""
+    """Step 3 — parent sets a new password via the signed link.
+
+    ★ Why this view renders a *success* state at all, when step 4 exists.
+
+    Django's reset token embeds a hash of the current password, so a successful
+    reset invalidates its own link. Refreshing the set-password URL, pressing
+    Back, or re-opening the emailed link therefore lands here with
+    `validlink=False` — and the dead-link copy ("This link has expired … can
+    only be used once", with "Start a new password reset" as the only action)
+    is indistinguishable from a genuinely stale link. A parent who had *just
+    succeeded* was being told to reset again.
+
+    That is what Leke hit: the branded step-4 page renders correctly and
+    `/accounts/reset/done/` is reachable — verified against production — but it
+    is one refresh away from a screen that contradicts it.
+
+    So `form_valid` stamps the session and the dead-link branch reads that
+    stamp once, distinguishing "already changed" from "expired". The stamp is
+    popped on read so the state shows once, and is time-bounded so it cannot
+    outlive the reset it describes.
+    """
 
     throttle_scope = "password_reset_confirm"
 
@@ -166,7 +203,36 @@ class BrandedPasswordResetConfirmView(_ThrottledPostMixin, _LandingChromeMixin, 
         response = super().form_valid(form)
         revoked = _blacklist_refresh_tokens(form.user)
         logger.info("Password reset completed; revoked %s refresh token(s) for user %s", revoked, form.user.pk)
+        # After super(), so a reset that failed to commit never claims success.
+        # `post_reset_login` is off (Django's default), so nothing cycles the
+        # session key between here and the next request.
+        self.request.session[RESET_COMPLETED_SESSION_KEY] = time.time()
         return response
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        ctx: dict[str, Any] = super().get_context_data(**kwargs)
+        # Only meaningful on the dead-link branch; on a valid link the form is
+        # the whole point and the stamp must survive for a later refresh.
+        if not ctx.get("validlink"):
+            ctx["just_completed"] = self._pop_recent_completion()
+        return ctx
+
+    def _pop_recent_completion(self) -> bool:
+        """True when this session completed a reset within the window.
+
+        Pops unconditionally: showing the success state once is the goal, and
+        leaving the key behind would make every later dead link in the same
+        browser session read as a fresh success.
+        """
+        stamped = self.request.session.pop(RESET_COMPLETED_SESSION_KEY, None)
+        if stamped is None:
+            return False
+        try:
+            elapsed = time.time() - float(stamped)
+        except (TypeError, ValueError):
+            # A hand-edited or corrupted session value is not a success signal.
+            return False
+        return 0 <= elapsed <= RESET_COMPLETED_WINDOW_SECONDS
 
 
 class BrandedPasswordResetCompleteView(_LandingChromeMixin, auth_views.PasswordResetCompleteView):

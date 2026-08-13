@@ -14,6 +14,7 @@ protecting a separate secret and is covered by `test_master_pin.py`.
 from __future__ import annotations
 
 import re
+import time
 from unittest import mock
 
 import pytest
@@ -25,7 +26,12 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.users.password_reset_views import BrandedPasswordResetConfirmView, BrandedPasswordResetView
+from apps.users.password_reset_views import (
+    RESET_COMPLETED_SESSION_KEY,
+    RESET_COMPLETED_WINDOW_SECONDS,
+    BrandedPasswordResetConfirmView,
+    BrandedPasswordResetView,
+)
 
 User = get_user_model()
 
@@ -58,6 +64,19 @@ def _reset_link(body: str) -> str:
     match = re.search(r"/accounts/reset/[^/\s]+/[^/\s]+/", body)
     assert match, f"no reset link in email body: {body!r}"
     return match.group(0)
+
+
+def _title(content: str) -> str:
+    """The rendered <title>.
+
+    Asserted per state because the title block used to sit OUTSIDE the
+    `validlink` conditional, so the expired page announced itself as "Choose a
+    new password" — wrong in the tab, in bookmarks, and to a screen reader.
+    Checking the <h1> alone would not have caught it.
+    """
+    match = re.search(r"<title>(.*?)</title>", content, re.S)
+    assert match, "page rendered without a <title>"
+    return match.group(1).strip()
 
 
 # ---------------------------------------------------------------- branding
@@ -164,6 +183,121 @@ class TestEndToEnd:
         assert len(mail.outbox) == 1
         assert "HouseHeld" in mail.outbox[0].body
         assert "support@househeld.app" in mail.outbox[0].body
+
+
+# ------------------------------------------------- the dead-link success state
+
+
+@pytest.mark.django_db
+class TestAlreadyCompletedState:
+    """A used-up link must not read as an expired one.
+
+    Django's reset token embeds a hash of the current password, so a successful
+    reset invalidates its own link. Refresh, Back, or re-opening the emailed
+    link therefore re-enters the CONFIRM view with `validlink=False` — and
+    before this state existed that showed "This link has expired … can only be
+    used once" plus "Start a new password reset", telling a parent whose reset
+    had just worked to do it again. The branded step-4 page was never missing;
+    it was one refresh away from a screen that contradicted it.
+
+    The discriminator is a popped-on-read, time-bounded session stamp. These
+    tests pin all three of its outcomes and the titles that go with them.
+    """
+
+    def _complete_a_reset(self, client, user) -> str:
+        """Run a real reset to completion. Returns the now-dead emailed link."""
+        client.post(reverse("password_reset"), {"email": user.email})
+        link = _reset_link(str(mail.outbox[0].body))
+        set_password_url = client.get(link).url
+        response = client.post(
+            set_password_url,
+            {"new_password1": "fresh-passphrase-42", "new_password2": "fresh-passphrase-42"},
+        )
+        assert response.status_code == 302, "precondition: the reset itself must succeed"
+        return link
+
+    def test_fresh_stamp_shows_the_success_state(self, client, user):
+        link = self._complete_a_reset(client, user)
+
+        content = client.get(link).content.decode()
+
+        assert "Password updated" in content
+        assert _title(content) == "Password updated — HouseHeld"
+        # The shared step-4 body, not a second hand-written copy.
+        assert "Open the HouseHeld app" in content
+        # ★ The whole point: do not tell someone who just succeeded to redo it.
+        assert "This link has expired" not in content
+        assert "Start a new password reset" not in content
+
+    def test_stale_stamp_shows_the_expired_state(self, client, user):
+        link = self._complete_a_reset(client, user)
+
+        # Push the stamp just outside the window. Rewriting the session rather
+        # than sleeping keeps this deterministic under xdist.
+        session = client.session
+        session[RESET_COMPLETED_SESSION_KEY] = time.time() - (RESET_COMPLETED_WINDOW_SECONDS + 1)
+        session.save()
+
+        content = client.get(link).content.decode()
+
+        assert "This link has expired" in content
+        assert _title(content) == "This link has expired — HouseHeld"
+        assert "Password updated" not in content
+
+    def test_no_stamp_shows_the_expired_state(self, client):
+        """A dead link in a browser that never completed a reset here."""
+        url = reverse("password_reset_confirm", kwargs={"uidb64": "bogus", "token": "bogus-token"})
+
+        content = client.get(url).content.decode()
+
+        assert "This link has expired" in content
+        assert _title(content) == "This link has expired — HouseHeld"
+        assert "Password updated" not in content
+        # The expired state keeps its route forward; only the success state
+        # withholds it.
+        assert "Start a new password reset" in content
+
+    def test_the_valid_link_state_titles_itself(self, client, user):
+        client.post(reverse("password_reset"), {"email": user.email})
+        set_password_url = client.get(_reset_link(str(mail.outbox[0].body))).url
+
+        content = client.get(set_password_url).content.decode()
+
+        assert _title(content) == "Choose a new password — HouseHeld"
+
+    def test_the_success_state_shows_once_then_reverts_to_expired(self, client, user):
+        """The stamp is popped on read.
+
+        Left in place it would make every later dead link in the same browser
+        session read as a fresh success — including a genuinely stale one.
+        """
+        link = self._complete_a_reset(client, user)
+
+        first = client.get(link).content.decode()
+        second = client.get(link).content.decode()
+
+        assert "Password updated" in first
+        assert "This link has expired" in second
+        assert "Password updated" not in second
+
+    def test_a_corrupt_stamp_is_not_treated_as_success(self, client):
+        url = reverse("password_reset_confirm", kwargs={"uidb64": "bogus", "token": "bogus-token"})
+        session = client.session
+        session[RESET_COMPLETED_SESSION_KEY] = "not-a-timestamp"
+        session.save()
+
+        content = client.get(url).content.decode()
+
+        assert "This link has expired" in content
+        assert "Password updated" not in content
+
+    def test_step_four_still_renders_the_shared_body(self, client):
+        """The include must reach both surfaces, not just the new one."""
+        content = client.get(reverse("password_reset_complete")).content.decode()
+
+        assert "Open the HouseHeld app" in content
+        assert "master PIN is unchanged" in content
+        assert "support@househeld.app" in content
 
 
 # ---------------------------------------------------------------- throttle
