@@ -29,6 +29,20 @@
         "EXPO_PUBLIC_API_URL": "https://househeld-prod-api-3cd56fa2dbf5.herokuapp.com",
         "EXPO_PUBLIC_ENV": "production"
       }
+    },
+    "simulator": {
+      "channel": "production",
+      "environment": "production",
+      "autoIncrement": false,
+      "distribution": "internal",
+      "ios": {
+        "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://househeld-prod-api-3cd56fa2dbf5.herokuapp.com",
+        "EXPO_PUBLIC_ENV": "production",
+        "EXPO_PUBLIC_TELEMETRY_ENABLED": "false"
+      }
     }
   },
   "submit": {
