@@ -1,24 +1,30 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 
-import { Colors, Spacing } from '../../constants';
+import { Spacing } from '../../constants';
 import { COPPA_NOTICE_SECTIONS } from '../../constants/coppaNotice';
 import { Text } from '../ui';
+import { CoppaBullet } from './CoppaBullet';
 
 /**
- * Renders the COPPA direct notice from the single shared source.
+ * Renders the COMPLETE COPPA direct notice from the single shared source.
  *
- * Used by BOTH disclosure surfaces — the inline block above the consent
- * checkboxes on `/(setup)/account` and the standalone screen at
- * `/(auth)/direct-notice`. Neither owns any notice text of its own, which is
- * what makes drift structurally impossible rather than merely discouraged.
+ * ★ This is the complete surface. `/(auth)/direct-notice` renders it and may
+ * never be trimmed — every section, every bullet, all seven processors, the
+ * retention line. The consent screen at `/(setup)/account` renders
+ * `CoppaNoticeSummary` instead, a deliberate subset with this notice one tap
+ * away. See `src/constants/coppaNotice.ts` for the rule and the revert path.
  *
- * Only the type scale differs between them:
+ * Neither surface owns any notice text of its own, which is what makes drift
+ * structurally impossible rather than merely discouraged.
+ *
+ * The `compact` variant is retained deliberately: it is what
+ * `/(setup)/account` rendered before the summary, and keeping it is what makes
+ * the revert a one-line swap if App Review objects to the summary. Do not
+ * delete it as dead code.
+ *
  *   - `full`    — the standalone screen (h4 section titles, bodySmall bullets).
- *   - `compact` — the inline block inside the signup form, which sits at caption
- *                 scale so the notice does not visually swallow the form.
- *
- * Content is identical in both, and `CoppaNoticeParity.test.tsx` asserts that.
+ *   - `compact` — caption scale, for rendering inline inside the signup form.
  */
 export type CoppaNoticeVariant = 'full' | 'compact';
 
@@ -42,36 +48,11 @@ export function CoppaNoticeBody({ variant = 'full' }: Props) {
           </Text>
           <View>
             {section.bullets.map(text => (
-              <Bullet key={text} text={text} compact={compact} />
+              <CoppaBullet key={text} text={text} compact={compact} />
             ))}
           </View>
         </View>
       ))}
-    </View>
-  );
-}
-
-function Bullet({ text, compact }: { text: string; compact: boolean }) {
-  return (
-    <View style={styles.bulletRow}>
-      {/* Decorative: the glyph carries no information a screen reader needs, and
-          announcing "bullet" before each of 22 items is noise. */}
-      <Text
-        variant={compact ? 'caption' : 'body'}
-        color={Colors.primary}
-        style={styles.bulletDot}
-        accessibilityElementsHidden
-        importantForAccessibility="no"
-      >
-        •
-      </Text>
-      <Text
-        variant={compact ? 'caption' : 'bodySmall'}
-        color={compact ? Colors.textSecondary : undefined}
-        style={styles.bulletText}
-      >
-        {text}
-      </Text>
     </View>
   );
 }
@@ -82,10 +63,4 @@ const styles = StyleSheet.create({
   sectionTitleSpacing: {
     marginBottom: Spacing.xs,
   },
-  bulletRow: { flexDirection: 'row', marginBottom: 4 },
-  bulletDot: {
-    width: 16,
-    textAlign: 'center',
-  },
-  bulletText: { flex: 1 },
 });

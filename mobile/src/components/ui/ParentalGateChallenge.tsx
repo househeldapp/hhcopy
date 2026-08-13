@@ -83,7 +83,18 @@ export const ParentalGateChallenge: React.FC<ParentalGateChallengeProps> = ({
   const question = `What is ${left} × ${right}?`;
 
   return (
-    <Modal visible={visible} onClose={onCancel} title={title}>
+    <Modal
+      visible={visible}
+      onClose={onCancel}
+      title={title}
+      // ★ Cancel sits in the footer, outside the scrolling body. This modal
+      // raises the numeric keypad, and under KeyboardAvoidingView that shrinks
+      // the card — with Cancel as the last child of the scroll body, the way
+      // out was reachable only by scrolling for it while the keyboard was up.
+      // On a parental gate that is backwards: the person who cannot answer the
+      // challenge is exactly the person who needs Cancel to be visible.
+      footer={<Button title="Cancel" variant="ghost" fullWidth onPress={onCancel} />}
+    >
       <View style={styles.content}>
         <Text variant="bodySmall" color={Colors.textSecondary} style={styles.centered}>
           {description}
@@ -99,7 +110,6 @@ export const ParentalGateChallenge: React.FC<ParentalGateChallengeProps> = ({
           error={error}
         />
         <Button title="Continue" fullWidth onPress={handleSubmit} disabled={answer.trim() === ''} />
-        <Button title="Cancel" variant="ghost" fullWidth onPress={onCancel} />
       </View>
     </Modal>
   );

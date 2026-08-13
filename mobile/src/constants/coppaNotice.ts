@@ -2,25 +2,39 @@
  * The COPPA direct notice — ONE source, rendered on two surfaces.
  *
  * §312.4(c) contemplates a direct notice that states the items of personal
- * information collected AND links to the fuller privacy policy. So the
- * specifics belong IN the notice, with the policy a link away — which means the
- * notice has to be physically present above the consent checkbox on
- * `/(setup)/account`, not one tap away behind it.
+ * information collected AND links to the fuller privacy policy.
  *
- * That leaves two surfaces carrying the same disclosure: the inline block on
- * `/(setup)/account` and the standalone read-only screen at
- * `/(auth)/direct-notice`. Two hand-maintained copies is exactly how
- * "DigitalOcean on one surface, Bucketeer on another" happened, and how the
- * inline block came to name 2 of 9 collected items and 0 of 7 processors while
- * this list named all of them. Hence: both render from the arrays below, and
- * `CoppaNoticeParity.test.tsx` fails if either surface drops an item.
+ * ★ THE TWO SURFACES ARE NO LONGER IDENTICAL, AND THAT IS DELIBERATE:
+ *
+ *   - `/(auth)/direct-notice` is the COMPLETE notice. Every section, every
+ *     bullet, all seven processors, the retention line. It may never be
+ *     trimmed.
+ *   - `/(setup)/account` renders a SUBSET — `COPPA_SUMMARY_BULLETS` below —
+ *     above the consent checkboxes, with the complete notice one tap away. It
+ *     may never be trimmed below that subset either.
+ *
+ * Counsel approved that split, on the position that the summary is defensible
+ * only because the full notice is one tap away. If App Review objects, the
+ * revert is one line in `app/(setup)/account.tsx`: swap `<CoppaNoticeSummary />`
+ * back to `<CoppaNoticeBody variant="compact" />`. Nothing else has to move —
+ * keep it that way.
+ *
+ * Two surfaces carrying the same disclosure is a drift risk, and this codebase
+ * has already paid for it once: "DigitalOcean on one surface, Bucketeer on
+ * another", and an inline block that came to name 2 of 9 collected items and 0
+ * of 7 processors while this list named all of them. Hence: both surfaces
+ * render from the arrays below — the summary is a SELECTION of the same
+ * strings, never a re-typing of them — and `CoppaNoticeParity.test.tsx` fails
+ * if either surface drops what its own contract requires.
  *
  * ★ EVERY STRING HERE IS EXISTING APPROVED TEXT, moved verbatim out of
  * `app/(auth)/direct-notice.tsx`. Counsel's decisions are reflected in the
  * published iubenda policy and in that screen's wording. Do NOT draft new
  * disclosure prose here — restructuring approved text is fine, inventing claims
- * is not. Adding a processor or a collected item is a policy change: it belongs
- * in iubenda first, and the parity test will force it onto both surfaces.
+ * is not. In particular `COPPA_SUMMARY_BULLETS` is assembled by REFERENCE from
+ * the arrays below; it must never contain a hand-typed string, because a
+ * hand-typed "summary" of a disclosure is a new disclosure. Adding a processor
+ * or a collected item is a policy change: it belongs in iubenda first.
  *
  * ★ The retention line is asserted byte-for-byte by
  * `DirectNoticeDisclosure.test.tsx`. It is accurate — `purge_old_data` runs
@@ -59,6 +73,30 @@ export const COPPA_RETENTION_BULLET =
   'Data is retained only as long as needed, then automatically purged.';
 
 /**
+ * The items of personal information collected — §312.4(c)'s core requirement,
+ * and the reason the summary on `/(setup)/account` exists at all. Named as its
+ * own export so the summary can include the whole enumeration BY REFERENCE
+ * instead of a condensed re-typing of it.
+ */
+export const COPPA_COLLECTION_BULLETS: string[] = [
+  "Your child's name, avatar, and date of birth.",
+  'Chores assigned and completed, with optional photo proof.',
+  'XP, level, badges, streaks, and points balance.',
+  'Allowance amount, if you set one for them.',
+  'A profile PIN, if you set one — stored hashed, never in readable form.',
+  'Push notification token (if enabled on this device).',
+  // Folded rather than enumerated: has_seen_notification_prompt,
+  // notification_prompt_count and notification_prompt_dismissed_at are all
+  // the same kind of fact, and listing each one buries the items a parent
+  // actually cares about.
+  'Basic app-usage settings, such as whether notification prompts have been shown.',
+];
+
+/** Pinned separately for the same reason as retention: the summary carries it. */
+export const COPPA_NO_SALE_BULLET =
+  "We never sell your child's data. We never use it for behavioral advertising.";
+
+/**
  * §312.4(c) pairs the notice with a route to the fuller policy, so this label
  * now appears on BOTH surfaces and is shared for the same reason the bullets
  * are. Existing approved string, lifted verbatim from the standalone screen.
@@ -68,19 +106,7 @@ export const COPPA_POLICY_LINK_LABEL = 'Read the full Privacy Policy →';
 export const COPPA_NOTICE_SECTIONS: CoppaNoticeSection[] = [
   {
     title: 'What we collect',
-    bullets: [
-      "Your child's name, avatar, and date of birth.",
-      'Chores assigned and completed, with optional photo proof.',
-      'XP, level, badges, streaks, and points balance.',
-      'Allowance amount, if you set one for them.',
-      'A profile PIN, if you set one — stored hashed, never in readable form.',
-      'Push notification token (if enabled on this device).',
-      // Folded rather than enumerated: has_seen_notification_prompt,
-      // notification_prompt_count and notification_prompt_dismissed_at are all
-      // the same kind of fact, and listing each one buries the items a parent
-      // actually cares about.
-      'Basic app-usage settings, such as whether notification prompts have been shown.',
-    ],
+    bullets: COPPA_COLLECTION_BULLETS,
   },
   {
     title: 'How we use it',
@@ -88,7 +114,7 @@ export const COPPA_NOTICE_SECTIONS: CoppaNoticeSection[] = [
       "To run the HouseHeld service and display your child's profile to the family.",
       'To track progress across chores, rewards, and allowance.',
       'To send push notifications (only if enabled).',
-      "We never sell your child's data. We never use it for behavioral advertising.",
+      COPPA_NO_SALE_BULLET,
     ],
   },
   {
@@ -119,3 +145,43 @@ export const COPPA_NOTICE_SECTIONS: CoppaNoticeSection[] = [
 
 /** Flat list of every bullet on the notice — used by the parity test. */
 export const COPPA_NOTICE_ALL_BULLETS: string[] = COPPA_NOTICE_SECTIONS.flatMap(s => s.bullets);
+
+/**
+ * ★ The subset rendered above the consent checkboxes on `/(setup)/account`.
+ *
+ * Every entry is a REFERENCE to a string defined above — there is not one
+ * hand-typed sentence in this array, and there must never be one. A summary of
+ * a legal disclosure that is typed rather than selected is a new disclosure,
+ * and nobody on this side of the repo is allowed to write one.
+ *
+ * What it carries and why:
+ *   - the full collection enumeration, so the summary names every item of
+ *     personal information collected rather than name-and-date-of-birth. That
+ *     enumeration is §312.4(c)'s core requirement and is the disclosure a
+ *     parent is actually ticking the box against.
+ *   - the no-sale / no-behavioral-advertising line, which is the single fact a
+ *     parent is most likely to be deciding on.
+ *   - the retention line, for the same reason it is pinned above.
+ *
+ * What it deliberately omits — and where the omitted material lives:
+ *   - the seven processors and the remaining use/rights bullets, which stay on
+ *     `/(auth)/direct-notice`, linked from directly beneath this block.
+ *
+ * `CoppaNoticeParity.test.tsx` asserts BOTH directions: the summary renders
+ * these, and the account surface does NOT render the omitted bullets. The
+ * negative half exists so a future well-meaning "fix" back to the full inline
+ * text fails loudly instead of silently undoing counsel's decision.
+ */
+export const COPPA_SUMMARY_BULLETS: string[] = [
+  ...COPPA_COLLECTION_BULLETS,
+  COPPA_NO_SALE_BULLET,
+  COPPA_RETENTION_BULLET,
+];
+
+/**
+ * Bullets on the full notice that the summary deliberately does not carry.
+ * Derived, never hand-listed, so it cannot fall out of step with either array.
+ */
+export const COPPA_SUMMARY_OMITTED_BULLETS: string[] = COPPA_NOTICE_ALL_BULLETS.filter(
+  bullet => !COPPA_SUMMARY_BULLETS.includes(bullet)
+);

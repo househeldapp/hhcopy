@@ -18,8 +18,28 @@
  * summary here. The old assertion looked for "We collect each child's name and
  * date of birth…", a sentence that only ever existed because the block was a
  * summary; that under-disclosing text is gone. The marker checks below are the
- * durable part of this file and are unchanged. Content parity across the two
- * surfaces is CoppaNoticeParity.test.tsx's job.
+ * durable part of this file and are unchanged.
+ *
+ * ★ RETARGETED AGAIN when counsel approved a summary on this surface. This file
+ * no longer asserts disclosure CONTENT at all — its two content assertions
+ * (a collection bullet and the retention line) moved into the subset contract
+ * in `CoppaNoticeParity.test.tsx`, where they sit beside the negative
+ * assertions that give them meaning. Splitting them across two files was how
+ * "the account surface renders X" drifted out of step with "the account surface
+ * must not render Y".
+ *
+ * ★ THE RULE, restated here so it is legible from this file too:
+ *
+ *   `/(auth)/direct-notice`  is COMPLETE — every bullet, all seven processors.
+ *   `/(setup)/account`       is a deliberate SUBSET, with the complete notice
+ *                            one tap away.
+ *   ★ NEITHER MAY BE TRIMMED. Both contracts live in
+ *   `CoppaNoticeParity.test.tsx`; the source of both is
+ *   `src/constants/coppaNotice.ts`.
+ *
+ * What remains here is this file's own subject and nothing else: the disclosure
+ * on this screen is OPERATIVE copy, carrying no provisional marker, and the
+ * attestation checkbox still links to the notice it attests to.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react-native';
@@ -45,7 +65,6 @@ jest.mock('../../src/services/subscriptions', () => ({
 }));
 
 import SetupAccount from '../../app/(setup)/account';
-import { COPPA_NOTICE_SECTIONS, COPPA_RETENTION_BULLET } from '../../src/constants/coppaNotice';
 import { useAuthStore, useSetupStore } from '../../src/stores';
 import { useSubscriptionStore } from '../../src/stores/subscriptionStore';
 
@@ -69,11 +88,12 @@ describe('signup COPPA disclosure — no provisional marker (§2)', () => {
   it('renders the disclosure as operative copy', () => {
     render(<SetupAccount />);
 
+    // Heading only. WHICH disclosure text belongs here is the subset contract's
+    // question, and it is asked in CoppaNoticeParity.test.tsx — positively (the
+    // summary renders) and negatively (the omitted bullets do not). Asserting a
+    // bullet here too would half-duplicate that contract, which is exactly how
+    // the positive and negative halves would drift apart.
     expect(screen.getByText('Before you consent — what we collect')).toBeTruthy();
-    // Asserted off the shared source so this cannot rot the way the old
-    // hand-typed sentence did.
-    expect(screen.getByText(COPPA_NOTICE_SECTIONS[0].bullets[0])).toBeTruthy();
-    expect(screen.getByText(COPPA_RETENTION_BULLET)).toBeTruthy();
   });
 
   it('carries no [PLACEHOLDER] marker', () => {
