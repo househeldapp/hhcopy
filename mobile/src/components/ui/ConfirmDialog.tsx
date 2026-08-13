@@ -42,11 +42,16 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   };
 
   return (
-    <Modal visible={visible} onClose={onCancel} title={title}>
-      <View style={styles.body}>
-        <Text variant="body" color={Colors.textSecondary} style={styles.message}>
-          {message}
-        </Text>
+    <Modal
+      visible={visible}
+      onClose={onCancel}
+      title={title}
+      // ★ The WHOLE button row moves to the footer, not just Cancel — they are
+      // a pair, and splitting them would put the destructive action inside the
+      // scroll body while its Cancel sat outside it. This is the shape that
+      // actually clipped in #628: a long `message` grows the body past the
+      // card's cap, which is exactly when the row scrolls out of reach.
+      footer={
         <View style={styles.buttonRow}>
           <View style={styles.buttonHalf}>
             <Button title={cancelLabel} variant="ghost" fullWidth onPress={onCancel} />
@@ -68,6 +73,12 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             )}
           </View>
         </View>
+      }
+    >
+      <View style={styles.body}>
+        <Text variant="body" color={Colors.textSecondary} style={styles.message}>
+          {message}
+        </Text>
       </View>
     </Modal>
   );

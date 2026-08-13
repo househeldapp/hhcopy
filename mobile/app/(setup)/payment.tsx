@@ -27,7 +27,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Href, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
-import { Button, ParentalGateChallenge, ScreenFooter, Text } from '../../src/components/ui';
+import { BirthYearGate, Button, ScreenFooter, Text } from '../../src/components/ui';
 import { useSubscriptionStore, useExternalCheckoutStore } from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
 import { checkoutErrorMessage } from '../../src/utils/checkoutGuard';
@@ -298,8 +298,15 @@ export default function SetupPayment() {
       </ScreenFooter>
 
       {/* ★ Apple 1.3 GAP-4: designated parental gate immediately before the
-          link-out to Stripe Checkout. */}
-      <ParentalGateChallenge
+          link-out to Stripe Checkout.
+
+          ★ REVERT PATH: this was <ParentalGateChallenge ... /> — the math
+          challenge that shipped in the 1.0.8 binary under review. If App Review
+          objects to a birth-year gate, swap the component name back on the line
+          below and nothing else moves; the props and the description are
+          identical between the two. ParentalGateChallenge is retained and still
+          exported for exactly this. */}
+      <BirthYearGate
         visible={gateVisible}
         onSuccess={handleGatePassed}
         onCancel={() => setGateVisible(false)}

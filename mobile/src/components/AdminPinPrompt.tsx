@@ -59,13 +59,21 @@ export function AdminPinPrompt() {
   };
 
   return (
-    <Modal visible={visible} onClose={handleCancel} title="Enter Master PIN">
+    <Modal
+      visible={visible}
+      onClose={handleCancel}
+      title="Enter Master PIN"
+      // ★ Cancel sits in the footer, outside the scrolling body — same defect
+      // class as MasterPinGate. This one pops from the axios interceptor over
+      // whatever the user was doing, so an unreachable Cancel strands them
+      // mid-action with in-flight admin requests still blocked on the mutex.
+      footer={<Button title="Cancel" variant="ghost" fullWidth onPress={handleCancel} />}
+    >
       <View style={styles.body}>
         <Text variant="bodySmall" color={Colors.textSecondary} style={styles.message}>
           Re-enter the master PIN to continue with this admin action.
         </Text>
         <PinInput key={attemptKey} onComplete={handlePinComplete} error={error} />
-        <Button title="Cancel" variant="ghost" fullWidth onPress={handleCancel} />
       </View>
     </Modal>
   );

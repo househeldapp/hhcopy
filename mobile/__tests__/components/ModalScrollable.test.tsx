@@ -20,9 +20,13 @@ import fs from 'fs';
 import path from 'path';
 import { ScrollView, Text as RNText, View } from 'react-native';
 
+import { AdminPinPrompt } from '../../src/components/AdminPinPrompt';
+import { BirthYearGate } from '../../src/components/ui/BirthYearGate';
 import { ConfirmDialog } from '../../src/components/ui/ConfirmDialog';
+import { MasterPinGate } from '../../src/components/ui/MasterPinGate';
 import { Modal } from '../../src/components/ui/Modal';
 import { ParentalGateChallenge } from '../../src/components/ui/ParentalGateChallenge';
+import { useAdminPinPromptStore } from '../../src/stores/adminPinPromptStore';
 
 describe('Modal — scrollable body', () => {
   it('defaults to a scrolling body', () => {
@@ -176,10 +180,34 @@ describe('Modal — the footer is a SIBLING of the scroll body, not a child of i
   });
 });
 
+describe('BirthYearGate — Cancel is never trapped in the scroll body', () => {
+  // The live designated parental gate. Raises the numeric keypad, and the
+  // person who cannot satisfy the gate is exactly the person who needs the way
+  // out to be visible — Apple Guideline 1.3 territory.
+
+  it('keeps Cancel out of the scrolling body', () => {
+    render(<BirthYearGate visible onSuccess={jest.fn()} onCancel={jest.fn()} />);
+
+    const scrollBody = screen.UNSAFE_getByType(ScrollView);
+    expect(screen.getByText('Cancel')).toBeTruthy();
+    expect(within(scrollBody).queryByText('Cancel')).toBeNull();
+    // Continue stays in the body — only the way OUT is pinned to the footer.
+    expect(within(scrollBody).getByText('Continue')).toBeTruthy();
+  });
+
+  it('still cancels when pressed from the footer', () => {
+    const onCancel = jest.fn();
+    render(<BirthYearGate visible onSuccess={jest.fn()} onCancel={onCancel} />);
+
+    fireEvent.press(screen.getByText('Cancel'));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('ParentalGateChallenge — Cancel is never trapped in the scroll body', () => {
-  // The gate that motivated the footer prop. It raises the numeric keypad, and
-  // the user least able to answer a multiplication question is exactly the user
-  // who most needs Cancel to be visible — Apple Guideline 1.3 territory.
+  // ★ RETAINED, currently unused: the revert path if App Review objects to the
+  // birth-year gate that replaced it. Still tested, precisely because a revert
+  // path nobody exercises is a revert path that has quietly stopped working.
 
   it('keeps Cancel out of the scrolling body', () => {
     render(<ParentalGateChallenge visible onSuccess={jest.fn()} onCancel={jest.fn()} />);
@@ -197,6 +225,182 @@ describe('ParentalGateChallenge — Cancel is never trapped in the scroll body',
 
     fireEvent.press(screen.getByText('Cancel'));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('MasterPinGate — Cancel is never trapped in the scroll body', () => {
+  // ★ The surface the defect was actually reproduced on (the Privacy/Terms
+  // gate). Tallest body of the four: a `description` from the Guideline 1.3
+  // call sites, the PIN input, an error line, and "Forgot Master PIN?" — all
+  // above Cancel, with the PIN keypad shrinking the card from below.
+
+  it('keeps Cancel out of the scrolling body', () => {
+    render(
+      <MasterPinGate
+        visible
+        onSuccess={jest.fn()}
+        onCancel={jest.fn()}
+        description="Parents only — enter the master PIN to open this link."
+      />
+    );
+
+    const scrollBody = screen.UNSAFE_getByType(ScrollView);
+    expect(screen.getByText('Cancel')).toBeTruthy();
+    expect(within(scrollBody).queryByText('Cancel')).toBeNull();
+    // Everything else stays in the body — only the way OUT moves.
+    expect(within(scrollBody).getByText('Forgot Master PIN?')).toBeTruthy();
+    expect(
+      within(scrollBody).getByText('Parents only — enter the master PIN to open this link.')
+    ).toBeTruthy();
+  });
+
+  it('still cancels when pressed from the footer', () => {
+    const onCancel = jest.fn();
+    render(<MasterPinGate visible onSuccess={jest.fn()} onCancel={onCancel} />);
+
+    fireEvent.press(screen.getByText('Cancel'));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AdminPinPrompt — Cancel is never trapped in the scroll body', () => {
+  // Pops from the axios interceptor over whatever the user was doing. An
+  // unreachable Cancel strands them mid-action with in-flight admin requests
+  // still blocked on the mutex.
+
+  beforeEach(() => {
+    useAdminPinPromptStore.setState({ visible: true });
+  });
+
+  it('keeps Cancel out of the scrolling body', () => {
+    render(<AdminPinPrompt />);
+
+    const scrollBody = screen.UNSAFE_getByType(ScrollView);
+    expect(screen.getByText('Cancel')).toBeTruthy();
+    expect(within(scrollBody).queryByText('Cancel')).toBeNull();
+    expect(
+      within(scrollBody).getByText('Re-enter the master PIN to continue with this admin action.')
+    ).toBeTruthy();
+  });
+});
+
+describe('ConfirmDialog — the whole button row is in the footer', () => {
+  // ★ Both buttons move, not just Cancel: splitting the pair would leave the
+  // destructive action inside the scroll body while its Cancel sat outside it.
+  // This is the shape that actually clipped in #628.
+
+  it('keeps both actions out of the scrolling body while the message stays in', () => {
+    render(
+      <ConfirmDialog
+        visible
+        title="Delete this chore?"
+        message="This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={jest.fn()}
+        onCancel={jest.fn()}
+      />
+    );
+
+    const scrollBody = screen.UNSAFE_getByType(ScrollView);
+    expect(within(scrollBody).getByText('This cannot be undone.')).toBeTruthy();
+    expect(within(scrollBody).queryByText('Cancel')).toBeNull();
+    expect(within(scrollBody).queryByText('Delete')).toBeNull();
+    expect(screen.getByText('Cancel')).toBeTruthy();
+    expect(screen.getByText('Delete')).toBeTruthy();
+  });
+});
+
+describe('★ the Cancel-in-scroll-body wall', () => {
+  /**
+   * A static wall, in the spirit of the `scrollable={false}` one below.
+   *
+   * The gate and the three PIN surfaces were fixed one at a time, and the next
+   * `<Modal>` someone adds will copy whichever example they happen to open.
+   * This enumerates every scrollable Modal that still passes its way-out
+   * (Cancel/Close) as a CHILD rather than through `footer`, and fails if that
+   * set changes — so the defect can neither spread silently nor be quietly
+   * rediscovered surface by surface.
+   *
+   * ★ Modals with `scrollable={false}` are correctly exempt: with no scroll
+   * container, a last child cannot be trapped in one. That is a real
+   * distinction, not a loophole — it is why `chores/[id].tsx`'s FIRST modal is
+   * absent below while its second is present.
+   */
+  const ROOT = path.join(__dirname, '..', '..');
+
+  /**
+   * ★ KNOWN REMAINING — real instances of the same defect, deliberately NOT
+   * fixed in this PR because they are outside its locked scope (which is the
+   * three tier-2 PIN surfaces). They are recorded rather than dropped so the
+   * finding survives; each is a one-line `footer=` adoption when scoped.
+   *
+   * Shrinking this list is always correct. Growing it is the regression.
+   */
+  const KNOWN_REMAINING = [
+    'app/(app)/chores/[id].tsx', // 2nd modal (the 1st is scrollable={false})
+    'app/(app)/profile/index.tsx',
+    'src/components/gamification/BadgeDetailModal.tsx', // "Close" is the only way out
+  ];
+
+  const findOffenders = (): string[] => {
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+          continue;
+        }
+        if (!/\.tsx$/.test(entry.name)) continue;
+        const src = fs.readFileSync(full, 'utf8');
+
+        // Walk EACH <Modal> separately — a file can hold several with
+        // different props, and spanning first-open to last-close conflates
+        // them (which is how the exempt modal in chores/[id].tsx first
+        // reported as an offender).
+        let from = 0;
+        for (;;) {
+          const open = src.indexOf('<Modal', from);
+          if (open === -1) break;
+          const close = src.indexOf('</Modal>', open);
+          if (close === -1) break;
+          from = close + 1;
+
+          const block = src.slice(open, close);
+          // No scroll container → nothing to be trapped inside.
+          if (/scrollable=\{false\}/.test(block)) continue;
+
+          // Strip the footer expression so a correctly-placed Cancel in there
+          // does not report itself.
+          const footerAt = block.indexOf('footer={');
+          const outsideFooter =
+            footerAt === -1
+              ? block
+              : block.slice(0, footerAt) + block.slice(block.indexOf('>', footerAt) + 1);
+
+          if (/title=\{?["']?(Cancel|Close)\b/.test(outsideFooter)) {
+            const rel = path.relative(ROOT, full);
+            if (!offenders.includes(rel)) offenders.push(rel);
+          }
+        }
+      }
+    };
+    walk(path.join(ROOT, 'app'));
+    walk(path.join(ROOT, 'src'));
+    return offenders.sort();
+  };
+
+  it('the four surfaces fixed so far stay fixed, and the defect has not spread', () => {
+    expect(findOffenders()).toEqual(KNOWN_REMAINING.slice().sort());
+  });
+
+  it('the wall can actually see the defect (positive control on the known set)', () => {
+    // Guards against the walk silently matching nothing — an empty offender
+    // list would otherwise "pass" against an empty KNOWN_REMAINING forever.
+    expect(KNOWN_REMAINING.length).toBeGreaterThan(0);
+    expect(findOffenders().length).toBe(KNOWN_REMAINING.length);
   });
 });
 

@@ -98,7 +98,19 @@ export const MasterPinGate: React.FC<MasterPinGateProps> = ({
   }, [onCancel, router]);
 
   return (
-    <Modal visible={visible} onClose={onCancel} title={title}>
+    <Modal
+      visible={visible}
+      onClose={onCancel}
+      title={title}
+      // ★ Cancel sits in the footer, outside the scrolling body. This is the
+      // surface the defect was actually reproduced on: the gate raises the PIN
+      // keypad, and under KeyboardAvoidingView that shrinks the 80%-capped
+      // card, so with Cancel as the last child the way out was reachable only
+      // by scrolling for it. Worst here of all the PIN surfaces, because a
+      // `description` (passed by the Guideline 1.3 call sites) plus an error
+      // line plus "Forgot Master PIN?" is the tallest body of the four.
+      footer={<Button title="Cancel" variant="ghost" fullWidth onPress={onCancel} />}
+    >
       <View style={styles.content}>
         {description ? (
           <Text variant="bodySmall" color={Colors.textSecondary} style={styles.description}>
@@ -116,9 +128,6 @@ export const MasterPinGate: React.FC<MasterPinGateProps> = ({
             Forgot Master PIN?
           </Text>
         </Pressable>
-        <View style={styles.cancelWrap}>
-          <Button title="Cancel" variant="ghost" fullWidth onPress={onCancel} />
-        </View>
       </View>
     </Modal>
   );
@@ -137,8 +146,5 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  cancelWrap: {
-    width: '100%',
   },
 });
