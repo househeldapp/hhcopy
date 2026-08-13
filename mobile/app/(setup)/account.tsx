@@ -32,7 +32,7 @@ import { Href, useRouter } from 'expo-router';
 
 import { Colors, Spacing, PRIVACY_URL } from '../../src/constants';
 import { COPPA_POLICY_LINK_LABEL } from '../../src/constants/coppaNotice';
-import { CoppaNoticeBody } from '../../src/components/coppa/CoppaNoticeBody';
+import { CoppaNoticeSummary } from '../../src/components/coppa/CoppaNoticeSummary';
 import { Button, Checkbox, ScreenFooter, Text, TextInput } from '../../src/components/ui';
 import { useAuthStore, useSetupStore } from '../../src/stores';
 import { apiErrorAlert, extractApiErrorMessage } from '../../src/utils/apiErrorAlert';
@@ -205,27 +205,38 @@ export default function SetupAccount() {
           </View>
 
           {/* R2 / COPPA §312.4: the direct notice MUST precede the consent
-              action, so the FULL notice is rendered here — above the checkboxes,
-              physically present rather than one tap away.
+              action, so the disclosure is rendered here — above the checkboxes,
+              physically present rather than only one tap away.
 
-              §312.4(c) contemplates a notice that states the items of personal
-              information collected AND links to the fuller privacy policy. A
-              four-sentence summary that deferred the specifics inverted that: it
-              left the §312.4(c)-satisfying text behind a link, making "did the
-              parent receive the notice" depend on them tapping through before
-              ticking the box. The old summary named 2 of the collected items and
-              0 of the 7 processors, and omitted retention.
+              ★ COUNSEL-APPROVED SUMMARY. This block renders CoppaNoticeSummary
+              (a deliberate SUBSET) rather than the full notice, paired with a
+              one-tap route to the complete notice below. Counsel approved that
+              split on the position that the summary is defensible only BECAUSE
+              the full notice is one tap away — which makes both links beneath
+              this card load-bearing, not decorative. Do not remove either.
 
-              ★ This block and /(auth)/direct-notice render from ONE source
-              (src/constants/coppaNotice.ts) via CoppaNoticeBody, so they cannot
-              drift — which was the only real argument for keeping a summary
-              here. CoppaNoticeParity.test.tsx fails if either surface drops an
-              item. Do NOT hand-write notice text into this screen; change the
-              shared module (and iubenda first, for substance).
+              The summary carries the full enumeration of what is collected —
+              §312.4(c)'s core requirement, and the thing the parent is actually
+              ticking the box against — plus the no-sale and retention lines. It
+              is not the old four-sentence summary, which named 2 of the
+              collected items, 0 of the 7 processors, and omitted retention.
+
+              ★ Every string still comes from ONE source
+              (src/constants/coppaNotice.ts). Do NOT hand-write notice text into
+              this screen; change the shared module (and iubenda first, for
+              substance). CoppaNoticeParity.test.tsx asserts both directions —
+              that the summary renders, and that this surface does NOT carry the
+              omitted bullets — so a well-meaning "fix" back to full inline text
+              fails loudly rather than silently undoing counsel's decision.
+
+              ★ REVERT PATH (if App Review objects): swap CoppaNoticeSummary for
+              <CoppaNoticeBody variant="compact" /> on the line below. That is
+              the entire revert — the card, the scroll cap, both links and the
+              consent wiring stay exactly where they are.
 
               The block scrolls inside a fixed max height — the standard pattern
-              for terms text — so the notice is present in full without burying
-              the email/password fields under it. */}
+              for terms text — so the disclosure cannot bury the email/password
+              fields regardless of how long the shared source grows. */}
           <View style={styles.noticeCard}>
             <Text variant="caption" color={Colors.textSecondary} style={styles.consentHeading}>
               Before you consent — what we collect
@@ -238,12 +249,14 @@ export default function SetupAccount() {
               // Without this the outer view steals the drag on Android.
               onStartShouldSetResponder={() => true}
             >
-              <CoppaNoticeBody variant="compact" />
+              <CoppaNoticeSummary />
             </ScrollView>
-            {/* §312.4(c) pairs the notice with a route to the fuller policy.
-                Previously this screen only MENTIONED the policy in prose inside
-                the summary; the route itself was two taps away via the notice
-                screen. Same label as the standalone screen, shared constant. */}
+            {/* ★ LOAD-BEARING, same reason as the notice link below: §312.4(c)
+                pairs the notice with a route to the fuller policy, and a subset
+                disclosure leans harder on that route than a full one does.
+                Previously this screen only MENTIONED the policy in prose; the
+                route itself was two taps away via the notice screen. Same label
+                as the standalone screen, shared constant. */}
             <Pressable
               onPress={() => Linking.openURL(PRIVACY_URL)}
               hitSlop={8}
@@ -271,9 +284,15 @@ export default function SetupAccount() {
               label="I have read and agree to the third-party disclosure notice."
               description="Covers the limited data-sharing practices in the 2025 COPPA amendment."
             />
-            {/* The notice this checkbox attests to previously had no link — the
-                parent was ticking "I have read" against a screen they had no
-                way to open. It is a plain push, not a gate: reading the
+            {/* ★ LOAD-BEARING. The block above is a counsel-approved SUBSET,
+                and counsel's position is that it is defensible only because the
+                complete notice is one tap away. This is that tap. Removing it
+                does not just lose a convenience — it removes the premise the
+                summary rests on.
+
+                The notice this checkbox attests to previously had no link at
+                all — the parent was ticking "I have read" against a screen they
+                had no way to open. It is a plain push, not a gate: reading the
                 disclosure must never be harder than agreeing to it. */}
             <Pressable
               onPress={() => router.push('/(auth)/direct-notice' as Href)}

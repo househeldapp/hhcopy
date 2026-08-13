@@ -28,6 +28,22 @@ interface ModalProps {
    * the same gesture and breaks virtualization.
    */
   scrollable?: boolean;
+  /**
+   * Rendered BELOW the body, as a sibling of the ScrollView rather than a child
+   * of it — so it stays on screen at any content height and at any keyboard
+   * inset.
+   *
+   * `scrollable` fixed the older, louder bug (the last child clipped off the
+   * card with no indication more content existed). It left a quieter one: a
+   * Cancel button passed as the last child is now inside the scroll body, so at
+   * a tall content height — or when the keyboard shrinks this 80%-capped card
+   * under KeyboardAvoidingView — the only way out of the modal is to scroll to
+   * find it. On a parental gate that is the wrong failure mode: the user least
+   * able to satisfy the challenge is the one who most needs Cancel.
+   *
+   * Put dismissal and confirmation affordances here, not in `children`.
+   */
+  footer?: React.ReactNode;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -36,6 +52,7 @@ export const Modal: React.FC<ModalProps> = ({
   title,
   children,
   scrollable = true,
+  footer,
 }) => {
   return (
     <PortalSafeModal visible={visible} onRequestClose={onClose} animationType="fade">
@@ -59,6 +76,7 @@ export const Modal: React.FC<ModalProps> = ({
             </View>
             {scrollable ? (
               <ScrollView
+                style={styles.scrollBody}
                 contentContainerStyle={styles.scrollContent}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator
@@ -68,6 +86,11 @@ export const Modal: React.FC<ModalProps> = ({
             ) : (
               <View style={styles.content}>{children}</View>
             )}
+            {/* Sibling of the body, never a child of it. The card is a flex
+                column under a maxHeight cap, so the body absorbs the squeeze
+                and this stays put — no height math, and nothing to re-tune if
+                the cap or the body ever changes. */}
+            {footer ? <View style={styles.footer}>{footer}</View> : null}
           </View>
         </KeyboardAvoidingView>
       </View>
@@ -112,7 +135,24 @@ const styles = StyleSheet.create({
     // scrollable branch above solves the same problem correctly.
     flexGrow: 0,
   },
+  scrollBody: {
+    // ★ Read the note on `content` above before touching this — the two look
+    // contradictory and are not. `flexShrink: 1` on a plain View compresses the
+    // CONTENT out of view, which is the clipping bug that note describes. On a
+    // ScrollView it compresses the VIEWPORT and the content scrolls, which is
+    // the whole point of the element. That is what lets the body yield to the
+    // footer under the card's height cap instead of pushing it off the bottom.
+    //
+    // No effect when the body is short enough to fit: nothing needs to shrink.
+    flexShrink: 1,
+  },
   scrollContent: {
     flexGrow: 1,
+  },
+  footer: {
+    // flexShrink: 0 is the default; stated because it is the invariant that
+    // makes the footer a footer. The body yields, this does not.
+    flexShrink: 0,
+    marginTop: Spacing.sm,
   },
 });
