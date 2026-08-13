@@ -28,6 +28,9 @@ export { SearchBar } from './SearchBar';
 export { PortalSafeModal } from './PortalSafeModal';
 export { TabHeader } from './TabHeader';
 export { MasterPinGate } from './MasterPinGate';
+export { BirthYearGate } from './BirthYearGate';
+// ★ Retained, currently unused: the revert path if App Review objects to the
+// birth-year gate that replaced it. Not dead code — see BirthYearGate.tsx.
 export { ParentalGateChallenge } from './ParentalGateChallenge';
 export { ConfirmDialog } from './ConfirmDialog';
 export { ActionSheet, type ActionSheetAction } from './ActionSheet';

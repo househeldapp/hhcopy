@@ -31,6 +31,7 @@ jest.mock('../../src/services/subscriptions', () => ({
 }));
 
 import SetupPayment from '../../app/(setup)/payment';
+import { BIRTH_YEAR_GATE_PROMPT } from '../../src/components/ui/BirthYearGate';
 import { useSubscriptionStore } from '../../src/stores/subscriptionStore';
 import { useExternalCheckoutStore } from '../../src/stores/externalCheckoutStore';
 
@@ -69,13 +70,16 @@ beforeEach(() => {
   }) as never);
 });
 
-// APPLE_KIDS_1_3 §A GAP-4: the $1 CTA now raises a designated parental gate
-// before it links out. The question is randomised per presentation, so read it
-// off the screen and answer it rather than hard-coding a product.
+// APPLE_KIDS_1_3 §A GAP-4: the $1 CTA raises a designated parental gate before
+// it links out. This suite is about what happens AFTER the gate, so it just
+// needs to get through it.
+//
+// ★ RETARGETED when BirthYearGate replaced the arithmetic challenge. Derived
+// from the current year rather than hard-coded, so it does not start failing in
+// 2044 when a pinned literal drifts out of the adult window.
 async function passParentalGate() {
-  const question = await screen.findByText(/^What is \d+ × \d+\?$/);
-  const [left, right] = String(question.props.children).match(/\d+/g)!.map(Number);
-  fireEvent.changeText(screen.getByPlaceholderText('Answer'), String(left * right));
+  await screen.findByText(BIRTH_YEAR_GATE_PROMPT);
+  fireEvent.changeText(screen.getByPlaceholderText('YYYY'), String(new Date().getFullYear() - 30));
   fireEvent.press(screen.getByText('Continue'));
 }
 

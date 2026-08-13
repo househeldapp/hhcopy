@@ -7,10 +7,24 @@
  * charge exists "to confirm parental consent". A Kids-Category reviewer sees an
  * app that hands off to Safari for a purchase with nothing in front of it.
  *
- * No master PIN exists this early in signup, so MasterPinGate is unavailable —
- * this is the arithmetic challenge instead. It is also the only item in the
- * batch that gives the app a gate Apple recognises AS a designated gate, which
- * is what makes the submission narrative writable.
+ * No master PIN exists this early in signup, so MasterPinGate is unavailable.
+ * It is also the only item in the batch that gives the app a gate Apple
+ * recognises AS a designated gate, which is what makes the submission narrative
+ * writable.
+ *
+ * ★ RETARGETED (not deleted) when `BirthYearGate` replaced the arithmetic
+ * challenge. What this file tests is unchanged and is not about the mechanism:
+ * the $1 CTA raises a gate, no checkout starts until the gate is satisfied, a
+ * failed attempt starts nothing and clears the field, and cancelling starts
+ * nothing. Those are the GAP-4 invariants; only the way a grown-up satisfies
+ * the gate moved. Mechanism-level behaviour lives in
+ * `BirthYearGateMechanism.test.tsx`.
+ *
+ * ★ The gate is now WEAKER than what it replaced — a child who knows a
+ * parent's birth year, or who types any year more than 18 back, passes; the
+ * multiplication challenge had no such shortcut. That is a known, accepted
+ * property of the birth-year pattern, so do not read the "wrong answer starts
+ * no checkout" test below as brute-force resistance. It is not.
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
@@ -32,6 +46,10 @@ jest.mock('../../src/services/subscriptions', () => ({
 }));
 
 import SetupPayment from '../../app/(setup)/payment';
+import {
+  BIRTH_YEAR_GATE_ERROR_IMPLAUSIBLE,
+  BIRTH_YEAR_GATE_ERROR_UNDER_AGE,
+} from '../../src/components/ui/BirthYearGate';
 import { useSubscriptionStore } from '../../src/stores/subscriptionStore';
 import { useExternalCheckoutStore } from '../../src/stores/externalCheckoutStore';
 
@@ -48,15 +66,15 @@ const monthlyPlan = {
 
 const mockCreateCheckout = jest.fn();
 
-/** Read the randomised question off the screen and return its operands. */
-function readChallenge(): [number, number] {
-  const question = screen.getByText(/^What is \d+ × \d+\?$/);
-  const [left, right] = String(question.props.children).match(/\d+/g)!.map(Number);
-  return [left, right];
-}
+/** A birth year that clears MIN_ADULT_AGE regardless of when this runs. */
+const ADULT_YEAR = String(new Date().getFullYear() - 30);
+/** Inside the 18-year window — parses fine, so this is the UNDER-AGE path. */
+const CHILD_YEAR = String(new Date().getFullYear() - 8);
+/** Cannot be a birth year at all — the IMPLAUSIBLE path. */
+const FUTURE_YEAR = String(new Date().getFullYear() + 4);
 
 function answer(value: number | string) {
-  fireEvent.changeText(screen.getByPlaceholderText('Answer'), String(value));
+  fireEvent.changeText(screen.getByPlaceholderText('YYYY'), String(value));
   fireEvent.press(screen.getByText('Continue'));
 }
 
@@ -90,11 +108,10 @@ describe('GAP-4 — the $1 CTA no longer links out unguarded', () => {
     expect(Linking.openURL).not.toHaveBeenCalled();
   });
 
-  it('a correct answer proceeds to checkout (parent path works)', async () => {
+  it('an adult birth year proceeds to checkout (parent path works)', async () => {
     render(<SetupPayment />);
     fireEvent.press(await screen.findByText('Pay $1 and start trial'));
-    const [left, right] = readChallenge();
-    answer(left * right);
+    answer(ADULT_YEAR);
 
     await waitFor(() => expect(mockCreateCheckout).toHaveBeenCalled());
     await waitFor(() =>
@@ -102,26 +119,38 @@ describe('GAP-4 — the $1 CTA no longer links out unguarded', () => {
     );
   });
 
-  it('a wrong answer starts no checkout and re-rolls the question', async () => {
+  it('a year inside the 18-year window starts no checkout, and says so without hinting', async () => {
     render(<SetupPayment />);
     fireEvent.press(await screen.findByText('Pay $1 and start trial'));
-    const [left, right] = readChallenge();
-    answer(left * right + 1);
+    answer(CHILD_YEAR);
 
-    expect(screen.getByText('That’s not right — here’s a new question.')).toBeTruthy();
+    // Asserted off the exported constants, not re-typed copies — a re-typed
+    // one is how this assertion would rot the next time the copy is approved.
+    expect(screen.getByText(BIRTH_YEAR_GATE_ERROR_UNDER_AGE)).toBeTruthy();
+    expect(screen.queryByText(BIRTH_YEAR_GATE_ERROR_IMPLAUSIBLE)).toBeNull();
     expect(mockCreateCheckout).not.toHaveBeenCalled();
     expect(Linking.openURL).not.toHaveBeenCalled();
   });
 
-  it('re-rolling clears the previous answer, so blind repeat-tapping cannot pass', async () => {
+  it('an unparseable year starts no checkout and reads as a typo, not a refusal', async () => {
     render(<SetupPayment />);
     fireEvent.press(await screen.findByText('Pay $1 and start trial'));
-    const [left, right] = readChallenge();
-    answer(left * right + 1);
+    answer(FUTURE_YEAR);
 
-    // The field is empty again and Continue is disabled — a child cannot just
-    // keep hammering one number against a re-rolled question.
-    expect(screen.getByPlaceholderText('Answer').props.value).toBe('');
+    expect(screen.getByText(BIRTH_YEAR_GATE_ERROR_IMPLAUSIBLE)).toBeTruthy();
+    expect(screen.queryByText(BIRTH_YEAR_GATE_ERROR_UNDER_AGE)).toBeNull();
+    expect(mockCreateCheckout).not.toHaveBeenCalled();
+    expect(Linking.openURL).not.toHaveBeenCalled();
+  });
+
+  it('a failed attempt clears the field, so repeat-tapping cannot pass', async () => {
+    render(<SetupPayment />);
+    fireEvent.press(await screen.findByText('Pay $1 and start trial'));
+    answer(CHILD_YEAR);
+
+    // Field empty and Continue disabled again — a rejected year cannot be
+    // re-submitted by hammering the button.
+    expect(screen.getByPlaceholderText('YYYY').props.value).toBe('');
     expect(mockCreateCheckout).not.toHaveBeenCalled();
   });
 
