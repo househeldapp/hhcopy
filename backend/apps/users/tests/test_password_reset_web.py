@@ -21,6 +21,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
+from django.core.mail import EmailMultiAlternatives
 from django.urls import reverse
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -298,6 +299,94 @@ class TestAlreadyCompletedState:
         assert "Open the HouseHeld app" in content
         assert "master PIN is unchanged" in content
         assert "support@househeld.app" in content
+
+
+# ------------------------------------------------------- no leaked template syntax
+
+
+@pytest.mark.django_db
+class TestNoTemplateSyntaxLeaks:
+    """Every state of every reset page must be free of unrendered template syntax.
+
+    ★ Real production defect this pins: the shared success body
+    (`_password_reset_success_body.html`) opened with a multi-line `{# … #}`.
+    Django's hash comment is SINGLE-LINE ONLY — the lexer's `{#.*?#}` carries no
+    `re.DOTALL` — so the whole paragraph of internal commentary about template
+    surfaces and Django token internals rendered as visible page copy, on the
+    page a parent lands on after resetting their password.
+
+    The pre-existing guard (`test_legal_pages.py`) walks a list of three
+    `landing:` routes and never saw these pages. This class is the rendered-body
+    half of the fix for that gap; `tests/test_template_comment_hygiene.py` is
+    the source-level half that needs no route list at all.
+
+    Both parametrised states of the confirm page are covered, because the two
+    comments that rendered lived *inside* `{% block %}`s on the `just_completed`
+    branch — a guard that only exercised the valid-link and expired states would
+    have passed while the bug was live.
+    """
+
+    # Distinctive phrases lifted from the comments that shipped. Substring
+    # checks, not syntax checks: they fail even if someone "fixes" a leak by
+    # deleting the delimiters and leaving the prose behind as page text.
+    COMMENT_PHRASES = ["ONE source", "mobile-only", "do not add a web login route", "Same heading and lede"]
+
+    def _assert_clean(self, content: str, where: str) -> None:
+        for token in ("{%", "%}", "{#", "#}", "{{", "}}"):
+            assert token not in content, f"{where} leaks unrendered template syntax: {token}"
+        for phrase in self.COMMENT_PHRASES:
+            assert phrase not in content, f"{where} renders developer comment prose: {phrase!r}"
+
+    @pytest.mark.parametrize(
+        "route",
+        ["password_reset", "password_reset_done", "password_reset_complete"],
+    )
+    def test_static_pages_are_clean(self, client, route):
+        self._assert_clean(client.get(reverse(route)).content.decode(), route)
+
+    def test_confirm_page_expired_state_is_clean(self, client):
+        url = reverse("password_reset_confirm", kwargs={"uidb64": "bogus", "token": "bogus-token"})
+        self._assert_clean(client.get(url).content.decode(), "confirm/expired")
+
+    def test_confirm_page_valid_link_state_is_clean(self, client, user):
+        client.post(reverse("password_reset"), {"email": user.email})
+        set_password_url = client.get(_reset_link(str(mail.outbox[0].body))).url
+
+        self._assert_clean(client.get(set_password_url).content.decode(), "confirm/validlink")
+
+    def test_confirm_page_just_completed_state_is_clean(self, client, user):
+        """★ The state the leak actually shipped on."""
+        client.post(reverse("password_reset"), {"email": user.email})
+        link = _reset_link(str(mail.outbox[0].body))
+        set_password_url = client.get(link).url
+        response = client.post(
+            set_password_url,
+            {"new_password1": "fresh-passphrase-42", "new_password2": "fresh-passphrase-42"},
+        )
+        assert response.status_code == 302, "precondition: the reset itself must succeed"
+
+        content = client.get(link).content.decode()
+
+        assert "Password updated" in content, "precondition: this must be the just-completed state"
+        self._assert_clean(content, "confirm/just_completed")
+
+    def test_the_reset_email_is_clean(self, client, user):
+        """The emails are templates too, and nobody can un-send a leaked one."""
+        client.post(reverse("password_reset"), {"email": user.email})
+
+        message = mail.outbox[0]
+        self._assert_clean(str(message.subject), "reset email subject")
+        self._assert_clean(str(message.body), "reset email body")
+        # Multipart because the view is wired with `html_email_template_name`;
+        # asserting the type also proves the HTML part is actually being built,
+        # so the loop below is never a vacuous zero-iteration pass.
+        assert isinstance(message, EmailMultiAlternatives)
+        assert message.alternatives, "precondition: the reset email must carry an HTML part"
+        # Unpacked rather than attribute-accessed: Django 5.2 hands back an
+        # `EmailAlternative` namedtuple, but it is still a 2-tuple and unpacking
+        # is what both the runtime and django-stubs agree on.
+        for content, _mimetype in message.alternatives:
+            self._assert_clean(str(content), "reset email html")
 
 
 # ---------------------------------------------------------------- throttle
