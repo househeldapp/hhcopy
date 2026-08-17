@@ -869,8 +869,17 @@ def _apply_subscription_state(*, household: Household, stripe_sub: dict[str, Any
     sub.status = status_map.get(stripe_sub.get("status") or "", HouseholdSubscription.Status.NONE)
     sub.started_at = _from_ts(stripe_sub.get("start_date")) or sub.started_at
     sub.trial_ends_at = _from_ts(stripe_sub.get("trial_end"))
-    sub.current_period_start = _from_ts(stripe_sub.get("current_period_start"))
-    sub.current_period_end = _from_ts(stripe_sub.get("current_period_end"))
+    # Period bounds live on the subscription ITEM as of API 2025-03-31.basil
+    # (see _period_ts). Assign only when the payload actually carried a value —
+    # an unconditional assignment is what wrote NULL over these fields on every
+    # post-basil sync, and re-nulling a backfilled row would undo the repair.
+    first_item = items[0] if items else None
+    period_start = _period_ts("current_period_start", stripe_sub=stripe_sub, item=first_item)
+    period_end = _period_ts("current_period_end", stripe_sub=stripe_sub, item=first_item)
+    if period_start is not None:
+        sub.current_period_start = period_start
+    if period_end is not None:
+        sub.current_period_end = period_end
     sub.cancel_at_period_end = bool(stripe_sub.get("cancel_at_period_end"))
     sub.canceled_at = _from_ts(stripe_sub.get("canceled_at"))
     sub.save()
@@ -1009,3 +1018,34 @@ def _from_ts(ts: Any) -> datetime | None:
         return datetime.fromtimestamp(int(ts), tz=UTC)
     except (TypeError, ValueError):
         return None
+
+
+def _period_ts(field: str, *, stripe_sub: dict[str, Any], item: dict[str, Any] | None) -> datetime | None:
+    """Read a current_period_* timestamp from wherever this payload keeps it.
+
+    Stripe moved ``current_period_start`` / ``current_period_end`` off the
+    Subscription object and onto each subscription item in API version
+    **2025-03-31.basil**. That predates BOTH versions in play here — the code
+    pin (``2026-01-28.clover``) and the live webhook endpoint
+    (``2026-04-22.dahlia``) — so the top level is absent on every real payload
+    and the mirror silently wrote NULL. Repinning the endpoint fixes nothing;
+    only reading the item does.
+
+    Verified on the live wire, both arrival paths: the
+    ``customer.subscription.created`` event payload and
+    ``stripe.Subscription.retrieve`` each carry ``items.data[0]`` fully
+    expanded with both fields present.
+
+    Item first, subscription top level second — a pre-basil payload (or a test
+    fixture written against one) still carries it there, and preferring the
+    item keeps us correct on both. Returns ``None`` only when the value is
+    absent or unparseable in both places, which the caller must treat as "no
+    news" and leave the stored value alone rather than nulling a good one.
+    """
+    for source in (item, stripe_sub):
+        if not source:
+            continue
+        parsed = _from_ts(source.get(field))
+        if parsed is not None:
+            return parsed
+    return None
