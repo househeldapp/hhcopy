@@ -20,7 +20,8 @@
         "backgroundColor": "#2563EB"
       },
       "package": "com.benmore.househeld",
-      "versionCode": 1
+      "versionCode": 1,
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"]
     },
     "web": {
       "bundler": "metro",
@@ -42,14 +43,15 @@
         "expo-notifications",
         {
           "icon": "./assets/images/notification-icon.png",
-          "color": "#ffffff"
+          "color": "#2563EB"
         }
       ],
       [
         "expo-image-picker",
         {
           "photosPermission": "HouseHeld needs access to your photos to upload chore completion photos.",
-          "cameraPermission": "HouseHeld needs access to your camera to take chore completion photos."
+          "cameraPermission": "HouseHeld needs access to your camera to take chore completion photos.",
+          "microphonePermission": false
         }
       ],
       "expo-font",
