@@ -29,6 +29,7 @@ import { LevelProgress } from '../../../src/components/gamification/LevelProgres
 import { StatsCard } from '../../../src/components/gamification/StatsCard';
 import { PointsBalanceBar } from '../../../src/components/rewards/PointsBalanceBar';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
+import { getLevelInfo } from '../../../src/utils/levels';
 
 interface NavItem {
   emoji: string;
@@ -77,7 +78,7 @@ export default function ProfileTab() {
   // to every profile-store write on top of the activeProfile selector
   // above. It only ever supplied actions (validate/set PIN, clear active)
   // — stable store functions, now pulled via getState() in the handlers.
-  const { getLevelInfo, getBadgesForProfile, getStreaksForProfile, load } = useGamificationStore();
+  const { getBadgesForProfile, getStreaksForProfile, load } = useGamificationStore();
 
   useEffect(() => {
     load();
@@ -174,7 +175,11 @@ export default function ProfileTab() {
   );
 
   const totalXp = activeProfile?.totalXp ?? 0;
-  const levelInfo = getLevelInfo(totalXp);
+  // Level comes from the SERVER (`current_level`) — the same field the
+  // leaderboard, the profile switcher and the level-up push all render. This
+  // screen used to recompute it from a client-only triangular curve, which
+  // is why one profile could read level 4 here and level 13 there.
+  const levelInfo = getLevelInfo(totalXp, activeProfile?.currentLevel);
   const badges = getBadgesForProfile(activeProfile?.id ?? '');
   const streaks = getStreaksForProfile(activeProfile?.id ?? '');
   const activeStreaks = streaks.filter(s => s.currentStreak > 0);

@@ -23,15 +23,6 @@ const PERIOD_MULTIPLIERS: Record<LeaderboardPeriod, number> = {
   allTime: 1.0,
 };
 
-interface LevelInfo {
-  level: number;
-  currentXpInLevel: number;
-  xpForNextLevel: number;
-  progress: number; // 0-1
-  totalXpForCurrentLevel: number;
-  totalXpForNextLevel: number;
-}
-
 interface GamificationState {
   choreProgress: Record<string, ChoreProgress[]>;
   badges: Record<string, BadgeAward[]>;
@@ -56,20 +47,7 @@ interface GamificationState {
   getBadgesForProfile: (profileId: string) => BadgeAward[];
   getProgressForProfile: (profileId: string) => ChoreProgress[];
   getStreaksForProfile: (profileId: string) => ChoreStreak[];
-  getLevelInfo: (totalXp: number) => LevelInfo;
   getSortedLeaderboard: () => LeaderboardEntry[];
-}
-
-function cumulativeXpForLevel(level: number): number {
-  return ((level * (level + 1)) / 2) * 100;
-}
-
-function levelFromXp(totalXp: number): number {
-  let level = 1;
-  while (cumulativeXpForLevel(level) <= totalXp) {
-    level++;
-  }
-  return level - 1 || 1;
 }
 
 interface ProfileGamificationData {
@@ -232,23 +210,10 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
   getProgressForProfile: profileId => get().choreProgress[profileId] || [],
   getStreaksForProfile: profileId => get().streaks[profileId] || [],
 
-  getLevelInfo: totalXp => {
-    const level = levelFromXp(totalXp);
-    const totalXpForCurrentLevel = cumulativeXpForLevel(level);
-    const totalXpForNextLevel = cumulativeXpForLevel(level + 1);
-    const xpInRange = totalXpForNextLevel - totalXpForCurrentLevel;
-    const currentXpInLevel = totalXp - totalXpForCurrentLevel;
-    const progress = xpInRange > 0 ? Math.min(1, Math.max(0, currentXpInLevel / xpInRange)) : 0;
-
-    return {
-      level,
-      currentXpInLevel,
-      xpForNextLevel: xpInRange,
-      progress,
-      totalXpForCurrentLevel,
-      totalXpForNextLevel,
-    };
-  },
+  // getLevelInfo moved to src/utils/levels.ts — it was a pure function that
+  // held a SECOND level curve, disagreeing with the server's. The level a
+  // screen shows now comes from the server's `current_level`; the util only
+  // supplies progress-bar geometry.
 
   getSortedLeaderboard: () => {
     const { leaderboard, leaderboardSort, leaderboardPeriod } = get();

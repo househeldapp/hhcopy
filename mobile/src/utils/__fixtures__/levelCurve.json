@@ -1,0 +1,29 @@
+{
+  "_comment": "Canonical XP-to-level curve. Read by BOTH guard tests: mobile __tests__/utils/levels.test.ts and backend apps/gamification/tests/test_level_curve_parity.py. One fixture, two languages — if either implementation drifts, one of the two tests fails. Do not duplicate this table into either test file.",
+  "_formula": "level = max(1, floor(totalXp / xpPerLevel) + 1)",
+  "xpPerLevel": 100,
+  "cases": [
+    { "totalXp": 0, "level": 1 },
+    { "totalXp": 1, "level": 1 },
+    { "totalXp": 99, "level": 1 },
+    { "totalXp": 100, "level": 2 },
+    { "totalXp": 101, "level": 2 },
+    { "totalXp": 180, "level": 2 },
+    { "totalXp": 195, "level": 2 },
+    { "totalXp": 199, "level": 2 },
+    { "totalXp": 200, "level": 3 },
+    { "totalXp": 250, "level": 3 },
+    { "totalXp": 310, "level": 4 },
+    { "totalXp": 350, "level": 4 },
+    { "totalXp": 420, "level": 5 },
+    { "totalXp": 820, "level": 9 },
+    { "totalXp": 885, "level": 9 },
+    { "totalXp": 895, "level": 9 },
+    { "totalXp": 999, "level": 10 },
+    { "totalXp": 1000, "level": 11 },
+    { "totalXp": 1240, "level": 13 },
+    { "totalXp": 1280, "level": 13 },
+    { "totalXp": 5000, "level": 51 },
+    { "totalXp": 10000, "level": 101 }
+  ]
+}
