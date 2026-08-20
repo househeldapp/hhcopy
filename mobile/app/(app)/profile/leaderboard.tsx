@@ -45,6 +45,7 @@ export default function Leaderboard() {
   const load = useGamificationStore(s => s.load);
   const loading = useGamificationStore(s => s.loading);
   const loaded = useGamificationStore(s => s.loaded);
+  const leaderboardLoading = useGamificationStore(s => s.leaderboardLoading);
   const loadError = useGamificationStore(s => s.error);
 
   // Gamification data was only fetched at app entry — navigating here before
@@ -97,7 +98,10 @@ export default function Leaderboard() {
           actionLabel="Try Again"
           onAction={load}
         />
-      ) : (loading || !loaded) && sorted.length === 0 ? (
+      ) : /* A period switch refetches from the server, so show the spinner
+             rather than leaving the previous period's XP on screen where it
+             would read as the newly-selected period's. */
+      (loading || leaderboardLoading || !loaded) && sorted.length === 0 ? (
         <View style={styles.loadingPlaceholder}>
           <ActivityIndicator size="large" color={Colors.primary} />
         </View>

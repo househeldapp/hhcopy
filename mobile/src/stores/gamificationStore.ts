@@ -15,13 +15,30 @@ import { useAuthStore } from './authStore';
 type LeaderboardSort = 'xp' | 'level' | 'completions';
 type LeaderboardPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'allTime';
 
-const PERIOD_MULTIPLIERS: Record<LeaderboardPeriod, number> = {
-  daily: 0.05,
-  weekly: 0.15,
-  monthly: 0.35,
-  yearly: 0.8,
-  allTime: 1.0,
+type ApiLeaderboardPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all';
+
+/**
+ * Client period → the `period` query param the API already accepts.
+ *
+ * This replaces a set of invented multipliers (daily 0.05, weekly 0.15,
+ * monthly 0.35, yearly 0.8) that were applied to the all-time total. The
+ * store only ever fetched 'all', so every period except All Time showed a
+ * fabricated number — a fixed fraction of lifetime XP rather than XP earned
+ * in the window. The backend has always computed the real figure from
+ * XPTransaction rows in the period (`leaderboard_for_household`).
+ */
+const PERIOD_TO_API: Record<LeaderboardPeriod, ApiLeaderboardPeriod> = {
+  daily: 'daily',
+  weekly: 'weekly',
+  monthly: 'monthly',
+  yearly: 'yearly',
+  allTime: 'all',
 };
+
+// Latest-wins guard: tapping through the period chips fires overlapping
+// requests, and without this a slow earlier response could land after a
+// faster later one and leave the list showing the wrong period.
+let leaderboardRequestId = 0;
 
 interface GamificationState {
   choreProgress: Record<string, ChoreProgress[]>;
@@ -38,10 +55,15 @@ interface GamificationState {
   // Perf #5: which profiles have per-profile progress/badges fetched, so
   // lazy loads (loadProfile) are one-shot per profile per session.
   loadedProfiles: Record<string, boolean>;
+  // Set while a period switch is in flight, so the screen can show the
+  // numbers are being refetched instead of leaving the previous period's
+  // figures on screen looking like the new period's.
+  leaderboardLoading: boolean;
   error: string | null;
   load: () => void;
   loadFromApi: () => Promise<void>;
   loadProfile: (profileId: string) => Promise<void>;
+  loadLeaderboard: (period?: LeaderboardPeriod) => Promise<void>;
   setLeaderboardSort: (sort: LeaderboardSort) => void;
   setLeaderboardPeriod: (period: LeaderboardPeriod) => void;
   getBadgesForProfile: (profileId: string) => BadgeAward[];
@@ -101,6 +123,29 @@ function mapProfileData({ progress, badges }: ProfileGamificationData): {
 // mounting in the same tick must not double-fetch the same profile.
 const profileLoadsInFlight = new Set<string>();
 
+/**
+ * API leaderboard rows → store rows.
+ *
+ * `pointsBalance` is joined from the profile store; `totalCompletions` stays 0
+ * because the leaderboard payload carries no completion count (see the
+ * "completions" sort caveat in the PR — a pre-existing, separate gap).
+ */
+function mapLeaderboard(
+  entries: Awaited<ReturnType<typeof gamificationApi.getLeaderboard>>
+): LeaderboardEntry[] {
+  const profilesById = Object.fromEntries(useProfileStore.getState().profiles.map(p => [p.id, p]));
+  return entries.map(e => ({
+    profileId: e.profileId,
+    profileName: e.profileName,
+    avatarUrl: e.avatarUrl,
+    role: e.role,
+    totalXp: e.totalXp,
+    currentLevel: e.currentLevel,
+    totalCompletions: 0,
+    pointsBalance: profilesById[e.profileId]?.pointsBalance ?? 0,
+  }));
+}
+
 export const useGamificationStore = create<GamificationState>((set, get) => ({
   choreProgress: {},
   badges: {},
@@ -117,6 +162,7 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
   loading: false,
   loaded: false,
   loadedProfiles: {},
+  leaderboardLoading: false,
   error: null,
 
   load: () => {
@@ -134,28 +180,24 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
       // consumer (badges, streaks, profile tab) renders the active profile —
       // other profiles lazy-load via loadProfile when a screen needs them.
       const activeId = useProfileStore.getState().activeProfile?.id;
+      // Honour the period the user is actually looking at. This used to be a
+      // hardcoded 'all' with the other periods faked client-side.
+      const requestId = ++leaderboardRequestId;
       const [leaderboard, activeData] = await Promise.all([
-        gamificationApi.getLeaderboard('all'),
+        gamificationApi.getLeaderboard(PERIOD_TO_API[get().leaderboardPeriod]),
         activeId ? fetchProfileData(activeId) : Promise.resolve(null),
       ]);
 
-      const profiles = useProfileStore.getState().profiles;
-      const profilesById = Object.fromEntries(profiles.map(p => [p.id, p]));
       set(state => {
         const patch: Partial<GamificationState> = {
-          leaderboard: leaderboard.map(e => ({
-            profileId: e.profileId,
-            profileName: e.profileName,
-            avatarUrl: e.avatarUrl,
-            role: e.role,
-            totalXp: e.totalXp,
-            currentLevel: e.currentLevel,
-            totalCompletions: 0,
-            pointsBalance: profilesById[e.profileId]?.pointsBalance ?? 0,
-          })),
           loading: false,
           loaded: true,
         };
+        // A period switch that started after this load owns the list now.
+        if (requestId === leaderboardRequestId) {
+          patch.leaderboard = mapLeaderboard(leaderboard);
+          patch.leaderboardLoading = false;
+        }
         if (activeId && activeData) {
           // Merge, don't replace — lazily-loaded profiles keep their data.
           const mapped = mapProfileData(activeData);
@@ -203,8 +245,40 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
     }
   },
 
+  // Refetch just the leaderboard for a period. The window is computed
+  // SERVER-side from XPTransaction rows, so switching period is a real
+  // request, not arithmetic on the all-time total.
+  loadLeaderboard: async period => {
+    const target = period ?? get().leaderboardPeriod;
+    const requestId = ++leaderboardRequestId;
+    // Clear the rows: they belong to the previous period, and leaving them up
+    // would present them as the newly-selected period's figures — the same
+    // class of lie the multipliers told, just briefer.
+    set({ leaderboardLoading: true, leaderboard: [], error: null });
+    try {
+      const entries = await gamificationApi.getLeaderboard(PERIOD_TO_API[target]);
+      // Drop a stale response: the user has since picked another period.
+      if (requestId !== leaderboardRequestId) return;
+      set({ leaderboard: mapLeaderboard(entries), leaderboardLoading: false, loaded: true });
+    } catch (err) {
+      captureException(err, {
+        level: 'warning',
+        tags: { area: 'background-sync', store: 'gamificationStore' },
+      });
+      if (requestId === leaderboardRequestId) {
+        set({ leaderboardLoading: false, error: "Couldn't load the leaderboard." });
+      }
+    }
+  },
+
   setLeaderboardSort: leaderboardSort => set({ leaderboardSort }),
-  setLeaderboardPeriod: leaderboardPeriod => set({ leaderboardPeriod }),
+  // Sorting is local, but the period changes WHICH XP the server reports —
+  // so it has to refetch.
+  setLeaderboardPeriod: leaderboardPeriod => {
+    if (get().leaderboardPeriod === leaderboardPeriod) return;
+    set({ leaderboardPeriod });
+    get().loadLeaderboard(leaderboardPeriod);
+  },
 
   getBadgesForProfile: profileId => get().badges[profileId] || [],
   getProgressForProfile: profileId => get().choreProgress[profileId] || [],
@@ -216,13 +290,10 @@ export const useGamificationStore = create<GamificationState>((set, get) => ({
   // supplies progress-bar geometry.
 
   getSortedLeaderboard: () => {
-    const { leaderboard, leaderboardSort, leaderboardPeriod } = get();
-    const multiplier = PERIOD_MULTIPLIERS[leaderboardPeriod];
-    const adjusted = leaderboard.map(e => ({
-      ...e,
-      totalXp: Math.round(e.totalXp * multiplier),
-      totalCompletions: Math.round(e.totalCompletions * multiplier),
-    }));
+    const { leaderboard, leaderboardSort } = get();
+    // Sort only. The XP figures are whatever the server reported for the
+    // selected period — no client-side scaling.
+    const adjusted = [...leaderboard];
     switch (leaderboardSort) {
       case 'xp':
         adjusted.sort((a, b) => b.totalXp - a.totalXp);
