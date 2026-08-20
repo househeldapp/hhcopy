@@ -36,6 +36,7 @@ from apps.allowance.models import (
 )
 from apps.chores.models import ChecklistItem, Chore, ChoreAssignment, ChoreInstance
 from apps.gamification.models import BadgeAward, ChoreProgress, XPTransaction
+from apps.gamification.services import level_for_xp
 from apps.notifications.models import Notification
 from apps.rewards.models import Redemption, Reward
 from apps.scheduling.recurrence import js_weekday, matches_custom_rules
@@ -48,6 +49,12 @@ MASTER_PIN = "1234"
 
 random.seed(42)  # deterministic
 
+# `current_level` is deliberately NOT specified here — it is derived from
+# `total_xp` via level_for_xp at create time. The hardcoded values this
+# replaced were authored against the old client-only triangular curve (Emma
+# 1240 XP → 4) and disagreed with the server curve that actually computes
+# levels (1240 XP → 13), so a freshly seeded demo household started out
+# already inconsistent with its own XP.
 PROFILES = [
     {
         "name": "Mom",
@@ -56,7 +63,6 @@ PROFILES = [
         "date_of_birth": date(1988, 3, 15),
         "pin": "5678",
         "total_xp": 420,
-        "current_level": 3,
         "points_balance": 0,
     },
     {
@@ -66,7 +72,6 @@ PROFILES = [
         "date_of_birth": date(1986, 7, 22),
         "pin": "2345",
         "total_xp": 310,
-        "current_level": 2,
         "points_balance": 0,
     },
     {
@@ -76,7 +81,6 @@ PROFILES = [
         "date_of_birth": date(2014, 5, 10),
         "pin": "1111",
         "total_xp": 1240,
-        "current_level": 4,
         "points_balance": 285,
         "coppa_consent_given": True,
         "coppa_verification_method": "stripe_charge",
@@ -88,7 +92,6 @@ PROFILES = [
         "date_of_birth": date(2012, 11, 28),
         "pin": None,
         "total_xp": 820,
-        "current_level": 3,
         "points_balance": 150,
         # Jack was the only member spec missing these, which left him at the
         # model default `none`. Combined with a then-under-13 DOB that made him
@@ -106,7 +109,6 @@ PROFILES = [
         "date_of_birth": date(2019, 8, 3),
         "pin": None,
         "total_xp": 180,
-        "current_level": 1,
         "points_balance": 60,
         # Consent satisfied at household setup — no per-profile gate needed.
         "coppa_consent_given": True,
@@ -521,6 +523,7 @@ class Command(BaseCommand):
             spec = dict(spec)
             pin = spec.pop("pin", None)
             profile = Profile(household=household, **spec)
+            profile.current_level = level_for_xp(profile.total_xp)
             if pin:
                 profile.set_pin(pin)
             profile.save()

@@ -17,6 +17,21 @@ from apps.users.models import Profile
 
 from .models import BadgeAward, ChoreProgress, XPTransaction, tier_for_count
 
+# Flat XP per level. THE canonical level curve for the whole product — the
+# leaderboard, the profile switcher, the level-up push copy and the mobile
+# progress bar all resolve to this one function.
+#
+# The mobile app mirrors it in `mobile/src/utils/levels.ts`; the shared
+# fixture `mobile/src/utils/__fixtures__/levelCurve.json` pins both sides, so
+# changing one without the other fails a test. A client-only triangular curve
+# used to disagree with this one (level 4 vs 13 at 1280 XP).
+XP_PER_LEVEL = 100
+
+
+def level_for_xp(total_xp: int) -> int:
+    """Level for a lifetime XP total. Levels are 1-based."""
+    return max(1, (total_xp // XP_PER_LEVEL) + 1)
+
 
 @transaction.atomic
 def award_for_chore_completion(
@@ -69,9 +84,9 @@ def award_for_chore_completion(
         progress.current_tier = new_tier
     progress.save()
 
-    # 4. Level-up check (simple: 100 xp per level)
+    # 4. Level-up check — see level_for_xp (XP_PER_LEVEL flat per level)
     old_level = profile.current_level
-    new_level = max(1, (profile.total_xp // 100) + 1)
+    new_level = level_for_xp(profile.total_xp)
     level_up = False
     if new_level > old_level:
         profile.current_level = new_level
