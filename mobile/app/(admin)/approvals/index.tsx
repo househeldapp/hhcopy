@@ -816,7 +816,10 @@ export default function ApprovalsScreen() {
                     {/* XP info */}
                     <View style={styles.popupXpRow}>
                       <Ionicons name="star" size={16} color={Colors.secondary} />
-                      <Text style={styles.popupXpText}>+{ci.rewardPoints} XP on approval</Text>
+                      {/* `rewardPoints` is the chore's reward POINTS, not XP.
+                          Labelled "XP" it only looked right while the two
+                          were numerically identical. */}
+                      <Text style={styles.popupXpText}>+{ci.rewardPoints} pts on approval</Text>
                     </View>
 
                     {/* Action buttons */}

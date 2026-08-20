@@ -119,7 +119,8 @@ export default function Home() {
     );
     if (all.length === 0) return null;
     const completed = all.filter(ci => ci.status === 'approved');
-    const pointsEarned = completed.reduce((sum, ci) => sum + (ci.rewardPoints ?? 0), 0);
+    // Credited points only — see the recap card's comment for why the nominal
+    // `rewardPoints` sum is not the figure to show.
     const xpEarned = completed.reduce((sum, ci) => sum + (ci.xpAwarded ?? 0), 0);
     const rate = completed.length / all.length;
     let message: string;
@@ -127,7 +128,7 @@ export default function Home() {
     else if (rate >= 0.8) message = 'Great job yesterday!';
     else if (rate >= 0.5) message = "Good effort — let's do even better today!";
     else message = "Tough day — today's a fresh start!";
-    return { all, completed, pointsEarned, xpEarned, message };
+    return { all, completed, xpEarned, message };
   }, [getInstancesForDate, activeProfileId, isAdmin, choreInstances]);
 
   const toggleSection = (profileId: string) => {
@@ -396,11 +397,22 @@ export default function Home() {
                 <Text variant="body">
                   Completed: {yesterdayRecap.completed.length}/{yesterdayRecap.all.length} chores
                 </Text>
+                {/* ONE points line, and it is the CREDITED figure.
+                    `xpAwarded` mirrors the instance's `xp_awarded` column,
+                    which — despite the name — carries the POINTS actually
+                    credited: `_credit_completion` (backend/apps/chores/views.py)
+                    sets `xp_awarded = points` from the same
+                    `_effective_reward_points` value it adds to
+                    `points_balance`. The chore's nominal `rewardPoints` is NOT
+                    that figure — the catch-up guard credits one instance of a
+                    cleared backlog, not all of them — so showing the nominal
+                    sum would report points the kid never received.
+                    A second "nominal" line used to sit here. It read
+                    identically in the common case and only diverged after a
+                    caught-up backlog, so it taught nobody anything while
+                    doubling the chance of quoting the wrong number. */}
                 <Text variant="body" color={Colors.secondary}>
-                  Points earned: {yesterdayRecap.pointsEarned} pts
-                </Text>
-                <Text variant="body" color={Colors.accent}>
-                  XP earned: {yesterdayRecap.xpEarned} XP
+                  Points earned: {yesterdayRecap.xpEarned} pts
                 </Text>
                 <Text variant="body" weight="semiBold" color={Colors.primary}>
                   {yesterdayRecap.message}
