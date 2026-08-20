@@ -1,0 +1,61 @@
+name: Deploy Mobile Web (Vercel)
+
+# CI-2 (2026-08-20, Actions-minutes cut): split out of the former single
+# deploy.yml so this job can be PATH-FILTERED independently. See the header of
+# deploy-backend.yml for why this is two files and not `paths:` in one.
+#
+# ★ THIS DEPLOY IS ON THE MONEY PATH — do not disable, defer, or gate it behind
+# a manual step. househeld-web.vercel.app hosts the Stripe redirect target for
+# Path A external checkout:
+#   mobile/src/utils/externalCheckout.ts:18
+#     PAYMENT_RETURN_BOUNCE_BASE = 'https://househeld-web.vercel.app/payment-return'
+#   mobile/app/payment-return.tsx  <- the bounce page itself
+# If this deploy stops running, a real payment can complete at Stripe and land
+# the user on a stale bounce page. It is the single most expensive job in CI
+# (441 of 556 Deploy minutes over 60 days) and it stays.
+#
+# Path scope: `mobile/**` plus the root `vercel.json`, which IS part of the build
+# contract (buildCommand `cd mobile && npm install && npx expo export --platform
+# web`, outputDirectory `mobile/dist`, SPA rewrites). Measured: 13 of 111 main
+# commits in the window were backend-only and produced a no-op ~4-minute build.
+#
+# The workflow file itself is deliberately NOT in `paths` — editing a comment
+# here should not fire a production deploy. Use workflow_dispatch for that.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - 'vercel.json'
+  workflow_dispatch:
+
+# cancel-in-progress stays FALSE: never interrupt an in-flight deploy.
+concurrency:
+  group: deploy-web-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  vercel:
+    name: Deploy mobile web to Vercel
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@latest
+
+      - name: Pull Vercel environment
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Build
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Deploy
+        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}

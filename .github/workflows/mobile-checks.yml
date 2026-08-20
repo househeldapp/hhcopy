@@ -6,14 +6,23 @@ on:
     paths:
       - 'mobile/**'
       - '.github/workflows/mobile-checks.yml'
-  # Only `main` on push: PRs into develop are already covered by the
-  # pull_request trigger, so a `push: develop` re-ran every check a second
-  # time on merge (the duplicate batch that collided with release PRs and
-  # doubled runner minutes).
-  push:
-    branches: [main]
-    paths:
-      - 'mobile/**'
+  # NO `push:` trigger at all. History: `push: develop` was removed first (PRs
+  # into develop already cover that content); CI-2 (2026-08-20) removed the
+  # remaining `push: main`.
+  #
+  # ★ Why push:main was safe to drop — it gated NOTHING. deploy.yml triggers on
+  # the same `push: main` with no `needs:` on this workflow, so Heroku and Vercel
+  # deploy in PARALLEL with these checks. By the time lint/test went red on main,
+  # prod had already released. It was a post-hoc notification, not a gate.
+  #
+  # The real gate is the pull_request run on the release PR (develop -> main),
+  # which is the last green a human reads before merging. That is deliberately
+  # KEPT even though its content is identical to the feature PR's — see
+  # docs/sweeps/ACTIONS_MINUTES_RECON.md #3. It is only a duplicate while the
+  # one-PR-at-a-time discipline holds; the day a release PR batches two features
+  # it stops being one.
+  #
+  # Measured cost of the dropped trigger: 94 runs / 421 min per 60 days.
 
 # One in-flight run per workflow per PR (or per branch on push); a newer
 # commit cancels the superseded run instead of queueing a duplicate.
