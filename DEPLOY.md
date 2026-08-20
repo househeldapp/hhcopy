@@ -180,6 +180,52 @@ heroku releases --app "$APP"
 heroku logs --tail --app "$APP"  # Ctrl-C when you see "started bound to port"
 ```
 
+### ⚠ "Deployed SHA == `main` HEAD" is NO LONGER a valid check
+
+As of **CI-2 (2026-08-20)** the auto-deploy workflows are path-filtered:
+
+| Workflow | Fires on `push: main` when |
+|---|---|
+| `deploy-backend.yml` (Heroku) | `backend/**` changed |
+| `deploy-web.yml` (Vercel) | `mobile/**` or `vercel.json` changed |
+
+**Consequence:** on a mobile-only release — which is the common case, 71 of 111
+main commits in the 60 days to 2026-08-20 — **Heroku does not deploy at all**,
+so the running slug's commit stays behind `main` HEAD by design. A docs- or
+`.github`-only release deploys **neither** target.
+
+This matters because "confirm the deployed SHA matches the release SHA" was used
+as the deploy verification shortcut on most releases up to this change. **That
+comparison will now show a lag that is correct behaviour, not drift.** Reading it
+as drift will send you chasing a failed deploy that never needed to run.
+
+Verify like this instead:
+
+```bash
+# 1. Did a backend deploy need to happen for this release?
+git diff --name-only <prev-main-sha>..<release-sha> -- backend/ | head
+
+# 2. If yes, the Heroku slug should match the release SHA:
+heroku releases --app "$APP" --num 3
+
+# 3. If no, the slug SHOULD be older than main — that is the path filter
+#    working. Confirm no backend files changed (step 1 empty) and stop.
+```
+
+To force a deploy regardless of paths (e.g. an env-var change needing a
+restart, or re-running a failed deploy), use the manual trigger — both
+workflows keep `workflow_dispatch`:
+
+```bash
+gh workflow run deploy-backend.yml --ref main
+gh workflow run deploy-web.yml --ref main
+```
+
+> Unrelated but adjacent: a Heroku **config:set alone also fires the release
+> phase** (and therefore `sync_subscription_plans`) without any git push — so a
+> config change can advance the slug's release number while its commit SHA
+> stays put. Don't confuse that with a code deploy either.
+
 ---
 
 ## 5. Seed demo data
