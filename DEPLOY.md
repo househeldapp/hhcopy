@@ -180,51 +180,102 @@ heroku releases --app "$APP"
 heroku logs --tail --app "$APP"  # Ctrl-C when you see "started bound to port"
 ```
 
-### ⚠ "Deployed SHA == `main` HEAD" is NO LONGER a valid check
+### "Deployed SHA == `main` HEAD" — still valid. Two mechanisms deploy.
 
-As of **CI-2 (2026-08-20)** the auto-deploy workflows are path-filtered:
+**★ Correction (2026-08-21).** An earlier version of this section, written
+during CI-2, claimed this check had *stopped* being valid because the deploy
+workflows became path-filtered — so a mobile-only release would leave the
+Heroku slug behind `main`. **That was wrong**, and it is recorded here rather
+than deleted because the reasoning is seductive: it follows correctly from the
+path filters, and anyone reading only `.github/workflows/` will re-derive it.
 
-| Workflow | Fires on `push: main` when |
-|---|---|
-| `deploy-backend.yml` (Heroku) | `backend/**` changed |
-| `deploy-web.yml` (Vercel) | `mobile/**` or `vercel.json` changed |
+What the reasoning missed is that **our Actions workflow is not the only thing
+that deploys.** Heroku's own GitHub integration is enabled on this app:
 
-**Consequence:** on a mobile-only release — which is the common case, 71 of 111
-main commits in the 60 days to 2026-08-20 — **Heroku does not deploy at all**,
-so the running slug's commit stays behind `main` HEAD by design. A docs- or
-`.github`-only release deploys **neither** target.
-
-This matters because "confirm the deployed SHA matches the release SHA" was used
-as the deploy verification shortcut on most releases up to this change. **That
-comparison will now show a lag that is correct behaviour, not drift.** Reading it
-as drift will send you chasing a failed deploy that never needed to run.
-
-Verify like this instead:
-
-```bash
-# 1. Did a backend deploy need to happen for this release?
-git diff --name-only <prev-main-sha>..<release-sha> -- backend/ | head
-
-# 2. If yes, the Heroku slug should match the release SHA:
-heroku releases --app "$APP" --num 3
-
-# 3. If no, the slug SHOULD be older than main — that is the path filter
-#    working. Confirm no backend files changed (step 1 empty) and stop.
+```
+auto_deploy:  true
+branch:       main
+wait_for_ci:  false
+repo:         Benmore-Studio/house-held
 ```
 
-To force a deploy regardless of paths (e.g. an env-var change needing a
-restart, or re-running a failed deploy), use the manual trigger — both
-workflows keep `workflow_dispatch`:
+That integration fires on **every** push to `main`, unconditionally — it knows
+nothing about `.github/workflows/` or its `paths:` filters. So the slug tracks
+`main` HEAD regardless.
+
+**Proof, from the CI-2 release itself:** `cc07b81` changed only `.github/**`,
+`DEPLOY.md` and one doc, so `deploy-backend.yml` correctly did **not** run (the
+only workflow on that push was Secrets Scan) — and Heroku still cut release
+**v366 deploying cc07b81b**. Something other than the workflow deployed it.
+
+So verify the simple way:
+
+```bash
+heroku releases --app "$APP" --num 3   # top release should name the release SHA
+heroku logs --tail --app "$APP"        # Ctrl-C at "started bound to port"
+```
+
+#### ★ Why every backend release produces TWO Heroku releases
+
+This is the pattern that had been logged as "benign but unexplained" for ~10
+releases. It is now explained: **two independent mechanisms deploy the same
+commit.**
+
+| Release author | Mechanism | Fires |
+|---|---|---|
+| `paul@benmore.tech` | Heroku **native** GitHub auto-deploy | every push to `main` |
+| `richard@benmore.tech` | our `deploy-backend.yml` (via `HEROKU_API_KEY`) | only when `backend/**` changed |
+
+So the count tells you which paths a release touched:
+
+- **two** releases for one SHA → the release contained `backend/**`
+- **one** release (the `paul@` one) → it did not
+
+Observed directly: every SHA in `v355`–`v368` has both, *except* `cc07b81b`
+(v366) — the docs-only release where our workflow was filtered out. The two
+land within ~10 seconds of each other.
+
+**Unverified for Vercel.** Whether the `househeld-web` project also has its own
+Git integration connected (which would make `deploy-web.yml` redundant the same
+way) has **not** been checked — it needs Benmore-team Vercel access. Do not
+assume symmetry with Heroku in either direction. To settle it:
+`vercel project inspect househeld-web --scope <benmore-team>`, or look for a
+deployment of a docs-only commit that `deploy-web.yml` skipped.
+
+**Both mechanisms run the release phase.** Whichever wins the race applies the
+migrations; the other finds nothing to do. From the XP-engine release
+(`dea2048c`):
+
+```
+v367 (richard@, our workflow) : Applying gamification.0003_… OK
+v368 (paul@, native, +9s)     : No migrations to apply.
+```
+
+⚠ That is a **concurrent-migration race** that has so far always resolved by
+luck of ~10 seconds' spacing. Two `manage.py migrate` runs against one database
+at the same instant can deadlock or fail one release. It has not bitten us; it
+is not a property to rely on. See the note below on retiring the redundant
+workflow.
+
+#### Forcing a deploy without a new commit
+
+Both split workflows keep `workflow_dispatch`, so a redeploy (env-var change
+needing a restart, or re-running a failed deploy) can be triggered without a
+commit:
 
 ```bash
 gh workflow run deploy-backend.yml --ref main
 gh workflow run deploy-web.yml --ref main
 ```
 
-> Unrelated but adjacent: a Heroku **config:set alone also fires the release
-> phase** (and therefore `sync_subscription_plans`) without any git push — so a
-> config change can advance the slug's release number while its commit SHA
-> stays put. Don't confuse that with a code deploy either.
+The Heroku dashboard's "Deploy Branch" button does the same thing for the
+backend.
+
+> Still true, and still the easiest trap here: a Heroku **`config:set` alone
+> fires the release phase** (and therefore `sync_subscription_plans`) with no
+> git push at all — so a config change advances the release *number* while the
+> commit SHA stays put. A jump in `heroku releases` is not by itself evidence of
+> a code deploy.
 
 ---
 
