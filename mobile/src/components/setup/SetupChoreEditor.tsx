@@ -338,6 +338,7 @@ export function SetupChoreEditor({
         currentLevel: 1,
         pointsBalance: 0,
         earnedToday: 0,
+        // periodProgress deliberately omitted — no period exists during setup.
         isActive: true,
         coppaConsentGiven: false,
         notificationsEnabled: false,

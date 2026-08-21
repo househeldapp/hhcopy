@@ -41,6 +41,13 @@ export interface ApiProfile {
   points_balance: number;
   // Optional: a cached pre-rollout payload won't carry it yet.
   earned_today?: number;
+  // XP engine. Optional for the same reason: a payload cached before the
+  // rollout has no period_progress, and the mapper defaults it.
+  period_progress?: {
+    numerator: number;
+    denominator: number;
+    period_start: string;
+  };
   allowance_amount: number;
   notifications_enabled: boolean;
   has_seen_notification_prompt: boolean;
@@ -87,6 +94,11 @@ export function mapApiProfileToProfile(p: ApiProfile): Profile {
     currentLevel: p.current_level,
     pointsBalance: p.points_balance,
     earnedToday: p.earned_today ?? 0,
+    periodProgress: {
+      numerator: p.period_progress?.numerator ?? 0,
+      denominator: p.period_progress?.denominator ?? 0,
+      periodStart: p.period_progress?.period_start ?? '',
+    },
     isActive: p.is_active,
     coppaConsentGiven: p.coppa_consent_given,
     coppaConsentDate: p.coppa_consent_date ?? null,

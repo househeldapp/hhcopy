@@ -84,7 +84,6 @@ function seed(
   useProfileStore.setState({
     profiles: [parent, kid],
     activeProfile: parent,
-    updateXp: jest.fn(),
   });
   useChoreStore.setState({
     choreInstances: instances,

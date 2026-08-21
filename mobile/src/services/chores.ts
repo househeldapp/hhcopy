@@ -367,12 +367,15 @@ export async function bulkSubmitInstances(instanceIds: string[]): Promise<BulkSu
 export interface BulkApproveResult {
   approved: ChoreInstance[];
   failed: { id: string; detail: string }[];
-  approverXpGranted: boolean;
 }
 
 // CATCHUP-BATCH Part 3: parent "Approve all N" — batch approval with
 // per-instance failure tolerance server-side (a stale row fails alone; the
-// rest still credit). Approver XP +5 fires once per batch, not N×.
+// rest still credit).
+//
+// ★ XP engine: the response no longer carries `approver_xp_granted` — the
+// flat approver bonus is retired. Dropped from the result type rather than
+// kept as an always-false field, so nothing can read it and mirror XP again.
 export async function bulkApproveInstances(
   instanceIds: string[],
   approverProfileId?: string
@@ -380,7 +383,6 @@ export async function bulkApproveInstances(
   const resp = await api.post<{
     approved: ApiChoreInstance[];
     failed: { id: string; detail: string }[];
-    approver_xp_granted: boolean;
   }>('/chores/instances/bulk-approve/', {
     instance_ids: instanceIds,
     approver_profile_id: approverProfileId,
@@ -388,7 +390,6 @@ export async function bulkApproveInstances(
   return {
     approved: resp.data.approved.map(mapApiInstanceToInstance),
     failed: resp.data.failed,
-    approverXpGranted: resp.data.approver_xp_granted,
   };
 }
 

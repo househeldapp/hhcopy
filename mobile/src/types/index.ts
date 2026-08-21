@@ -7,6 +7,14 @@ export type CoppaVerificationMethod =
   | 'govt_id'
   | 'signed_form';
 
+/** Effort-weighted progress through the open, household-local XP period. */
+export interface PeriodProgress {
+  numerator: number;
+  denominator: number;
+  /** First day (Monday) of the open period, household-local, "YYYY-MM-DD". */
+  periodStart: string;
+}
+
 export interface Profile {
   id: string;
   name: string;
@@ -22,6 +30,21 @@ export interface Profile {
   // from the same PointTransaction ledger that moves pointsBalance — the
   // "+X today" figure can no longer drift from the balance.
   earnedToday: number;
+  // XP engine: effort-weighted completion for the currently open period,
+  // household-local. XP now settles ONCE a week, so this is the value that
+  // lets the in-period indicator move live between settlements.
+  //
+  // Raw numerator/denominator, not a fraction — the UI renders "3 of 7" as
+  // well as a bar, and a rounded ratio can't be reversed into counts.
+  // `denominator: 0` is legitimate (nothing assigned) and means a full award
+  // at close, so callers must not divide blindly.
+  //
+  // OPTIONAL on purpose: a profile rehydrated from AsyncStorage that was
+  // persisted before this field shipped has no value for it, and so does a
+  // setup-time stub built locally. Typing it required made TypeScript pass
+  // while the profile screen crashed on real persisted state. Callers must
+  // handle undefined.
+  periodProgress?: PeriodProgress;
   isActive: boolean;
   coppaConsentGiven: boolean;
   coppaConsentDate?: string | null;

@@ -26,6 +26,7 @@ import {
   Text,
 } from '../../../src/components/ui';
 import { LevelProgress } from '../../../src/components/gamification/LevelProgress';
+import { PeriodProgressCard } from '../../../src/components/gamification/PeriodProgressCard';
 import { StatsCard } from '../../../src/components/gamification/StatsCard';
 import { PointsBalanceBar } from '../../../src/components/rewards/PointsBalanceBar';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
@@ -263,6 +264,14 @@ export default function ProfileTab() {
               progress={levelInfo.progress}
               totalXp={totalXp}
             />
+            {/* XP engine: a SEPARATE indicator, deliberately not a new prop on
+                LevelProgress. That bar and its "N / M XP to Level L" label are
+                both derived from XP-within-level; feeding it the period ratio
+                instead would show a half-full bar labelled "90 / 100 XP".
+                XP settles weekly, so this is what moves day to day. */}
+            {activeProfile?.periodProgress ? (
+              <PeriodProgressCard progress={activeProfile.periodProgress} />
+            ) : null}
           </View>
           <View style={styles.divider} />
           <PointsBalanceBar points={activeProfile?.pointsBalance ?? 0} />

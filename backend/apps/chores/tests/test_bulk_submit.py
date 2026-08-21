@@ -112,7 +112,7 @@ class TestBulkSubmit:
         assert [i.xp_awarded for i in backlog] == [0, 0, 10]
         kid = Profile.objects.get(pk=backlog[0].assigned_to_id)
         assert kid.points_balance == 10
-        assert kid.total_xp == 10
+        assert kid.total_xp == 0, "XP engine: completion credits points, never XP"
         assert not XPTransaction.objects.filter(source=XPTransaction.Source.BONUS).exists()
 
     def test_kid_batch_rejects_photo_required(self, owner_client, household):

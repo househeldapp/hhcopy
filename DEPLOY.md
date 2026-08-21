@@ -329,6 +329,34 @@ Notes:
   any local time once the deadline / scheduled moment has passed.
 - These do **not** touch `generate_chore_instances` (still daily 00:00 UTC).
 
+### ★ XP engine job (add ONE more hourly job)
+
+- **Command**: `python manage.py settle_xp_periods` — **hourly**, Standard-1X
+
+**This job is how anyone levels up.** XP is no longer credited per chore
+completion; it is a proportional, effort-weighted award settled once per
+household-local week. If this job is not registered, **no profile ever levels
+again** — completions still credit points normally, so the failure is silent
+from the points side. Verify it is present after deploy.
+
+- **Hourly, not weekly, on purpose.** It settles the week that has just closed
+  for each household in that household's own timezone, so the boundary lands
+  at each household's local Monday rather than one global instant. Hourly is
+  also the self-heal: a drifted or skipped tick is picked up by the next run
+  instead of dropping a whole week of levelling.
+- **Idempotent at the database level**, not by check-then-act — two partial
+  unique constraints (`uniq_period_xp_award_per_profile_period`,
+  `uniq_period_rollover_per_instance`) mean a double tick cannot double-award.
+  Safe to run as often as you like.
+- It also applies **rollover**: a chore completed after its period closed still
+  triggers the missed level-up, bounded to the immediately preceding period.
+- `--dry-run` reports what would settle without writing anything — use it to
+  sanity-check the first deploy:
+  `heroku run --app "$APP" python manage.py settle_xp_periods --dry-run`
+- Optional heartbeat: set `HEALTHCHECK_URL_SETTLE_XP_PERIODS` to a
+  dead-man's-switch URL. Given a missing tick is invisible from the points
+  side, this is the job most worth wiring a monitor to.
+
 ---
 
 ## 9. Post-deploy verification checklist

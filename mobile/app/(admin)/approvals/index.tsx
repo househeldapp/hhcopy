@@ -45,12 +45,21 @@ import {
 // dismisses. CheckmarkAnimation runs ~450ms of spring + fade; 700ms gives
 // the user a beat to register the success before the modal slides away.
 const APPROVE_CHECKMARK_MS = 700;
-// Flat XP bonus mirrored optimistically to the approver. Must match
-// APPROVER_XP_BONUS on the backend (apps/chores/views.py) — when they
-// drift, the toast lies. The backend is source of truth on next reload;
-// this constant is just for the immediate UI mirror.
-const APPROVER_XP_BONUS = 5;
-
+// ★ XP engine: the APPROVER_XP_BONUS constant and every optimistic
+// `updateXp` mirror on this screen are GONE.
+//
+// Three mirrors were removed, not two. The two approver ones (+5 XP for
+// review) went because the backend bonus was retired: parents now level on
+// their own assigned chores through the same proportional formula as kids,
+// and a flat per-approval award scaled with household volume — the exact
+// unfairness proportional levelling exists to remove.
+//
+// The third mirrored the ASSIGNEE's XP by their chore's reward points. That
+// one was a lie for a different reason: XP is no longer paid per completion
+// at all, so it showed a bar advancing on XP the server never granted.
+//
+// Approving still shows a toast. It has no XP behind it and no optimistic
+// write — a "+5 XP" string over a no-op would be worse than removing it.
 type Tab = 'chores' | 'rewards';
 
 // Bryson QA2 C1 #3/#4: the rejection/denial boxes are multiline, so iOS
@@ -184,7 +193,6 @@ export default function ApprovalsScreen() {
   const rewards = useRewardStore(s => s.rewards);
   const checkLimit = useRewardStore(s => s.checkLimit);
   const profiles = useProfileStore(s => s.profiles);
-  const updateXp = useProfileStore(s => s.updateXp);
   const activeProfile = useProfileStore(s => s.activeProfile);
   const [showApproveCheckmark, setShowApproveCheckmark] = useState(false);
   // Catch-up revision (Bryson #2, parent popup): after an approval lands,
@@ -316,16 +324,7 @@ export default function ApprovalsScreen() {
           showToast('Request accepted');
         } else {
           await approveChore(instanceId);
-          updateXp(instance.assignedTo, instance.rewardPoints);
-          // Mirror the backend's APPROVER_XP_BONUS optimistically so the
-          // approver's XP bar updates without waiting for a profile refetch.
-          // Guard mirrors the backend skip: don't credit when the approver
-          // is also the assignee (self-approve path runs via complete()
-          // anyway, but keep the invariant explicit).
-          if (activeProfile && activeProfile.id !== instance.assignedTo) {
-            updateXp(activeProfile.id, APPROVER_XP_BONUS);
-          }
-          showToast('Chore approved! +5 XP for review');
+          showToast('Chore approved');
         }
       } catch (err) {
         apiErrorAlert(err, 'Could not approve');
@@ -337,7 +336,6 @@ export default function ApprovalsScreen() {
       choreInstances,
       approveChore,
       acceptKidRequest,
-      updateXp,
       activeProfile,
       inFlight,
       markInFlight,
@@ -349,7 +347,6 @@ export default function ApprovalsScreen() {
   // Server-side the batch is partial-failure tolerant (per-instance
   // savepoints); on any failure we toast the split and force a refetch so
   // the surviving rows reflect reality. Approver XP is +5 ONCE per batch —
-  // mirrored optimistically only when the server says it granted it.
   const handleApproveAll = useCallback(
     async (group: (typeof choreInstances)[0][]) => {
       const ids = group.map(ci => ci.id);
@@ -357,14 +354,11 @@ export default function ApprovalsScreen() {
       ids.forEach(markInFlight);
       try {
         const result = await bulkApproveChores(ids);
-        if (activeProfile && result.approverXpGranted) {
-          updateXp(activeProfile.id, APPROVER_XP_BONUS);
-        }
         if (result.failed > 0) {
           showToast(`${result.approved} approved — ${result.failed} could not be approved`);
           await loadChoresFromApi();
         } else {
-          showToast(`${result.approved} chores approved! +5 XP for review`);
+          showToast(`${result.approved} chores approved`);
         }
         // Catch-up revision (Bryson #2): the awaiting group is now approved,
         // but EARLIER incomplete siblings (never submitted) may remain —
@@ -383,7 +377,6 @@ export default function ApprovalsScreen() {
     [
       bulkApproveChores,
       activeProfile,
-      updateXp,
       loadChoresFromApi,
       maybePromptCatchUp,
       inFlight,

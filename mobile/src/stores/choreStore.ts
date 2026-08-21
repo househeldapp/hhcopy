@@ -119,7 +119,6 @@ interface ChoreState {
     approved: number;
     failed: number;
     points: number;
-    approverXpGranted: boolean;
   }>;
   markIncomplete: (instanceId: string) => Promise<void>;
   unmarkChore: (instanceId: string) => Promise<void>;
@@ -282,7 +281,6 @@ export const useChoreStore = create<ChoreState>((set, get) => ({
       approved: result.approved.length,
       failed: result.failed.length,
       points,
-      approverXpGranted: result.approverXpGranted,
     };
   },
 

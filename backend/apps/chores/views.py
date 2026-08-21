@@ -19,7 +19,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.allowance.models import PointTransaction
-from apps.gamification.models import XPTransaction, tier_name
+from apps.gamification.models import tier_name
 from apps.gamification.services import award_for_chore_completion
 from apps.notifications.models import Notification
 from apps.notifications.scheduling import household_zone
@@ -90,12 +90,13 @@ def _effective_reward_points(instance, now) -> int:
     POINTS for its older instances — per (chore, assignee), only the instance
     with the LATEST due date among those due-by-now earns points.
 
-    Catch-up revision (Bryson #2): XP now takes this SAME guard — every
-    credit site derives its XP amount from this function's result, so a
-    caught-up backlog moves level/badge XP by ONE instance, not N. This
-    reverses UR #6's deliberate points-vs-XP split (XP was ungated). A
-    normal on-time completion is unaffected by construction (no later
-    sibling is already due), so it still earns its full XP.
+    ★ XP engine: this guard is now POINTS-ONLY. It briefly also capped XP
+    (catch-up revision, Bryson #2) because XP was paid per completion; XP is
+    now a proportional per-period award, so there is no per-completion XP left
+    to cap. Nothing here needs to change if that ever reverses — but note the
+    period ratio deliberately does NOT apply this guard: every assigned
+    instance counts toward the denominator regardless of sibling due-dates,
+    because the ratio measures assigned effort, not payable points.
 
     "Latest" is decided by due date, never by resolution order: a sibling
     with a later due date that is itself already due blocks this instance's
@@ -148,13 +149,20 @@ def _credit_completion(instance, now) -> None:
     instance, ever) are the declarative backstop behind the status guard +
     row lock.
     """
-    # Catch-up revision (Bryson #2): XP takes the same latest-due-only guard
-    # as points, so a caught-up backlog moves level/badge XP by one instance
-    # (reverses the UR #6 points-vs-XP split). xp_awarded carries the POINTS
-    # figure — it's the user-facing "pts" number (approve notification +
-    # catch-up toast) — NOT the XP moved here.
+    # xp_awarded carries the POINTS figure — it's the user-facing "pts" number
+    # (approve notification + catch-up toast) — NOT XP. #654 relabelled the two
+    # UI strings that called it "XP", so the column keeps its misleading name.
     points = _effective_reward_points(instance, now)
-    xp = points
+    # XP engine: per-completion XP is 0. XP is a profile's share of the EFFORT
+    # assigned in a household-local period, awarded once at period close by
+    # `gamification.period_award.settle_period`. Paying per completion is what
+    # made a high-volume household level faster, which is the exact thing
+    # proportional levelling exists to remove.
+    #
+    # award_for_chore_completion is still called: it owns ChoreProgress,
+    # streaks and badge tiers (keyed to completion_count), and it skips the
+    # XPTransaction row when the amount is 0.
+    xp = 0
     instance.status = ChoreInstance.Status.APPROVED
     instance.approved_at = now
     instance.xp_awarded = points
@@ -180,12 +188,27 @@ def _credit_completion(instance, now) -> None:
     _log_chore_reward(profile, instance.chore, instance, points)
 
 
-# Flat XP bonus credited to the admin profile that approves a kid's chore
-# completion. Pairs with the "+5 XP for review" toast shown on the Approvals
-# screen. Skipped when the approver is the assignee (admin completing their
-# own chore — that path runs through complete() with no approver argument
-# anyway, so this guard is defence-in-depth).
-APPROVER_XP_BONUS = 5
+# APPROVER_XP_BONUS (flat +5 XP per approval) was REMOVED by the XP engine.
+#
+# It was a second levelling channel that scaled with household volume — a
+# parent in a 15-chore household out-levelled a 3-chore parent for identical
+# diligence, which is precisely what proportional levelling exists to delete.
+# Parents now level on their OWN assigned chores, through the same formula as
+# kids (gamification.period_award).
+#
+# Two further reasons it could not simply stay:
+#   * The engine makes `current_level` recompute on every total_xp move. Those
+#     bonuses previously never fired a level-up at all (level_for_xp ran only
+#     inside award_for_chore_completion, only for the assignee), so keeping
+#     them would have turned a dormant inconsistency into a live one.
+#   * It carried a bulk-vs-single asymmetry (one bonus for approving 10 chores,
+#     one for approving 1) and a create-and-self-approve farming loop. Both
+#     dissolve with the constant.
+#
+# Recognition survives as a client toast with NO XP behind it and no
+# optimistic mirror — a "+5 XP" string over a no-op would be worse than
+# removing it. The `approver_xp_granted` response field went with it; older
+# clients read `undefined`, which is falsy, so they simply stop mirroring.
 
 
 from .serializers import (
@@ -877,10 +900,10 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 continue
             try:
                 with transaction.atomic():
-                    # Catch-up revision (Bryson #2): XP capped to the same
-                    # latest-due-only guard as points — see _credit_completion.
+                    # UR #6 / Bryson #2: latest-due-only POINTS guard.
                     points = _effective_reward_points(instance, now)
-                    xp = points
+                    # XP engine: per-completion XP is 0 — see _credit_completion.
+                    xp = 0
                     instance.status = ChoreInstance.Status.APPROVED
                     instance.approved_at = now
                     instance.approved_by = approver
@@ -906,18 +929,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 continue
             approved.append((instance, summary))
 
-        approver_xp_granted = False
-        if approver and any(i.assigned_to_id != approver.id for i, _ in approved):
-            Profile.objects.filter(pk=approver.id).update(
-                total_xp=F("total_xp") + APPROVER_XP_BONUS,
-            )
-            XPTransaction.objects.create(
-                profile=approver,
-                amount=APPROVER_XP_BONUS,
-                source=XPTransaction.Source.BONUS,
-                description=f"Approved {len(approved)} chores",
-            )
-            approver_xp_granted = True
+        # Approver XP removed — see the APPROVER_XP_BONUS note above.
 
         by_kid: dict[str, list[tuple[ChoreInstance, dict]]] = {}
         for instance, summary in approved:
@@ -960,7 +972,6 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             {
                 "approved": ChoreInstanceSerializer([i for i, _ in approved], many=True).data,
                 "failed": failed,
-                "approver_xp_granted": approver_xp_granted,
             }
         )
 
@@ -1032,11 +1043,10 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         try:
             with transaction.atomic():
                 # UR #6: latest-due-only POINTS — approving a backlog credits
-                # points only on the latest-due instance. Catch-up revision
-                # (Bryson #2): XP takes the same guard, so approving a backlog
-                # moves XP by one instance too.
+                # points only on the latest-due instance.
                 points = _effective_reward_points(instance, now)
-                xp = points
+                # XP engine: per-completion XP is 0 — see _credit_completion.
+                xp = 0
                 instance.status = ChoreInstance.Status.APPROVED
                 instance.approved_at = now
                 instance.approved_by = approver
@@ -1047,16 +1057,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                     points_balance=F("points_balance") + points,
                     total_xp=F("total_xp") + xp,
                 )
-                if approver and approver.id != instance.assigned_to_id:
-                    Profile.objects.filter(pk=approver.id).update(
-                        total_xp=F("total_xp") + APPROVER_XP_BONUS,
-                    )
-                    XPTransaction.objects.create(
-                        profile=approver,
-                        amount=APPROVER_XP_BONUS,
-                        source=XPTransaction.Source.BONUS,
-                        description="Approved a chore",
-                    )
+                # Approver XP removed — see the APPROVER_XP_BONUS note above.
                 # Refetch for award_for_chore_completion's level computation.
                 profile = Profile.objects.get(pk=instance.assigned_to_id)
                 summary = award_for_chore_completion(

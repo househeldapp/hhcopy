@@ -80,11 +80,23 @@ class TestBulkApprove:
         assert len(resp.data["approved"]) == 3
         assert resp.data["failed"] == []
 
-    def test_approver_xp_granted_once_not_n(self, admin_client, household):
-        """Criterion 4: +5 approver XP ONCE per batch, not N×5."""
+    def test_approver_earns_no_xp_at_all(self, admin_client, household):
+        """★ XP engine: APPROVER_XP_BONUS is retired.
+
+        Retargeted from `test_approver_xp_granted_once_not_n`, which asserted
+        exactly one +5 bonus per batch (guarding against N×5). The bonus itself
+        is gone: it was a second levelling channel that scaled with household
+        volume, so a parent in a 15-chore household out-levelled a 3-chore
+        parent for identical diligence — the exact unfairness proportional
+        levelling exists to remove. Parents now level on their own assigned
+        chores through the same formula as kids.
+
+        Kept (rather than deleted) so the removal is pinned: nothing may
+        reintroduce approver XP without failing here. The `approver_xp_granted`
+        response field went with it.
+        """
         approver = ProfileFactory(household=household, admin=True)
         insts = _awaiting(household, 3)
-        bonus_before = XPTransaction.objects.filter(source=XPTransaction.Source.BONUS).count()
         xp_before = approver.total_xp
 
         resp = admin_client.post(
@@ -93,10 +105,10 @@ class TestBulkApprove:
             format="json",
         )
         assert resp.status_code == 200
-        assert resp.data["approver_xp_granted"] is True
-        assert XPTransaction.objects.filter(source=XPTransaction.Source.BONUS).count() == bonus_before + 1
+        assert "approver_xp_granted" not in resp.data
+        assert not XPTransaction.objects.filter(source=XPTransaction.Source.BONUS).exists()
         approver.refresh_from_db()
-        assert approver.total_xp == xp_before + 5
+        assert approver.total_xp == xp_before
 
     def test_one_kid_summary_push_not_n(self, admin_client, household):
         """Criterion 4: ONE CHORE_APPROVED summary to the kid, not N."""
@@ -124,9 +136,11 @@ class TestBulkApprove:
 
     def test_latest_due_only_points_and_xp(self, admin_client, household):
         """Criterion 5: the #6 guard holds on the approve-all path — points
-        credit on the latest-due sibling only. Catch-up revision #2: XP takes
-        the same guard, so approve-all over a backlog moves XP by one
-        instance (the +5 approver bonus is separate and untouched)."""
+        credit on the latest-due sibling only.
+
+        ★ XP engine: the XP half of this invariant is gone. The points guard
+        must stay exactly as it was, and total_xp must not move at all — XP is
+        awarded per period, not per approval."""
         insts = _awaiting(household, 2, points=10)
         resp = admin_client.post(APPROVE_URL, {"instance_ids": [str(i.id) for i in insts]}, format="json")
         assert resp.status_code == 200
@@ -135,7 +149,7 @@ class TestBulkApprove:
         assert [i.xp_awarded for i in insts] == [0, 10]
         kid = Profile.objects.get(pk=insts[0].assigned_to_id)
         assert kid.points_balance == 10
-        assert kid.total_xp == 10
+        assert kid.total_xp == 0, "XP engine: approving credits points, never XP"
 
     def test_approved_is_final_no_double_credit(self, admin_client, household):
         """Criterion 6: re-running the batch cannot re-credit — the status
@@ -158,18 +172,23 @@ class TestBulkApprove:
         assert resp.status_code == 403
 
     def test_self_approve_no_bonus(self, admin_client, household):
-        # Approver == assignee (admin clearing their own queue): mirror
-        # approve()'s guard — no +5 bonus.
+        # Approver == assignee (admin clearing their own queue). Once carried
+        # the self-approve guard against the +5 bonus; with the bonus retired
+        # this now pins the simpler invariant — no BONUS row on any path, and
+        # no XP from approving anything.
         approver = ProfileFactory(household=household, admin=True)
         insts = _awaiting(household, 2, assigned_to=approver)
+        xp_before = approver.total_xp
         resp = admin_client.post(
             APPROVE_URL,
             {"instance_ids": [str(i.id) for i in insts], "approver_profile_id": str(approver.id)},
             format="json",
         )
         assert resp.status_code == 200
-        assert resp.data["approver_xp_granted"] is False
+        assert "approver_xp_granted" not in resp.data
         assert not XPTransaction.objects.filter(source=XPTransaction.Source.BONUS).exists()
+        approver.refresh_from_db()
+        assert approver.total_xp == xp_before
 
     def test_non_admin_approver_rejected(self, admin_client, household):
         kid = ProfileFactory(household=household)

@@ -4,6 +4,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from apps.allowance.models import earned_points_today
+from apps.gamification.period_xp import period_progress_for
 
 from .avatar_storage import is_household_avatar_key, signed_photo_url
 from .models import Household, Profile, User
@@ -36,6 +37,15 @@ class ProfileSerializer(serializers.ModelSerializer):
     # PointTransaction ledger that moves points_balance — the mobile
     # "+X today" reads this instead of its old client-side chore sum.
     earned_today = serializers.SerializerMethodField()
+    # XP engine: effort-weighted completion for the CURRENTLY OPEN period.
+    #
+    # This is the feedback half of "feedback is separate from award". XP now
+    # settles once a week, so without a live in-period value the progress
+    # indicator would sit frozen for six days. Shape:
+    #   {"numerator": int, "denominator": int, "period_start": "YYYY-MM-DD"}
+    # Raw numerator/denominator rather than a float, so the client can render
+    # "3 of 7" as well as a bar and never has to reverse a rounded ratio.
+    period_progress = serializers.SerializerMethodField()
 
     class Meta:
         model = Profile
@@ -56,6 +66,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             "current_level",
             "points_balance",
             "earned_today",
+            "period_progress",
             "allowance_amount",
             "notifications_enabled",
             "has_seen_notification_prompt",
@@ -80,6 +91,14 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     def get_earned_today(self, obj: Profile) -> int:
         return earned_points_today(obj.pk)
+
+    def get_period_progress(self, obj: Profile) -> dict:
+        """Effort-weighted ratio for the open, household-local period.
+
+        Computed live rather than cached: the numerator moves on every
+        completion, which is the whole point of the field.
+        """
+        return period_progress_for(obj)
 
     def get_avatar_url(self, obj: Profile) -> str:
         """Sign the stored S3 key on read (empty ⇒ empty string, see above)."""

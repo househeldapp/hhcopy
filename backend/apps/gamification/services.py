@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from django.db import transaction
 from django.db.models import Sum
 
+from apps.notifications.scheduling import household_now
 from apps.users.avatar_storage import signed_photo_url
 from apps.users.models import Profile
 
@@ -44,15 +45,30 @@ def award_for_chore_completion(
     """Record XP + advance chore progress + award badge tiers.
 
     Returns a summary dict: {xp_awarded, tier_reached (or None), level_up (bool)}.
+
+    XP engine: `xp_amount` is now 0 on every chore-completion path — XP is
+    awarded proportionally at period close (see `period_award.settle_period`),
+    not per completion. This function is still called for every completion
+    because it owns ChoreProgress, streaks and badge tiers, all keyed to
+    `completion_count` and none of which changed.
     """
-    # 1. Log XP transaction
-    XPTransaction.objects.create(
-        profile=profile,
-        amount=xp_amount,
-        source=XPTransaction.Source.CHORE,
-        reference_id=reference_id,
-        description=f"Completed chore: {chore.name}",
-    )
+    # 1. Log XP transaction — skipped for a zero award.
+    #
+    # XP engine: with per-completion XP decoupled, `xp_amount` is 0 for chores.
+    # Writing 0-amount rows would pad the ledger with one no-op row per
+    # completion and, worse, they would land in the leaderboard's windowed
+    # aggregate (which sums `amount` over `created_at`) — inflating row counts
+    # and making a genuinely empty window indistinguishable from a busy one.
+    # Guarded HERE rather than at the three call sites so those paths cannot
+    # drift apart.
+    if xp_amount:
+        XPTransaction.objects.create(
+            profile=profile,
+            amount=xp_amount,
+            source=XPTransaction.Source.CHORE,
+            reference_id=reference_id,
+            description=f"Completed chore: {chore.name}",
+        )
 
     # 2. Update ChoreProgress
     progress, _ = ChoreProgress.objects.get_or_create(profile=profile, chore=chore)
@@ -107,8 +123,18 @@ def leaderboard_for_household(household, period: str | None = None) -> Iterable[
 
     period: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all' (default)
     Non-'all' periods compute XP from XPTransactions in the window.
+
+    ★ Windows are HOUSEHOLD-LOCAL. This was `date.today()` — server-local, UTC
+    on Heroku — which is a plain defect independent of the XP engine: a
+    household west of UTC saw its "today" leaderboard roll over mid-evening.
+    The XP engine makes it visible rather than causing it, because period
+    awards settle on a household-local Monday boundary, so a Sunday-night
+    award would otherwise land in the wrong leaderboard week.
+
+    Week start is MONDAY (`weekday()`, 0=Mon), matching
+    `period_xp.period_start_for` and `AllowanceConfig.day_of_week`.
     """
-    today = date.today()
+    today = household_now(household).date()
     period_start = None
     if period == "daily":
         period_start = today
