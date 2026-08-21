@@ -7,13 +7,13 @@ client trial params and disables promo codes on the consent checkout.
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from rest_framework.test import APIClient
 
 from apps.compliance.models import ConsentAuditEntry
-from apps.subscriptions.models import HouseholdSubscription
+from apps.subscriptions.models import HouseholdSubscription, SubscriptionPlan
 from apps.subscriptions.services import handle_webhook_event
 from factories import HouseholdFactory, HouseholdSubscriptionFactory, SubscriptionPlanFactory
 
@@ -128,3 +128,123 @@ class TestServerOwnedTrialPolicy:
         _, kwargs = mock_ckout.call_args
         assert not kwargs["trial_days"]
         assert kwargs["trial_fee_price_id"] is None
+
+
+class TestAnnualConsentCheckout:
+    """★ The annual plan gets the IDENTICAL $1 + 7-day consent checkout.
+
+    The signup payment screen can now select annual (XP_EFFORT_DECOUPLE_RECON
+    §7), and that plan has never been bought through the consent funnel before.
+    The claim being verified is that no server change was needed: `is_new` is
+    household-scoped and never reads `plan.interval`, and
+    `create_checkout_session` appends the one-time fee to whatever recurring
+    price it is handed.
+
+    These assert at the Stripe SDK boundary, not at the service boundary, so a
+    session that carried only ONE of the two line items would fail here — that
+    is the specific failure the recon flagged as unverified.
+    """
+
+    # A test-shaped key: long enough and sk_test_-prefixed, so it clears
+    # services._stripe_key_is_placeholder() without being a real credential.
+    STRIPE_KEY = "sk_test_51TXMhwFakeKeyForUnitTestsOnly_PLACEHOLDER1234"
+
+    def _client(self, household):
+        c = APIClient()
+        c.force_authenticate(user=household.owner)
+        return c
+
+    def _post(self, household, plan):
+        return self._client(household).post(
+            CHECKOUT_URL,
+            {
+                "plan_id": str(plan.id),
+                "success_url": "https://www.househeld.app/payment-return?flow=setup&status=success",
+                "cancel_url": "https://www.househeld.app/payment-return?flow=setup&status=cancel",
+            },
+            format="json",
+        )
+
+    @pytest.fixture
+    def stripe_env(self, settings):
+        settings.STRIPE_SECRET_KEY = self.STRIPE_KEY
+        settings.STRIPE_PRICE_ID_TRIAL_FEE = "price_trial_fee_100"
+        return settings
+
+    @patch("apps.subscriptions.services.stripe.checkout.Session.create")
+    @patch("apps.subscriptions.services.stripe.Customer.create")
+    def test_annual_session_carries_both_the_annual_price_and_the_1_fee(self, mock_customer, mock_session, stripe_env):
+        mock_customer.return_value = MagicMock(id="cus_annual")
+        mock_session.return_value = MagicMock(id="cs_annual", url="https://checkout.example/annual")
+        hh = HouseholdFactory()
+        annual = SubscriptionPlanFactory(
+            name="Annual",
+            interval=SubscriptionPlan.Interval.YEARLY,
+            amount_cents=3999,
+            stripe_price_id="price_annual_3999",
+            is_active=True,
+        )
+
+        resp = self._post(hh, annual)
+        assert resp.status_code == 200
+
+        kwargs = mock_session.call_args.kwargs
+        price_ids = [item["price"] for item in kwargs["line_items"]]
+        # ★ BOTH, not one or the other.
+        assert len(price_ids) == 2
+        assert "price_annual_3999" in price_ids
+        assert "price_trial_fee_100" in price_ids
+        # The 7-day trial applies to the recurring item; the $1 bills immediately.
+        assert kwargs["subscription_data"]["trial_period_days"] == 7
+        # Promo codes stay off — a 100%-off code would zero the $1 and void the
+        # monetary transaction the COPPA consent record depends on.
+        assert kwargs["allow_promotion_codes"] is False
+        assert kwargs["mode"] == "subscription"
+
+    @patch("apps.subscriptions.services.stripe.checkout.Session.create")
+    @patch("apps.subscriptions.services.stripe.Customer.create")
+    def test_annual_and_monthly_consent_checkouts_differ_only_in_the_recurring_price(
+        self, mock_customer, mock_session, stripe_env
+    ):
+        """The parity assertion: same fee, same trial, same promo policy."""
+        # stripe_customer_id is UNIQUE on household_subscriptions, so the two
+        # households in this test need distinct customer ids.
+        mock_customer.side_effect = [MagicMock(id="cus_parity_m"), MagicMock(id="cus_parity_y")]
+        mock_session.return_value = MagicMock(id="cs", url="https://checkout.example/x")
+        monthly = SubscriptionPlanFactory(
+            name="Monthly",
+            interval=SubscriptionPlan.Interval.MONTHLY,
+            amount_cents=799,
+            stripe_price_id="price_monthly_799",
+            is_active=True,
+        )
+        annual = SubscriptionPlanFactory(
+            name="Annual",
+            interval=SubscriptionPlan.Interval.YEARLY,
+            amount_cents=3999,
+            stripe_price_id="price_annual_3999",
+            is_active=True,
+        )
+
+        # Separate households: each must be never-subscribed to get the consent
+        # checkout at all, and HouseholdSubscription is OneToOne.
+        self._post(HouseholdFactory(), monthly)
+        monthly_kwargs = mock_session.call_args.kwargs
+        self._post(HouseholdFactory(), annual)
+        annual_kwargs = mock_session.call_args.kwargs
+
+        def fee_items(kwargs):
+            return [i for i in kwargs["line_items"] if i["price"] == "price_trial_fee_100"]
+
+        assert (
+            fee_items(monthly_kwargs) == fee_items(annual_kwargs) == [{"price": "price_trial_fee_100", "quantity": 1}]
+        )
+        assert (
+            monthly_kwargs["subscription_data"]["trial_period_days"]
+            == annual_kwargs["subscription_data"]["trial_period_days"]
+            == 7
+        )
+        assert monthly_kwargs["allow_promotion_codes"] is annual_kwargs["allow_promotion_codes"] is False
+        # The only difference: which recurring price rides along.
+        assert monthly_kwargs["line_items"][0]["price"] == "price_monthly_799"
+        assert annual_kwargs["line_items"][0]["price"] == "price_annual_3999"

@@ -3,10 +3,12 @@
  *
  * User is authenticated here (just came back from /(setup)/account via
  * signup-and-claim). The screen:
- *   1. Fetches the Monthly plan to learn its id.
+ *   1. Fetches the plans and lets the parent pick monthly or annual
+ *      (default monthly). Only ONE card renders when the backend exposes a
+ *      single interval, so a monthly-only backend looks exactly as before.
  *   2. Calls createCheckout({ withTrialFee: true, trialDays: 7 }) which
  *      returns a Stripe Checkout URL with two line items ($1 one-time +
- *      $7.99 recurring with a 7-day trial).
+ *      the selected recurring price with a 7-day trial).
  *   3. Opens the URL in the REAL external browser via Linking.openURL
  *      (Path A, Apple 3.1.1 link-out) or window.location.href (web).
  *   4. The return arrives via the hosted bounce page →
@@ -15,19 +17,38 @@
  *      this screen for abandonment / paid-but-bounce-failed.
  *   5. Lands on /(setup)/complete on success.
  *
- * Mirrors mobile/app/(admin)/subscription/subscribe.tsx structurally.
+ * Mirrors mobile/app/(admin)/subscription/subscribe.tsx structurally — its
+ * plan picker is the pattern this screen follows. What is deliberately NOT
+ * copied from it: its `https` successUrl (the known Path A defect); the
+ * bounce-page URLs below stay.
  * Phase 3 difference: passes withTrialFee=true so the backend bills
  * the customer $1 upfront alongside the recurring price.
+ *
+ * ★ The trial policy is SERVER-owned (R1, subscriptions/views.py:135-159):
+ * trialDays / withTrialFee sent from here are ignored, and the never-subscribed
+ * test is household-scoped and never reads plan.interval. Annual therefore gets
+ * the identical $1 + 7-day COPPA-consent treatment as monthly with no server
+ * change — asserted end-to-end in
+ * backend/apps/subscriptions/tests/test_r1_consent_and_trial.py.
  */
 
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  AppState,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Href, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
 import { BirthYearGate, Button, ScreenFooter, Text } from '../../src/components/ui';
+import { PlanCard } from '../../src/components/subscription/PlanCard';
 import { useSubscriptionStore, useExternalCheckoutStore } from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
 import { checkoutErrorMessage } from '../../src/utils/checkoutGuard';
@@ -37,6 +58,7 @@ import {
   buildBounceSuccessUrl,
   buildBounceCancelUrl,
 } from '../../src/utils/externalCheckout';
+import type { SubscriptionPlan } from '../../src/types';
 
 // Path A (3.1.1 link-out): native checkout opens in the REAL browser and
 // returns via the hosted bounce page → househeld://payment-return deep link
@@ -52,6 +74,41 @@ function buildReturnUrls(): { successUrl: string; cancelUrl: string } {
     successUrl: buildBounceSuccessUrl('setup'),
     cancelUrl: buildBounceCancelUrl('setup'),
   };
+}
+
+// The established annual predicate (app/(admin)/subscription/index.tsx:58-59,
+// subscribe.tsx:131): subscriptionStore.mapPlanToUi puts the backend's single
+// interval on one field and zeroes the other, so annual is yearly-only.
+function isAnnualPlan(plan: SubscriptionPlan): boolean {
+  return plan.yearlyPrice > 0 && plan.monthlyPrice === 0;
+}
+
+/**
+ * ★ Disclosure copy. `SetupFunnelChargeDisclosure.test.tsx` pins these against
+ * two legal invariants: the $1 is disclosed as NON-REFUNDABLE, and the paid
+ * first week is never called "free". The per-plan delta is ONLY the recurring
+ * price + its interval — every other word is byte-identical to the monthly copy
+ * that has been through review. The price is read off the selected plan rather
+ * than re-hardcoded so this text can never disagree with the plan card above it.
+ */
+function renewalLabel(plan: SubscriptionPlan): string {
+  return isAnnualPlan(plan)
+    ? `$${plan.yearlyPrice.toFixed(2)}/year`
+    : `$${plan.monthlyPrice.toFixed(2)}/month`;
+}
+
+/** Same number, the line-item's spaced format ("$7.99 / month"). */
+function afterTrialLabel(plan: SubscriptionPlan): string {
+  return isAnnualPlan(plan)
+    ? `$${plan.yearlyPrice.toFixed(2)} / year`
+    : `$${plan.monthlyPrice.toFixed(2)} / month`;
+}
+
+// Not exported: expo-router treats a route module's named exports as router
+// config, so the disclosure tests assert the literal strings instead (which is
+// what a legal-copy pin should do anyway).
+function heroDisclosure(plan: SubscriptionPlan): string {
+  return `We charge a non-refundable $1 today to verify your card and confirm parental consent. Your subscription renews at ${renewalLabel(plan)} after the 7-day trial — cancel anytime in Settings.`;
 }
 
 export default function SetupPayment() {
@@ -71,6 +128,10 @@ export default function SetupPayment() {
   // had no gate of any kind in front of it. No master PIN exists this early in
   // signup, so this is the designated gate for this surface.
   const [gateVisible, setGateVisible] = useState(false);
+  // null = "no explicit choice yet" → resolves to monthly below. Kept as an id
+  // rather than an interval so a plans reload (Retry) can't leave a selection
+  // pointing at a row that no longer exists.
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -147,14 +208,20 @@ export default function SetupPayment() {
     }
   }, [ecPhase, ecSource, ecOutcome, ecFlow, router]);
 
-  // Phase 3 trial uses the monthly plan as the underlying recurring price.
-  // The $1 line item is a separate one-time price added server-side via
-  // the with_trial_fee flag.
-  // Backend currently exposes one active plan (Monthly $7.99); pick the
-  // first with a non-zero monthlyPrice. If yearly plans land later,
-  // explicit filtering will be needed here.
+  // The selected plan supplies the underlying recurring price. The $1 line item
+  // is a separate one-time price the server appends to whichever recurring
+  // price it is handed, so this selection cannot affect the consent charge.
   const monthlyPlan = plans.find(p => p.monthlyPrice > 0);
-  const plansFailed = plansSettled && !monthlyPlan;
+  const annualPlan = plans.find(isAnnualPlan);
+  // Monthly first — it is the default, and it matches the backend's sort_order.
+  const selectablePlans = [monthlyPlan, annualPlan].filter(
+    (p): p is SubscriptionPlan => p !== undefined
+  );
+  // Default to monthly. Derived rather than seeded by an effect so there is no
+  // first render with nothing selected (which would flash a disabled CTA).
+  const selectedPlan =
+    selectablePlans.find(p => p.id === selectedPlanId) ?? selectablePlans[0] ?? null;
+  const plansFailed = plansSettled && !selectedPlan;
 
   const handleGatePassed = () => {
     setGateVisible(false);
@@ -162,14 +229,14 @@ export default function SetupPayment() {
   };
 
   const handleStart = async () => {
-    if (!monthlyPlan) return;
+    if (!selectedPlan) return;
     setStep('redirecting');
     setError(null);
     setReturnNote(null);
     const { successUrl, cancelUrl } = buildReturnUrls();
 
     try {
-      const { url } = await createCheckout(monthlyPlan.id, {
+      const { url } = await createCheckout(selectedPlan.id, {
         successUrl,
         cancelUrl,
         trialDays: 7,
@@ -212,39 +279,64 @@ export default function SetupPayment() {
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
         </Pressable>
       </View>
-      <View style={styles.content}>
+      <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
         <View style={styles.hero}>
           <Text variant="h2">Start your trial</Text>
-          <Text variant="body" color={Colors.textSecondary}>
-            We charge a non-refundable $1 today to verify your card and confirm parental consent.
-            Your subscription renews at $7.99/month after the 7-day trial — cancel anytime in
-            Settings.
-          </Text>
+          {/* ★ Legal disclosure — per-plan price, everything else fixed. Hidden
+              only when no plan resolved at all (the plansFailed state below):
+              never disclose a renewal price we failed to load. */}
+          {selectedPlan ? (
+            <Text variant="body" color={Colors.textSecondary}>
+              {heroDisclosure(selectedPlan)}
+            </Text>
+          ) : null}
         </View>
 
-        <View style={styles.card}>
-          <View style={styles.lineItem}>
+        {/* Picker only when the backend actually exposes both intervals — a
+            single-option picker is noise, and it keeps a monthly-only backend
+            rendering exactly as it did before. */}
+        {selectablePlans.length > 1 ? (
+          <View style={styles.picker}>
             <Text variant="body" weight="semiBold">
-              Today
+              Choose your plan
             </Text>
-            <Text variant="body" weight="semiBold">
-              $1.00
+            {selectablePlans.map(plan => (
+              <PlanCard
+                key={plan.id}
+                plan={plan}
+                billingCycle={isAnnualPlan(plan) ? 'yearly' : 'monthly'}
+                isSelected={selectedPlan?.id === plan.id}
+                onSelect={() => setSelectedPlanId(plan.id)}
+              />
+            ))}
+          </View>
+        ) : null}
+
+        {selectedPlan ? (
+          <View style={styles.card}>
+            <View style={styles.lineItem}>
+              <Text variant="body" weight="semiBold">
+                Today
+              </Text>
+              <Text variant="body" weight="semiBold">
+                $1.00
+              </Text>
+            </View>
+            <Text variant="caption" color={Colors.textSecondary}>
+              Non-refundable · first-week trial · cancel anytime in Settings → Subscription
+            </Text>
+
+            <View style={styles.divider} />
+
+            <View style={styles.lineItem}>
+              <Text variant="body">After day 7</Text>
+              <Text variant="body">{afterTrialLabel(selectedPlan)}</Text>
+            </View>
+            <Text variant="caption" color={Colors.textSecondary}>
+              Auto-renews until cancelled.
             </Text>
           </View>
-          <Text variant="caption" color={Colors.textSecondary}>
-            Non-refundable · first-week trial · cancel anytime in Settings → Subscription
-          </Text>
-
-          <View style={styles.divider} />
-
-          <View style={styles.lineItem}>
-            <Text variant="body">After day 7</Text>
-            <Text variant="body">$7.99 / month</Text>
-          </View>
-          <Text variant="caption" color={Colors.textSecondary}>
-            Auto-renews until cancelled.
-          </Text>
-        </View>
+        ) : null}
 
         {error ? (
           <Text variant="caption" color={Colors.error} style={styles.errorText}>
@@ -272,7 +364,7 @@ export default function SetupPayment() {
             </Text>
           </View>
         ) : null}
-      </View>
+      </ScrollView>
 
       <ScreenFooter style={styles.cta}>
         {plansFailed ? (
@@ -291,7 +383,7 @@ export default function SetupPayment() {
                   : 'Pay $1 and start trial'
             }
             fullWidth
-            disabled={!monthlyPlan || step !== 'idle'}
+            disabled={!selectedPlan || step !== 'idle'}
             onPress={() => setGateVisible(true)}
           />
         )}
@@ -325,11 +417,18 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+  },
+  // Scrollable now that the plan picker can add two cards to this screen.
+  contentInner: {
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.md,
+    paddingBottom: Spacing.md,
     gap: Spacing.md,
   },
   hero: {
+    gap: Spacing.xs,
+  },
+  picker: {
     gap: Spacing.xs,
   },
   card: {

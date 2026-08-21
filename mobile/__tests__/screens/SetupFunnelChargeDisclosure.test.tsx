@@ -14,9 +14,14 @@
  *
  * A refactor of any of these screens must not silently drop (1) or
  * reintroduce (2).
+ *
+ * ★ EXTENDED for the annual plan option at signup. The payment screen now has
+ * two copy variants, and both invariants have to hold in each. The strings are
+ * pinned as literals on purpose — asserting them off a helper the screen also
+ * uses would let approved legal copy change with a green suite.
  */
 import React from 'react';
-import { render, screen } from '@testing-library/react-native';
+import { render, screen, fireEvent } from '@testing-library/react-native';
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
@@ -53,6 +58,19 @@ const monthlyPlan = {
   maxChoresPerWeek: 0,
   features: [],
   isRecommended: false,
+};
+
+// Annual is yearly-only on the UI shape (subscriptionStore.mapPlanToUi zeroes
+// the other interval) — that zero IS the annual predicate the screens use.
+const annualPlan = {
+  id: 'plan-y',
+  name: 'Annual',
+  monthlyPrice: 0,
+  yearlyPrice: 39.99,
+  maxMembers: 0,
+  maxChoresPerWeek: 0,
+  features: [],
+  isRecommended: true,
 };
 
 beforeEach(() => {
@@ -136,5 +154,72 @@ describe('no screen calls the paid first week free', () => {
     expect(
       screen.getByText(/\$7\.99\/month subscription isn.t charged until the trial ends/)
     ).toBeTruthy();
+  });
+});
+
+/**
+ * ★ The annual variant. Only the recurring price and its interval differ; the
+ * $1, "non-refundable", the 7-day trial and the cancel path are identical
+ * because the trial policy is server-owned and plan-agnostic (R1).
+ */
+describe('annual variant — same two invariants, different recurring price', () => {
+  const selectAnnual = () => fireEvent.press(screen.getByText('Annual'));
+
+  beforeEach(() => {
+    useSubscriptionStore.setState({ plans: [monthlyPlan, annualPlan] });
+  });
+
+  it('payment — monthly stays the default, with its copy untouched', async () => {
+    render(<SetupPayment />);
+
+    expect(
+      await screen.findByText(
+        'We charge a non-refundable $1 today to verify your card and confirm parental consent. Your subscription renews at $7.99/month after the 7-day trial — cancel anytime in Settings.'
+      )
+    ).toBeTruthy();
+    expect(screen.getByText('$7.99 / month')).toBeTruthy();
+  });
+
+  it('payment — picking Annual swaps the hero to the yearly price', async () => {
+    render(<SetupPayment />);
+    await screen.findByText('Today');
+    selectAnnual();
+
+    expect(
+      screen.getByText(
+        'We charge a non-refundable $1 today to verify your card and confirm parental consent. Your subscription renews at $39.99/year after the 7-day trial — cancel anytime in Settings.'
+      )
+    ).toBeTruthy();
+  });
+
+  it('payment — the Today · $1.00 line and its non-refundable caption are unchanged on annual', async () => {
+    render(<SetupPayment />);
+    await screen.findByText('Today');
+    selectAnnual();
+
+    expect(screen.getByText('$1.00')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Non-refundable · first-week trial · cancel anytime in Settings → Subscription'
+      )
+    ).toBeTruthy();
+  });
+
+  it('payment — the after-trial line names the yearly price, not the monthly one', async () => {
+    render(<SetupPayment />);
+    await screen.findByText('Today');
+    selectAnnual();
+
+    expect(screen.getByText('After day 7')).toBeTruthy();
+    expect(screen.getByText('$39.99 / year')).toBeTruthy();
+    expect(screen.queryByText('$7.99 / month')).toBeNull();
+  });
+
+  it('payment — annual does not call the paid first week free either', async () => {
+    render(<SetupPayment />);
+    await screen.findByText('Today');
+    selectAnnual();
+
+    expect(screen.queryByText(/free/i)).toBeNull();
   });
 });
