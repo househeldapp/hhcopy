@@ -35,6 +35,12 @@ export const PlanCard: React.FC<PlanCardProps> = ({
       onPress={onSelect}
       disabled={!onSelect}
       accessibilityRole={onSelect ? 'button' : undefined}
+      // Selection is announced only in the CHOICE context. Without this a
+      // screen-reader user in a plan picker hears both cards identically and
+      // has no way to tell which one the Pay CTA will actually charge. In the
+      // manage context (no onSelect) there is nothing to choose, so the
+      // "Current plan" row carries that meaning instead.
+      accessibilityState={onSelect ? { selected: isSelected } : undefined}
     >
       {plan.isRecommended && (
         <View style={styles.badge}>
