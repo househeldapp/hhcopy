@@ -82,12 +82,13 @@ class TestBulkComplete:
         assert not ChoreInstance.objects.filter(status=ChoreInstance.Status.AWAITING_APPROVAL).exists()
 
         # UR #6: a 2-instance past-due backlog of ONE chore credits points on
-        # the latest-due sibling only; catch-up revision #2: XP takes the
-        # same guard, so the backlog moves total_xp by one instance too.
+        # the latest-due sibling only. ★ XP engine: the XP half of catch-up
+        # revision #2 is superseded — no completion path moves total_xp, so
+        # the points guard is asserted alone.
         assert [i.xp_awarded for i in backlog] == [0, 10]
         kid = Profile.objects.get(pk=backlog[0].assigned_to_id)
         assert kid.points_balance == 10
-        assert kid.total_xp == 10  # catch-up revision #2: XP one instance
+        assert kid.total_xp == 0, "XP engine: completion credits points, never XP"
 
         assert resp.data["credited"] == 2
         assert resp.data["queued"] == 0
@@ -158,7 +159,7 @@ class TestBulkComplete:
         assert submitted.completed_at.isoformat() == "2026-05-01T09:00:00+00:00"
         kid = Profile.objects.get(pk=backlog[0].assigned_to_id)
         assert kid.points_balance == 10
-        assert kid.total_xp == 10
+        assert kid.total_xp == 0, "XP engine: completion credits points, never XP"
 
     def test_approved_siblings_still_blocked(self, admin_client, household):
         """Finality guard intact: an APPROVED sibling in the batch still fails

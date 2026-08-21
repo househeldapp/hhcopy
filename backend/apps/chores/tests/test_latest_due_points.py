@@ -16,13 +16,22 @@ instance). On-time completions still earn full XP by construction.
 Invariant map (execution doc):
 1. bulk/approve/one-by-one backlog -> exactly one credit (latest-due)
 2. resolution ORDER never changes the outcome (out-of-order safe)
-3. on-time completion unchanged (full points AND full XP)
+3. on-time completion unchanged (full points)
 4. integrity floor intact (no re-credit; approved-is-final untouched)
-5. XP mirrors points: non-latest siblings earn 0 points and 0 XP
+5. ★ XP engine: NO completion path moves total_xp — XP is a period award
 
 Note: instance.xp_awarded carries the user-facing POINTS figure (approve
 notification + catch-up toast render it as "pts"), so it is 0 on non-latest
-siblings; the earned XP lands on Profile.total_xp + the XPTransaction row.
+siblings.
+
+★ Invariant 5 was inverted by the XP engine. It used to read "XP mirrors
+points" and assert total_xp moved by one instance value per catch-up. XP is now
+a profile's proportional share of the EFFORT assigned in a household-local
+period, awarded once at period close by `gamification.period_award` — so every
+completion door must leave total_xp at 0. The assertions below were retargeted
+rather than deleted: proving XP does NOT move on these paths is exactly the
+coupling break, and the point of keeping them here is that the latest-due
+points guard must stay intact while the XP half goes away.
 """
 
 from __future__ import annotations
@@ -113,9 +122,8 @@ class TestBulkDoor:
         # Invariant 1: one POINTS credit, on the latest-due sibling.
         assert [i.xp_awarded for i in backlog] == [0, 0, 10]
         assert _balance(backlog[0]) == 10
-        # Invariant 5 (catch-up revision #2): XP mirrors points — a 3-backlog
-        # catch-up moves total_xp by ONE instance value, not 3.
-        assert _xp(backlog[0]) == 10
+        # Invariant 5 (XP engine): the bulk door moves no XP at all.
+        assert _xp(backlog[0]) == 0
         # Points ledger matches the balance: one 10-amount row (the latest),
         # older siblings carry the ordinary zero-point-chore 0-amount rows.
         rows = PointTransaction.objects.filter(
@@ -124,13 +132,16 @@ class TestBulkDoor:
         )
         assert sorted(r.amount for r in rows) == [0, 0, 10]
         assert rows.get(amount=10).reference_id == backlog[-1].id
-        # XP ledger takes the same guard: full amount on the latest-due
-        # sibling only; older rows keep the 0-amount pipeline shape.
+        # ★ XP engine: the chore XP ledger is now EMPTY on every completion
+        # path. `award_for_chore_completion` skips the XPTransaction write when
+        # the amount is 0, deliberately — one no-op row per completion would
+        # both pad the ledger and land in the leaderboard's windowed aggregate,
+        # making a genuinely quiet week indistinguishable from a busy one.
         xp_rows = XPTransaction.objects.filter(
             reference_id__in=[i.id for i in backlog],
             source=XPTransaction.Source.CHORE,
         )
-        assert sorted(r.amount for r in xp_rows) == [0, 0, 10]
+        assert list(xp_rows) == []
 
 
 class TestOneByOneDoor:
@@ -154,7 +165,7 @@ class TestOneByOneDoor:
             inst.refresh_from_db()
         assert [i.xp_awarded for i in backlog] == [0, 0, 10]
         assert _balance(backlog[0]) == 10
-        assert _xp(backlog[0]) == 10  # catch-up revision #2: XP one instance
+        assert _xp(backlog[0]) == 0  # XP engine: no XP on the completion door
 
 
 class TestApproveDoor:
@@ -173,7 +184,7 @@ class TestApproveDoor:
             inst.refresh_from_db()
         assert [i.xp_awarded for i in backlog] == [0, 0, 10]
         assert _balance(backlog[0]) == 10
-        assert _xp(backlog[0]) == 10  # XP one-instance on the approve door too
+        assert _xp(backlog[0]) == 0  # XP engine: none on the approve door either
 
     def test_approve_out_of_order_same_outcome(self, admin_client, household):
         backlog = _backlog(household, 2, requires_approval=True, points=10)
@@ -191,17 +202,16 @@ class TestApproveDoor:
 
 class TestUnaffectedPaths:
     def test_on_time_single_instance_credits_normally(self, owner_client, household):
-        # Invariant 3 (criterion 4 of catch-up revision #2): factory default
-        # due_date=today, no siblings — a normal single on-time completion
-        # still earns its FULL XP on the real accrual path (total_xp), not
-        # just full points. The XP cap is catch-up-only, never a blanket nerf.
+        # Invariant 3: factory default due_date=today, no siblings — a normal
+        # single on-time completion still earns its FULL POINTS. The XP engine
+        # removed the XP half: points are per-completion, XP is per-period.
         chore = ChoreFactory(household=household, requires_approval=False, reward_points=10)
         inst = ChoreInstanceFactory(chore=chore, assigned_to=ProfileFactory(household=household))
         assert _complete(owner_client, inst).status_code == 200
         inst.refresh_from_db()
         assert inst.xp_awarded == 10
         assert _balance(inst) == 10
-        assert _xp(inst) == 10
+        assert _xp(inst) == 0, "XP engine: completion credits points, never XP"
 
     def test_future_sibling_does_not_block_todays_credit(self, owner_client, household):
         # Tomorrow's already-generated instance is not "due by now" and must

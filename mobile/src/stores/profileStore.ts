@@ -25,7 +25,6 @@ interface ProfileState {
   load: () => void;
   loadFromApiUser: (user: ApiUser) => void;
   updatePointsBalance: (profileId: string, delta: number) => void;
-  updateXp: (profileId: string, amount: number) => void;
   setNotificationPermission: (profileId: string, granted: boolean) => void;
   setNotificationsEnabled: (profileId: string, enabled: boolean) => Promise<void>;
   // opts pass through to the PATCH — the forced-creation modal opts out of
@@ -126,17 +125,6 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
               ...state.activeProfile,
               pointsBalance: Math.max(0, state.activeProfile.pointsBalance + delta),
             }
-          : state.activeProfile;
-      return { profiles, activeProfile };
-    }),
-  updateXp: (profileId, amount) =>
-    set(state => {
-      const profiles = state.profiles.map(p =>
-        p.id === profileId ? { ...p, totalXp: p.totalXp + amount } : p
-      );
-      const activeProfile =
-        state.activeProfile?.id === profileId
-          ? { ...state.activeProfile, totalXp: state.activeProfile.totalXp + amount }
           : state.activeProfile;
       return { profiles, activeProfile };
     }),

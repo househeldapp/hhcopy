@@ -61,7 +61,6 @@ function seed(instances: ChoreInstance[], bulkApproveChores = jest.fn()) {
   useProfileStore.setState({
     profiles: [parent, kid],
     activeProfile: parent,
-    updateXp: jest.fn(),
   });
   useChoreStore.setState({
     choreInstances: instances,
@@ -125,7 +124,7 @@ describe('Approvals — Approve all N (CATCHUP-BATCH Part 3)', () => {
 
     expect(bulkApproveChores).toHaveBeenCalledTimes(1);
     expect(bulkApproveChores).toHaveBeenCalledWith(['i1', 'i2']);
-    expect(screen.getByText('2 chores approved! +5 XP for review')).toBeTruthy();
+    expect(screen.getByText('2 chores approved')).toBeTruthy();
   });
 
   it('partial failure toasts the split and refetches (allSettled-style UX)', async () => {
