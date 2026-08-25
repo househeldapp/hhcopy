@@ -15,6 +15,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors, Spacing, BorderRadius } from '../../constants';
 import { Text } from '../ui';
@@ -30,6 +31,13 @@ export function ProofPhotoViewer({ photos, initialIndex = 0, onClose }: ProofPho
     Math.min(Math.max(initialIndex, 0), Math.max(photos.length - 1, 0))
   );
   const [loading, setLoading] = useState(false);
+  // The overlay is an absolute fill inside PortalSafeModal's native window —
+  // nothing between it and the window edge reserves the status bar, so the
+  // old flat `top: Spacing.lg` (32) put the 40pt close circle at y=32..72,
+  // straddling the status-bar row on every notched device. PortalSafeModal
+  // mounts its own nested SafeAreaProvider inside the RNModal window (context
+  // can't cross that boundary), so useSafeAreaInsets resolves correctly here.
+  const insets = useSafeAreaInsets();
 
   if (photos.length === 0) return null;
 
@@ -44,7 +52,7 @@ export function ProofPhotoViewer({ photos, initialIndex = 0, onClose }: ProofPho
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
       <Pressable
-        style={styles.closeBtn}
+        style={[styles.closeBtn, { top: insets.top + Spacing.sm }]}
         onPress={onClose}
         accessibilityRole="button"
         accessibilityLabel="Close photo"
@@ -110,7 +118,7 @@ const styles = StyleSheet.create({
   },
   closeBtn: {
     position: 'absolute',
-    top: Spacing.lg,
+    // top is applied inline from the safe-area inset — see the render.
     right: Spacing.md,
     zIndex: 2,
   },
