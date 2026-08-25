@@ -48,8 +48,8 @@ export function ChoreSchedulingExplainer({ visible, onDismiss }: Props) {
           <Text variant="body" color={Colors.textSecondary} style={styles.copy}>
             <Text weight="semiBold">Scheduled</Text> chores happen on the days you pick (e.g. Make
             Bed every weekday morning).{'\n\n'}
-            <Text weight="semiBold">On-request</Text> chores only show up when someone needs them
-            (e.g. Take Out Trash — done whenever the bin is full).
+            <Text weight="semiBold">On-Request</Text> chores only occur when they are manually
+            requested (e.g. Take Out Trash — done whenever the bin is full).
           </Text>
           <Button title="Got it" onPress={onDismiss} fullWidth />
         </View>
