@@ -64,3 +64,25 @@ class SupportView(BaseLandingView):
 
 class ParentRightsView(BaseLandingView):
     template_name = "landing/parent_rights.html"
+
+
+class ManageSubscriptionView(BaseLandingView):
+    """/manage-subscription/ — where the trial-ending email now points.
+
+    That email used to link at ``PAYMENT_WEBSITE_URL``, which is the Vercel
+    Expo web export. That build exists to serve the Stripe payment-return
+    bounce, not as an authentication surface, so "Manage subscription" landed
+    people on a login screen nobody scoped — and one where a capitalised email
+    silently failed (BRYSON_FIVE_REPORTS_RECON §3).
+
+    ``PAYMENT_WEBSITE_URL`` itself is deliberately NOT changed: it still builds
+    the Stripe success/cancel return URLs in ``subscriptions/views.py``.
+    Repointing it would break the bounce this page is replacing.
+    """
+
+    template_name = "landing/manage_subscription.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["app_store_url"] = settings.APP_STORE_URL
+        return ctx

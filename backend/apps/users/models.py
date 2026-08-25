@@ -28,7 +28,14 @@ class UserManager(BaseUserManager["User"]):
     def create_user(self, email: str, password: str | None = None, **extra_fields) -> User:
         if not email:
             raise ValueError("Email is required")
-        email = self.normalize_email(email)
+        # `normalize_email` lowercases the DOMAIN only, leaving the local part
+        # as typed — so it alone can mint `Bryson@x.com` alongside an existing
+        # `bryson@x.com`. `email` is unique=True, so the database would keep
+        # both, and the case-insensitive login backend would then have two
+        # candidates for one credential. Signup already lowercases in the
+        # serializer; doing it here closes the paths that bypass it
+        # (createsuperuser, the admin, management commands, fixtures).
+        email = self.normalize_email(email).lower()
         user = self.model(email=email, **extra_fields)
         user.set_password(password)
         user.save(using=self._db)

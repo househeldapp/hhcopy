@@ -192,6 +192,54 @@ def create_checkout_session(
 # ---------------------------------------------------------------------------
 
 
+def _is_missing_at_stripe(e: stripe.StripeError) -> bool:
+    """True when Stripe says the object in the request simply isn't there.
+
+    ``resource_missing`` is categorically different from every other
+    ``StripeError``: it is not a transient fault we should ask the user to
+    retry, it is Stripe telling us our mirror points at something that does
+    not exist. Retrying can never succeed, so the callers below reconcile
+    the local row instead of surfacing a failure.
+    """
+    return getattr(e, "code", None) == "resource_missing"
+
+
+def _mark_subscription_gone(sub: HouseholdSubscription) -> None:
+    """Make the local row agree with a Stripe that has no such subscription.
+
+    ``is_entitled`` is ``status in {trialing, active}``, so moving to CANCELED
+    is what actually drops paid access — the household ends up not-subscribed
+    rather than entitled-forever against a subscription nobody can bill.
+
+    The ``stripe_subscription_id`` / ``stripe_customer_id`` are deliberately
+    LEFT IN PLACE: they are the only forensic trail for how the row got into
+    this state, and keeping them costs nothing now that every caller handles
+    the 404 (a repeat tap simply reconciles again, idempotently). Clearing
+    stale Stripe pointers in bulk is a data task, not this code path.
+    """
+    sub.status = HouseholdSubscription.Status.CANCELED
+    sub.cancel_at_period_end = False
+    sub.canceled_at = sub.canceled_at or datetime.now(UTC)
+    sub.stripe_schedule_id = ""
+    sub.pending_plan = None
+    sub.pending_plan_effective_at = None
+    sub.save(
+        update_fields=[
+            "status",
+            "cancel_at_period_end",
+            "canceled_at",
+            "stripe_schedule_id",
+            "pending_plan",
+            "pending_plan_effective_at",
+        ]
+    )
+    logger.warning(
+        "Subscription %s is missing at Stripe; local row for household %s reconciled to canceled.",
+        sub.stripe_subscription_id,
+        sub.household_id,
+    )
+
+
 def cancel_at_period_end(household: Household) -> HouseholdSubscription:
     sub = _get_or_create_subscription(household)
     if not sub.stripe_subscription_id:
@@ -209,7 +257,31 @@ def cancel_at_period_end(household: Household) -> HouseholdSubscription:
         _release_schedule_quietly(sub.stripe_schedule_id)
         _clear_pending_plan_change(sub)
 
-    stripe.Subscription.modify(sub.stripe_subscription_id, cancel_at_period_end=True)
+    # Same single boundary as switch_plan. Without it a raw StripeError is an
+    # uncaught 500 with no message — which is exactly what a live household hit
+    # when its row pointed at a subscription from another Stripe account
+    # (BRYSON_FIVE_REPORTS_RECON §4).
+    try:
+        stripe.Subscription.modify(sub.stripe_subscription_id, cancel_at_period_end=True)
+    except stripe.StripeError as e:
+        if _is_missing_at_stripe(e):
+            # The subscription is already gone, so the user's intent — stop
+            # being subscribed — is satisfied. Reconcile and report success
+            # rather than making them stare at an error about a subscription
+            # that cannot bill them anyway.
+            _stripe_error_message(e, action="cancel your subscription")
+            _mark_subscription_gone(sub)
+            _log_event(
+                household=household,
+                type=SubscriptionEvent.Type.SUBSCRIPTION_CANCELED,
+                status=SubscriptionEvent.Status.INFO,
+                description="Subscription was already gone at Stripe; marked canceled.",
+                amount_cents=0,
+                occurred_at=datetime.now(UTC),
+            )
+            return sub
+        raise SubscriptionError(_stripe_error_message(e, action="cancel your subscription")) from e
+
     sub.cancel_at_period_end = True
     sub.save(update_fields=["cancel_at_period_end"])
     # Status flips on webhook; we optimistically set a soft 'canceled' hint.
@@ -232,7 +304,22 @@ def resume_subscription(household: Household) -> HouseholdSubscription:
     if _stripe_key_is_placeholder():
         raise SubscriptionError("Stripe is not configured on the server.")
 
-    stripe.Subscription.modify(sub.stripe_subscription_id, cancel_at_period_end=False)
+    try:
+        stripe.Subscription.modify(sub.stripe_subscription_id, cancel_at_period_end=False)
+    except stripe.StripeError as e:
+        if _is_missing_at_stripe(e):
+            # Resume is the one action a missing subscription cannot satisfy:
+            # there is nothing to put back. Reconcile the row anyway — the
+            # household really is not subscribed — but say so plainly instead
+            # of returning a success the UI would render as "resumed".
+            _stripe_error_message(e, action="resume your subscription")
+            _mark_subscription_gone(sub)
+            raise SubscriptionError(
+                "That subscription no longer exists with our payment provider. "
+                "It has been marked cancelled — resubscribe to regain access."
+            ) from e
+        raise SubscriptionError(_stripe_error_message(e, action="resume your subscription")) from e
+
     sub.cancel_at_period_end = False
     sub.save(update_fields=["cancel_at_period_end"])
     return sub
@@ -524,7 +611,17 @@ def cancel_scheduled_plan_change(household: Household) -> HouseholdSubscription:
         raise SubscriptionError("Stripe is not configured on the server.")
 
     if sub.stripe_schedule_id:
-        stripe.SubscriptionSchedule.release(sub.stripe_schedule_id)
+        try:
+            stripe.SubscriptionSchedule.release(sub.stripe_schedule_id)
+        except stripe.StripeError as e:
+            if not _is_missing_at_stripe(e):
+                raise SubscriptionError(_stripe_error_message(e, action="cancel your scheduled plan change")) from e
+            # A schedule Stripe has already released or completed is the state
+            # the user asked for. Clearing the local pending fields below is
+            # the whole remaining job, so this is a success, not a failure —
+            # the same call this makes explicit that _release_schedule_quietly
+            # has always made on the cancel path.
+            _stripe_error_message(e, action="cancel your scheduled plan change")
     _clear_pending_plan_change(sub)
     _log_event(
         household=household,
@@ -763,7 +860,9 @@ def _notify_trial_will_end(household: Household, *, stripe_sub: dict[str, Any]) 
             "admin_name": _admin_display_name(household),
             "days_remaining": days_remaining,
             "trial_end_date": trial_end_dt.strftime("%B %-d, %Y") if trial_end_dt else "",
-            "manage_url": settings.PAYMENT_WEBSITE_URL,
+            # NOT PAYMENT_WEBSITE_URL — that is the Stripe payment-return
+            # bounce, not a place to send someone to manage billing.
+            "manage_url": settings.SUBSCRIPTION_MANAGE_URL,
         },
     )
 

@@ -104,15 +104,28 @@ class LoginView(TokenObtainPairView):
     throttle_scope = "auth_login"
 
     def post(self, request: Request, *args, **kwargs) -> Response:
-        response = super().post(request, *args, **kwargs)
-        if response.status_code == status.HTTP_200_OK:
-            from django.contrib.auth import get_user_model
+        """SimpleJWT's own ``post`` plus the ``user`` payload.
 
-            User = get_user_model()
-            user = User.objects.filter(email__iexact=request.data.get("email", "")).first()
-            if user is not None:
-                response.data["user"] = UserSerializer(user).data
-        return response
+        This deliberately does NOT re-query by email after calling ``super()``,
+        which is what it used to do. That second lookup could disagree with the
+        one authentication actually made — it missed entirely on padded input
+        (200 with no ``user`` key, so the client ran
+        ``loadFromApiUser(undefined)``), and given two rows differing only by
+        case it could return the OTHER account's profile alongside this
+        account's tokens. ``serializer.user`` is by construction the user the
+        credentials resolved to, so the two can no longer drift.
+        """
+        serializer = self.get_serializer(data=request.data)
+        try:
+            serializer.is_valid(raise_exception=True)
+        except TokenError as e:
+            raise InvalidToken(e.args[0]) from e
+
+        data = dict(serializer.validated_data)
+        user = getattr(serializer, "user", None)
+        if user is not None:
+            data["user"] = UserSerializer(user).data
+        return Response(data, status=status.HTTP_200_OK)
 
 
 class LogoutView(APIView):

@@ -1,0 +1,63 @@
+{% extends "landing/_docs_shell.html" %}
+
+{% block title %}Manage your subscription — HouseHeld{% endblock %}
+
+{% block doc_heading %}
+<nav class="text-xs text-gray-500 mb-5 font-medium">
+  <a href="{% url 'landing:home' %}" class="hover:text-primary">HouseHeld</a>
+  <span class="mx-2 text-gray-300">/</span>
+  <span>Manage subscription</span>
+</nav>
+<h1 class="text-4xl md:text-5xl font-bold tracking-tight text-bluedeep mb-2">Manage your subscription</h1>
+<p class="text-sm text-gray-500 mb-10">Your plan is managed in the HouseHeld app on your iPhone or iPad.</p>
+{% endblock %}
+
+{% comment %}
+  This page is the target of the "Manage subscription" button in the
+  trial-ending email. It deliberately does NOT try to hand off to the app
+  automatically:
+
+  - Universal Links are not configured (`associatedDomains` is unset in
+    app.json and no apple-app-site-association file is served), so an https
+    link cannot open the app.
+  - The custom `househeld://` scheme is the only deep link that exists, and it
+    is unreliable from an email client — several webmail clients refuse to
+    render non-http(s) hrefs at all, and on a desktop it does nothing. A button
+    that silently fails is worse than clear instructions.
+
+  So: instructions plus the App Store, both of which work everywhere the email
+  can be opened. If Universal Links are configured later, this page is the one
+  place to add the handoff.
+{% endcomment %}
+
+{% block doc_body %}
+<div class="space-y-5">
+  <div class="border border-gray-200 rounded-md p-6">
+    <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">Cancel or change your plan</h2>
+    <p class="text-gray-600 mb-3">Everything about your subscription lives in the app:</p>
+    <ol class="text-gray-600 space-y-1 list-decimal list-inside">
+      <li>Open <strong>HouseHeld</strong> on your iPhone or iPad.</li>
+      <li>Select your parent profile and enter your PIN.</li>
+      <li>Go to <strong>Settings</strong> → <strong>Subscription</strong>.</li>
+      <li>Choose <strong>Cancel subscription</strong> or <strong>Change plan</strong>.</li>
+    </ol>
+    <p class="text-sm text-gray-500 mt-3">
+      Cancelling keeps your access until the end of the period you have already paid for.
+    </p>
+  </div>
+
+  <div class="border border-gray-200 rounded-md p-6">
+    <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">Don't have the app on this device?</h2>
+    <p class="text-gray-600 mb-3">Install HouseHeld, then sign in with your account email.</p>
+    <a href="{{ app_store_url }}" class="text-primary font-medium">Get HouseHeld on the App Store</a>
+  </div>
+
+  <div class="border border-gray-200 rounded-md p-6">
+    <h2 class="text-lg font-semibold text-gray-900 mb-1" style="margin-top:0;">Need a hand?</h2>
+    <p class="text-gray-600 mb-3">
+      If you can't get into the app and need to stop a renewal, email us and we'll sort it out.
+    </p>
+    <a href="mailto:{{ support_email }}" class="text-primary font-medium">{{ support_email }}</a>
+  </div>
+</div>
+{% endblock %}

@@ -74,6 +74,21 @@ COMPANY_ADDRESS = env("COMPANY_ADDRESS", default="206 Trolley Car Way, Morrisvil
 LEGAL_PRIVACY_URL = env("LEGAL_PRIVACY_URL", default="https://www.iubenda.com/privacy-policy/67211706")
 LEGAL_TERMS_URL = env("LEGAL_TERMS_URL", default="https://www.iubenda.com/terms-and-conditions/67211706")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@househeld.app")
+
+# Where "Manage subscription" in the trial-ending email points. Deliberately
+# NOT PAYMENT_WEBSITE_URL: that is the Vercel Expo web export, which exists to
+# serve the Stripe payment-return bounce and is not a scoped auth surface —
+# sending billing traffic there landed parents on an unscoped login screen
+# (BRYSON_FIVE_REPORTS_RECON §3). This is a plain Django page on www that
+# explains where the controls are and links the App Store. It is not a deep
+# link: Universal Links are not configured (no associatedDomains, no AASA
+# file), and the custom househeld:// scheme does not survive most email
+# clients and does nothing on desktop.
+SUBSCRIPTION_MANAGE_URL = env("SUBSCRIPTION_MANAGE_URL", default="https://www.househeld.app/manage-subscription/")
+# ascAppId from mobile/eas.json (the ASC app record). Overridable via env so
+# the storefront path can be corrected without a deploy if the listing URL
+# differs from the id-based form once the app is public.
+APP_STORE_URL = env("APP_STORE_URL", default="https://apps.apple.com/app/id6769126579")
 # Password-reset token validity. The reset email copy promises "valid for 24
 # hours" — pin the token TTL to match (Django's default is 3 days).
 PASSWORD_RESET_TIMEOUT = 86400  # 24 hours, in seconds
@@ -167,6 +182,12 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Custom User Model
 AUTH_USER_MODEL = "users.User"
+
+# Email login is case-insensitive. This REPLACES ModelBackend rather than
+# sitting alongside it — the backend subclasses ModelBackend, so listing both
+# would only give the case-sensitive one a chance to run first and reject a
+# login this one accepts. See apps/users/auth_backends.py.
+AUTHENTICATION_BACKENDS = ["apps.users.auth_backends.CaseInsensitiveEmailBackend"]
 
 # Django REST Framework
 REST_FRAMEWORK = {
