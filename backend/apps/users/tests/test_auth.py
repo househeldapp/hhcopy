@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import pytest
+from django.contrib.auth.hashers import make_password
+from django.db.utils import IntegrityError
 
 from apps.users.models import Household, Profile, User
 from factories import UserFactory
@@ -83,6 +85,143 @@ class TestLogin:
         resp = api_client.post(
             "/api/auth/login/",
             {"email": "login2@example.com", "password": "wrongpass"},
+            format="json",
+        )
+        assert resp.status_code == 401
+
+
+class TestLoginIsCaseInsensitive:
+    """BRYSON_FIVE_REPORTS_RECON §3.
+
+    Stored emails are always lowercase (the signup serializer lowercases, and
+    so does ``UserManager.create_user``). Authentication was nonetheless the
+    only email lookup in the codebase doing an exact, case-SENSITIVE match, so
+    a capital typed on desktop web 401'd against an account that worked fine on
+    iOS — where the email keyboard suppresses capitals as a side effect.
+    """
+
+    @pytest.mark.parametrize(
+        "typed",
+        [
+            "Login3@example.com",  # leading capital — the password-manager case
+            "LOGIN3@EXAMPLE.COM",  # shouted
+            "lOgIn3@ExAmPlE.cOm",  # mixed
+            "  login3@example.com  ",  # padded by an autofill
+        ],
+    )
+    def test_login_succeeds_regardless_of_typed_casing(self, api_client, typed):
+        UserFactory(email="login3@example.com")
+        resp = api_client.post(
+            "/api/auth/login/",
+            {"email": typed, "password": "testpass123"},
+            format="json",
+        )
+        assert resp.status_code == 200
+        assert resp.json()["user"]["email"] == "login3@example.com"
+
+    def test_wrong_password_still_rejected_whatever_the_casing(self, api_client):
+        """Case-insensitivity must not become a way in."""
+        UserFactory(email="login4@example.com")
+        resp = api_client.post(
+            "/api/auth/login/",
+            {"email": "LOGIN4@example.com", "password": "wrongpass"},
+            format="json",
+        )
+        assert resp.status_code == 401
+
+    def test_unknown_email_and_wrong_password_are_indistinguishable(self, api_client):
+        """No email-enumeration oracle — both must be the same 401 + body."""
+        UserFactory(email="login5@example.com")
+        wrong_pw = api_client.post(
+            "/api/auth/login/",
+            {"email": "LOGIN5@example.com", "password": "wrongpass"},
+            format="json",
+        )
+        no_such = api_client.post(
+            "/api/auth/login/",
+            {"email": "NoSuchUser@example.com", "password": "wrongpass"},
+            format="json",
+        )
+        assert wrong_pw.status_code == no_such.status_code == 401
+        assert wrong_pw.json() == no_such.json()
+
+    def test_inactive_user_still_rejected(self, api_client):
+        """`user_can_authenticate` must survive the lookup override."""
+        UserFactory(email="login6@example.com", is_active=False)
+        resp = api_client.post(
+            "/api/auth/login/",
+            {"email": "LOGIN6@example.com", "password": "testpass123"},
+            format="json",
+        )
+        assert resp.status_code == 401
+
+
+class TestEmailStorageIsNormalized:
+    """The ambiguity guard: two rows differing only by case must be unmakeable.
+
+    `email` is unique=True, so the database keeps `Bryson@x.com` and
+    `bryson@x.com` as separate rows — and a case-insensitive lookup would then
+    have two candidates for one credential. Django's `normalize_email`
+    lowercases the DOMAIN only, so it does not prevent this on its own.
+    """
+
+    def test_create_user_lowercases_the_local_part_too(self):
+        user = User.objects.create_user(email="MixedCase@Example.COM", password="x")
+        assert user.email == "mixedcase@example.com"
+
+    def test_create_superuser_lowercases_too(self):
+        user = User.objects.create_superuser(email="Admin@Example.COM", password="x")
+        assert user.email == "admin@example.com"
+
+    def test_a_second_account_cannot_differ_only_by_case(self):
+        User.objects.create_user(email="dupe@example.com", password="x")
+        with pytest.raises(IntegrityError):
+            User.objects.create_user(email="DUPE@example.com", password="x")
+
+    def test_registration_endpoint_rejects_a_case_variant_of_an_existing_email(self, api_client):
+        User.objects.create_user(email="taken@example.com", password="x")
+        resp = api_client.post(
+            "/api/auth/register/",
+            _register_payload(email="TAKEN@example.com"),
+            format="json",
+        )
+        assert resp.status_code == 400
+
+
+class TestCaseCollisionIsResolvedSafely:
+    """If a legacy row ever differed only by case, the backend must not guess.
+
+    Prod has no such pair today (checked: 23 users, zero non-lowercase emails),
+    and `create_user` now lowercases so none can be minted through the manager.
+    These cases pin the behaviour for a row that predates that guard or was
+    inserted by raw SQL — `User.objects.create` bypasses the manager, which is
+    how the fixtures below build one.
+    """
+
+    def _make_collision(self, *, canonical: bool):
+        """Two rows differing only by case; `canonical` adds the lowercase one."""
+        User.objects.create(email="Collide@example.com", password=make_password("testpass123"))
+        if canonical:
+            User.objects.create(email="collide@example.com", password=make_password("testpass123"))
+
+    def test_resolves_to_the_canonical_lowercase_row(self, api_client):
+        self._make_collision(canonical=True)
+        resp = api_client.post(
+            "/api/auth/login/",
+            {"email": "COLLIDE@example.com", "password": "testpass123"},
+            format="json",
+        )
+        assert resp.status_code == 200
+        # Deterministically the lowercase row, never the mixed-case one.
+        assert resp.json()["user"]["email"] == "collide@example.com"
+
+    def test_fails_closed_when_no_canonical_row_exists(self, api_client):
+        """Two mixed-case rows, no lowercase one — deny rather than pick."""
+        User.objects.create(email="Collide@example.com", password=make_password("testpass123"))
+        User.objects.create(email="COLLIDE@example.com", password=make_password("testpass123"))
+        resp = api_client.post(
+            "/api/auth/login/",
+            {"email": "collide@example.com", "password": "testpass123"},
             format="json",
         )
         assert resp.status_code == 401

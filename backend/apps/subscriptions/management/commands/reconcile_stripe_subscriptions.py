@@ -12,6 +12,18 @@ Usage:
   uv run python manage.py reconcile_stripe_subscriptions
   uv run python manage.py reconcile_stripe_subscriptions --dry-run
   uv run python manage.py reconcile_stripe_subscriptions --households <id> <id>
+  uv run python manage.py reconcile_stripe_subscriptions --heal-orphans --dry-run
+  uv run python manage.py reconcile_stripe_subscriptions --heal-orphans --skip-households <id>
+
+Two directions, and they are not symmetric. The default pass walks Stripe's
+listing and applies state downward onto local rows — it catches dropped
+webhooks. ``--heal-orphans`` adds the reverse: local rows whose
+``stripe_subscription_id`` no longer resolves at Stripe at all. Those are
+invisible to the default pass by construction (nothing in the listing to
+match them against), which is how rows carrying ids from a retired Stripe
+account survived a live cutover reading ``is_entitled`` forever. Every orphan
+candidate is confirmed with a direct retrieve before anything is written —
+see ``_heal_orphans``.
 
 Idempotency: each reconciliation pass stamps a synthetic
 `SubscriptionEvent` whose `stripe_event_id` is `reconcile:<iso8601>` so
@@ -36,7 +48,11 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.subscriptions.models import HouseholdSubscription, SubscriptionEvent
-from apps.subscriptions.services import _apply_subscription_state, _stripe_key_is_placeholder
+from apps.subscriptions.services import (
+    _apply_subscription_state,
+    _mark_subscription_gone,
+    _stripe_key_is_placeholder,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +76,25 @@ class Command(BaseCommand):
             metavar="ID",
             help="Restrict reconciliation to one or more household UUIDs. Default: all subscribed households.",
         )
+        parser.add_argument(
+            "--heal-orphans",
+            action="store_true",
+            help=(
+                "Also handle the reverse direction: local rows whose stripe_subscription_id no "
+                "longer exists at Stripe. Each candidate is confirmed with a DIRECT retrieve "
+                "before anything is written. Off by default."
+            ),
+        )
+        parser.add_argument(
+            "--skip-households",
+            nargs="+",
+            default=None,
+            metavar="ID",
+            help=(
+                "Household UUIDs to leave completely untouched. Skips are printed, so an exclusion "
+                "is visible in the run output rather than hidden in code."
+            ),
+        )
 
     def handle(self, *args: Any, **options: Any) -> None:
         if _stripe_key_is_placeholder():
@@ -70,11 +105,25 @@ class Command(BaseCommand):
         stripe.api_version = settings.STRIPE_API_VERSION
         dry_run: bool = options["dry_run"]
         household_filter: list[str] | None = options["households"]
+        heal_orphans: bool = options["heal_orphans"]
+        skip_households: set[str] = {str(h) for h in (options["skip_households"] or [])}
 
         local_subs = self._local_subs(household_filter)
         if household_filter and not local_subs:
             self.stdout.write(self.style.WARNING(f"No local subscriptions found for filter {household_filter}."))
             return
+
+        if skip_households:
+            excluded = [s for s in local_subs if str(s.household_id) in skip_households]
+            for s in excluded:
+                # Printed, not silent: an exclusion the operator chose should be
+                # visible in the run output alongside the rows that did change.
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"SKIP household={s.household_id} sub={s.stripe_subscription_id} (--skip-households)"
+                    )
+                )
+            local_subs = [s for s in local_subs if str(s.household_id) not in skip_households]
 
         sub_id_to_household = {
             sub.stripe_subscription_id: sub.household_id for sub in local_subs if sub.stripe_subscription_id
@@ -85,6 +134,7 @@ class Command(BaseCommand):
 
         applied = 0
         skipped = 0
+        seen_at_stripe: set[str] = set()
         for stripe_sub in self._iter_stripe_subscriptions(sub_id_to_household.keys()):
             sub_id = stripe_sub.get("id") or ""
             household_id = sub_id_to_household.get(sub_id)
@@ -96,6 +146,7 @@ class Command(BaseCommand):
                 skipped += 1
                 continue
 
+            seen_at_stripe.add(sub_id)
             local = HouseholdSubscription.objects.filter(household_id=household_id).first()
             if local is None:
                 skipped += 1
@@ -116,6 +167,99 @@ class Command(BaseCommand):
 
         verb = "would update" if dry_run else "updated"
         self.stdout.write(self.style.SUCCESS(f"{verb} {applied} subscription(s); skipped {skipped}."))
+
+        if heal_orphans:
+            self._heal_orphans(
+                sub_id_to_household=sub_id_to_household,
+                seen_at_stripe=seen_at_stripe,
+                dry_run=dry_run,
+            )
+
+    def _heal_orphans(
+        self,
+        *,
+        sub_id_to_household: dict[str, Any],
+        seen_at_stripe: set[str],
+        dry_run: bool,
+    ) -> None:
+        """Handle the reverse drift: a local row pointing at nothing.
+
+        The main loop above walks Stripe's listing and matches DOWNWARD onto
+        local rows, so a local ``stripe_subscription_id`` that does not exist
+        at Stripe is never visited — not skipped, never seen. That is why the
+        12 rows carrying sandbox ids from another Stripe account survived the
+        live cutover reading ``is_entitled`` forever, with a Cancel button that
+        500'd, despite this command running nightly
+        (BRYSON_FIVE_REPORTS_RECON §4).
+
+        ★ Absence from the listing is NOT evidence of absence at Stripe.
+        ``Subscription.list(status="all")`` surfaces canceled subscriptions for
+        a limited window only, and any future filter or pagination change would
+        silently shrink it. Deactivating a live payer's row off that inference
+        is the one catastrophic mistake available here, so every candidate is
+        confirmed with a DIRECT ``Subscription.retrieve`` and is only touched
+        when Stripe itself answers ``resource_missing``. A retrieve that
+        succeeds means the listing was incomplete, not that the row is stale.
+        Any other StripeError (network, auth, rate limit) leaves the row alone:
+        we cannot distinguish "gone" from "cannot tell right now", and the safe
+        reading of "cannot tell" is "change nothing".
+        """
+        candidates = {sid: hh for sid, hh in sub_id_to_household.items() if sid not in seen_at_stripe}
+        if not candidates:
+            self.stdout.write("Orphan pass: no local rows absent from the Stripe listing.")
+            return
+
+        self.stdout.write(f"Orphan pass: {len(candidates)} row(s) absent from the listing; confirming each.")
+        healed = 0
+        false_positives = 0
+        indeterminate = 0
+
+        for sub_id, household_id in sorted(candidates.items()):
+            try:
+                stripe.Subscription.retrieve(sub_id)
+            except stripe.StripeError as e:
+                if getattr(e, "code", None) != "resource_missing":
+                    indeterminate += 1
+                    self.stdout.write(
+                        self.style.WARNING(
+                            f"  INDETERMINATE household={household_id} sub={sub_id} "
+                            f"({e.__class__.__name__}); leaving untouched."
+                        )
+                    )
+                    logger.warning("Orphan check inconclusive for %s; not modifying.", sub_id, exc_info=True)
+                    continue
+            else:
+                # Retrieve succeeded → the subscription is alive and the listing
+                # simply did not include it. This is the guard that protects a
+                # live paying household from the listing being incomplete.
+                false_positives += 1
+                self.stdout.write(f"  ALIVE household={household_id} sub={sub_id} (listing was incomplete); untouched.")
+                continue
+
+            local = HouseholdSubscription.objects.filter(household_id=household_id).first()
+            if local is None:
+                continue
+
+            self.stdout.write(
+                self.style.WARNING(
+                    f"  ORPHAN household={household_id} sub={sub_id} "
+                    f"status={local.status} entitled={local.is_entitled} → canceled/False"
+                )
+            )
+            healed += 1
+            if dry_run:
+                continue
+            # Same helper the live cancel path uses, so the data fix and the
+            # runtime fix cannot drift apart in what "gone" means.
+            _mark_subscription_gone(local)
+
+        verb = "would heal" if dry_run else "healed"
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Orphan pass: {verb} {healed}; {false_positives} alive (listing incomplete); "
+                f"{indeterminate} indeterminate."
+            )
+        )
 
     def _local_subs(self, household_filter: list[str] | None) -> list[HouseholdSubscription]:
         qs = HouseholdSubscription.objects.select_related("household").exclude(stripe_subscription_id="")

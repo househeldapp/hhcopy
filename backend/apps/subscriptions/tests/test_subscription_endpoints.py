@@ -10,6 +10,7 @@ import json
 from unittest.mock import patch
 
 import pytest
+import stripe
 from rest_framework.test import APIClient
 
 from apps.subscriptions.models import HouseholdSubscription, SubscriptionEvent
@@ -79,6 +80,154 @@ class TestCancelResume:
         assert resp.status_code == 200
         sub.refresh_from_db()
         assert sub.cancel_at_period_end is False
+
+
+class TestStripeFailuresAreHandled:
+    """A StripeError must never escape as a 500 (BRYSON_FIVE_REPORTS_RECON §4).
+
+    The pre-existing cancel/resume tests above mock ``Subscription.modify`` to
+    SUCCEED, so nothing covered the failure branch — which is precisely how an
+    uncaught 500 reached a live household. These are the missing cases.
+
+    ``_missing()`` builds the exact error prod produced:
+    ``resource_missing / "No such subscription: 'sub_…'"``.
+    """
+
+    @staticmethod
+    def _missing() -> stripe.InvalidRequestError:
+        return stripe.InvalidRequestError("No such subscription: 'sub_gone'", param="id", code="resource_missing")
+
+    @staticmethod
+    def _boom() -> stripe.APIConnectionError:
+        return stripe.APIConnectionError("upstream unreachable")
+
+    @pytest.fixture()
+    def live_sub(self, household) -> HouseholdSubscription:
+        return HouseholdSubscription.objects.create(
+            household=household,
+            stripe_subscription_id="sub_gone",
+            stripe_customer_id="cus_gone",
+            status=HouseholdSubscription.Status.ACTIVE,
+        )
+
+    # --- generic StripeError → 400 with a message, never a 500 -------------
+
+    @pytest.mark.parametrize("endpoint", ["cancel", "resume"])
+    @patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
+    @patch("apps.subscriptions.services.stripe.Subscription.modify")
+    def test_generic_stripe_error_returns_400_with_a_message(self, mock_modify, _key, owner_client, live_sub, endpoint):
+        mock_modify.side_effect = self._boom()
+        resp = owner_client.post(f"/api/subscriptions/{endpoint}/")
+        assert resp.status_code == 400
+        detail = resp.json()["detail"]
+        assert detail, "a 400 with an empty detail is as useless to the user as the 500 was"
+        # Stripe's raw diagnostic text must not be forwarded to the client.
+        assert "upstream unreachable" not in detail
+
+    @patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
+    @patch("apps.subscriptions.services.stripe.SubscriptionSchedule.release")
+    def test_generic_stripe_error_on_scheduled_change_returns_400(self, mock_release, _key, owner_client, household):
+        plan = SubscriptionPlanFactory()
+        HouseholdSubscription.objects.create(
+            household=household,
+            stripe_subscription_id="sub_live",
+            stripe_schedule_id="sub_sched_x",
+            pending_plan=plan,
+            status=HouseholdSubscription.Status.ACTIVE,
+        )
+        mock_release.side_effect = self._boom()
+        resp = owner_client.post("/api/subscriptions/cancel-plan-change/")
+        assert resp.status_code == 400
+        assert resp.json()["detail"]
+
+    # --- resource_missing → reconcile the local row ------------------------
+
+    @patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
+    @patch("apps.subscriptions.services.stripe.Subscription.modify")
+    def test_cancel_reconciles_when_subscription_is_gone(self, mock_modify, _key, owner_client, live_sub):
+        """The user's intent — stop being subscribed — is already true."""
+        mock_modify.side_effect = self._missing()
+        resp = owner_client.post("/api/subscriptions/cancel/")
+
+        assert resp.status_code == 200
+        live_sub.refresh_from_db()
+        assert live_sub.status == HouseholdSubscription.Status.CANCELED
+        assert live_sub.is_entitled is False, "a gone subscription must not keep paid access"
+        assert live_sub.canceled_at is not None
+
+    @patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
+    @patch("apps.subscriptions.services.stripe.Subscription.modify")
+    def test_cancel_when_gone_is_idempotent(self, mock_modify, _key, owner_client, live_sub):
+        mock_modify.side_effect = self._missing()
+        assert owner_client.post("/api/subscriptions/cancel/").status_code == 200
+        assert owner_client.post("/api/subscriptions/cancel/").status_code == 200
+        live_sub.refresh_from_db()
+        assert live_sub.status == HouseholdSubscription.Status.CANCELED
+
+    @patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
+    @patch("apps.subscriptions.services.stripe.Subscription.modify")
+    def test_resume_reconciles_but_still_reports_failure(self, mock_modify, _key, owner_client, live_sub):
+        """Resume is the one action a missing subscription cannot satisfy.
+
+        The row is still reconciled — the household really is not subscribed —
+        but returning 200 would let the UI render "resumed" for a subscription
+        that does not exist.
+        """
+        live_sub.cancel_at_period_end = True
+        live_sub.save(update_fields=["cancel_at_period_end"])
+        mock_modify.side_effect = self._missing()
+
+        resp = owner_client.post("/api/subscriptions/resume/")
+
+        assert resp.status_code == 400
+        assert "no longer exists" in resp.json()["detail"]
+        live_sub.refresh_from_db()
+        assert live_sub.status == HouseholdSubscription.Status.CANCELED
+        assert live_sub.is_entitled is False
+
+    @patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
+    @patch("apps.subscriptions.services.stripe.SubscriptionSchedule.release")
+    def test_cancelling_a_scheduled_change_succeeds_when_the_schedule_is_gone(
+        self, mock_release, _key, owner_client, household
+    ):
+        """Releasing an already-released schedule is the state the user wanted."""
+        plan = SubscriptionPlanFactory()
+        sub = HouseholdSubscription.objects.create(
+            household=household,
+            stripe_subscription_id="sub_live",
+            stripe_schedule_id="sub_sched_gone",
+            pending_plan=plan,
+            status=HouseholdSubscription.Status.ACTIVE,
+        )
+        mock_release.side_effect = self._missing()
+
+        resp = owner_client.post("/api/subscriptions/cancel-plan-change/")
+
+        assert resp.status_code == 200
+        sub.refresh_from_db()
+        assert sub.stripe_schedule_id == ""
+        assert sub.pending_plan_id is None
+        # The subscription itself is untouched — only the schedule was missing.
+        assert sub.status == HouseholdSubscription.Status.ACTIVE
+
+    @patch("apps.subscriptions.services._stripe_key_is_placeholder", return_value=False)
+    @patch("apps.subscriptions.services.stripe.Subscription.modify")
+    def test_cancel_clears_a_pending_change_when_the_subscription_is_gone(
+        self, mock_modify, _key, owner_client, household
+    ):
+        plan = SubscriptionPlanFactory()
+        sub = HouseholdSubscription.objects.create(
+            household=household,
+            stripe_subscription_id="sub_gone",
+            pending_plan=plan,
+            status=HouseholdSubscription.Status.ACTIVE,
+        )
+        mock_modify.side_effect = self._missing()
+
+        assert owner_client.post("/api/subscriptions/cancel/").status_code == 200
+        sub.refresh_from_db()
+        assert sub.pending_plan_id is None
+        assert sub.pending_plan_effective_at is None
 
 
 class TestCheckoutGuard:
