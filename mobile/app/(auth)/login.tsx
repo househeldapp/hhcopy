@@ -17,6 +17,7 @@ import { Button, Text, TextInput } from '../../src/components/ui';
 import { useAuthStore, useProfileStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
 import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
+import { loginErrorMessage } from '../../src/utils/loginError';
 
 export default function Login() {
   const router = useRouter();
@@ -44,7 +45,25 @@ export default function Login() {
 
     setSubmitting(true);
     try {
-      await login(email, password);
+      // The catch is scoped to the authentication call ALONE. It used to wrap
+      // the navigation below too, so a failure in the gate or the profile
+      // store — after the credentials had been accepted — surfaced as
+      // "Invalid email or password." That is the same class of mistake the
+      // server-side LoginView had (#666): two things that can fail
+      // independently reporting as one.
+      //
+      // Normalize before sending. The server is case-insensitive as of #666,
+      // so this is belt-and-braces rather than the fix — but it also trims an
+      // autofill's stray whitespace, and keeps what we send identical to what
+      // signup stored.
+      await login(email.trim().toLowerCase(), password);
+    } catch (err) {
+      setApiError(loginErrorMessage(err));
+      setSubmitting(false);
+      return;
+    }
+
+    try {
       // authStore.login hydrates useProfileStore via loadFromApiUser before
       // returning, so household + profiles are populated here. Gate the
       // post-login redirect through the same helper used at the end of the
@@ -60,7 +79,9 @@ export default function Login() {
       }
       router.replace(gate.href);
     } catch {
-      setApiError('Invalid email or password.');
+      // Authenticated, but we could not work out where to send them. Say so
+      // rather than blaming the credentials that just succeeded.
+      setApiError('Signed in, but something went wrong loading your family. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -97,6 +118,12 @@ export default function Login() {
             onChangeText={setEmail}
             placeholder="your@email.com"
             keyboardType="email-address"
+            // iOS's email keyboard suppresses capitals as a side effect, which
+            // is why native never hit the case-sensitivity bug and desktop web
+            // — with no virtual keyboard — did. Explicit here so the behaviour
+            // is a property of the field, not of the platform.
+            autoCapitalize="none"
+            autoCorrect={false}
             error={emailError}
           />
 
