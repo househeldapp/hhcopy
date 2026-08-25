@@ -26,13 +26,24 @@ import React from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius } from '../../constants';
 import { Text } from '../ui';
 import { useEntitlementStore } from '../../stores/entitlementStore';
+import { useSubscriptionStore } from '../../stores/subscriptionStore';
 
 export const SubscriptionLapsedBanner: React.FC = () => {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const isEntitled = useEntitlementStore(s => s.isEntitled);
+  // Heading variant. The hotfix-6 note above promised two states but only
+  // ever shipped one, so a household that NEVER trialled (e.g. signup
+  // abandoned before checkout, then a 402 on the first admin write) was told
+  // "Your trial has ended" — a statement about them that isn't true.
+  // `trialEndsAt` is the only durable evidence a trial existed; when the
+  // subscription mirror hasn't loaded it's null and we fall back to the
+  // neutral heading, which is true in every case.
+  const hadTrial = useSubscriptionStore(s => Boolean(s.subscription?.trialEndsAt));
 
   if (isEntitled !== false) return null;
 
@@ -41,11 +52,28 @@ export const SubscriptionLapsedBanner: React.FC = () => {
   };
 
   return (
-    <View style={styles.container} accessibilityRole="alert">
+    // The banner is mounted ABOVE the admin <Stack> in a bare View, so it is
+    // the first thing in the window and nothing above it reserves the status
+    // bar / Dynamic Island. Every admin SCREEN wraps itself in
+    // `SafeAreaView edges={['top']}`, but this banner is not inside any of
+    // them — pre-fix its only offset was a flat `marginTop: Spacing.sm` (12),
+    // which parks it under the notch on every notched device. Own the inset
+    // here rather than in the layout: the component returns null when
+    // entitled, so an inset applied here costs nothing in the (overwhelmingly
+    // common) non-lapsed case, whereas a SafeAreaView wrapper in the layout
+    // would reserve a dead status-bar strip above the Stack at all times.
+    // testID, not `accessible`: marking the container accessible would fold
+    // the Subscribe CTA into the container's a11y node and make the button
+    // unreachable by VoiceOver. The inset guard queries this id instead.
+    <View
+      testID="subscription-lapsed-banner"
+      style={[styles.container, { marginTop: insets.top + Spacing.sm }]}
+      accessibilityRole="alert"
+    >
       <Ionicons name="warning" size={20} color={Colors.warning} style={styles.icon} />
       <View style={styles.copy}>
         <Text variant="bodySmall" weight="semiBold">
-          Your trial has ended
+          {hadTrial ? 'Your trial has ended' : 'Subscription required'}
         </Text>
         <Text variant="caption" color={Colors.textSecondary}>
           Subscribe to keep using chores, rewards, and allowance.
@@ -75,7 +103,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     borderRadius: BorderRadius.sm,
     marginHorizontal: Spacing.md,
-    marginTop: Spacing.sm,
+    // marginTop is applied inline from the safe-area inset — see the render.
   },
   icon: {
     flexShrink: 0,
