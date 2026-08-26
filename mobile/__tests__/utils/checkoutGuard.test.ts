@@ -34,11 +34,37 @@ describe('checkoutGuard — 409 error copy (criterion 2 + 4)', () => {
     expect(checkoutErrorMessage(err)).not.toMatch(/status code/);
   });
 
-  it('criterion 4: non-409 failures keep their own message (not swallowed, not 409 copy)', () => {
-    expect(checkoutErrorMessage(new Error('Network Error'))).toBe('Network Error');
-    expect(checkoutErrorMessage(axiosLikeError(500, 'Request failed with status code 500'))).toBe(
-      'Request failed with status code 500'
+  // ERROR_MESSAGE_SWEEP #3 — retargeted, not deleted. Criterion 4 ("non-409
+  // failures keep their own message") was implemented as `err.message`, which
+  // meant axios's OWN message: a parent on the signup screen was shown
+  // "Request failed with status code 500". The criterion still holds — the
+  // server's message must not be swallowed — but "their own message" means
+  // the SERVER's `detail`, which is the only message written for a human.
+  it("criterion 4: non-409 failures keep the SERVER's message, not axios's", () => {
+    const err = Object.assign(new Error('Request failed with status code 400'), {
+      response: { status: 400, data: { detail: 'User has no household yet.' } },
+    });
+    expect(checkoutErrorMessage(err)).toBe('User has no household yet.');
+  });
+
+  it('never leaks axios status-code text or "Network Error" to the user', () => {
+    // No usable body: opaque 5xx, HTML error page, dead connection.
+    expect(checkoutErrorMessage(new Error('Network Error'))).toBe(
+      'Could not start checkout. Please try again.'
     );
+    expect(checkoutErrorMessage(axiosLikeError(500, 'Request failed with status code 500'))).toBe(
+      'Could not start checkout. Please try again.'
+    );
+    expect(
+      checkoutErrorMessage(axiosLikeError(502, 'Request failed with status code 502'))
+    ).not.toMatch(/status code|Network Error/);
+  });
+
+  it('ignores a blank or non-string detail rather than showing an empty toast', () => {
+    const blank = { response: { status: 500, data: { detail: '   ' } } };
+    const nonString = { response: { status: 500, data: { detail: { nested: true } } } };
+    expect(checkoutErrorMessage(blank)).toBe('Could not start checkout. Please try again.');
+    expect(checkoutErrorMessage(nonString)).toBe('Could not start checkout. Please try again.');
   });
 
   it('non-Error throwables fall back to generic checkout copy', () => {

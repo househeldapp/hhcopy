@@ -2,6 +2,7 @@ import { Alert, Platform } from 'react-native';
 import { captureException } from '../services/telemetry';
 
 import { useToastStore } from '../stores/toastStore';
+import { isAdminPinCancelled } from './adminPinCancelled';
 
 // Cross-platform user-facing alert. Used to be Platform-branched
 // (Alert.alert on native, window.alert on web — both ugly) but now
@@ -134,6 +135,14 @@ export function apiErrorAlert(
   // own connection-worded fallback.
   fallback: string = 'Something went wrong. Please try again.'
 ): void {
+  // ERROR_MESSAGE_SWEEP #1 — the single choke point that silences a
+  // cancelled admin-PIN prompt across every call site. The interceptor tags
+  // the rejection (utils/adminPinCancelled.ts) when the user dismissed the
+  // modal; there is nothing to report and nothing to say, so return before
+  // BOTH the Sentry capture and the toast. A cancel is not an error, and
+  // capturing it was filling the dashboard with non-issues.
+  if (isAdminPinCancelled(err)) return;
+
   // Report the structured error to Sentry before showing the user-facing
   // alert. captureException collects HTTP context from the axios error
   // automatically; the tags let us filter the dashboard by surface

@@ -19,13 +19,25 @@ jest.mock('../../src/services/auth', () => {
   };
 });
 
+jest.mock('../../src/services/subscriptions', () => ({
+  __esModule: true,
+  getMySubscription: jest.fn(() => Promise.resolve({ isEntitled: true })),
+}));
+
 import * as SecureStore from 'expo-secure-store';
 import * as Sentry from '@sentry/react-native';
 
 import { useAuthStore } from '../../src/stores/authStore';
 import { useProfileStore } from '../../src/stores/profileStore';
+import { useEntitlementStore } from '../../src/stores/entitlementStore';
 import * as auth from '../../src/services/auth';
+import * as subscriptions from '../../src/services/subscriptions';
 import { ACCESS_TOKEN_KEY } from '../../src/services/api';
+
+const getMySubscription = subscriptions.getMySubscription as jest.Mock;
+
+/** Let the fire-and-forget seed's promise chain settle. */
+const flush = () => new Promise(resolve => setImmediate(resolve));
 
 const apiUser = {
   id: 'u1',
@@ -75,7 +87,9 @@ beforeEach(() => {
     hydrationOffline: false,
   });
   useProfileStore.setState({ profiles: [], activeProfile: null, household: null });
+  useEntitlementStore.setState({ isEntitled: null, lapsedDetail: null });
   getItem.mockResolvedValue(null);
+  getMySubscription.mockResolvedValue({ isEntitled: true });
 });
 
 describe('authStore — login', () => {
@@ -125,6 +139,120 @@ describe('authStore — logout', () => {
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
     expect(useAuthStore.getState().user).toBeNull();
     expect(useProfileStore.getState().activeProfile).toBeNull();
+  });
+});
+
+/**
+ * ERROR_MESSAGE_SWEEP item 5 — the demo-household report.
+ *
+ * Symptom: the lapsed banner ("Subscribe to continue") showed while every
+ * admin action still worked, and tapping it produced an already-subscribed
+ * error. Diagnosis: the SERVER was right throughout — the demo household is
+ * seeded ACTIVE, so approvals correctly succeed and checkout correctly 409s.
+ * The client was wrong. `entitlementStore` is a module singleton that only a
+ * 402 could set and only three subscription screens could clear, and
+ * `logout` never touched it — so a 402 from one household outlived the
+ * account switch and slandered the next one.
+ */
+describe('authStore — entitlement flag across an account switch', () => {
+  it('an account switch clears a lapsed flag inherited from the previous household', async () => {
+    // Household A is genuinely lapsed: a 402 fired and set the flag.
+    useEntitlementStore.getState().setLapsed('Trial ended');
+    expect(useEntitlementStore.getState().isEntitled).toBe(false);
+
+    // Switch accounts: sign out of A, sign in to B (entitled).
+    useAuthStore.setState({ isAuthenticated: true, user: apiUser as never });
+    await useAuthStore.getState().logout();
+
+    // ★ The moment that used to be wrong. Before the fix the flag was still
+    // false here, so household B saw the banner the instant it rendered an
+    // admin screen — before any request had been made on its behalf.
+    expect(useEntitlementStore.getState().isEntitled).toBeNull();
+    expect(useEntitlementStore.getState().lapsedDetail).toBeNull();
+
+    (auth.login as jest.Mock).mockResolvedValue({ access: 'a', refresh: 'r', user: apiUser });
+    getMySubscription.mockResolvedValue({ isEntitled: true });
+    await useAuthStore.getState().login('b@example.com', 'pw');
+    await flush();
+
+    expect(useEntitlementStore.getState().isEntitled).toBe(true);
+  });
+
+  it('logout resets to unknown, not to entitled', async () => {
+    // Resetting to `true` would be worse than the bug: a genuinely lapsed
+    // household would be silently granted the entitled look until its first
+    // 402. null renders nothing, which is the honest state after a logout.
+    useEntitlementStore.getState().markEntitled();
+    await useAuthStore.getState().logout();
+    expect(useEntitlementStore.getState().isEntitled).toBeNull();
+  });
+
+  it('seeds the flag at launch from /subscriptions/me/ — a lapsed household learns before it acts', async () => {
+    getItem.mockImplementation((k: string) =>
+      Promise.resolve(k === ACCESS_TOKEN_KEY ? 'tok' : null)
+    );
+    (auth.me as jest.Mock).mockResolvedValue(apiUser);
+    getMySubscription.mockResolvedValue({ isEntitled: false });
+
+    await useAuthStore.getState().checkStoredAuth();
+    await flush();
+
+    expect(getMySubscription).toHaveBeenCalled();
+    expect(useEntitlementStore.getState().isEntitled).toBe(false);
+  });
+
+  it('★ the seed never blocks first paint: hydration resolves with the fetch still pending', async () => {
+    getItem.mockImplementation((k: string) =>
+      Promise.resolve(k === ACCESS_TOKEN_KEY ? 'tok' : null)
+    );
+    (auth.me as jest.Mock).mockResolvedValue(apiUser);
+    // A seed that never settles. If anything awaited it, this test would hang.
+    let settled = false;
+    getMySubscription.mockImplementation(() => new Promise(() => {}));
+
+    await useAuthStore.getState().checkStoredAuth();
+    settled = true;
+
+    // The launch gate is released and the routing decision on `/` is made,
+    // while the seed is still in flight.
+    expect(settled).toBe(true);
+    expect(useAuthStore.getState().loading).toBe(false);
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    // Untouched: the seed must never move the fields `/` gates on.
+    expect(useAuthStore.getState().hydrationOffline).toBe(false);
+    expect(useEntitlementStore.getState().isEntitled).toBeNull();
+  });
+
+  it('a failed seed invents nothing — no banner from a network blip', async () => {
+    getItem.mockImplementation((k: string) =>
+      Promise.resolve(k === ACCESS_TOKEN_KEY ? 'tok' : null)
+    );
+    (auth.me as jest.Mock).mockResolvedValue(apiUser);
+    getMySubscription.mockRejectedValue(new Error('Network Error'));
+
+    await expect(useAuthStore.getState().checkStoredAuth()).resolves.toBeUndefined();
+    await flush();
+
+    expect(useEntitlementStore.getState().isEntitled).toBeNull();
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it('register does NOT seed — a brand-new household has no subscription yet', async () => {
+    // Seeding here would set isEntitled:false for the whole signup flow and
+    // prime the banner to appear the moment the user reaches admin after
+    // paying but before the webhook lands.
+    (auth.register as jest.Mock).mockResolvedValue({ user: apiUser });
+    await useAuthStore.getState().register({
+      email: 'p@example.com',
+      password: 'pw',
+      householdName: 'Home',
+      masterPin: '1234',
+      adminProfileName: 'Parent',
+    });
+    await flush();
+
+    expect(getMySubscription).not.toHaveBeenCalled();
+    expect(useEntitlementStore.getState().isEntitled).toBeNull();
   });
 });
 

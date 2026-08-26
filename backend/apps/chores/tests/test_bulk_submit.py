@@ -218,3 +218,71 @@ class TestBulkSubmit:
         assert resp.status_code == 400
         good[0].refresh_from_db()
         assert good[0].status == ChoreInstance.Status.INCOMPLETE
+
+
+class TestBatchRejectionCopy:
+    """ERROR_MESSAGE_SWEEP #2 — batch rejections name the CHORE, never the id.
+
+    These messages used to interpolate `ChoreInstance.id`, so a kid tapping
+    "mark all done" with one overdue photo chore in the group got a toast full
+    of raw UUIDs. bulk-submit is deliberately NOT admin-gated (it is the kid's
+    own catch-up), which makes this the one child-facing string in the sweep.
+    """
+
+    def test_proof_rejection_names_the_chore_not_the_uuid(self, owner_client, household):
+        chore = ChoreFactory(household=household, name="Wash the dishes", requires_photo=True)
+        profile = ProfileFactory(household=household)
+        inst = ChoreInstanceFactory(chore=chore, assigned_to=profile, due_date="2026-05-10")
+
+        resp = owner_client.post(SUBMIT_URL, {"instance_ids": [str(inst.id)]}, format="json")
+
+        assert resp.status_code == 400
+        body = str(resp.data)
+        assert "Wash the dishes" in body
+        assert str(inst.id) not in body
+        # Singular phrasing when it is one chore — "Dishes, Bins needs a
+        # photo" reads as broken copy.
+        assert "needs a photo or checklist" in body
+
+    def test_not_completable_rejection_names_the_chore_not_the_uuid(self, owner_client, household):
+        chore = ChoreFactory(household=household, name="Take out the bins")
+        profile = ProfileFactory(household=household)
+        done = ChoreInstanceFactory(chore=chore, assigned_to=profile, due_date="2026-05-10")
+        done.status = ChoreInstance.Status.APPROVED
+        done.save(update_fields=["status"])
+
+        resp = owner_client.post(SUBMIT_URL, {"instance_ids": [str(done.id)]}, format="json")
+
+        assert resp.status_code == 400
+        body = str(resp.data)
+        assert "Take out the bins" in body
+        assert str(done.id) not in body
+
+    def test_repeated_instances_of_one_chore_read_as_one_name(self, owner_client, household):
+        """A per-chore batch is the normal case: five overdue instances of one
+        chore must not print the same name five times."""
+        chore = ChoreFactory(household=household, name="Feed the cat", requires_photo=True)
+        profile = ProfileFactory(household=household)
+        insts = [
+            ChoreInstanceFactory(chore=chore, assigned_to=profile, due_date=f"2026-05-{10 + i:02d}") for i in range(5)
+        ]
+
+        resp = owner_client.post(SUBMIT_URL, {"instance_ids": [str(i.id) for i in insts]}, format="json")
+
+        assert resp.status_code == 400
+        assert str(resp.data).count("Feed the cat") == 1
+
+    def test_long_batch_summarises_instead_of_listing_everything(self, owner_client, household):
+        """A 20-chore backlog must not produce a wall of text in a toast."""
+        profile = ProfileFactory(household=household)
+        for i in range(6):
+            chore = ChoreFactory(household=household, name=f"Chore number {i}", requires_photo=True)
+            ChoreInstanceFactory(chore=chore, assigned_to=profile, due_date="2026-05-10")
+        ids = [str(i.id) for i in ChoreInstance.objects.filter(chore__household=household)]
+
+        resp = owner_client.post(SUBMIT_URL, {"instance_ids": ids}, format="json")
+
+        assert resp.status_code == 400
+        body = str(resp.data)
+        assert "and 3 more" in body
+        assert "Chore number 5" not in body

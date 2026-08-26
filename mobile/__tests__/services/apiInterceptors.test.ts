@@ -67,6 +67,7 @@ jest.mock('../../src/services/adminToken', () => ({
 import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY } from '../../src/services/api';
 import { useAdminPinPromptStore } from '../../src/stores/adminPinPromptStore';
 import { useEntitlementStore } from '../../src/stores/entitlementStore';
+import { isAdminPinCancelled } from '../../src/utils/adminPinCancelled';
 
 const getItem = SecureStore.getItemAsync as jest.Mock;
 const deleteItem = SecureStore.deleteItemAsync as jest.Mock;
@@ -296,6 +297,34 @@ describe('403 interceptor — admin_token_required re-prompt vs generic 403', ()
 
     await expect(reject403()(error)).rejects.toBe(error);
     expect(mockInstanceRequest).not.toHaveBeenCalled();
+  });
+
+  // ERROR_MESSAGE_SWEEP #1. The `toBe(error)` identity above is now
+  // load-bearing for a second reason: the cancel tag is keyed on the error
+  // OBJECT (a WeakSet, not a property), so substituting a different error
+  // here would silently un-silence ~30 call sites. These two cases pin the
+  // contract that the tag is set on cancel and ONLY on cancel.
+  it('tags the rejection as user-cancelled so apiErrorAlert stays silent', async () => {
+    useAdminPinPromptStore.setState({ prompt: jest.fn(() => Promise.resolve(null)) });
+    const error = axiosErr({
+      response: { status: 403, data: { code: 'admin_token_required' } },
+      config: { headers: {} },
+    });
+
+    await expect(reject403()(error)).rejects.toBe(error);
+    expect(isAdminPinCancelled(error)).toBe(true);
+  });
+
+  it('does NOT tag a genuine 403 that never reached the prompt', async () => {
+    // Generic 403 (no admin_token_required code) — a real refusal. The user
+    // must still be told about this one.
+    const error = axiosErr({
+      response: { status: 403, data: {} },
+      config: { headers: {} },
+    });
+
+    await expect(reject403()(error)).rejects.toBe(error);
+    expect(isAdminPinCancelled(error)).toBe(false);
   });
 });
 
