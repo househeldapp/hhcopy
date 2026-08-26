@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter, useGlobalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
@@ -337,38 +337,66 @@ export default function AdminLayout() {
     <View style={styles.layoutRoot}>
       {/* Lapsed-subscription banner — renders only when the entitlement
           store says we're lapsed. Mounted above the Stack so it persists
-          across admin screens. Kids don't pass through this layout. */}
+          across admin screens. Kids don't pass through this layout.
+
+          ★★ THE BANNER MUST STAY A SIBLING *ABOVE* THE SafeAreaProvider BELOW.
+          Moving it inside makes it read that provider's top inset (0) instead
+          of the window's (59 on a Dynamic Island device) and it goes straight
+          back under the cutout — the #670 regression. The placement IS the
+          fix. Guarded by __tests__/navigation/AdminLayoutNestedProvider.test.tsx. */}
       <SubscriptionLapsedBanner />
-      <Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="placeholder" />
-        <Stack.Screen name="chores/index" />
-        <Stack.Screen name="chores/create" />
-        <Stack.Screen name="chores/edit/[id]" />
-        <Stack.Screen name="chores/assign" />
-        <Stack.Screen name="chores/detail/[id]" />
-        <Stack.Screen name="profiles/index" />
-        <Stack.Screen name="approvals/index" />
-        <Stack.Screen name="notifications/compose" />
-        <Stack.Screen name="notification-settings" />
-        <Stack.Screen name="privacy" />
-        <Stack.Screen name="subscription/index" />
-        <Stack.Screen name="subscription/subscribe" />
-        <Stack.Screen name="subscription/history" />
-        <Stack.Screen name="allowance/index" />
-        <Stack.Screen name="allowance/pay-now" />
-        <Stack.Screen name="allowance/distribute" />
-        <Stack.Screen name="allowance/adjust" />
-        <Stack.Screen name="allowance/settings" />
-        <Stack.Screen name="allowance/history/[profileId]" />
-        <Stack.Screen name="rewards/index" />
-        <Stack.Screen name="rewards/create" />
-        <Stack.Screen name="rewards/edit/[id]" />
-        <Stack.Screen name="rewards/delivery-history" />
-        <Stack.Screen name="requests/index" />
-        <Stack.Screen name="requests/[choreId]" />
-        <Stack.Screen name="requests/[choreId]/new" />
-      </Stack>
+      {/* BANNER_DOUBLE_INSET_RECON option (a). `SafeAreaView` is a NATIVE view:
+          RNCSafeAreaView.m walks the native tree to the nearest
+          RNCSafeAreaProvider and reads THAT view's UIKit safeAreaInsets — never
+          its own frame, and never the JS SafeAreaInsetsContext (so zeroing the
+          context does nothing; don't try it). Consequence: with only the root
+          provider, the banner consumed insets.top AND every screen's
+          `SafeAreaView edges={['top']}` consumed it again — a dead gap of
+          exactly insets.top (59pt) between banner and content, across 37
+          SafeAreaView sites in 30 admin files.
+
+          This provider's frame starts at the banner's bottom, so UIKit reports
+          top: 0 and all 37 sites are corrected by this one insertion, with zero
+          screen edits. When the banner is null the frame starts at y=0 and this
+          reports the same insets as the root — v5.6.2 seeds a nested provider
+          from `parentInsets` and short-circuits on equality, so entitled
+          households see no re-render and no jump at all.
+
+          Bottom insets are unchanged (34), so ScreenFooter and the #463
+          keyboard work are untouched. ProofPhotoViewer keeps resolving to
+          PortalSafeModal's own modal-window provider. */}
+      <SafeAreaProvider>
+        <Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="placeholder" />
+          <Stack.Screen name="chores/index" />
+          <Stack.Screen name="chores/create" />
+          <Stack.Screen name="chores/edit/[id]" />
+          <Stack.Screen name="chores/assign" />
+          <Stack.Screen name="chores/detail/[id]" />
+          <Stack.Screen name="profiles/index" />
+          <Stack.Screen name="approvals/index" />
+          <Stack.Screen name="notifications/compose" />
+          <Stack.Screen name="notification-settings" />
+          <Stack.Screen name="privacy" />
+          <Stack.Screen name="subscription/index" />
+          <Stack.Screen name="subscription/subscribe" />
+          <Stack.Screen name="subscription/history" />
+          <Stack.Screen name="allowance/index" />
+          <Stack.Screen name="allowance/pay-now" />
+          <Stack.Screen name="allowance/distribute" />
+          <Stack.Screen name="allowance/adjust" />
+          <Stack.Screen name="allowance/settings" />
+          <Stack.Screen name="allowance/history/[profileId]" />
+          <Stack.Screen name="rewards/index" />
+          <Stack.Screen name="rewards/create" />
+          <Stack.Screen name="rewards/edit/[id]" />
+          <Stack.Screen name="rewards/delivery-history" />
+          <Stack.Screen name="requests/index" />
+          <Stack.Screen name="requests/[choreId]" />
+          <Stack.Screen name="requests/[choreId]/new" />
+        </Stack>
+      </SafeAreaProvider>
     </View>
   );
 }
