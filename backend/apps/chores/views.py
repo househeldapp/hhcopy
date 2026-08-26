@@ -229,6 +229,35 @@ def _household_for(request):
     return get_object_or_404(Household, owner=request.user)
 
 
+# Cap on how many chore names a batch-rejection message lists before it
+# summarises. A kid tapping "mark all done" on a 20-chore backlog should get
+# a readable sentence, not a wall of text in a toast.
+_NAME_LIST_LIMIT = 3
+
+
+def _chore_names(instances) -> str:
+    """Human-readable chore names for a batch-rejection message.
+
+    ERROR_MESSAGE_SWEEP #2: these messages used to interpolate
+    `ChoreInstance.id` — raw UUIDs, straight into a toast a CHILD sees
+    (`bulk_submit` is deliberately not admin-gated). The IDs carry no user
+    value; the names do, and `select_related("chore")` is already on every
+    caller's queryset so this adds no queries.
+
+    Deduped because a batch is per-chore client-side: five overdue instances
+    of "Take out the bins" must read as one name, not five.
+    """
+    names: list[str] = []
+    for instance in instances:
+        name = instance.chore.name
+        if name not in names:
+            names.append(name)
+    if len(names) <= _NAME_LIST_LIMIT:
+        return ", ".join(names)
+    shown = ", ".join(names[:_NAME_LIST_LIMIT])
+    return f"{shown} and {len(names) - _NAME_LIST_LIMIT} more"
+
+
 class ChoreViewSet(viewsets.ModelViewSet):
     serializer_class = ChoreSerializer
     permission_classes = [IsAuthenticated]
@@ -692,12 +721,12 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             # blocked: the finality guard is untouched.
             ChoreInstance.Status.AWAITING_APPROVAL,
         )
-        blocked = [str(i.id) for i in instances if i.status not in completable]
+        blocked = [i for i in instances if i.status not in completable]
         if blocked:
             # All-or-nothing: a stale popup (e.g. an instance approved from
             # another device) fails the whole batch rather than silently
             # completing a subset.
-            raise ValidationError(f"Not completable (already finished): {', '.join(blocked)}")
+            raise ValidationError(f"Already finished: {_chore_names(blocked)}. Pull down to refresh.")
         now = datetime.now(UTC)
         try:
             with transaction.atomic():
@@ -789,14 +818,21 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             ChoreInstance.Status.INCOMPLETE,
             ChoreInstance.Status.REJECTED,
         )
-        blocked = [str(i.id) for i in instances if i.status not in completable]
+        blocked = [i for i in instances if i.status not in completable]
         if blocked:
-            raise ValidationError(f"Not completable (already finished or pending): {', '.join(blocked)}")
-        needs_proof = [str(i.id) for i in instances if i.chore.requires_photo or i.chore.checklist_items.exists()]
-        if needs_proof:
             raise ValidationError(
-                "These chores require photo or checklist proof and must be "
-                f"completed one at a time: {', '.join(needs_proof)}"
+                f"Already done or waiting for a parent: {_chore_names(blocked)}. Pull down to refresh."
+            )
+        needs_proof = [i for i in instances if i.chore.requires_photo or i.chore.checklist_items.exists()]
+        if needs_proof:
+            # Singular/plural split: the one-chore case is by far the common
+            # one (a kid with a single overdue photo chore in the group), and
+            # "Dishes, Bins needs a photo" reads as broken copy.
+            names = _chore_names(needs_proof)
+            raise ValidationError(
+                f"{names} needs a photo or checklist, so open it and mark it done there."
+                if len({i.chore.name for i in needs_proof}) == 1
+                else f"These need a photo or checklist, so open each one to mark it done: {names}."
             )
         now = datetime.now(UTC)
         queued = [i for i in instances if i.chore.requires_approval]

@@ -229,3 +229,56 @@ class TestExistingInvariantsIntact:
         body = resp.json()
         assert body["valid"] is True
         assert "admin_token" not in body
+
+
+class TestAdminTokenDetailIsNotInternal:
+    """ERROR_MESSAGE_SWEEP #1 — the 403 body must not leak the internal
+    admin-token diagnostics.
+
+    The mobile client surfaces DRF's `detail` verbatim through apiErrorAlert,
+    so forwarding AdminTokenInvalidError's message showed a parent the phrase
+    "Admin token required." on a routine PIN-prompt CANCEL. The seven variants
+    ("expired", "revoked", "scope mismatch", …) still go to the log and a
+    Sentry breadcrumb; only the response body is generic.
+
+    Lives here because this module already owns the admin-token trap
+    fixtures (`_expired_admin_token`) and the PATCH-stays-gated invariant
+    these assertions ride on.
+    """
+
+    def _patch_url(self, profile) -> str:
+        return f"/api/profiles/{profile.id}/"
+
+    def test_missing_token_returns_generic_detail_and_the_structured_code(self, auth_client, household):
+        admin = ProfileFactory(household=household, admin=True, pin=make_password("1234"))
+
+        resp = auth_client.patch(self._patch_url(admin), {"name": "Nope"}, format="json")
+
+        assert resp.status_code == 403
+        assert resp.data["detail"] == "Admin verification required."
+        # ★ The interceptor keys on `code`, never on the free-text detail —
+        # changing the detail must not disturb the PIN re-prompt contract.
+        assert resp.data["code"] == "admin_token_required"
+
+    def test_no_variant_of_the_internal_phrase_reaches_the_body(self, api_client, household):
+        """Guard the class, not just one variant: no 403 from this gate may
+        contain the words the sweep flagged, whichever way the token fails."""
+        api_client.force_authenticate(user=household.owner)
+        admin = ProfileFactory(household=household, admin=True, pin=make_password("1234"))
+
+        for label, header in (
+            ("missing", None),
+            ("garbage", "not-a-jwt"),
+            ("expired", _expired_admin_token(household)),
+        ):
+            if header is None:
+                api_client.credentials()
+            else:
+                api_client.credentials(HTTP_X_ADMIN_TOKEN=header)
+
+            resp = api_client.patch(self._patch_url(admin), {"name": "Nope"}, format="json")
+
+            assert resp.status_code == 403, label
+            assert resp.data["code"] == "admin_token_required", label
+            body = str(resp.data["detail"]).lower()
+            assert "admin token" not in body, f"internal phrase leaked on the {label} variant"

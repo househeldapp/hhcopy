@@ -2,8 +2,10 @@ import { create } from 'zustand';
 import { addBreadcrumb, captureException } from '../services/telemetry';
 import * as auth from '../services/auth';
 import { ensureFreshAccessToken, isTransientNetworkError } from '../services/api';
+import * as subscriptions from '../services/subscriptions';
 import type { ApiUser } from '../services/auth';
 import { useProfileStore } from './profileStore';
+import { useEntitlementStore } from './entitlementStore';
 
 interface AuthState {
   isAuthenticated: boolean;
@@ -67,6 +69,39 @@ interface AuthState {
 // one store instance per app.
 let inFlightHydration: Promise<void> | null = null;
 
+/**
+ * Seed the lapsed-banner flag from `/subscriptions/me/`.
+ *
+ * SubscriptionLapsedBanner's docstring has always claimed the flag is seeded
+ * by "the subscriptionStore.load() pass on launch" — that pass was never
+ * built, so before this the flag could only ever be set by a 402, i.e. AFTER
+ * the user had already tried something and been refused. A lapsed household
+ * now learns at launch instead of via a failed action.
+ *
+ * ★ Must never block or delay first paint. Three properties enforce that,
+ * and all three are load-bearing:
+ *   1. Every call site `void`s it — nothing awaits it, ever.
+ *   2. Call sites sit AFTER the `set({ loading: false })` that releases the
+ *      launch gate, so the routing decision on `/` is already made.
+ *   3. It touches only `isEntitled`. It never writes `loading`,
+ *      `isAuthenticated` or `hydrationOffline` — the three fields `/` and the
+ *      root layout actually gate on.
+ *
+ * Failure is silent by design: a network blip must not invent a lapse and
+ * throw up a banner. The flag simply stays as it was (null on a cold start,
+ * which renders nothing). Only a definitive server answer moves it.
+ */
+async function seedEntitlement(): Promise<void> {
+  try {
+    const sub = await subscriptions.getMySubscription();
+    if (sub.isEntitled) useEntitlementStore.getState().markEntitled();
+    else useEntitlementStore.getState().setLapsed();
+  } catch {
+    // Intentionally swallowed — see the docstring. Not reported: an offline
+    // launch is expected, and this is a nicety, not a gate.
+  }
+}
+
 export const useAuthStore = create<AuthState>(set => ({
   isAuthenticated: false,
   loading: true,
@@ -82,6 +117,10 @@ export const useAuthStore = create<AuthState>(set => ({
       useProfileStore.getState().loadFromApiUser(resp.user);
       set({ isAuthenticated: true, user: resp.user, loading: false });
       void auth.reportTimezone();
+      // Signing IN is the other half of the account-switch fix: logout resets
+      // the flag to unknown, this re-establishes it for the household we just
+      // entered. Fire-and-forget, after the set — see seedEntitlement.
+      void seedEntitlement();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Login failed';
       set({ error: message, loading: false, isAuthenticated: false, user: null });
@@ -106,6 +145,12 @@ export const useAuthStore = create<AuthState>(set => ({
   logout: async () => {
     await auth.logout();
     useProfileStore.getState().clearActiveProfile();
+    // ★ The entitlement flag is a module singleton that nothing else cleared,
+    // so a 402 from the household we are leaving would otherwise follow us
+    // into the next one and render the lapsed banner over a perfectly
+    // entitled account. Reset to unknown, not to entitled — after a logout we
+    // genuinely do not know, and unknown renders nothing.
+    useEntitlementStore.getState().reset();
     set({ isAuthenticated: false, user: null, error: null });
   },
 
@@ -155,6 +200,10 @@ export const useAuthStore = create<AuthState>(set => ({
         set({ isAuthenticated: true, user, loading: false, hydrationOffline: false });
         finish('authenticated');
         void auth.reportTimezone();
+        // The launch-time seed. Deliberately placed here, after the set that
+        // releases the launch gate and after finish() has stamped the span,
+        // so it cannot appear in — or extend — the measured hydration.
+        void seedEntitlement();
       } catch (err) {
         // TRANSIENT + we had a credential → HOLD. No server participated, so
         // nothing has told us this session is over; collapsing that into

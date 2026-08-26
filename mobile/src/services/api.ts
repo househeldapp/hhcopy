@@ -6,6 +6,7 @@ import { addBreadcrumb } from './telemetry';
 import { clearAdminToken, getAdminToken } from './adminToken';
 import { useAdminPinPromptStore } from '../stores/adminPinPromptStore';
 import { useEntitlementStore } from '../stores/entitlementStore';
+import { markAdminPinCancelled } from '../utils/adminPinCancelled';
 
 // Sprint B B-0 fix: EXPO_PUBLIC_API_URL must win over the app.json
 // `extra.apiUrl` fallback. The previous order silently re-routed
@@ -423,7 +424,14 @@ api.interceptors.response.use(
     // re-sending it during the prompt window.
     await clearAdminToken();
     const newToken = await useAdminPinPromptStore.getState().prompt();
-    if (!newToken) return Promise.reject(error);
+    if (!newToken) {
+      // The user dismissed the prompt. Reject the SAME error object (call
+      // sites duck-type `err.response.status` off it) but tag it so the
+      // generic handlers stay silent — a cancel is not a failure the parent
+      // needs to be told about. See utils/adminPinCancelled.ts.
+      markAdminPinCancelled(error);
+      return Promise.reject(error);
+    }
     original._adminRetry = true;
     if (original.headers) original.headers['X-Admin-Token'] = newToken;
     return api.request(original);

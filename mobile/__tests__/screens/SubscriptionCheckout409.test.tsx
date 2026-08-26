@@ -162,12 +162,32 @@ describe('Subscribe screen — checkout errors (criteria 2 + 4)', () => {
     expect(mockLoad).toHaveBeenCalledTimes(2); // mount + 409 refresh
   });
 
-  it('criterion 4: a non-409 failure keeps its own message (not swallowed)', async () => {
+  // ERROR_MESSAGE_SWEEP #3 — retargeted, not deleted. Criterion 4 still
+  // holds (a real failure must not be swallowed into the 409 copy), but it
+  // was implemented as `err.message`, which on an AxiosError is axios's OWN
+  // text. This screen is on the signup path a reviewer walks, so "Network
+  // Error" / "Request failed with status code 500" was reaching a parent.
+  // The server's `detail` is the message written for a human; axios's never was.
+  it("criterion 4: a non-409 failure shows the SERVER's message, not axios's", async () => {
+    mockCreateCheckout.mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status code 400'), {
+        response: { status: 400, data: { detail: 'User has no household yet.' } },
+      })
+    );
+    await startCheckout();
+
+    await waitFor(() => expect(screen.getByText('User has no household yet.')).toBeTruthy());
+    expect(screen.queryByText('You already have an active subscription.')).toBeNull();
+  });
+
+  it('criterion 4b: a bare network failure shows plain copy, never "Network Error"', async () => {
     mockCreateCheckout.mockRejectedValueOnce(new Error('Network Error'));
     await startCheckout();
 
-    await waitFor(() => expect(screen.getByText('Network Error')).toBeTruthy());
-    expect(screen.queryByText('You already have an active subscription.')).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByText('Could not start checkout. Please try again.')).toBeTruthy()
+    );
+    expect(screen.queryByText('Network Error')).toBeNull();
   });
 
   it('criterion 3: a not-subscribed user still reaches checkout with the selected plan', async () => {
