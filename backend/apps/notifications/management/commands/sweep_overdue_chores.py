@@ -9,10 +9,23 @@ overdue chore is never re-nagged. When several of one kid's chores cross in the
 same sweep they're grouped into one "many" message; the non-representative
 instances get a silent (pre-read) marker so the group doesn't re-fire next hour.
 
-Sentinel rule (locked): chores left at the default `due_time == 23:59` have no
-real deadline and are excluded — Overdue only fires for an explicit daytime
-complete-by time. This also sidesteps the midnight-rollover edge and any
-launch-backlog burst (same-day-only + one-shot).
+Sentinel rule: chores left at the default `due_time == 23:59` are excluded HERE
+— but they are no longer unreported. They are handled by `sweep_missed_yesterday`,
+which tells the assignee the following morning. The split is by mechanism, not by
+whether the miss counts:
+
+  * An explicit complete-by time can be judged the moment it passes → same-day,
+    this command.
+  * 23:59 means "sometime that day", so it can only be judged once the day has
+    ENDED. Firing at that boundary means pushing at 00:00 local, and this
+    command's `due_time__lt=local_time` gate cannot reach it anyway (the hourly
+    scheduler ticks at `HH:00:xx`) → next morning, the other command.
+
+★ Do not "fix" this by deleting the `.exclude()` below. It would deliver
+nothing (the gate above is unreachable for 23:59) AND it would double-notify
+chores the morning pass already owns. Both commands mint the same
+`chore_overdue:{instance_id}` dedupe key precisely so that second failure mode
+is structurally impossible — keep it that way.
 """
 
 from __future__ import annotations
@@ -29,11 +42,12 @@ from apps.scheduling.observability import scheduled_job
 from apps.users.models import Household
 
 OWED_STATUSES = [ChoreInstance.Status.UPCOMING, ChoreInstance.Status.INCOMPLETE]
-# Default complete-by time = "no real deadline" → never fire Overdue.
+# Default complete-by time = "no deadline set" → owned by sweep_missed_yesterday.
 SENTINEL_DUE_TIME = time(23, 59)
 
 
 def _overdue_key(instance_id) -> str:
+    """Shared with `sweep_missed_yesterday` — one chore, one Overdue notice."""
     return f"chore_overdue:{instance_id}"
 
 

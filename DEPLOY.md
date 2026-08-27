@@ -360,25 +360,51 @@ self-heal endpoint (`POST /chores/generate-instances/`), which is only
 called when the frontend detects missing instances. Better to have the
 cron.
 
-### Phase-2 notification jobs (add three HOURLY jobs)
+### Phase-2 notification jobs (add four HOURLY jobs)
 
-The time-based notifications (Daily Check-In / Chore Overdue / Reward Due)
-run as separate management commands. Add each as a Heroku Scheduler job at
-**hourly** frequency, Standard-1X:
+The time-based notifications (Daily Check-In / Chore Overdue / Missed Yesterday
+/ Reward Due) run as separate management commands. Add each as a Heroku
+Scheduler job at **hourly** frequency, Standard-1X:
 
 - **Command**: `python manage.py send_daily_checkin` — **hourly**
 - **Command**: `python manage.py sweep_overdue_chores` — **hourly**
+- **Command**: `python manage.py sweep_missed_yesterday` — **hourly**
 - **Command**: `python manage.py send_due_rewards` — **hourly**
 
 Notes:
-- All three are **idempotent** (per-recipient/event dedupe keys) — safe to
+- All four are **idempotent** (per-recipient/event dedupe keys) — safe to
   re-run every hour; re-runs send nothing new.
 - They read `Household.timezone` (reported by the client device) for
-  local-today / local-now / the morning send-hour. `send_daily_checkin` only
-  fires for a household when its local hour equals the send-hour (default 8;
-  override via the `DAILY_CHECKIN_HOUR` Django setting). The other two act on
-  any local time once the deadline / scheduled moment has passed.
+  local-today / local-now / the morning send-hour. `send_daily_checkin` and
+  `sweep_missed_yesterday` fire for a household on the first hourly tick
+  at-or-**after** its local send-hour (`Household.daily_checkin_hour`,
+  parent-set, default 8; the `DAILY_CHECKIN_HOUR` Django setting is the
+  fallback only). The gate is `>=`, not `==`, so a drifted tick still delivers
+  that day. The other two act on any local time once the deadline / scheduled
+  moment has passed.
 - These do **not** touch `generate_chore_instances` (still daily 00:00 UTC).
+
+#### ★ `sweep_missed_yesterday` — required, or 23:59 chores go unreported
+
+Added 2026-08-27. Without this entry the overdue notice for chores left at the
+default complete-by time (**91 of 91 catalog presets**, and any chore where the
+parent never opened the time picker) is **never sent** — and nothing errors,
+because the command simply never runs. Same silent failure mode as
+`settle_xp_periods`. Verify it is present after deploy.
+
+- Fires at the household's local `daily_checkin_hour`, reporting **yesterday's**
+  misses only. That window is also the backlog cutoff: it structurally cannot
+  reach the ~1,851 historical owed sentinel instances (oldest 2026-05-19), so
+  no deploy-date constant is needed and day one is quiet.
+- Shares the `chore_overdue:{instance_id}` dedupe key with
+  `sweep_overdue_chores`, so a chore can never be notified by both.
+- **Fires in the same hour as `send_daily_checkin` by design** (Bryson approved
+  it as "a second notification at the daily check-in time"). Heroku Scheduler
+  gives no ordering guarantee between two jobs, and measured skew between the
+  existing pair is ±16s with the sign flipping about one day in three — so
+  which of the two lands first is **incidental, not deterministic**. Both
+  arrive inside the same ~20s window either way. If a fixed order is ever
+  wanted, the lever is here (change this job's frequency/hour), not in code.
 
 ### ★ XP engine job (add ONE more hourly job)
 
