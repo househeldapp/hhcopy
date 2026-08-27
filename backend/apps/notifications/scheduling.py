@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import datetime, time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from django.conf import settings
 from django.utils import timezone
 
 
@@ -42,3 +43,27 @@ def household_zone(household) -> ZoneInfo:
 def household_now(household) -> datetime:
     """Current wall-clock time in the household's local timezone (tz-aware)."""
     return timezone.now().astimezone(household_zone(household))
+
+
+# Fallback when neither the household nor settings names a check-in hour.
+DEFAULT_CHECKIN_HOUR = 8
+
+
+def household_checkin_hour(household) -> int:
+    """The household's local morning send-hour for check-in-time notifications.
+
+    Shared by `send_daily_checkin` and `sweep_missed_yesterday` because those
+    two are specified to fire at the SAME hour — Bryson approved the missed-
+    yesterday notice as "a second notification at the daily check-in time". Two
+    copies of this resolution would let the pair silently drift apart on a
+    future change to the setting's name or fallback, which is the one way that
+    promise can break invisibly.
+
+    Precedence: `Household.daily_checkin_hour` (parent-set, UR #3) → the
+    `DAILY_CHECKIN_HOUR` setting → 8. The `is not None` guard is kept even
+    though the column is non-nullable: a cron sweeps every household, so a
+    legacy/NULL row must resolve rather than crash the whole run.
+    """
+    if household.daily_checkin_hour is not None:
+        return int(household.daily_checkin_hour)
+    return int(getattr(settings, "DAILY_CHECKIN_HOUR", DEFAULT_CHECKIN_HOUR))
