@@ -75,6 +75,12 @@ export const Colors = {
   // Modal backdrop dim — shared across all modals
   modalBackdrop: 'rgba(0,0,0,0.5)',
 
+  // Zero-alpha `background`, for the ScrollFadeEdge gradient's top stop. MUST
+  // stay the rgba() form of `background` above: a literal 'transparent' is
+  // rgba(0,0,0,0), which iOS interpolates through black and renders as a grey
+  // smudge instead of a clean fade.
+  backgroundFade: 'rgba(248,250,252,0)',
+
   // Launch background. MUST equal the compiled native splash background
   // (ios/HouseHeld/Images.xcassets/SplashScreenBackground.colorset and
   // app.json's expo-splash-screen backgroundColor) — the JS launch loader

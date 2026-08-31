@@ -37,4 +37,5 @@ export { ActionSheet, type ActionSheetAction } from './ActionSheet';
 export { Checkbox } from './Checkbox';
 export { KeyboardDoneAccessory } from './KeyboardDoneAccessory';
 export { ScreenFooter } from './ScreenFooter';
+export { ScrollFadeEdge } from './ScrollFadeEdge';
 export { UnitToggle, type UnitMode } from './UnitToggle';

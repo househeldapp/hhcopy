@@ -47,8 +47,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { Href, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { BorderRadius, Colors, Spacing } from '../../src/constants';
-import { BirthYearGate, Button, ScreenFooter, Text } from '../../src/components/ui';
+import { BirthYearGate, Button, ScreenFooter, ScrollFadeEdge, Text } from '../../src/components/ui';
 import { PlanCard } from '../../src/components/subscription/PlanCard';
+import {
+  ExternalCheckoutNotice,
+  EXTERNAL_CHECKOUT_HINT,
+} from '../../src/components/subscription/ExternalCheckoutNotice';
+import { useScrollEndFade } from '../../src/hooks/useScrollEndFade';
 import { useSubscriptionStore, useExternalCheckoutStore } from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
 import { checkoutErrorMessage } from '../../src/utils/checkoutGuard';
@@ -132,6 +137,11 @@ export default function SetupPayment() {
   // rather than an interval so a plans reload (Retry) can't leave a selection
   // pointing at a row that no longer exists.
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  // "More below" cue. The content is taller than the viewport on every device
+  // (worst on iPad in iPhone compatibility mode), and iOS's scroll indicator is
+  // invisible until touch — so without this the clipped Annual card reads as
+  // cut off behind the CTA rather than scrollable.
+  const scrollFade = useScrollEndFade();
 
   useEffect(() => {
     let cancelled = false;
@@ -279,92 +289,106 @@ export default function SetupPayment() {
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
         </Pressable>
       </View>
-      <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
-        <View style={styles.hero}>
-          <Text variant="h2">Start your trial</Text>
-          {/* ★ Legal disclosure — per-plan price, everything else fixed. Hidden
-              only when no plan resolved at all (the plansFailed state below):
-              never disclose a renewal price we failed to load. */}
+      {/* The ScrollView and its fade share a flex:1 wrapper so the fade
+          positions against the SCROLL REGION, never over the footer. */}
+      <View style={styles.scrollArea}>
+        <ScrollView
+          style={styles.content}
+          contentContainerStyle={styles.contentInner}
+          {...scrollFade.scrollProps}
+        >
+          <View style={styles.hero}>
+            <Text variant="h2">Start your trial</Text>
+            {/* ★ Legal disclosure — per-plan price, everything else fixed. Hidden
+                only when no plan resolved at all (the plansFailed state below):
+                never disclose a renewal price we failed to load. */}
+            {selectedPlan ? (
+              <Text variant="body" color={Colors.textSecondary}>
+                {heroDisclosure(selectedPlan)}
+              </Text>
+            ) : null}
+          </View>
+
+          {/* Picker only when the backend actually exposes both intervals — a
+              single-option picker is noise, and it keeps a monthly-only backend
+              rendering exactly as it did before. */}
+          {selectablePlans.length > 1 ? (
+            <View style={styles.picker}>
+              <Text variant="body" weight="semiBold">
+                Choose your plan
+              </Text>
+              {selectablePlans.map(plan => (
+                <PlanCard
+                  key={plan.id}
+                  plan={plan}
+                  billingCycle={isAnnualPlan(plan) ? 'yearly' : 'monthly'}
+                  isSelected={selectedPlan?.id === plan.id}
+                  onSelect={() => setSelectedPlanId(plan.id)}
+                  // ★ Height trim so BOTH cards clear the fold — the feature
+                  // bullets are identical across the two plans here and are
+                  // already sold on /(setup)/intro. Picker context only; the
+                  // manage/re-subscribe screens keep the full card.
+                  compact
+                />
+              ))}
+            </View>
+          ) : null}
+
           {selectedPlan ? (
-            <Text variant="body" color={Colors.textSecondary}>
-              {heroDisclosure(selectedPlan)}
+            <View style={styles.card}>
+              <View style={styles.lineItem}>
+                <Text variant="body" weight="semiBold">
+                  Today
+                </Text>
+                <Text variant="body" weight="semiBold">
+                  $1.00
+                </Text>
+              </View>
+              <Text variant="caption" color={Colors.textSecondary}>
+                Non-refundable · first-week trial · cancel anytime in Settings → Subscription
+              </Text>
+
+              <View style={styles.divider} />
+
+              <View style={styles.lineItem}>
+                <Text variant="body">After day 7</Text>
+                <Text variant="body">{afterTrialLabel(selectedPlan)}</Text>
+              </View>
+              <Text variant="caption" color={Colors.textSecondary}>
+                Auto-renews until cancelled.
+              </Text>
+            </View>
+          ) : null}
+
+          {error ? (
+            <Text variant="caption" color={Colors.error} style={styles.errorText}>
+              {error}
             </Text>
           ) : null}
-        </View>
 
-        {/* Picker only when the backend actually exposes both intervals — a
-            single-option picker is noise, and it keeps a monthly-only backend
-            rendering exactly as it did before. */}
-        {selectablePlans.length > 1 ? (
-          <View style={styles.picker}>
-            <Text variant="body" weight="semiBold">
-              Choose your plan
+          {plansFailed ? (
+            <Text variant="caption" color={Colors.error} style={styles.errorText}>
+              We couldn&apos;t load your plan details. Check your connection and try again.
             </Text>
-            {selectablePlans.map(plan => (
-              <PlanCard
-                key={plan.id}
-                plan={plan}
-                billingCycle={isAnnualPlan(plan) ? 'yearly' : 'monthly'}
-                isSelected={selectedPlan?.id === plan.id}
-                onSelect={() => setSelectedPlanId(plan.id)}
-              />
-            ))}
-          </View>
-        ) : null}
+          ) : null}
 
-        {selectedPlan ? (
-          <View style={styles.card}>
-            <View style={styles.lineItem}>
-              <Text variant="body" weight="semiBold">
-                Today
-              </Text>
-              <Text variant="body" weight="semiBold">
-                $1.00
+          {returnNote ? (
+            <Text variant="caption" color={Colors.textSecondary} style={styles.errorText}>
+              {returnNote}
+            </Text>
+          ) : null}
+
+          {step === 'activating' ? (
+            <View style={styles.activating}>
+              <ActivityIndicator color={Colors.primary} />
+              <Text variant="body" color={Colors.textSecondary}>
+                Activating your trial…
               </Text>
             </View>
-            <Text variant="caption" color={Colors.textSecondary}>
-              Non-refundable · first-week trial · cancel anytime in Settings → Subscription
-            </Text>
-
-            <View style={styles.divider} />
-
-            <View style={styles.lineItem}>
-              <Text variant="body">After day 7</Text>
-              <Text variant="body">{afterTrialLabel(selectedPlan)}</Text>
-            </View>
-            <Text variant="caption" color={Colors.textSecondary}>
-              Auto-renews until cancelled.
-            </Text>
-          </View>
-        ) : null}
-
-        {error ? (
-          <Text variant="caption" color={Colors.error} style={styles.errorText}>
-            {error}
-          </Text>
-        ) : null}
-
-        {plansFailed ? (
-          <Text variant="caption" color={Colors.error} style={styles.errorText}>
-            We couldn&apos;t load your plan details. Check your connection and try again.
-          </Text>
-        ) : null}
-
-        {returnNote ? (
-          <Text variant="caption" color={Colors.textSecondary} style={styles.errorText}>
-            {returnNote}
-          </Text>
-        ) : null}
-
-        {step === 'activating' ? (
-          <View style={styles.activating}>
-            <ActivityIndicator color={Colors.primary} />
-            <Text variant="body" color={Colors.textSecondary}>
-              Activating your trial…
-            </Text>
-          </View>
-        ) : null}
-      </ScrollView>
+          ) : null}
+        </ScrollView>
+        <ScrollFadeEdge visible={scrollFade.visible} />
+      </View>
 
       <ScreenFooter style={styles.cta}>
         {plansFailed ? (
@@ -374,18 +398,28 @@ export default function SetupPayment() {
             onPress={() => setPlansAttempt(attempt => attempt + 1)}
           />
         ) : (
-          <Button
-            title={
-              step === 'redirecting'
-                ? 'Finish payment in your browser…'
-                : step === 'activating'
-                  ? 'Activating…'
-                  : 'Pay $1 and start trial'
-            }
-            fullWidth
-            disabled={!selectedPlan || step !== 'idle'}
-            onPress={() => setGateVisible(true)}
-          />
+          <>
+            {/* ★ 3.1.1 pre-tap disclosure. Inside the footer, ABOVE the button:
+                the one position on this screen that cannot be scrolled out of
+                view — which is precisely how the reviewer missed everything
+                below the fold. Suppressed in the plansFailed branch above (a
+                Retry button links out to nothing) and once the link-out has
+                already happened. */}
+            {step === 'idle' ? <ExternalCheckoutNotice /> : null}
+            <Button
+              title={
+                step === 'redirecting'
+                  ? 'Finish payment in your browser…'
+                  : step === 'activating'
+                    ? 'Activating…'
+                    : 'Pay $1 and start trial'
+              }
+              fullWidth
+              disabled={!selectedPlan || step !== 'idle'}
+              onPress={() => setGateVisible(true)}
+              accessibilityHint={step === 'idle' ? EXTERNAL_CHECKOUT_HINT : undefined}
+            />
+          </>
         )}
       </ScreenFooter>
 
@@ -415,6 +449,11 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.xs,
     paddingBottom: Spacing.xs,
   },
+  // Positioning context for ScrollFadeEdge — the fade must clip to the scroll
+  // region, not to the screen.
+  scrollArea: {
+    flex: 1,
+  },
   content: {
     flex: 1,
   },
@@ -422,7 +461,10 @@ const styles = StyleSheet.create({
   contentInner: {
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.md,
-    paddingBottom: Spacing.md,
+    // Spacing.lg, matching all six sibling (setup) screens — this screen was
+    // the lone Spacing.md outlier, so its last element terminated flush at the
+    // clip edge and read as cut off rather than scrollable.
+    paddingBottom: Spacing.lg,
     gap: Spacing.md,
   },
   hero: {
