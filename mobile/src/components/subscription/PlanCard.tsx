@@ -15,6 +15,16 @@ interface PlanCardProps {
   // as its own row so it can coexist with the BEST VALUE badge (an annual
   // subscriber's current plan IS the recommended one).
   currentPlan?: boolean;
+  // ★ Picker-context height trim (Apple 3.1.1 resubmit). Drops the feature
+  // bullet list, which is byte-identical across monthly and annual save for
+  // annual's "SAVE 58% vs monthly" — ~136pt of duplicated rows per card, and
+  // the reason the second card fell below the fold on the signup pay screen.
+  // The identity of the plans (badge, name, price, per-month) is untouched.
+  //
+  // ★ Defaults OFF: (admin)/subscription/index.tsx (manage) and
+  // subscribe.tsx (re-subscribe) pass nothing and keep today's full card.
+  // Asserted in __tests__/components/PlanCardCompact.test.tsx.
+  compact?: boolean;
 }
 
 export const PlanCard: React.FC<PlanCardProps> = ({
@@ -23,6 +33,7 @@ export const PlanCard: React.FC<PlanCardProps> = ({
   isSelected,
   onSelect,
   currentPlan = false,
+  compact = false,
 }) => {
   const isAnnual = plan.yearlyPrice > 0 && plan.monthlyPrice === 0;
   const price = isAnnual ? plan.yearlyPrice : plan.monthlyPrice;
@@ -58,15 +69,21 @@ export const PlanCard: React.FC<PlanCardProps> = ({
         ${price.toFixed(2)}
         {period}
       </Text>
-      {perMonthLabel && <Text style={styles.perMonth}>{perMonthLabel}</Text>}
-      <View style={styles.features}>
-        {plan.features.map((feature, i) => (
-          <View key={i} style={styles.featureRow}>
-            <Ionicons name="checkmark" size={16} color={Colors.success} />
-            <Text style={styles.featureText}>{feature}</Text>
-          </View>
-        ))}
-      </View>
+      {perMonthLabel && (
+        // The per-month line's bottom margin exists to separate it from the
+        // feature list; with no list it would be trailing dead space.
+        <Text style={[styles.perMonth, compact && styles.perMonthCompact]}>{perMonthLabel}</Text>
+      )}
+      {!compact && (
+        <View style={styles.features}>
+          {plan.features.map((feature, i) => (
+            <View key={i} style={styles.featureRow}>
+              <Ionicons name="checkmark" size={16} color={Colors.success} />
+              <Text style={styles.featureText}>{feature}</Text>
+            </View>
+          ))}
+        </View>
+      )}
     </Pressable>
   );
 };
@@ -122,6 +139,9 @@ const styles = StyleSheet.create({
     ...Typography.bodySmall,
     color: Colors.textSecondary,
     marginBottom: Spacing.sm,
+  },
+  perMonthCompact: {
+    marginBottom: 0,
   },
   features: {
     gap: 6,

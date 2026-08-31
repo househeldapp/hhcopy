@@ -26,6 +26,10 @@ import {
 } from '../../../src/utils/externalCheckout';
 import { Button, ScreenHero, Text } from '../../../src/components/ui';
 import { PlanCard } from '../../../src/components/subscription/PlanCard';
+import {
+  ExternalCheckoutNotice,
+  EXTERNAL_CHECKOUT_HINT,
+} from '../../../src/components/subscription/ExternalCheckoutNotice';
 import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
 import { FailureAnimation } from '../../../src/components/subscription/FailureAnimation';
 import type { BillingCycle } from '../../../src/types';
@@ -217,7 +221,19 @@ export default function SubscribeScreen() {
         ))
       )}
       <View style={styles.continueWrapper}>
-        <Button title="Continue" onPress={handleContinue} fullWidth disabled={!selectedPlanId} />
+        {/* ★ 3.1.1 pre-tap disclosure — same component, same string as
+            (setup)/payment.tsx. This CTA is the app's other link-out to Stripe
+            Checkout (the lapsed/re-subscribe path) and had no disclosure
+            either. Shown only when there is a plan to pay for: with plans
+            empty the button is a disabled placeholder beside a spinner. */}
+        {plans.length > 0 ? <ExternalCheckoutNotice /> : null}
+        <Button
+          title="Continue"
+          onPress={handleContinue}
+          fullWidth
+          disabled={!selectedPlanId}
+          accessibilityHint={plans.length > 0 ? EXTERNAL_CHECKOUT_HINT : undefined}
+        />
       </View>
     </>
   );

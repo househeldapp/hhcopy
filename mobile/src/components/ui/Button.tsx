@@ -11,6 +11,12 @@ interface ButtonProps {
   fullWidth?: boolean;
   disabled?: boolean;
   loading?: boolean;
+  // a11y passthrough. `title` already supplies the accessible label; a hint is
+  // for consequence the label can't carry — currently the two Path A link-out
+  // CTAs, where the visible caption above the button says the tap leaves the
+  // app and the hint is how a screen-reader user gets the same warning.
+  // Undefined by default, so every existing call site is unchanged.
+  accessibilityHint?: string;
 }
 
 export const Button: React.FC<ButtonProps> = ({
@@ -20,6 +26,7 @@ export const Button: React.FC<ButtonProps> = ({
   fullWidth = false,
   disabled = false,
   loading = false,
+  accessibilityHint,
 }) => {
   const containerStyle: ViewStyle[] = [
     styles.base,
@@ -38,6 +45,7 @@ export const Button: React.FC<ButtonProps> = ({
       disabled={disabled || loading}
       style={({ pressed }) => [...containerStyle, pressed && !disabled && styles.pressed]}
       accessibilityRole="button"
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: disabled || loading }}
     >
       {loading ? (
