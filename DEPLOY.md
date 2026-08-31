@@ -507,10 +507,36 @@ reverting to a known-good state all break.
    `fix/<name>`, `hotfix/<name>`). PR uses `docs/PR_TEMPLATE.md`. CI must
    pass (lint, type-check, format). Leke merges via squash.
 
+   > **★ This PR's green is the GATE OF RECORD (CI-3, 2026-08-31).** The
+   > release PR in step 2 no longer runs `mobile-checks` or `backend-checks` —
+   > this run is the only CI the content ever gets before it reaches a branch
+   > that auto-deploys to production. Do not merge this PR on a red or a
+   > skipped check expecting step 2 to catch it. There is no step 2 check.
+
 2. **Release PR develop → main.** Open immediately after step 1 — don't
    batch unless there are multiple PRs ready. Body lists every bundled
    PR with a one-line summary. Note any backend migrations that will
    auto-apply via `Procfile`. Leke merges via squash.
+
+   > **★ The release PR runs NO CI (CI-3, 2026-08-31).** `mobile-checks` and
+   > `backend-checks` both carry a job-level
+   > `if: !(head_ref == 'develop' && base_ref == 'main')`, so on this PR their
+   > jobs report **skipped**, not green. That is expected — it is not a
+   > budget outage and not a failure. Removed 289 min/mo, the largest line in
+   > `docs/sweeps/ACTIONS_MINUTES_RECON.md`; the reasoning that originally
+   > kept it is reversed there under "CI-3".
+   >
+   > **★ The one hole this creates.** Content that reaches `develop` *without*
+   > a feature PR — a direct push to develop, or a commit added to develop
+   > after its feature PR went green — gets no CI anywhere, and this PR will
+   > carry it to `main` **untested**. Nothing in the pipeline catches it. If
+   > that has happened, run the suites locally before merging:
+   > ```bash
+   > cd mobile  && npm run lint && npm run type-check && npm run format:check && npm test
+   > cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy . && uv run pytest
+   > ```
+   > `secrets-scan` still runs on this PR's `push: main`, but it scans for
+   > secrets only — it is not a substitute for lint/type/test.
 
    > **🔒 Backup-before-migrate gate (mandatory — not optional).** If the
    > release PR carries ANY schema or data migration (a new file under

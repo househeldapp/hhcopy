@@ -15,11 +15,39 @@ on:
   # Heroku deploys in PARALLEL with these checks. By the time pytest/mypy went
   # red on main, prod had already released. It was a post-hoc notification.
   #
-  # The real gate is the pull_request run on the release PR (develop -> main),
-  # which is the last green a human reads before merging. Deliberately KEPT —
-  # see docs/sweeps/ACTIONS_MINUTES_RECON.md #3.
+  # ★ `main` STAYS in the branch list on purpose — dropping it would also strip
+  # coverage from a feature or hotfix PR opened directly against main. The
+  # release PR is excluded by a job-level `if:` instead.
   #
-  # Measured cost of the dropped trigger: 36 runs / 108 min per 60 days.
+  # Measured cost of the dropped push:main trigger: 36 runs / 108 min per 60 days.
+  #
+  # ─────────────────────────────────────────────────────────────────────────
+  # ★ CI-3 (2026-08-31): THE RELEASE PR NO LONGER RUNS CI. READ THIS.
+  #
+  # Both jobs below carry `if: !(head_ref == 'develop' && base_ref == 'main')`,
+  # the same shape as the secrets-scan skip from CI-2. Combined with
+  # mobile-checks this removes 289 min/mo — the largest single line in
+  # docs/sweeps/ACTIONS_MINUTES_RECON.md (#3), which argued against it. That
+  # reasoning is deliberately reversed: the budget ran out twice in one week,
+  # both times mid-submission-cycle, and both times the release PR was merged
+  # ungated anyway.
+  #
+  # ★ THE CONSEQUENCE: the release PR merges to an auto-deploying branch with NO
+  # CI of its own. The FEATURE PR's green is the gate of record.
+  #
+  # ★ SHARPER HERE THAN ON MOBILE: this is the workflow that runs pytest (the
+  # 75% coverage gate), mypy and the migration step, and `main` auto-deploys to
+  # Heroku with `migrate --noinput` in the release phase. So a migration that
+  # only fails under CI's Postgres now has no pre-merge check between the
+  # feature PR and production.
+  #
+  # ★ THE ONE HOLE: content reaching `develop` WITHOUT a feature PR — a direct
+  # push, or a commit added to develop after its PR went green — gets no CI
+  # anywhere, and the release PR carries it to `main` untested. If you push
+  # straight to develop, run the backend suite locally
+  # (`uv run ruff check . && uv run ruff format --check . && uv run mypy . &&
+  # uv run pytest`) before opening the release PR.
+  # ─────────────────────────────────────────────────────────────────────────
 
 # One in-flight run per workflow per PR (or per branch on push); a newer
 # commit cancels the superseded run instead of queueing a duplicate.
@@ -33,6 +61,11 @@ permissions:
 
 jobs:
   quality-checks:
+    # ★ CI-3: skip on the release PR only — see the block comment above the
+    # triggers. Matched on head AND base so it cannot swallow a feature PR
+    # aimed at main.
+    if: |
+      !(github.head_ref == 'develop' && github.base_ref == 'main')
     runs-on: ubuntu-latest
 
     defaults:
@@ -79,6 +112,11 @@ jobs:
         run: uvx pip-audit --desc || true
 
   test:
+    # ★ CI-3: same release-PR skip as quality-checks above. This is the pytest
+    # + migration job, so the release PR now reaches an auto-deploying branch
+    # with neither.
+    if: |
+      !(github.head_ref == 'develop' && github.base_ref == 'main')
     runs-on: ubuntu-latest
 
     defaults:
