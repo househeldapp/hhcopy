@@ -186,7 +186,7 @@ Ordered by *saving per unit of safety given up*. Numbers are 60-day actuals halv
 |---|---|---:|---|---|
 | **1** | **secrets-scan: drop `push: develop`** (keep `pull_request` + `push: main`) | **111** | **None.** The 222 runs are feature squash-merges and main→develop back-merges — both carry content already scanned at PR time *and* at `push: main`. | **Do it.** Finishes the cleanup that mobile/backend-checks already got. |
 | **2** | **deploy.yml: path-filter the two jobs** (Heroku ← `backend/**`, Vercel ← `mobile/**`) | **71** | Low. Heroku slug SHA will lag main on mobile-only releases — cosmetic, but it breaks "deployed SHA == main HEAD" as a verification shortcut. Note it in DEPLOY.md. | **Do it**, with that caveat written down. |
-| **3** | **Skip mobile+backend CI on the release PR** (`develop`→`main`) | **289** | Medium — and **this is the one I'd argue against**. It's the last green a human sees before merging to main, and main auto-deploys. Content-identical today, but it's only identical *because* the 1:1 discipline holds; the day a release PR batches two features or main carries a hotfix, this silently stops being a duplicate. | **Not worth it.** Biggest number on the list, wrong thing to spend. |
+| **3** | **Skip mobile+backend CI on the release PR** (`develop`→`main`) | **289** | Medium — and **this is the one I'd argue against**. It's the last green a human sees before merging to main, and main auto-deploys. Content-identical today, but it's only identical *because* the 1:1 discipline holds; the day a release PR batches two features or main carries a hotfix, this silently stops being a duplicate. | ~~**Not worth it.** Biggest number on the list, wrong thing to spend.~~ **★ REVERSED — landed as CI-3, see §9 below.** |
 | **4** | **Skip mobile+backend CI on `push: main`** | **265** | Low-medium. Gates nothing (deploy runs in parallel), so nothing that currently blocks a bad release stops blocking. But it is the only CI a direct push to main gets — 1 commit in 111. | **Do it if you need the minutes.** Keep secrets-scan on `push: main` as the direct-push backstop. |
 | **5** | secrets-scan: skip on release PRs (`head_ref == 'develop'`) | 55 | Very low — 3rd scan of identical content; `push: main` still scans. | Do it with #1. |
 | **6** | Merge mobile's two jobs into one | 166 standalone → **66** if #4 lands first | Real: lose independent lint-vs-test red/green, and one flaky test hides lint results. Wall clock roughly unchanged (~190s vs ~160s). | **Skip.** Savings collapse once #4 lands, and it degrades the signal permanently. |
@@ -209,6 +209,9 @@ of commits, always deliberate), and secrets-scan still covers those.
 line item and I'd keep paying it — it's the last human-read gate before a branch that
 auto-deploys to production, and its redundancy is a property of current discipline rather
 than of the pipeline. #6 saves little once #4 lands and permanently coarsens the signal.
+
+> **★ #3 was subsequently reversed and landed as CI-3 (2026-08-31). See §9.**
+> #6 stands as written — still skipped.
 
 **One thing that is not a saving:** `Deploy` at 278 min/mo (17.5%) looks like a fat target,
 and the Vercel "mobile web" job is 441 of its 556 minutes. It is **load-bearing** —
@@ -234,3 +237,87 @@ free-ish items (#1, #2, #5) gets the per-release cost to ~8 minutes without remo
 single gate a human currently relies on.
 
 **No changes made. Held for scope lock.**
+
+---
+
+## 9. ★ CI-3 (2026-08-31) — #3 reversed and landed
+
+§7 recommended **against** #3 and §8 called it the gate worth keeping. That is now
+reversed, on evidence that arrived after this recon was written.
+
+### Why the earlier reasoning no longer holds
+
+1. **The budget ran out twice in one week**, both times mid-submission-cycle, and both
+   times the release PR was merged **ungated anyway**. The protection was already
+   notional under exactly the conditions where it mattered most. A gate that gets
+   bypassed under pressure is not a gate the repo was really paying for.
+2. **The full local suite runs on every PR regardless** — `tsc`, lint, `format:check`,
+   jest on the mobile side; ruff, ruff-format, mypy, pytest on the backend. The content
+   is gated; it just isn't GitHub doing the gating.
+
+The §7 counter-argument that survives is the batching one: the release-PR run stops
+being a duplicate the day a release batches two features. That is a real loss and is
+accepted, not answered.
+
+### How it was done
+
+**Not** by dropping `main` from the trigger list — that would also strip coverage from a
+feature or hotfix PR opened directly against `main`. Instead a **job-level `if:`** on all
+four jobs (`mobile-checks`: `lint-and-typecheck`, `test`; `backend-checks`:
+`quality-checks`, `test`), the same shape as the CI-2 secrets-scan skip:
+
+```yaml
+if: |
+  !(github.head_ref == 'develop' && github.base_ref == 'main')
+```
+
+Matched on head **and** base, so it can only ever match the develop→main release PR.
+The feature-PR run — the one that actually gates content — is untouched.
+
+Behaviour to expect: on the release PR these jobs report **skipped**, not green, and the
+workflow run still appears (0 billed minutes, the same way `claude.yml` bills nothing
+across 304 runs). Skipped checks on a release PR are now correct, not a budget outage.
+
+### ★ Consequence and the one hole
+
+The release PR merges to an auto-deploying branch with **no CI of its own**. The
+**feature PR's green is the gate of record** — written into `DEPLOY.md` steps 1 and 2 and
+into the header of both workflow files.
+
+The hole: **content that reaches `develop` without a feature PR** — a direct push, or a
+commit added to `develop` after its feature PR went green — now gets **no CI anywhere**,
+and the release PR carries it to `main` untested. Nothing in the pipeline catches it.
+Sharper on the backend side, where the skipped jobs are the ones running pytest (the 75%
+coverage gate), mypy and the migration step, against a `main` that auto-applies
+`migrate --noinput` in the Heroku release phase.
+
+### Projected spend
+
+| | min/mo |
+|---|---:|
+| Original measured baseline (2026-06-21→08-20) | 1585 |
+| After CI-2 (#1, #2, #4, #5) — the ~1,083 figure | **1083** |
+| − CI-3 (#3) | −289 |
+| **After CI-3** | **~794** |
+
+~50 % below the original baseline, and ~1200 min/mo of headroom against a
+2000-minute private-repo allowance. No overlap with CI-2: #4 removed the `push: main`
+firing, #3 removes the release-PR firing — different events.
+
+### ★ What this does NOT tell us
+
+Every number in this document is **house-held only** — `/repos/.../actions/runs` is all
+that was readable without `admin:org`. Whether this repo is the org's main Actions
+consumer or merely its most visible one is **unmeasured**. Cutting further here may not
+fix an org-level problem. What a per-repo org breakdown needs:
+
+- **Scope:** `admin:org` (a PAT or GitHub App with org-owner rights). Read-only billing
+  scope is not enough for the per-repo split.
+- **Endpoints:** `GET /orgs/{org}/settings/billing/actions` for the org total and
+  included-minutes balance, then `GET /orgs/{org}/settings/billing/usage` (the enhanced
+  billing platform report) which breaks usage down **per repository** and per SKU —
+  that's the one that answers "is house-held the problem". The legacy
+  `/orgs/{org}/settings/billing/shared-storage` covers artifact/package storage, which
+  this recon flagged separately (564 gitleaks SARIF artifacts).
+- **Who:** Richard, as org owner. Until that runs, treat the ranking in §7 as a
+  within-repo ranking only.

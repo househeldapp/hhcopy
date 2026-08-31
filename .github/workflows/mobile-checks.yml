@@ -15,14 +15,41 @@ on:
   # deploy in PARALLEL with these checks. By the time lint/test went red on main,
   # prod had already released. It was a post-hoc notification, not a gate.
   #
-  # The real gate is the pull_request run on the release PR (develop -> main),
-  # which is the last green a human reads before merging. That is deliberately
-  # KEPT even though its content is identical to the feature PR's — see
-  # docs/sweeps/ACTIONS_MINUTES_RECON.md #3. It is only a duplicate while the
-  # one-PR-at-a-time discipline holds; the day a release PR batches two features
-  # it stops being one.
+  # ★ `main` STAYS in the branch list on purpose. Dropping it would also strip
+  # coverage from a feature or hotfix PR opened directly against main. The
+  # release PR is excluded by a job-level `if:` instead (see below), which is
+  # narrow enough that it can only ever match develop -> main.
   #
-  # Measured cost of the dropped trigger: 94 runs / 421 min per 60 days.
+  # Measured cost of the dropped push:main trigger: 94 runs / 421 min per 60 days.
+  #
+  # ─────────────────────────────────────────────────────────────────────────
+  # ★ CI-3 (2026-08-31): THE RELEASE PR NO LONGER RUNS CI. READ THIS.
+  #
+  # Both jobs below carry `if: !(head_ref == 'develop' && base_ref == 'main')`,
+  # the same shape as the secrets-scan skip from CI-2. Cost removed: 289 min/mo,
+  # the largest single line in docs/sweeps/ACTIONS_MINUTES_RECON.md (#3).
+  #
+  # ACTIONS_MINUTES_RECON #3 argued AGAINST this, on the grounds that the
+  # release-PR run is the last green a human reads before merging to a branch
+  # that auto-deploys to production. That reasoning was accepted at the time and
+  # has now been reversed deliberately, because the budget ran out twice in one
+  # week — both times mid-submission-cycle — and both times the release PR was
+  # merged ungated anyway. A gate that gets bypassed under pressure is not a
+  # gate we were really paying for.
+  #
+  # ★ THE CONSEQUENCE, STATED PLAINLY: the release PR (develop -> main) now
+  # merges to an auto-deploying branch with NO CI OF ITS OWN. The FEATURE PR's
+  # green is the gate of record. There is no second look.
+  #
+  # ★ THE ONE HOLE THIS CREATES: content that reaches `develop` WITHOUT a
+  # feature PR — a direct push to develop, or a commit added to develop after
+  # its feature PR went green — gets no CI anywhere, and the release PR will
+  # carry it to `main` untested. Nothing in the pipeline will catch that now.
+  # If you ever push straight to develop, run the mobile suite locally
+  # (`npm run lint && npm run type-check && npm run format:check && npm test`)
+  # before opening the release PR, because nothing else will.
+  # secrets-scan's `push: main` still covers the merge commit for secrets only.
+  # ─────────────────────────────────────────────────────────────────────────
 
 # One in-flight run per workflow per PR (or per branch on push); a newer
 # commit cancels the superseded run instead of queueing a duplicate.
@@ -32,6 +59,11 @@ concurrency:
 
 jobs:
   lint-and-typecheck:
+    # ★ CI-3: skip on the release PR only — see the block comment above the
+    # triggers for what this gives up and the hole it leaves. Matched on
+    # head AND base so it cannot swallow a feature PR aimed at main.
+    if: |
+      !(github.head_ref == 'develop' && github.base_ref == 'main')
     runs-on: ubuntu-latest
 
     defaults:
@@ -72,6 +104,9 @@ jobs:
         run: npx --yes expo-doctor
 
   test:
+    # ★ CI-3: same release-PR skip as lint-and-typecheck above.
+    if: |
+      !(github.head_ref == 'develop' && github.base_ref == 'main')
     runs-on: ubuntu-latest
 
     defaults:
