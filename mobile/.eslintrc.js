@@ -111,6 +111,14 @@ module.exports = {
       files: ['__tests__/**', 'jest.setup.js'],
       rules: { 'no-restricted-imports': 'off', 'no-restricted-syntax': 'off' },
     },
+    {
+      // Expo config plugins are build-time Node modules, loaded by the config
+      // resolver with require() before any bundler runs — CommonJS is the
+      // contract, not a style choice, so no-var-requires cannot apply here.
+      // Scoped to plugins/ only; app code is untouched by this exception.
+      files: ['plugins/**'],
+      rules: { '@typescript-eslint/no-var-requires': 'off' },
+    },
   ],
   settings: {
     react: {
