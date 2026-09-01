@@ -13,12 +13,37 @@ useDefault = true
 # (AuthKey_*.p8). The committed eas.json fields document where the .p8 must live
 # on a submitting machine.
 #
-# SCOPE DISCIPLINE: paths is pinned to mobile/eas.json only, and each allowed
-# value is an EXACT literal string — never a pattern. Grow this allowlist one
-# documented entry at a time; do not add blanket patterns or widen paths.
+# SCOPE DISCIPLINE: paths is pinned to exact files, and each allowed value is an
+# EXACT literal string — never a pattern. Grow this allowlist one documented
+# entry at a time; do not add blanket patterns or widen paths.
+#
+# ── SECOND ENTRY: mobile/google-services.json ────────────────────────────────
+# The Firebase Android config for FCM push. Its `api_key.current_key` matches
+# gitleaks' default `gcp-api-key` rule (entropy 4.6), so without this the file
+# fails the pre-commit hook and the secrets-scan workflow on every future PR.
+#
+# WHY THIS IS SAFE: google-services.json is compiled into every APK/AAB we ship
+# and is designed to be public — it carries only project identifiers (project
+# number, project id, mobilesdk app id, storage bucket, package name) plus the
+# Firebase Android API key. That key identifies the app to Firebase; it does not
+# authorise anything on its own. The credential that actually sends push is the
+# FCM V1 service-account JSON, which lives in EAS credentials and is NOT in this
+# repo (and must never be — it is a real private key).
+#
+# ★ WHY PATH-ONLY, NOT path + key regex: gitleaks' singular [allowlist] block
+# ORs `paths` against `regexes`, so listing the key literal here would allowlist
+# that string REPO-WIDE, not just in this file. Path-only is the narrower grant.
+# The tighter `[[allowlists]]` + `condition = "AND"` form is NOT usable: the
+# pre-commit pin (gitleaks v8.18.2) silently ignores `[[allowlists]]` entirely
+# (verified — a decoy leak went undetected), while gitleaks 8.30 refuses to load
+# a config mixing the two forms. Singular [allowlist] is the only form both
+# versions honour. Revisit if the pre-commit rev is bumped past v8.19.
 [allowlist]
-description = "EAS submit ASC API key identifiers in mobile/eas.json (not secrets; the .p8 stays gitignored)"
-paths = ['''mobile/eas\.json''']
+description = "EAS submit ASC API key identifiers (mobile/eas.json) + Firebase Android config (mobile/google-services.json) — public app identifiers, not secrets"
+paths = [
+  '''mobile/eas\.json''',
+  '''mobile/google-services\.json''',
+]
 regexes = [
   '''ZYS87CN7P3''',
   '''0f8748ef-5a5b-45c8-a47e-514ef2fbe6fb''',

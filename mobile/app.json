@@ -21,6 +21,7 @@
       },
       "package": "com.benmore.househeld",
       "versionCode": 1,
+      "googleServicesFile": "./google-services.json",
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"]
     },
     "web": {
