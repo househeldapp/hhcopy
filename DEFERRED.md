@@ -3,6 +3,35 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## Android notification badge counts — blocked permissions must be restored first (2026-09-01)
+
+We do not set an Android badge count anywhere: `app/_layout.tsx` sets
+`shouldSetBadge: false`, `setBadgeCountAsync` has no callers, and the backend
+never puts a `badge` field in a `PushMessage`. Because nothing uses them, the
+17 badge-related permissions that `expo-notifications` pulls in via
+ShortcutBadger (`android.permission.READ_APP_BADGE` plus 15 OEM launcher
+permissions for Samsung, HTC, Huawei, Oppo, Sony, everything.me and anddoes)
+are blocked in `mobile/app.json` `android.blockedPermissions`, which cut the
+merged manifest from 30 permissions to 11 for the Play listing.
+
+**★ Read this before enabling badge counts.** Blocking those permissions turns
+a silent no-op into a possible crash. `BadgeHelper.setBadgeCount` calls
+`ShortcutBadger.applyCountOrThrow` and catches only `ShortcutBadgeException` —
+a *missing permission* may surface as an uncaught `SecurityException` instead,
+and the stack trace will point at expo-notifications with nothing to connect it
+back to `app.json`. There is no wildcard, so each permission has to be
+un-blocked individually.
+
+**Resolution path, if badges are ever wanted:** remove the badge entries from
+`blockedPermissions` (keep `SYSTEM_ALERT_WINDOW`,
+`BIND_GET_INSTALL_REFERRER_SERVICE`, `USE_BIOMETRIC`, `USE_FINGERPRINT`
+blocked — those are unrelated), set `shouldSetBadge: true`, add a `badge` field
+server-side, then verify by dumping the manifest from a **fresh AAB**
+(`bundletool dump manifest`) — never from prebuild output, because the full
+permission set only becomes visible in the built artifact. Related open item:
+explicit notification channels (everything currently lands under
+"Miscellaneous").
+
 ## User-facing error abstraction — raw 400s surface to end users (2026-06-11)
 
 Catch-up smoke (Leke): API error responses reach users as raw DRF payloads /
