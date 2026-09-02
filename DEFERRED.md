@@ -3,6 +3,53 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## TabHeader renders an unguarded activeProfile fallback — latent, not live (2026-09-02)
+
+`src/components/ui/TabHeader.tsx:26` does
+`const greetingName = activeProfile?.name ?? 'there'` and passes it straight to
+`<Avatar name={greetingName}>` with `backgroundColor={activeProfile?.avatarColor
+?? undefined}`. If `activeProfile` is ever null while a TabHeader-bearing screen
+is mounted and visible, the header renders a **"T" on a hash-derived colour**
+next to "Hi, there" — the same class of defect as the Profile-hero flash fixed
+in #686, where a null profile produced `'?'` on `getColorFromName('?')` =
+`hsl(63, 55%, 50%)` (a yellow-green circle).
+
+**Why it is NOT live today**, and therefore deferred rather than fixed:
+
+- TabHeader is only rendered by Home, Rewards and Chores
+  (`app/(app)/index.tsx`, `app/(app)/rewards/index.tsx`,
+  `app/(app)/chores/index.tsx`). The Profile screen does not render it.
+- The only code path that clears `activeProfile` while the app group is mounted
+  is "Switch Profile" on the Profile tab
+  (`app/(app)/profile/index.tsx` → `clearActiveProfile()` then
+  `router.replace('/profile-select')`). The Profile tab has no TabHeader, and
+  the sibling tabs are not the visible screen at that moment.
+- TabHeader's own avatar is itself a switch-profile affordance, but it uses
+  `router.push('/profile-select')` **without** clearing `activeProfile`, so it
+  cannot trigger the null render either.
+
+So it needs a new caller — a fourth tab, or any new flow that clears the active
+profile while a tab screen is visible — to become user-visible.
+
+**Already guarded, for contrast (do not "fix" these):**
+`app/(app)/_layout.tsx:77` uses `activeProfile ? <Avatar> : <Ionicons
+name="person">`, and `app/(app)/notification-settings.tsx:42` early-returns on
+`if (!activeProfile)`.
+
+**Resolution path:** mirror the #686 guard — hold the last non-null profile in a
+ref (`const heroProfile = activeProfile ?? lastProfileRef.current`) rather than
+rendering a string fallback, so the header keeps showing the real user until the
+screen goes away. A ref, not state: the guard has to apply in the same render as
+the clear or the bad frame still paints. Platform-neutral — the path has no
+`Platform` branches, so iOS renders the identical frame and merely spends fewer
+frames in it.
+
+**Related, same file family, also deferred:** `levelSubtitle` (line 190) and
+`totalXp` (line 178) in the Profile hero still derive from `activeProfile` and
+briefly show their zero-state during the same transition. Left out of #686
+because `totalXp` also feeds the stats card below the hero, so fixing it reaches
+past the hero block.
+
 ## Android notification badge counts — blocked permissions must be restored first (2026-09-01)
 
 We do not set an Android badge count anywhere: `app/_layout.tsx` sets
