@@ -4,6 +4,7 @@ import {
   TextInput as RNTextInput,
   Text,
   Pressable,
+  Platform,
   StyleSheet,
   KeyboardTypeOptions,
   ReturnKeyTypeOptions,
@@ -89,9 +90,32 @@ export const TextInput: React.FC<TextInputProps> = ({
   const mintsAccessory = !inputAccessoryViewID;
   const accessoryId = inputAccessoryViewID ?? ownAccessoryId;
 
+  // ANDROID SECURE-FIELD FONT: RN on Android renders NOTHING in a
+  // secureTextEntry input that carries a custom fontFamily — not the text, not
+  // even the masking dots. styles.input spreads Typography.body, which carries
+  // 'Nunito_400Regular', so every password field was blank on Android
+  // (ANDROID_DEVICE_GATE #3). Dropping the face restores rendering.
+  //
+  // Keyed off the secureTextEntry PROP, not the computed masked state on the
+  // RNTextInput below: that value flips when the eye toggle reveals the
+  // password, and keying off it would swap the type face mid-interaction.
+  // The prop is fixed for the field's lifetime, so the face never changes
+  // while the user is in the field. Only fontFamily is overridden — fontSize
+  // and lineHeight stay as Typography.body, and the container is a fixed
+  // 48pt-high row with the input at height '100%', so nothing reflows.
+  //
+  // Applied LAST so it cannot be re-broken by a caller-supplied fontFamily.
+  // On iOS this branch is never taken and `inputStyle` is passed through by
+  // identity — the style value is exactly what it was before this change.
+  const inputStyle = bare ? style : [styles.input, multiline && styles.multilineInput, style];
+  const resolvedInputStyle =
+    Platform.OS === 'android' && secureTextEntry
+      ? [inputStyle, styles.androidSecureFont]
+      : inputStyle;
+
   const input = (
     <RNTextInput
-      style={bare ? style : [styles.input, multiline && styles.multilineInput, style]}
+      style={resolvedInputStyle}
       value={value}
       onChangeText={onChangeText}
       placeholder={placeholder}
@@ -182,6 +206,12 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textPrimary,
     paddingVertical: Spacing.xs,
+  },
+  // Android-only: clear the custom face so a secure field renders at all.
+  // `undefined` (not a hardcoded 'Roboto') hands the choice back to the
+  // platform, which matters on OEM skins that ship their own system face.
+  androidSecureFont: {
+    fontFamily: undefined,
   },
   eyeButton: {
     minWidth: 44,
