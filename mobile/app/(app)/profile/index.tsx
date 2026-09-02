@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { View, StyleSheet, ScrollView, Pressable, Linking } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -189,6 +189,31 @@ export default function ProfileTab() {
   const roleLabel = activeProfile?.role === 'admin' ? 'Parent' : 'Child';
   const levelSubtitle = `${roleLabel} · Level ${levelInfo.level}`;
 
+  // SWITCH-PROFILE FLASH GUARD (ANDROID_DEVICE_GATE #7). "Switch Profile"
+  // calls clearActiveProfile() and then router.replace(). The clear is a
+  // synchronous Zustand set, and this screen subscribes to activeProfile via a
+  // selector, so it re-renders with null while it is still the mounted, VISIBLE
+  // screen — the navigation only lands a frame or more later. The hero then
+  // fell back to name '?', which Avatar hashed through getColorFromName('?')
+  // to hue 63, painting a yellow-green circle with a "?" in it.
+  //
+  // Holding the last non-null profile means the hero keeps showing the user
+  // their own avatar until the screen actually goes away — nothing changes on
+  // screen, which is the point. Rendering null instead would swap one visual
+  // artefact (wrong avatar) for another (hero vanishing).
+  //
+  // NOT platform-gated: the path has no Platform branches, so iOS renders the
+  // identical frame and merely spends fewer frames in it.
+  //
+  // Ref, not state: this must take effect in the SAME render as the clear. A
+  // state update would schedule another render and the bad frame would still
+  // paint. The write is idempotent, so a double-invoked render is safe.
+  const lastProfileRef = useRef(activeProfile);
+  if (activeProfile) {
+    lastProfileRef.current = activeProfile;
+  }
+  const heroProfile = activeProfile ?? lastProfileRef.current;
+
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView
@@ -222,13 +247,13 @@ export default function ProfileTab() {
         {/* Rich hero */}
         <View style={styles.hero}>
           <Avatar
-            name={activeProfile?.name ?? '?'}
-            imageUrl={activeProfile?.avatarUrl}
+            name={heroProfile?.name ?? '?'}
+            imageUrl={heroProfile?.avatarUrl}
             size="xl"
-            backgroundColor={activeProfile?.avatarColor ?? undefined}
+            backgroundColor={heroProfile?.avatarColor ?? undefined}
           />
           <View style={styles.heroText}>
-            <Text variant="h2">{activeProfile?.name ?? 'Profile'}</Text>
+            <Text variant="h2">{heroProfile?.name ?? 'Profile'}</Text>
             <Text variant="bodySmall" color={Colors.textSecondary}>
               {levelSubtitle}
             </Text>
