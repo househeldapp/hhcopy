@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Platform, LayoutAnimation } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
@@ -38,14 +38,29 @@ export function CalendarDatePicker({
 }: CalendarDatePickerProps) {
   const [showPicker, setShowPicker] = useState(false);
 
-  const handleChange = (_event: DateTimePickerEvent, date?: Date) => {
+  // ANDROID PICKER LIFECYCLE — see the long note in DateWheelPicker.tsx; this
+  // component has the identical problem. In short:
+  // @react-native-community/datetimepicker renders a real inline view on iOS
+  // (which the zero-height wrapper below genuinely clips) but `return null`s
+  // on Android and launches a MODAL DIALOG from a useEffect keyed on
+  // [onChange, value, mode]. So on Android mounting IS opening, and an
+  // unstable onChange identity re-enters DateTimePickerAndroid.open().
+  //
+  // Every call site passes an inline arrow, so useCallback([onChange]) would
+  // churn anyway — latch the handler in a ref and keep a stable callback.
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
+
+  const handleChange = useCallback((_event: DateTimePickerEvent, date?: Date) => {
     if (Platform.OS === 'android') {
       setShowPicker(false);
     }
     if (date) {
-      onChange(date);
+      onChangeRef.current(date);
     }
-  };
+  }, []);
 
   // The native picker / web input both need a launching Date even when
   // no selection has been made; today is the sensible default.
@@ -83,6 +98,22 @@ export function CalendarDatePicker({
     );
   }
 
+  // Built once so both platform placements below share one prop list. Element
+  // creation has no side effects — on Android the dialog opens when this is
+  // MOUNTED, not when it is constructed.
+  const picker = (
+    <DateTimePicker
+      value={launchDate}
+      mode="date"
+      display={Platform.OS === 'ios' ? 'inline' : 'default'}
+      onChange={handleChange}
+      minimumDate={minimumDate}
+      maximumDate={maximumDate}
+      themeVariant="light"
+      style={styles.picker}
+    />
+  );
+
   return (
     <View style={[styles.container, style]}>
       <Text style={styles.label}>{label}</Text>
@@ -106,18 +137,18 @@ export function CalendarDatePicker({
         />
       </Pressable>
 
-      <View style={showPicker ? styles.pickerVisible : styles.pickerHidden}>
-        <DateTimePicker
-          value={launchDate}
-          mode="date"
-          display={Platform.OS === 'ios' ? 'inline' : 'default'}
-          onChange={handleChange}
-          minimumDate={minimumDate}
-          maximumDate={maximumDate}
-          themeVariant="light"
-          style={styles.picker}
-        />
-      </View>
+      {/* One element, two placements — never duplicate the prop list, or the
+          platforms drift. */}
+      {Platform.OS === 'android' ? (
+        // Mounting opens the dialog, so the mount itself is the gate. No
+        // sizing wrapper: on Android it would clip nothing and leave a
+        // phantom 340pt gap in the form behind the modal.
+        showPicker ? (
+          picker
+        ) : null
+      ) : (
+        <View style={showPicker ? styles.pickerVisible : styles.pickerHidden}>{picker}</View>
+      )}
     </View>
   );
 }
