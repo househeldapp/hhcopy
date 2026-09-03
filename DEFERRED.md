@@ -3,6 +3,68 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## All 10 KeyboardAvoidingView sites are no-ops on Android — permanently (2026-09-03)
+
+Every `KeyboardAvoidingView` in the app passes the identical
+`behavior={Platform.OS === 'ios' ? 'padding' : undefined}`. With `behavior`
+undefined the component is a plain `View`, so there is **zero JS-side keyboard
+avoidance on Android app-wide**:
+
+`app/(auth)/login.tsx:94` · `app/(auth)/create-profile.tsx:120` ·
+`app/(setup)/account.tsx:174` · `app/(setup)/allowance.tsx:213` ·
+`app/(app)/profile/edit.tsx:241` · `app/(admin)/approvals/index.tsx:678,947` ·
+`src/components/ui/Modal.tsx:62` ·
+`src/components/setup/SetupChoreEditor.tsx:489` ·
+`src/components/setup/SetupRewardEditor.tsx:313`
+
+That was survivable while `adjustResize` shrank the window. It no longer does.
+
+**★ This is permanent, which is the whole reason the entry exists.** Edge-to-edge
+is not something we chose and not something we can unmake:
+
+- `@expo/prebuild-config/.../withEdgeToEdge.js:56` —
+  `const edgeToEdgeEnabled = raw_edgeToEdgeEnabled !== false`. On by default; we
+  never set `android.edgeToEdgeEnabled`.
+- Expo's own warning string in that same file: *"`edgeToEdgeEnabled` field is
+  explicitly set to false in the project app config. In Android 16+
+  (targetSdkVersion 36) it is no longer be possible to disable edge-to-edge."*
+  We target 36 (`expo-modules-core/android/ExpoModulesCorePlugin.gradle:69`),
+  and the merged manifest of shipped APK `019e9ebb` confirms
+  `targetSdk: 36`, `windowSoftInputMode: 0x10 (adjustResize)`.
+
+So under edge-to-edge the window is laid out ignoring system insets, the IME
+simply overlaps content, and every site above stays a no-op **indefinitely**.
+This is not a bug that ages out with an OS release — it is the new baseline.
+
+**Already fixed, deliberately narrowly:** `app/(auth)/login.tsx` only, via
+`src/hooks/useKeyboardHeight.ts` + an Android-only bottom inset. Login was the
+one *barrier* case: its `scrollContent` is `{ flexGrow: 1, justifyContent:
+'center' }`, so with content shorter than the viewport the container is sized to
+exactly the viewport and the ScrollView cannot scroll at all — no escape hatch.
+The other nine sites have long, top-anchored, genuinely scrollable content, so
+they are polish.
+
+**Do NOT reach for `KeyboardAvoidingView behavior="padding"` on Android as the
+general repair.** Its math is `frame.y + frame.height - endCoordinates.screenY`
+(`react-native/Libraries/Components/Keyboard/KeyboardAvoidingView.js:99-110`),
+and on Android `screenY` comes from `getWindowVisibleDisplayFrame()`
+(`ReactRootView.java:910-913`). Whether that frame still shrinks under
+edge-to-edge could not be settled from source; a mechanism that may silently
+compute ~0 is worse than one that cannot. `endCoordinates.height` has no such
+doubt — RN derives it from `WindowInsets.Type.ime()` on API >= 30
+(`ReactRootView.java:890-904`).
+
+**Resolution path — tier 3, `react-native-keyboard-controller`.** Gives
+synchronised, per-frame IME tracking across all ten sites instead of
+per-screen insets driven by discrete `keyboardDidShow`/`Hide` events.
+
+- ★ **Native module — cannot ship OTA.** Adding it forces a binary cut, so it
+  must ride along with an already-planned Android build, never on its own.
+- Interim: `useKeyboardHeight` extends to `account.tsx` and
+  `(setup)/members.tsx` in about three lines each, and needs no `flex-start`
+  companion there (neither screen centres its content). Extend deliberately,
+  screen by screen, rather than sweeping — each one needs its own device check.
+
 ## TabHeader renders an unguarded activeProfile fallback — latent, not live (2026-09-02)
 
 `src/components/ui/TabHeader.tsx:26` does

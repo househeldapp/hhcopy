@@ -5,6 +5,7 @@ export { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 export { useReducedMotion } from './useReducedMotion';
 export { usePressScale } from './usePressScale';
 export { useKeyboardVisible } from './useKeyboardVisible';
+export { useKeyboardHeight } from './useKeyboardHeight';
 export { useParentCatchUpPrompt } from './useParentCatchUpPrompt';
 export { useOfflineHydrationRecovery } from './useOfflineHydrationRecovery';
 export type { OfflineHydrationRecovery } from './useOfflineHydrationRecovery';

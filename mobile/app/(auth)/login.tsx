@@ -18,6 +18,7 @@ import { useAuthStore, useProfileStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
 import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
 import { loginErrorMessage } from '../../src/utils/loginError';
+import { useKeyboardHeight } from '../../src/hooks';
 
 export default function Login() {
   const router = useRouter();
@@ -28,6 +29,29 @@ export default function Login() {
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+
+  // ANDROID KEYBOARD INSET — this screen only. Under Android's enforced
+  // edge-to-edge (targetSdk 36) the window no longer resizes for the IME, so
+  // `adjustResize` and the KeyboardAvoidingView below are both no-ops there
+  // and the keyboard simply covers the form.
+  //
+  // This screen is the barrier case rather than a polish case because it is
+  // the one that cannot be scrolled out of: `scrollContent` is
+  // `{ flexGrow: 1, justifyContent: 'center' }`, so with content shorter than
+  // the viewport the container is sized to EXACTLY the viewport — contentSize
+  // == viewport, nothing overflows, and the ScrollView does not scroll at all.
+  // Signup and setup/members have long top-anchored content and can be
+  // scrolled, so they are deliberately left alone.
+  //
+  // Padding the content by the keyboard height makes the content exceed the
+  // viewport, which is the only thing that restores scrolling. `flex-start`
+  // goes with it: `justifyContent: 'center'` splits the overflow above AND
+  // below the container, and the part above the origin cannot be scrolled to.
+  //
+  // ★ Android only. iOS lifts the form through KeyboardAvoidingView
+  // behavior="padding" already; applying this there too would double-count.
+  const keyboardHeight = useKeyboardHeight();
+  const androidKeyboardInset = Platform.OS === 'android' ? keyboardHeight : 0;
 
   const emailError =
     attempted && !/\S+@\S+\.\S+/.test(email) ? 'Please enter a valid email' : undefined;
@@ -94,7 +118,11 @@ export default function Login() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            androidKeyboardInset > 0 && styles.scrollContentKeyboardOpen,
+            androidKeyboardInset > 0 && { paddingBottom: androidKeyboardInset },
+          ]}
           keyboardShouldPersistTaps="handled"
         >
           <Image
@@ -205,6 +233,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  // Applied on Android only, and only while the keyboard is up — see the note
+  // in the component. Re-anchoring to the top is what makes the overflow
+  // created by the keyboard padding actually reachable by scrolling.
+  scrollContentKeyboardOpen: {
+    justifyContent: 'flex-start',
   },
   logo: {
     width: 100,
