@@ -66,6 +66,24 @@ class ParentRightsView(BaseLandingView):
     template_name = "landing/parent_rights.html"
 
 
+class DeleteAccountView(BaseLandingView):
+    """/delete-account/ — the "Delete account URL" Google Play's Data safety
+    declaration requires.
+
+    Play mandates a *web* page (in-app deletion alone does not satisfy the
+    form) which names the app or developer, prominently shows the steps to
+    request deletion, and states what is deleted, what is kept, and any
+    additional retention period. It is displayed permanently on the store
+    listing, so it is a published commitment, not marketing copy.
+
+    No extra context: the template needs only ``company_name`` and
+    ``privacy_email``, both of which ``landing_context()`` already supplies via
+    ``BaseLandingView``.
+    """
+
+    template_name = "landing/delete_account.html"
+
+
 class ManageSubscriptionView(BaseLandingView):
     """/manage-subscription/ — where the trial-ending email now points.
 

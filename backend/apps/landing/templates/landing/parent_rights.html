@@ -16,44 +16,65 @@
 
 {% block doc_body %}
 
+{% comment %}
+  ★ The in-app paths below are the REAL ones and must stay that way. The
+  navigation label is "Household Settings" (profile screen, top left) and the
+  section is "Manage Profiles" — an earlier version of this page said
+  "Settings → Child Profiles", which does not exist in the app.
+
+  Data Review and Consent History are deliberately email-only: the API exists
+  (compliance/profiles/<id>/data-export/ and compliance/audit-log/) and
+  mobile/src/services/compliance.ts wraps both, but NO screen calls either one,
+  so there is no in-app affordance to send parents to. Do not restore an
+  "In the app" line for these two until the UI actually ships.
+
+  Retention wording must match landing/delete_account.html — the two pages
+  describe the same rights and drifting apart is the exact failure the COPPA
+  notice work was about.
+{% endcomment %}
+
 <h2>Review your child's data</h2>
 <p>
-  You can download a complete JSON copy of every record we hold about any child in your household. It includes the profile, all chore assignments and completions, badges, XP history, reward redemptions, allowance payments, notifications, and the full consent audit log.
+  You can obtain a complete JSON copy of every record we hold about any child in your household. It includes the profile, all chore assignments and completions, badges, XP history, reward redemptions, allowance payments, notifications, and the full consent audit log.
 </p>
 <p>
-  <strong>In the app:</strong> Settings &rarr; Child Profiles &rarr; select the child &rarr; Export Data.<br />
   <strong>By email:</strong> <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a> with subject &ldquo;Data Review — [child name].&rdquo;
 </p>
 
 <h2>Delete your child's data</h2>
 <p>
-  Deletion is permanent. It removes the profile and every record associated with the child. Consent audit-log entries are retained (without identifying content) for legal compliance.
+  Deletion is permanent and runs immediately — there is no waiting period and no way to recover the data afterwards. It removes the profile and every record associated with the child. A minimal record that the deletion happened is retained; see <a href="{% url 'landing:delete-account' %}">Delete Your Account</a> for exactly what that record contains.
 </p>
 <p>
-  <strong>In the app:</strong> Settings &rarr; Child Profiles &rarr; select the child &rarr; Delete.<br />
-  <strong>By email:</strong> <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a> with subject &ldquo;Deletion Request — [child name].&rdquo; We complete deletion within 30 days.
+  <strong>In the app:</strong> Household Settings &rarr; Manage Profiles &rarr; tap the child &rarr; Delete Profile.<br />
+  <strong>By email:</strong> <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a> with subject &ldquo;Deletion Request — [child name].&rdquo;
 </p>
 
 <h2>Withdraw consent</h2>
 <p>
-  If you no longer want HouseHeld to collect data about your child, you may withdraw consent. Withdrawing consent removes the child's profile and permanently deletes their data — the same erasure described under Deletion above. Consent audit-log entries are retained (without identifying content) for legal compliance.
+  If you no longer want HouseHeld to collect data about your child, you may withdraw consent. Withdrawing consent removes the child's profile and permanently deletes their data — the same immediate erasure described under Deletion above. The same minimal deletion record is retained.
 </p>
 <p>
-  <strong>In the app:</strong> Settings &rarr; Privacy &rarr; select the child &rarr; Withdraw Consent.<br />
+  <strong>In the app:</strong> Household Settings &rarr; Privacy &rarr; tap Withdraw next to the child.<br />
   <strong>By email:</strong> <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a>.
+</p>
+
+<h2>Delete your whole account</h2>
+<p>
+  You can also delete your parent account, your household, and every profile in it in one step. See <a href="{% url 'landing:delete-account' %}">Delete Your Account</a> for the steps and for a full account of what is deleted and what is kept.
 </p>
 
 <h2>Correct inaccurate data</h2>
 <p>
-  Names, dates of birth, and avatars are editable in the app (Settings &rarr; Child Profiles &rarr; select the child &rarr; Edit). For corrections to records you cannot edit directly (completion history, XP transactions), email us.
+  Names, dates of birth, and avatars are editable in the app (Household Settings &rarr; Manage Profiles &rarr; tap the child &rarr; Edit). For corrections to records you cannot edit directly (completion history, XP transactions), email us.
 </p>
 <p><strong>By email:</strong> <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a>.</p>
 
 <h2>View the consent audit log</h2>
 <p>
-  Every consent-related action — granted, withdrawn, exported, deleted, changes to third-party sharing — is recorded in an immutable audit log. You may review the log for any child in your household.
+  Every consent-related action — granted, withdrawn, exported, deleted, changes to third-party sharing — is recorded in an immutable, append-only audit log. You may request the log for any child in your household.
 </p>
-<p><strong>In the app:</strong> Settings &rarr; Child Profiles &rarr; select the child &rarr; Consent History.</p>
+<p><strong>By email:</strong> <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a> with subject &ldquo;Consent History — [child name].&rdquo;</p>
 
 <div class="mt-10 border-l-3 border-primary pl-5 py-4" style="border-left-width:3px;">
   {% comment %}
@@ -61,9 +82,13 @@
     asserting a day count: the policy commits to "without undue delay... within
     the timeframe required by applicable law" and states no fixed number
     anywhere, so a number here would be an invented SLA the policy cannot back.
-    NB the pre-existing "within 30 days" under "Delete your child's data" above
-    is likewise unsourced — left as found (changing a published commitment is
-    counsel's call, not a placeholder fix).
+
+    The previously-flagged "We complete deletion within 30 days" under "Delete
+    your child's data" is now GONE. It was wrong twice over: unsourced by the
+    policy, and contradicted by the code, which deletes synchronously inside a
+    single transaction (apps/compliance/services.py delete_profile_data) with
+    no queue and no grace period. The section now says "immediately", which is
+    what actually happens; the email route is covered by this callout.
   {% endcomment %}
   <p class="font-semibold text-gray-900 mb-1" style="margin-top:0;">
     We respond without undue delay, and in all cases within the timeframe required by applicable law.
