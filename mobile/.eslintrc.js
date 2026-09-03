@@ -57,15 +57,16 @@ module.exports = {
       },
     ],
     // Keyboard-frame listeners are how hand-rolled "floating" Done bars and
-    // stale-height gaps happen. useKeyboardVisible is the only sanctioned
-    // consumer (boolean layout signal, never a positioned bar).
+    // stale-height gaps happen. The only sanctioned consumers are the two
+    // hooks in src/hooks (boolean layout signal + raw height for an Android
+    // inset) — never a positioned bar.
     'no-restricted-syntax': [
       'error',
       {
         selector:
           "CallExpression[callee.object.name='Keyboard'][callee.property.name='addListener']",
         message:
-          'Keyboard listeners live only in src/hooks/useKeyboardVisible.ts (boolean layout signal). Done bars are per-instance InputAccessoryViews, never listener-positioned views.',
+          'Keyboard listeners live only in src/hooks/useKeyboardVisible.ts and src/hooks/useKeyboardHeight.ts. Consume those hooks. Done bars are per-instance InputAccessoryViews, never listener-positioned views.',
       },
     ],
   },
@@ -104,7 +105,13 @@ module.exports = {
       },
     },
     {
-      files: ['src/hooks/useKeyboardVisible.ts'],
+      // The two sanctioned keyboard-listener hooks. useKeyboardHeight joined
+      // useKeyboardVisible when Android's enforced edge-to-edge (targetSdk 36)
+      // made every KeyboardAvoidingView a no-op there and login.tsx needed a
+      // real inset — see the DEFERRED.md entry. The wall itself is unchanged
+      // and still bars listeners in screens and components, which is where
+      // hand-rolled floating Done bars actually come from.
+      files: ['src/hooks/useKeyboardVisible.ts', 'src/hooks/useKeyboardHeight.ts'],
       rules: { 'no-restricted-syntax': 'off' },
     },
     {
