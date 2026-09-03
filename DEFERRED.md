@@ -3,6 +3,67 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## Two COPPA parent rights exist only by email — Export Data and Consent History have no UI (2026-09-03)
+
+`/parent-rights/` used to tell parents to use **Settings → Child Profiles → Export
+Data** and **… → Consent History**. Neither screen exists. #693 corrected the page to
+route both rights to `privacy@househeld.app`, which is honest but is not where this
+should end: a COPPA right a parent can only exercise by writing an email is a right
+with a support ticket in front of it.
+
+**Everything except the screens is already built.** This is UI-only work:
+
+| Layer | Export Data | Consent History |
+|---|---|---|
+| Endpoint | `compliance/profiles/<id>/data-export/` (`ProfileDataExportView`) | `compliance/audit-log/` (`ConsentAuditEntryViewSet`) |
+| Service wrapper | `exportProfileData()` | `listAuditEntries()` |
+| Types | `DataExportResponse` | `AuditEntry` |
+| Screen | **missing** | **missing** |
+
+Both wrappers are in `mobile/src/services/compliance.ts` and both are **dead code today**
+— nothing in `mobile/app/` calls either. That is also why they are easy to miss: a grep
+for the function names finds them and looks like proof the feature exists.
+
+**Why it was not built alongside #693:** that PR's scope was the Play Data safety page
+plus the accuracy fixes it exposed. Adding two screens would have turned a
+backend-only, no-migration release into a mobile release with its own device gate.
+
+**Resolution path:**
+- Export Data — a row on the child's profile screen that calls `exportProfileData` and
+  hands the JSON to the OS share sheet. Note `DataExportRequest.payload` is cleared and
+  the row marked `EXPIRED` once `expires_at` passes (`purge_old_data`), so the UI must
+  handle an expired request rather than assume the payload is there.
+- Consent History — a read-only list of `AuditEntry` for one child. The log is
+  append-only and immutable, so this is display-only, no mutations.
+- ★ When either ships, update `landing/parent_rights.html` **in the same PR** to add the
+  "In the app:" line back. `apps/landing/tests/test_legal_pages.py` has a per-section
+  test asserting these two sections claim no in-app step — it will fail until the page
+  is updated, which is the intended coupling, not an obstacle.
+- Tier 2 (reads existing authed endpoints, no new sensitive surface), but it is COPPA
+  parent-rights UI, so Leke device-verifies.
+
+## `SubscriptionTrialCancel.test.tsx` is flaky under full-suite parallelism (2026-09-03)
+
+`__tests__/screens/SubscriptionTrialCancel.test.tsx` → "criterion 1: a trialing
+subscriber sees Cancel and it routes through the existing cancel service" fails
+intermittently — roughly **2 of 5 full-suite runs**, and **0 of 10 runs in isolation**.
+So it is not a bad assertion in the test itself; it is a cross-suite interaction under
+jest's parallel workers. The same runs print *"A worker process has failed to exit
+gracefully… tests leaking due to improper teardown"*, which points at a leaked timer or
+un-awaited promise in a sibling suite rather than in this file.
+
+Found while releasing #692; **not caused by it** — that branch touched six unrelated
+files and this test file was byte-identical to `develop`.
+
+**How to triage a failure here** (the same discipline as the forced-PIN flake): run the
+file alone first. Green in isolation + red in the full suite means the flake, not your
+change. `gh run rerun --failed` is the CI equivalent — but do not make that reflexive,
+because it also hides a real regression.
+
+**Resolution path:** run the suite with `--detectOpenHandles` to find the leaking
+sibling, and fix the teardown there rather than adding retries or `--runInBand` to CI,
+which would mask the class instead of removing it.
+
 ## All 10 KeyboardAvoidingView sites are no-ops on Android — permanently (2026-09-03)
 
 Every `KeyboardAvoidingView` in the app passes the identical
