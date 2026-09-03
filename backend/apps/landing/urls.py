@@ -3,6 +3,7 @@ from __future__ import annotations
 from django.urls import path
 
 from .views import (
+    DeleteAccountView,
     HomeView,
     ManageSubscriptionView,
     ParentRightsView,
@@ -20,4 +21,7 @@ urlpatterns = [
     path("support/", SupportView.as_view(), name="support"),
     path("parent-rights/", ParentRightsView.as_view(), name="parent-rights"),
     path("manage-subscription/", ManageSubscriptionView.as_view(), name="manage-subscription"),
+    # Google Play Data safety "Delete account URL" — published on the store
+    # listing, so the path is an external commitment: do not rename it.
+    path("delete-account/", DeleteAccountView.as_view(), name="delete-account"),
 ]
