@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Platform, LayoutAnimation } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
@@ -56,14 +56,38 @@ export function DateWheelPicker({
   // exactly once per mount (QA-2 #5).
   const [hasOpened, setHasOpened] = useState(false);
 
-  const handleChange = (_event: DateTimePickerEvent, date?: Date) => {
+  // ANDROID PICKER LIFECYCLE — the reason for the ref latch and the
+  // conditional mount further down. @react-native-community/datetimepicker
+  // ships two different components under one name:
+  //
+  //   iOS     — renders a real inline native view, which the zero-height
+  //             wrapper below genuinely clips. `showPicker` alone drives
+  //             visibility, and always has.
+  //   Android — `return null`s and launches a MODAL DIALOG from a useEffect
+  //             keyed on [onChange, value, mode] (datetimepicker.android.js).
+  //             There, mounting IS opening: the wrapper clips nothing, and
+  //             every change to the onChange identity re-enters
+  //             DateTimePickerAndroid.open().
+  //
+  // A useCallback keyed on [onChange] would NOT stabilise this — every call
+  // site passes an inline arrow, so the dep churns on each parent render.
+  // Latch the caller's handler in a ref and hand the picker a permanently
+  // stable callback instead. Assigned in an effect rather than during render
+  // so the write stays legal under concurrent rendering; useRef's initial
+  // value already covers the first render.
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
+
+  const handleChange = useCallback((_event: DateTimePickerEvent, date?: Date) => {
     if (Platform.OS === 'android') {
       setShowPicker(false);
     }
     if (date) {
-      onChange(date);
+      onChangeRef.current(date);
     }
-  };
+  }, []);
 
   const formattedValue = mode === 'date' ? formatDate(value) : formatTime(value);
   // When a placeholder is provided AND the user hasn't engaged yet, show
@@ -123,6 +147,23 @@ export function DateWheelPicker({
     );
   }
 
+  // Built once so both platform placements below share one prop list. Element
+  // creation has no side effects — on Android the dialog opens when this is
+  // MOUNTED, not when it is constructed.
+  const picker = (
+    <DateTimePicker
+      value={value}
+      mode={mode}
+      display="spinner"
+      onChange={handleChange}
+      minimumDate={minimumDate}
+      maximumDate={maximumDate}
+      textColor={Colors.textPrimary}
+      themeVariant="light"
+      style={styles.picker}
+    />
+  );
+
   return (
     <View style={styles.container}>
       <Text style={styles.label}>{label}</Text>
@@ -153,19 +194,18 @@ export function DateWheelPicker({
         />
       </Pressable>
 
-      <View style={showPicker ? styles.pickerVisible : styles.pickerHidden}>
-        <DateTimePicker
-          value={value}
-          mode={mode}
-          display="spinner"
-          onChange={handleChange}
-          minimumDate={minimumDate}
-          maximumDate={maximumDate}
-          textColor={Colors.textPrimary}
-          themeVariant="light"
-          style={styles.picker}
-        />
-      </View>
+      {/* One element, two placements — never duplicate the prop list, or the
+          platforms drift. */}
+      {Platform.OS === 'android' ? (
+        // Mounting opens the dialog, so the mount itself is the gate. No
+        // sizing wrapper: on Android it would clip nothing and leave a
+        // phantom 150pt gap in the form behind the modal.
+        showPicker ? (
+          picker
+        ) : null
+      ) : (
+        <View style={showPicker ? styles.pickerVisible : styles.pickerHidden}>{picker}</View>
+      )}
     </View>
   );
 }
