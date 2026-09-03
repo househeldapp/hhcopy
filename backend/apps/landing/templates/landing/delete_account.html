@@ -1,0 +1,202 @@
+{% extends "landing/_docs_shell.html" %}
+
+{% comment %}
+  /delete-account/ — the "Delete account URL" required by Google Play's Data
+  safety declaration. Play displays this permanently on the store listing, so
+  it must name the app, show the steps, and state what is deleted vs retained.
+
+  ★ Every factual claim here is traceable to code. If the deletion pipeline
+  changes, this page changes with it:
+    - steps            → mobile/app/(admin)/index.tsx (danger zone)
+    - what is deleted  → apps/compliance/services.py delete_account_data
+    - what is retained → apps/compliance/models.py (SET_NULL FKs, append-only
+                         ConsentAuditEntry, DataDeletionRequest.actor_email)
+    - retention windows→ apps/compliance/management/commands/purge_old_data.py
+  Keep this page and landing/parent_rights.html consistent — they describe the
+  same rights and must not drift apart.
+
+  Multi-line comments MUST use this tag; the short hash form is single-line
+  only and otherwise renders as visible page text.
+{% endcomment %}
+
+{% block title %}Delete Your HouseHeld Account — HouseHeld{% endblock %}
+
+{% block doc_heading %}
+<nav class="text-xs text-gray-500 mb-5 font-medium">
+  <a href="{% url 'landing:home' %}" class="hover:text-primary">HouseHeld</a>
+  <span class="mx-2 text-gray-300">/</span>
+  <span>Delete Your Account</span>
+</nav>
+<h1 class="text-4xl md:text-5xl font-bold tracking-tight text-bluedeep mb-2">Delete Your HouseHeld Account</h1>
+<p class="text-base text-gray-600 mb-10 max-w-2xl">
+  This page explains how to request deletion of your <strong>HouseHeld</strong> account and all associated data.
+  HouseHeld is published by {{ company_name }}.
+</p>
+{% endblock %}
+
+{% block doc_body %}
+
+<h2>How to delete your account</h2>
+<p>
+  Account deletion is available inside the HouseHeld app. Only a parent or guardian who
+  knows the household master PIN can delete the account.
+</p>
+<ol style="list-style: decimal; padding-left: 1.4rem; margin-bottom: 1rem;">
+  <li style="margin-bottom: 0.35rem;">Open HouseHeld and sign in as a parent.</li>
+  <li style="margin-bottom: 0.35rem;">On the profile screen, tap <strong>Household Settings</strong> (top left).</li>
+  <li style="margin-bottom: 0.35rem;">Scroll to the bottom and tap <strong>Delete Account</strong>.</li>
+  <li style="margin-bottom: 0.35rem;">Enter your <strong>master PIN</strong> to confirm it is you.</li>
+  <li style="margin-bottom: 0.35rem;">Tap <strong>Delete Everything</strong> in the confirmation dialog.</li>
+</ol>
+<p>
+  Deletion runs immediately. There is no waiting period, no grace period, and no way to
+  recover the account afterwards — you are signed out as soon as it completes.
+</p>
+
+<h3>If you cannot access the app</h3>
+<p>
+  Email <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a> from the address on
+  your HouseHeld account, with the subject &ldquo;Delete My Account.&rdquo; We verify that
+  you own the account before deleting anything, then action the request without undue
+  delay and in all cases within the timeframe required by applicable law.
+</p>
+
+<h2>What is deleted</h2>
+<p>Deleting your account permanently removes all of the following:</p>
+<ul>
+  <li>Your parent account and sign-in credentials (email address and password).</li>
+  <li>Your household, its name, and its settings.</li>
+  <li>Every profile in the household — parents and children — including each child&rsquo;s name, date of birth, and avatar.</li>
+  <li>All chores, chore assignments, schedules, and completion history.</li>
+  <li>All chore-completion photos and reward images stored in our file storage.</li>
+  <li>All rewards, reward redemptions, and their history.</li>
+  <li>All points and allowance records, including the full point-transaction ledger.</li>
+  <li>All XP, levels, badges, and the full XP-transaction ledger.</li>
+  <li>All notifications and push-notification device registrations.</li>
+  <li>Any pending data-export requests and their contents.</li>
+</ul>
+<p>
+  These records are hard-deleted from our database. They are not archived, anonymised for
+  analytics, or moved to another system.
+</p>
+
+<h2>What is kept, and for how long</h2>
+<p>
+  We retain a minimal record that a deletion happened. Under the Children&rsquo;s Online
+  Privacy Protection Act (COPPA) we must be able to demonstrate that parental consent was
+  obtained and honoured, and that deletion requests were carried out. Destroying that
+  evidence along with the data would defeat its purpose, so these records deliberately
+  survive deletion:
+</p>
+<table>
+  <thead>
+    <tr>
+      <th>What we keep</th>
+      <th>Why</th>
+      <th>How long</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Consent audit log — the type of each consent event (granted, withdrawn, exported, deleted), its date and time, and the privacy-policy version in force</td>
+      <td>COPPA compliance evidence</td>
+      <td>Retained indefinitely</td>
+    </tr>
+    <tr>
+      <td>Deletion record — the date of the request, its outcome, the account email address that made it, and the household or child-profile name it concerned</td>
+      <td>Proof the deletion was requested and completed</td>
+      <td>Retained indefinitely</td>
+    </tr>
+    <tr>
+      <td>The IP address and browser/device identifier captured at the moment of each consent or deletion event</td>
+      <td>Verifies who gave or withdrew consent</td>
+      <td>Retained indefinitely</td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  Links from these records to the deleted account and profiles are severed, so they can no
+  longer be used to look up a person in our system. But we want to be precise rather than
+  reassuring: <strong>the account email address, the household or child name, and the IP
+  address recorded at the time are kept as plain text</strong> in the deletion record. No
+  other personal data survives.
+</p>
+<p>
+  The consent audit log is append-only by design — entries cannot be edited or removed,
+  including by us.
+</p>
+
+<h2>Deleting only part of your data</h2>
+<p>
+  You do not have to delete your whole account to remove a child&rsquo;s data. Both options
+  below delete that child permanently and leave the rest of the household intact.
+</p>
+
+<h3>Delete one child&rsquo;s profile</h3>
+<p>
+  <strong>In the app:</strong> Household Settings &rarr; Manage Profiles &rarr; tap the
+  child &rarr; <strong>Delete Profile</strong>.
+</p>
+<p>
+  This removes that child&rsquo;s profile, chores and completion history, photos, points
+  and allowance records, XP and badges, reward redemptions, and notifications. The same
+  minimal deletion record described above is kept.
+</p>
+
+<h3>Withdraw consent for one child</h3>
+<p>
+  <strong>In the app:</strong> Household Settings &rarr; Privacy &rarr; tap
+  <strong>Withdraw</strong> next to the child.
+</p>
+<p>
+  Withdrawing COPPA consent <em>is</em> deletion — it runs exactly the same erasure as
+  above. We do not keep a child&rsquo;s data after consent is withdrawn.
+</p>
+<p>
+  You cannot delete the last remaining parent profile in a household; delete the whole
+  account instead.
+</p>
+
+<h2>Automatic deletion while your account is active</h2>
+<p>
+  Separately from anything you request, HouseHeld deletes older records automatically. A
+  cleanup job runs <strong>once a day at 00:00 UTC</strong> and removes:
+</p>
+<table>
+  <thead>
+    <tr>
+      <th>Record</th>
+      <th>Deleted after</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Completed chores (approved or rejected), together with their photos</td>
+      <td>365 days</td>
+    </tr>
+    <tr>
+      <td>Notifications you have read</td>
+      <td>90 days</td>
+    </tr>
+    <tr>
+      <td>Point-transaction and XP-transaction ledger entries</td>
+      <td>3 years</td>
+    </tr>
+    <tr>
+      <td>Contents of a completed data export</td>
+      <td>Cleared once the download link expires</td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  These windows apply to live accounts. When you delete your account, everything above is
+  removed at once regardless of age.
+</p>
+
+<h2>Questions</h2>
+<p>
+  Email <a href="mailto:{{ privacy_email }}">{{ privacy_email }}</a> for anything about
+  deletion or your family&rsquo;s data. For a fuller description of every right available
+  to you, see <a href="{% url 'landing:parent-rights' %}">Parent Data Rights</a>.
+</p>
+{% endblock %}

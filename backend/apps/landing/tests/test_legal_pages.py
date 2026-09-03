@@ -168,6 +168,46 @@ class TestParentRightsPage:
         assert "RESPONSE_WINDOW" not in body
 
     def test_describes_the_real_in_app_rights_flows(self, client):
+        """★ This test used to assert "Export Data", "Withdraw Consent" and
+        "Consent History" appeared on the page. Those were not real in-app
+        flows — it pinned the drift in place rather than catching it.
+
+        What is actually in the app (verified against the source):
+          - Household Settings          → mobile/app/profile-select.tsx (top left)
+          - Manage Profiles             → ADMIN_SECTIONS in app/(admin)/index.tsx
+          - Delete Profile              → app/(app)/profile/edit.tsx
+          - Privacy → Withdraw          → app/(admin)/privacy.tsx
+
+        Export and consent-history have API endpoints and typed service
+        wrappers (mobile/src/services/compliance.ts) but NO screen calls
+        either, so the page routes both to email instead. Restore an "In the
+        app" claim here only when the UI actually ships.
+        """
         body = client.get(reverse("landing:parent-rights")).content.decode()
-        for phrase in ["Export Data", "Withdraw Consent", "Consent History"]:
-            assert phrase in body
+        for phrase in ["Household Settings", "Manage Profiles", "Delete Profile", "Withdraw"]:
+            assert phrase in body, f"missing real in-app flow: {phrase}"
+
+    @pytest.mark.parametrize(
+        "heading",
+        ["Review your child's data", "View the consent audit log"],
+    )
+    def test_email_only_rights_claim_no_in_app_step(self, client, heading):
+        """Neither data-export nor consent-history has a screen in the app, so
+        these two sections must route to email only.
+
+        Asserted per-section rather than by banning the words outright: the
+        email subject lines legitimately read "Data Review — [child name]" and
+        "Consent History — [child name]", so a blunt string ban would fail on
+        correct copy. What must not appear is an "In the app:" step.
+        """
+        body = client.get(reverse("landing:parent-rights")).content.decode()
+        start = body.index(heading)
+        nxt = body.find("<h2>", start)
+        section = body[start : nxt if nxt != -1 else len(body)]
+        assert "In the app" not in section, f"'{heading}' claims an in-app step that does not exist"
+        assert "mailto:" in section, f"'{heading}' must offer the email route"
+
+    def test_does_not_reference_a_screen_that_does_not_exist(self, client):
+        """The section is "Manage Profiles". "Child Profiles" never existed."""
+        body = client.get(reverse("landing:parent-rights")).content.decode()
+        assert "Child Profiles" not in body
