@@ -51,6 +51,7 @@ export const mockSubscription: Subscription = {
   pendingPlanName: null,
   pendingPlanEffectiveAt: null,
   cancelAtPeriodEnd: false,
+  isBillingManaged: true,
 };
 
 export const mockTransactions: Transaction[] = [

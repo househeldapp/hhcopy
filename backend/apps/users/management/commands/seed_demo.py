@@ -40,7 +40,7 @@ from apps.gamification.services import level_for_xp
 from apps.notifications.models import Notification
 from apps.rewards.models import Redemption, Reward
 from apps.scheduling.recurrence import js_weekday, matches_custom_rules
-from apps.subscriptions.models import HouseholdSubscription
+from apps.subscriptions.models import HouseholdSubscription, SubscriptionPlan
 from apps.users.models import Household, Profile, User
 
 DEMO_EMAIL = "bryson@demo.household"
@@ -512,9 +512,24 @@ class Command(BaseCommand):
         # β-2 IsHouseholdEntitled gate. The seed represents a real
         # paying household — current_period_end is a year out so the
         # demo doesn't lapse during long-running test sessions.
+        # ★ billing_interval is set explicitly. Left blank, the row had no
+        # plan FK either, so resolved_billing_interval returned "" and the
+        # CLIENT's resolveBillingCycle fell through to its
+        # `plan?.interval === 'yearly' ? 'yearly' : 'monthly'` default —
+        # reading a demo household with no Stripe subscription as MONTHLY and
+        # rendering a priced "Switch to Annual" button that could only 500.
+        # A reviewer tapped exactly that (APPLE_311_THIRD_REJECTION_RECON §2).
+        #
+        # Setting it to yearly makes the demo self-consistent with the
+        # year-long current_period_end below, and — since no
+        # stripe_subscription_id is set — is_billing_managed stays False, so
+        # the client renders explanatory text rather than any billing control.
+        # Both halves matter: the interval stops the wrong affordance being
+        # chosen, is_billing_managed stops any affordance being actionable.
         HouseholdSubscription.objects.create(
             household=household,
             status=HouseholdSubscription.Status.ACTIVE,
+            billing_interval=SubscriptionPlan.Interval.YEARLY,
             current_period_end=now + timedelta(days=365),
         )
 

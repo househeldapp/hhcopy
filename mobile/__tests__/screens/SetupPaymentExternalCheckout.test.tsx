@@ -34,6 +34,7 @@ import SetupPayment from '../../app/(setup)/payment';
 import { BIRTH_YEAR_GATE_PROMPT } from '../../src/components/ui/BirthYearGate';
 import { useSubscriptionStore } from '../../src/stores/subscriptionStore';
 import { useExternalCheckoutStore } from '../../src/stores/externalCheckoutStore';
+import { passExternalCheckoutInterstitial } from '../helpers/externalCheckout';
 
 const monthlyPlan = {
   id: 'plan-m',
@@ -87,6 +88,9 @@ async function startCheckout() {
   render(<SetupPayment />);
   fireEvent.press(await screen.findByText('Pay $1 and start trial'));
   await passParentalGate();
+  // ★ New step: acknowledge the leaving-the-app interstitial before the
+  // browser opens (Apple 3.1.1 hand-off screen).
+  await passExternalCheckoutInterstitial();
   await waitFor(() => expect(Linking.openURL).toHaveBeenCalled());
 }
 

@@ -31,6 +31,7 @@ import SubscribeScreen from '../../app/(admin)/subscription/subscribe';
 import SubscriptionScreen from '../../app/(admin)/subscription/index';
 import { useSubscriptionStore } from '../../src/stores';
 import type { Subscription, SubscriptionPlan } from '../../src/types';
+import { passExternalCheckoutInterstitial } from '../helpers/externalCheckout';
 
 const monthlyPlan: SubscriptionPlan = {
   id: 'plan-m',
@@ -53,6 +54,7 @@ const mkSubscription = (status: Subscription['status']): Subscription => ({
   trialEndsAt: status === 'trial' ? '2026-07-25T00:00:00Z' : null,
   cancelledAt: null,
   cancelAtPeriodEnd: false,
+  isBillingManaged: true,
   pendingPlanName: null,
   pendingPlanEffectiveAt: null,
 });
@@ -145,6 +147,8 @@ describe('Subscribe screen — checkout errors (criteria 2 + 4)', () => {
     render(<SubscribeScreen />);
     fireEvent.press(screen.getByText('Monthly'));
     fireEvent.press(screen.getByText('Continue'));
+    // ★ Hand-off interstitial before the browser opens (Apple 3.1.1).
+    await passExternalCheckoutInterstitial();
     await waitFor(() => expect(mockCreateCheckout).toHaveBeenCalled());
   };
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,6 +11,11 @@ import { isAlreadySubscribed } from '../../../src/utils/checkoutGuard';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { Button, ConfirmDialog, ProgressRing, ScreenHero, Text } from '../../../src/components/ui';
 import { PlanCard } from '../../../src/components/subscription/PlanCard';
+import {
+  ExternalCheckoutNotice,
+  EXTERNAL_CHECKOUT_HINT,
+} from '../../../src/components/subscription/ExternalCheckoutNotice';
+import { openExternalSubscriptionManagement } from '../../../src/utils/externalCheckout';
 
 export default function SubscriptionScreen() {
   const router = useRouter();
@@ -31,6 +36,21 @@ export default function SubscriptionScreen() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ★ Apple 3.1.1. Plan changes used to execute IN-APP: `Switch to Annual`
+  // called stripe.Subscription.modify(proration_behavior="always_invoice"),
+  // charging the saved card immediately with no browser hand-off — the literal
+  // text of the third rejection. Resume / Switch to Monthly / Keep Annual are
+  // the same class (they reinstate or reschedule a charge).
+  //
+  // ★ These are GATED, not deleted, because this file is ALSO the web build's
+  // subscription screen (one shared component, no .native variant) — and the
+  // web build is exactly where the native link-out now sends people. Deleting
+  // them would land that link-out on a dead screen. So: native links out, web
+  // keeps the controls and executes them through the same tested endpoints.
+  // Cancel stays on BOTH: it only stops a charge, which 3.1.1 does not govern.
+  const isWeb = Platform.OS === 'web';
+  const showInAppBillingControls = isWeb;
 
   const plan = getActivePlan();
   const daysRemaining = getDaysRemaining();
@@ -171,6 +191,42 @@ export default function SubscriptionScreen() {
     }
   };
 
+  /**
+   * ★ The single native affordance that replaces all four in-app billing
+   * actions (Switch to Annual / Switch to Monthly / Resume / Keep Annual).
+   *
+   * Carries ExternalCheckoutNotice — the same approved disclosure the two
+   * checkout link-outs use. The asymmetry that made the old screen indefensible
+   * was that the link-outs disclosed the hand-off and the in-app charge actions
+   * disclosed nothing; the fix is for every billing affordance to be a link-out.
+   */
+  const renderManageExternally = () => {
+    if (showInAppBillingControls) return null;
+    // ★ No Stripe subscription behind this row (the seeded demo household).
+    // Every billing call would raise, so render TEXT — never a control that
+    // can only error. This is the exact defect a reviewer tapped.
+    if (!subscription?.isBillingManaged) {
+      return (
+        <Text variant="caption" color={Colors.textSecondary} style={styles.statusNote}>
+          This subscription isn&apos;t linked to a billing account, so there&apos;s nothing to
+          manage here.
+        </Text>
+      );
+    }
+    return (
+      <View style={styles.statusAction}>
+        <ExternalCheckoutNotice />
+        <Button
+          title="Manage subscription in your browser"
+          onPress={() => void openExternalSubscriptionManagement()}
+          variant="secondary"
+          fullWidth
+          accessibilityHint={EXTERNAL_CHECKOUT_HINT}
+        />
+      </View>
+    );
+  };
+
   // Plan-switch actions shared by the trial and active cards. Exactly one of
   // the three branches can render — the gating flags are mutually exclusive
   // by construction, so the card never shows two switch buttons.
@@ -178,6 +234,8 @@ export default function SubscriptionScreen() {
   // reason "Resume Subscription" is in the pending-cancel state: it restores
   // the status quo. A downgrade offer is deliberately NOT promoted.
   const renderPlanSwitchActions = () => {
+    // Native: nothing here. renderManageExternally() below is the affordance.
+    if (!showInAppBillingControls) return null;
     if (downgradePending) {
       return (
         <>
@@ -275,14 +333,18 @@ export default function SubscriptionScreen() {
                   {formatDate(subscription?.trialEndsAt ?? subscription?.renewsAt ?? null)} and
                   won&apos;t renew — you won&apos;t be charged.
                 </Text>
-                <View style={styles.statusAction}>
-                  <Button
-                    title="Resume Subscription"
-                    onPress={handleResume}
-                    loading={resuming}
-                    fullWidth
-                  />
-                </View>
+                {showInAppBillingControls ? (
+                  <View style={styles.statusAction}>
+                    <Button
+                      title="Resume Subscription"
+                      onPress={handleResume}
+                      loading={resuming}
+                      fullWidth
+                    />
+                  </View>
+                ) : (
+                  renderManageExternally()
+                )}
               </>
             ) : (
               <>
@@ -291,6 +353,7 @@ export default function SubscriptionScreen() {
                   trial.
                 </Text>
                 {renderPlanSwitchActions()}
+                {renderManageExternally()}
                 <View style={styles.statusAction}>
                   <Button
                     title="Cancel Subscription"
@@ -322,14 +385,18 @@ export default function SubscriptionScreen() {
                   Cancels {formatDate(subscription?.renewsAt ?? null)} — you&apos;ll keep access
                   until then
                 </Text>
-                <View style={styles.statusAction}>
-                  <Button
-                    title="Resume Subscription"
-                    onPress={handleResume}
-                    loading={resuming}
-                    fullWidth
-                  />
-                </View>
+                {showInAppBillingControls ? (
+                  <View style={styles.statusAction}>
+                    <Button
+                      title="Resume Subscription"
+                      onPress={handleResume}
+                      loading={resuming}
+                      fullWidth
+                    />
+                  </View>
+                ) : (
+                  renderManageExternally()
+                )}
               </>
             ) : (
               <>
@@ -341,6 +408,7 @@ export default function SubscriptionScreen() {
                   Renews {formatDate(subscription?.renewsAt ?? null)}
                 </Text>
                 {renderPlanSwitchActions()}
+                {renderManageExternally()}
                 <View style={styles.statusAction}>
                   <Button
                     title="Cancel Subscription"

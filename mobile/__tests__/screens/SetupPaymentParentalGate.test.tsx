@@ -52,6 +52,7 @@ import {
 } from '../../src/components/ui/BirthYearGate';
 import { useSubscriptionStore } from '../../src/stores/subscriptionStore';
 import { useExternalCheckoutStore } from '../../src/stores/externalCheckoutStore';
+import { passExternalCheckoutInterstitial } from '../helpers/externalCheckout';
 
 const monthlyPlan = {
   id: 'plan-m',
@@ -112,6 +113,8 @@ describe('GAP-4 — the $1 CTA no longer links out unguarded', () => {
     render(<SetupPayment />);
     fireEvent.press(await screen.findByText('Pay $1 and start trial'));
     answer(ADULT_YEAR);
+    // ★ The gate now hands off to the interstitial, not straight to Safari.
+    await passExternalCheckoutInterstitial();
 
     await waitFor(() => expect(mockCreateCheckout).toHaveBeenCalled());
     await waitFor(() =>

@@ -36,6 +36,7 @@ jest.mock('../../src/services/subscriptions', () => ({
 import SubscribeScreen from '../../app/(admin)/subscription/subscribe';
 import { useSubscriptionStore } from '../../src/stores/subscriptionStore';
 import { useExternalCheckoutStore } from '../../src/stores/externalCheckoutStore';
+import { passExternalCheckoutInterstitial } from '../helpers/externalCheckout';
 
 const monthlyPlan = {
   id: 'plan-m',
@@ -78,6 +79,8 @@ describe('resubscribe external checkout', () => {
     render(<SubscribeScreen />);
     fireEvent.press(await screen.findByText('Monthly'));
     fireEvent.press(screen.getByText('Continue'));
+    // ★ Hand-off interstitial before the browser opens (Apple 3.1.1).
+    await passExternalCheckoutInterstitial();
 
     await waitFor(() =>
       expect(Linking.openURL).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_456')
@@ -123,6 +126,8 @@ describe('resubscribe external checkout', () => {
     render(<SubscribeScreen />);
     fireEvent.press(await screen.findByText('Monthly'));
     fireEvent.press(screen.getByText('Continue'));
+    // ★ Hand-off interstitial before the browser opens (Apple 3.1.1).
+    await passExternalCheckoutInterstitial();
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalled());
 
     await act(async () => {

@@ -34,6 +34,10 @@ interface ApiSubscription {
     | 'incomplete_expired'
     | 'unpaid';
   is_entitled: boolean;
+  // ★ True only when a real Stripe subscription backs the row. False for the
+  // seeded demo household, whose billing actions can only fail — the client
+  // must render text, never an actionable control. Never the Stripe id itself.
+  is_billing_managed: boolean;
   started_at: string | null;
   trial_ends_at: string | null;
   current_period_start: string | null;
@@ -74,6 +78,7 @@ export interface ApiSubscriptionDetail {
   pendingPlanEffectiveAt: string | null;
   status: ApiSubscription['status'];
   isEntitled: boolean;
+  isBillingManaged: boolean;
   startedAt: string | null;
   trialEndsAt: string | null;
   currentPeriodStart: string | null;
@@ -122,6 +127,9 @@ function mapSubscription(s: ApiSubscription): ApiSubscriptionDetail {
     pendingPlanEffectiveAt: s.pending_plan_effective_at ?? null,
     status: s.status,
     isEntitled: s.is_entitled,
+    // Fail CLOSED: an older backend or partial payload yields false, which
+    // renders explanatory text instead of a control that could only error.
+    isBillingManaged: s.is_billing_managed ?? false,
     startedAt: s.started_at,
     trialEndsAt: s.trial_ends_at,
     currentPeriodStart: s.current_period_start,
