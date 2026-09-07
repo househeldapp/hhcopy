@@ -3,6 +3,61 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## ★ Chore double-credit now has ONE database backstop, not two — the documented model is wrong (2026-09-08)
+
+Not a defect and nothing to build. A **recorded invariant change**, because the
+model written down in several places no longer matches the code, and the next
+person to touch the reward economy will otherwise rely on the old one.
+
+**What the docs say.** Two partial-unique constraints protect a chore
+instance from being credited twice:
+
+| Constraint | Where | Guards |
+|---|---|---|
+| `unique_chore_reward_credit_per_instance` | `apps/allowance/models.py:153-158` — `PointTransaction`, partial unique on `reference_id` where `type="chore_reward"` | spendable **POINTS** |
+| `unique_chore_xp_credit_per_instance` | `apps/gamification/models.py:136-140` — `XPTransaction`, partial unique on `reference_id` where `source="chore"` | **XP** |
+
+Stated as a pair in `apps/gamification/models.py:114-125` ("mirrors
+PointTransaction's…"), in `_credit_completion`'s docstring
+(`apps/chores/views.py:147-157`, "the PR-INTEGRITY unique **constraints**"),
+and twice in `docs/sweeps/DATA_INTEGRITY_SWEEP.md` (lines 151, 255 — historical
+recon, correct when written, left as-is).
+
+**What is actually true since the XP engine (#659).** Per-completion XP is
+**always 0** — XP is awarded proportionally at period close by
+`gamification.period_award.settle_period`. And `award_for_chore_completion`
+skips the ledger row entirely for a zero award
+(`apps/gamification/services.py:55-71`, the `if xp_amount:` guard at line 64), for good independent
+reasons (0-amount rows would pollute the leaderboard's windowed aggregate).
+
+★ **No XPTransaction row is written on any chore-credit path, so the XP
+constraint can never fire for chore credit.** It is not gone and not wrong —
+it still guards the `source="chore"` shape if anything ever writes one again —
+it simply no longer participates. `unique_chore_reward_credit_per_instance` is
+now the **sole** database backstop for chore double-credit.
+
+**Why it matters.** It is *sufficient*: points are the only value moving on
+that path, and the layering above it is intact — status guard
+(`views.py:1076-1088`), `select_for_update` row lock (`views.py:1075`), and the
+`F()` balance bump sharing a savepoint with the `PointTransaction` insert so a
+constraint hit rolls the balance back with it. But there is **no second layer
+behind it any more**. Concretely:
+
+- Removing, renaming, or narrowing `unique_chore_reward_credit_per_instance`
+  drops chore credit to **code guards only**. Previously the XP constraint
+  would have caught the same double-insert; today nothing does.
+- The same applies to the `reference_id`/`type` values feeding it — a path that
+  credits chore points under a *different* `PointTransaction.type`, or with
+  `reference_id` unset, silently sits outside the constraint's `condition`.
+- Anything relying on "two constraints" for defence-in-depth (e.g. the
+  `redo`-reopen residue in DATA_INTEGRITY_SWEEP Issue #7, whose blast-radius
+  note cites both) has one.
+
+**No action required.** Re-read this before touching `PointTransaction`
+constraints, `_credit_completion`, or `award_for_chore_completion`'s zero-award
+guard. If XP ever becomes per-completion again, the pair is restored
+automatically — no migration needed.
+
 ## ★ The web app is now a money surface, but its auth storage is documented dev-only (2026-09-07)
 
 The Apple 3.1.1 fix removed the in-app plan-change controls and points parents at

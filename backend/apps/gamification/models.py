@@ -123,6 +123,16 @@ class XPTransaction(models.Model):
         constraints = [
             # PR-INTEGRITY backstop — mirrors PointTransaction's
             # unique_chore_reward_credit_per_instance; see that comment.
+            #
+            # ★ INERT for chore credit since the XP engine (#659), and the
+            # "mirrors" above no longer means "both fire". Per-completion XP is
+            # always 0 and `award_for_chore_completion` skips the ledger row for
+            # a zero award (see the `if xp_amount:` guard below), so no
+            # chore-credit path writes a row this can conflict on. The
+            # PointTransaction constraint is the SOLE database backstop against
+            # chore double-credit — do not treat this as a second layer behind
+            # it. Kept because it still guards the source="chore" shape if
+            # anything writes one again. Full note: DEFERRED.md (2026-09-08).
             models.UniqueConstraint(
                 fields=["reference_id"],
                 condition=models.Q(source="chore", reference_id__isnull=False),

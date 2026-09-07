@@ -312,11 +312,16 @@ export default function ApprovalsScreen() {
     });
   }, []);
 
+  // Returns whether the approve/accept actually LANDED. The caller needs
+  // this: the errors here are swallowed (apiErrorAlert reports and moves on),
+  // and a void return let the popup play its success ceremony over a failed
+  // approve — see handleChoreApproveFromPopup. Both silent early-returns are
+  // failures too, not no-ops.
   const handleApproveChore = useCallback(
-    async (instanceId: string) => {
+    async (instanceId: string): Promise<boolean> => {
       const instance = choreInstances.find(ci => ci.id === instanceId);
-      if (!instance) return;
-      if (inFlight.has(instanceId)) return;
+      if (!instance) return false;
+      if (inFlight.has(instanceId)) return false;
       markInFlight(instanceId);
       try {
         if (instance.status === 'pending_request') {
@@ -326,8 +331,10 @@ export default function ApprovalsScreen() {
           await approveChore(instanceId);
           showToast('Chore approved');
         }
+        return true;
       } catch (err) {
         apiErrorAlert(err, 'Could not approve');
+        return false;
       } finally {
         clearInFlight(instanceId);
       }
@@ -421,7 +428,26 @@ export default function ApprovalsScreen() {
   const handleChoreApproveFromPopup = async () => {
     if (!selectedChore) return;
     const approvedId = selectedChore.id;
-    await handleApproveChore(approvedId);
+    const landed = await handleApproveChore(approvedId);
+    // A failed approve must NOT get the success ceremony. The store is only
+    // updated from the mutation RESPONSE (choreStore.approveChore), so when
+    // the request errors the row keeps its awaiting status — and the old
+    // unconditional checkmark below then reported success for an action that
+    // hadn't happened. Worse, the error toast is unreachable while this popup
+    // is up: apiErrorAlert fires the ROOT GlobalToast and iOS draws it behind
+    // the native modal window (same reason SetupRewardEditor carries a local
+    // toast). So the parent saw a green tick and a row that never left.
+    //
+    // Close and re-sync instead, mirroring handleApproveAll's
+    // `if (result.failed > 0) await loadChoresFromApi()`: if the server did
+    // commit and we merely lost the response, the refetch retires the row, so
+    // the next tap can't hit the server's status guard on a stale entry. If it
+    // genuinely failed, the row stays and is honestly still awaiting approval.
+    if (!landed) {
+      closeChorePopup();
+      await loadChoresFromApi();
+      return;
+    }
     // Approve-ceremony: play the checkmark over the popup for
     // APPROVE_CHECKMARK_MS, then dismiss. Keeps the popup mounted while
     // the animation plays so it has a surface to render on.
@@ -868,7 +894,17 @@ export default function ApprovalsScreen() {
                     )}
                   </ScrollView>
                   {showApproveCheckmark && (
-                    <View style={styles.approveCheckmarkOverlay} pointerEvents="none">
+                    <View
+                      style={styles.approveCheckmarkOverlay}
+                      pointerEvents="none"
+                      // Decorative, so it stays out of the a11y tree — but the
+                      // "no ceremony on a failed approve" test needs something
+                      // to assert the ABSENCE of, and an absent testID would
+                      // make that assertion vacuous either way.
+                      testID="approve-checkmark"
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                    >
                       <CheckmarkAnimation />
                     </View>
                   )}

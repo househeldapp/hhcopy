@@ -145,9 +145,15 @@ def _credit_completion(instance, now) -> None:
     award points/XP/streak. Shared by complete() and bulk_complete().
 
     The caller wraps this in a savepoint and translates IntegrityError to a
-    400 — the PR-INTEGRITY unique constraints (one chore credit per
-    instance, ever) are the declarative backstop behind the status guard +
+    400 — the PR-INTEGRITY unique constraint (one chore credit per
+    instance, ever) is the declarative backstop behind the status guard +
     row lock.
+
+    ★ Singular, not plural, since the XP engine: `PointTransaction`'s
+    `unique_chore_reward_credit_per_instance` is the ONLY constraint that can
+    fire here. `XPTransaction.unique_chore_xp_credit_per_instance` no longer
+    participates — per-completion XP is 0 and the zero-award guard writes no
+    row. See DEFERRED.md (2026-09-08) before weakening either.
     """
     # xp_awarded carries the POINTS figure — it's the user-facing "pts" number
     # (approve notification + catch-up toast) — NOT XP. #654 relabelled the two
@@ -930,8 +936,14 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
                 ChoreInstance.Status.AWAITING_APPROVAL,
                 ChoreInstance.Status.REJECTED,
             ):
+                # Same sentence as approve()'s guard, kept in step with it —
+                # the batch reports per-instance details the client may yet
+                # surface (today it only counts the split).
                 failed.append(
-                    {"id": str(instance.id), "detail": "Only awaiting_approval/rejected instances can be approved."}
+                    {
+                        "id": str(instance.id),
+                        "detail": "This chore is no longer awaiting approval — it may already have been approved.",
+                    }
                 )
                 continue
             try:
@@ -1065,7 +1077,15 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             ChoreInstance.Status.AWAITING_APPROVAL,
             ChoreInstance.Status.REJECTED,
         ):
-            raise ValidationError("Only awaiting_approval/rejected instances can be approved.")
+            # ERROR_MESSAGE_SWEEP follow-up: #672 rewrote the neighbouring
+            # bulk-complete stale-row error into user copy and missed this one,
+            # which a parent DOES see (approvals popup → "Could not approve:
+            # <detail>"). Deliberately no "pull down to refresh" tail like the
+            # sibling's — neither approvals list has a RefreshControl, so that
+            # would name a gesture the screen does not support. It also cannot
+            # promise the client will re-sync: that fix ships in the mobile
+            # binary, not this deploy.
+            raise ValidationError("This chore is no longer awaiting approval — it may already have been approved.")
         approver_id = request.data.get("approver_profile_id")
         approver = None
         if approver_id:
@@ -1252,9 +1272,15 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         # a second credit cycle). Approved-is-final: only awaiting instances
         # are rejectable, mirroring approve()'s validation.
         if instance.status != ChoreInstance.Status.AWAITING_APPROVAL:
+            # Same staleness sentence as approve()'s guard above, with the noun
+            # following the action — "no longer awaiting approval" reads wrong
+            # under a Reject button. Approve and Reject sit side by side in the
+            # one popup and refuse on the SAME condition, so they must not
+            # describe it in two different registers. The finality guidance is
+            # kept: it is the only place that tells a parent what to do instead.
             raise ValidationError(
-                "Only awaiting_approval instances can be rejected. "
-                "Approved chores are final — use a manual points adjustment to correct."
+                "This chore is no longer awaiting review — it may already have been approved. "
+                "Approved chores are final; use a manual points adjustment to correct one."
             )
         serializer = RejectInstanceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
