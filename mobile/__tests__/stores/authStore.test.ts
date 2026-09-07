@@ -24,8 +24,15 @@ jest.mock('../../src/services/subscriptions', () => ({
   getMySubscription: jest.fn(() => Promise.resolve({ isEntitled: true })),
 }));
 
+// ★ Assert on the telemetry choke-point, not on an SDK. @sentry/react-native
+// is no longer a dependency (removed from the binary for the 3.1.1/1.3
+// resubmission — see src/services/telemetry.ts), so the old
+// jest.mock('@sentry/react-native') would throw. telemetry.ts has always been
+// the only permitted import site, so this is the correct assertion level: it
+// pins the breadcrumb CONTRACT the store emits, independent of any provider.
+// The mock itself lives in jest.setup.ts — one source, app-wide.
 import * as SecureStore from 'expo-secure-store';
-import * as Sentry from '@sentry/react-native';
+import * as Telemetry from '../../src/services/telemetry';
 
 import { useAuthStore } from '../../src/stores/authStore';
 import { useProfileStore } from '../../src/stores/profileStore';
@@ -366,12 +373,12 @@ describe('authStore — checkStoredAuth coalescing', () => {
 
     await useAuthStore.getState().checkStoredAuth({ coalesce: true });
 
-    const messages = (Sentry.addBreadcrumb as jest.Mock).mock.calls.map(
+    const messages = (Telemetry.addBreadcrumb as jest.Mock).mock.calls.map(
       c => (c[0] as { message?: string }).message
     );
     expect(messages).toContain('session hydration started');
     expect(messages).toContain('session hydration finished');
-    const finished = (Sentry.addBreadcrumb as jest.Mock).mock.calls.find(
+    const finished = (Telemetry.addBreadcrumb as jest.Mock).mock.calls.find(
       c => (c[0] as { message?: string }).message === 'session hydration finished'
     );
     expect((finished?.[0] as { data?: { outcome?: string } }).data?.outcome).toBe('authenticated');
@@ -432,12 +439,12 @@ describe('authStore — checkStoredAuth offline hold', () => {
 
     await useAuthStore.getState().checkStoredAuth();
 
-    expect(Sentry.captureException).not.toHaveBeenCalled();
-    const messages = (Sentry.addBreadcrumb as jest.Mock).mock.calls.map(
+    expect(Telemetry.captureException).not.toHaveBeenCalled();
+    const messages = (Telemetry.addBreadcrumb as jest.Mock).mock.calls.map(
       c => (c[0] as { message?: string }).message
     );
     expect(messages).toContain('session hydration offline — stored session held, not discarded');
-    const finished = (Sentry.addBreadcrumb as jest.Mock).mock.calls.find(
+    const finished = (Telemetry.addBreadcrumb as jest.Mock).mock.calls.find(
       c => (c[0] as { message?: string }).message === 'session hydration finished'
     );
     expect((finished?.[0] as { data?: { outcome?: string } }).data?.outcome).toBe('offline');

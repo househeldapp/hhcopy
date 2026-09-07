@@ -9,17 +9,15 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-// Stripe — avoid the native bridge. Provider passes children through;
-// hooks return jest.fn()s so payment flows can be asserted without a device.
-jest.mock('@stripe/stripe-react-native', () => ({
-  StripeProvider: (props: any) => props.children,
-  useStripe: () => ({
-    initPaymentSheet: jest.fn(() => Promise.resolve({ error: undefined })),
-    presentPaymentSheet: jest.fn(() => Promise.resolve({ error: undefined })),
-  }),
-  useConfirmPayment: () => ({ confirmPayment: jest.fn(), loading: false }),
-  CardField: () => null,
-}));
+// ★ No @stripe/stripe-react-native mock: the package is no longer a
+// dependency. It was removed from the binary for the Apple 3.1.1 / 1.3
+// resubmission — nothing in the app used it (the $1 charge is a browser
+// link-out to hosted Stripe Checkout; the PaymentSheet went with the $0.50 VPC
+// flow), but its pods stayed linked and StripeFinancialConnections'
+// PrivacyInfo.xcprivacy declares NSPrivacyCollectedDataTypePaymentInfo, which
+// Apple aggregates into the app's privacy report. Mocking an uninstalled
+// module throws, so the stub is deleted rather than left behind. The wall test
+// in __tests__/services/telemetry.test.ts fails CI if either SDK returns.
 
 // expo-secure-store — in-memory no-ops; tests that need persistence can
 // override per-test with jest.spyOn.
@@ -40,19 +38,22 @@ jest.mock('expo-notifications', () => ({
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
 
-// @sentry/react-native — native module; stub the JS API so breadcrumb /
-// capture calls (now made from stores + the setup editor) are safe in jest
-// and assertable. Stable jest.fn()s so tests can inspect calls.
-jest.mock('@sentry/react-native', () => ({
+// ★ Telemetry choke-point mock — replaces the old @sentry/react-native stub.
+// The SDK is no longer a dependency (see src/services/telemetry.ts for why it
+// was removed from the binary), and mocking an uninstalled module throws in
+// jest. This mocks the module the app actually imports, which is the correct
+// level: telemetry.ts has always been the only permitted import site, so tests
+// assert the breadcrumb/capture CONTRACT rather than a vendor's API.
+// __tests__/services/telemetry.test.ts uses jest.requireActual to test the
+// real shim, so it is unaffected by this.
+jest.mock('./src/services/telemetry', () => ({
   __esModule: true,
-  init: jest.fn(),
-  wrap: jest.fn((c: unknown) => c),
-  reactNavigationIntegration: jest.fn(() => ({ name: 'ReactNavigation' })),
   addBreadcrumb: jest.fn(),
   captureException: jest.fn(),
   captureMessage: jest.fn(),
-  setUser: jest.fn(),
-  setTag: jest.fn(),
+  initTelemetry: jest.fn(),
+  telemetryEnabled: jest.fn(() => false),
+  wrapRoot: jest.fn((c: unknown) => c),
 }));
 
 // axios — its fetch adapter crashes on jest's expo-streams polyfill

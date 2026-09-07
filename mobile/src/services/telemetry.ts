@@ -1,79 +1,82 @@
 /**
- * Telemetry choke-point — the ONLY module allowed to import
- * '@sentry/react-native' (enforced by the no-restricted-imports lint rule).
- * All telemetry flows through here so the Kids-Category decision is a
- * one-var flip (EXPO_PUBLIC_TELEMETRY_ENABLED) instead of a 16-file sweep,
- * and a future SDK swap or first-party trackEvent lands in one place.
- * See docs/sweeps/ANALYTICS_SENTRY_FLIP_RECON.md.
+ * Telemetry choke-point — now a NO-OP SHIM.
  *
- * Gate semantics (FAIL-CLOSED — compliance-critical): initialization
- * happens ONLY when EXPO_PUBLIC_TELEMETRY_ENABLED === 'true' AND a real
- * (non-placeholder) DSN is present. A missing flag, or any value other
- * than the exact string 'true', keeps telemetry OFF even if a DSN is
- * bundled. This inverts the previous DSN-presence-decides behavior, which
- * failed open whenever a DSN reached a bundle.
+ * ★ There is no mobile telemetry SDK in the binary. `@sentry/react-native`
+ * was removed for the Apple 3.1.1 / 1.3 resubmission, and it must not come
+ * back without a deliberate decision (the `no-restricted-imports` rule in
+ * .eslintrc.js still guards the import path).
+ *
+ * ★ WHY, so nobody "restores" it as a cleanup: a linked SDK's
+ * PrivacyInfo.xcprivacy is aggregated by Apple into the app's privacy report.
+ * Sentry's declares CrashData + PerformanceData + OtherDiagnosticData. Our own
+ * ios/HouseHeld/PrivacyInfo.xcprivacy declares an EMPTY
+ * NSPrivacyCollectedDataTypes array, and our App Review notes state that no
+ * analytics SDK is present. For a Kids-Category app those three statements
+ * have to agree, and the only version that agrees is the one where the SDK is
+ * absent. "Disabled at runtime" is a claim about code; Apple's check is on the
+ * binary. The two can never meet — which is why the 1.3 questions kept
+ * recurring across three submissions.
+ *
+ * Accepted cost, recorded deliberately: we have NO mobile crash visibility.
+ * Backend Sentry (backend/config/sentry_scrub.py and its DSN) is unaffected —
+ * server-side error tracking continues, and that is what
+ * src/constants/coppaNotice.ts already discloses ("Sentry — server-side error
+ * tracking (operational)"), so the COPPA notice stays accurate without edit.
+ *
+ * The API surface below is preserved exactly so the ~16 call sites need no
+ * change and a future first-party (or re-approved) provider drops in here.
+ * `EXPO_PUBLIC_TELEMETRY_ENABLED` is retained and still read: it is the seam a
+ * replacement would gate on, and telemetryEnabled() reporting false is what
+ * the tests assert.
  */
-import * as Sentry from '@sentry/react-native';
-import Constants from 'expo-constants';
 import type { ComponentType } from 'react';
 
-import { scrubSentryEvent } from '../utils/sentryScrub';
-
-let initialized = false;
-
-// EXPO_PUBLIC_* must be read as full static property accesses — Expo
-// inlines them at bundle time; destructuring or dynamic keys would break
-// the inlining and silently read undefined in release bundles.
-function resolveDsn(): string | undefined {
-  const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN;
-  // Placeholder values (the "https://...@sentry.io/..." stub in .env)
-  // would throw on init.
-  if (!dsn || dsn.includes('...')) return undefined;
-  return dsn;
-}
-
+/**
+ * Always false while no SDK is linked.
+ *
+ * ★ Kept as a real function rather than `() => false` so the fail-closed
+ * contract survives a future re-wiring: any replacement must require the flag
+ * to be exactly 'true' AND carry a real (non-placeholder) DSN. Reading the env
+ * var here also keeps the "no dead env var" audit honest.
+ */
 export function telemetryEnabled(): boolean {
-  return process.env.EXPO_PUBLIC_TELEMETRY_ENABLED === 'true' && resolveDsn() !== undefined;
+  const flagged = process.env.EXPO_PUBLIC_TELEMETRY_ENABLED === 'true';
+  const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN;
+  const hasRealDsn = Boolean(dsn) && !(dsn ?? '').includes('...');
+  // No SDK is linked, so even a fully-configured environment stays off. The
+  // `&& false` is deliberate and load-bearing: it makes the absence of a
+  // provider the reason, not a missing variable someone might "helpfully" set.
+  return flagged && hasRealDsn && false;
 }
 
+/** No-op. Retained as the init seam; there is no SDK to initialise. */
 export function initTelemetry(): void {
-  if (initialized || !telemetryEnabled()) return;
-  Sentry.init({
-    dsn: resolveDsn(),
-    // EXPO_PUBLIC_ENV is set per environment (development / preview /
-    // production). Absence falls back to 'development' so local dev
-    // doesn't fill the production Sentry project.
-    environment: process.env.EXPO_PUBLIC_ENV ?? 'development',
-    release: Constants.expoConfig?.version,
-    // PR-PERF-1: 100% tracing in production burns quota + per-transaction
-    // instrumentation overhead on every session. Sample prod at 10%; keep
-    // full tracing in dev/preview where volume is low and traces are useful.
-    tracesSampleRate: process.env.EXPO_PUBLIC_ENV === 'production' ? 0.1 : 1.0,
-    sendDefaultPii: false,
-    // PII redaction — keep in sync with backend/config/sentry_scrub.py.
-    beforeSend: scrubSentryEvent,
-    integrations: [Sentry.reactNavigationIntegration({ enableTimeToInitialDisplay: true })],
-  });
-  initialized = true;
+  // Intentionally empty.
 }
 
-/** Sentry.wrap around the root component when telemetry initialized; identity otherwise. */
+/** Identity. There is no SDK wrapper to apply. */
 export function wrapRoot<P extends Record<string, unknown>>(
   Root: ComponentType<P>
 ): ComponentType<P> {
-  return initialized ? Sentry.wrap(Root) : Root;
+  return Root;
 }
 
-// Pass-throughs. The SDK's own functions are already safe no-ops before
-// init, so call sites keep exactly today's behavior; routing them through
-// this module is what keeps the SDK import surface to one file.
-export const captureException: typeof Sentry.captureException = Sentry.captureException;
-export const captureMessage: typeof Sentry.captureMessage = Sentry.captureMessage;
-export const addBreadcrumb: typeof Sentry.addBreadcrumb = Sentry.addBreadcrumb;
+// Pass-through no-ops. Signatures are intentionally permissive so the existing
+// call sites (which pass Error objects, strings, and breadcrumb objects) keep
+// type-checking unchanged.
+export function captureException(_exception: unknown, _hint?: unknown): void {
+  // Intentionally empty — no telemetry provider.
+}
 
-// trackEvent seam (deliberately unbuilt): product analytics is blocked on
-// the Kids-Category determination — GA-class SDKs are likely prohibited
-// under App Store Guideline 1.3 if HouseHeld lists as Kids. When that
-// answer lands, add here (gated on the same EXPO_PUBLIC_TELEMETRY_ENABLED
-// flag, backed by a first-party endpoint or a swappable adapter):
-//   export function trackEvent(name: string, props?: Record<string, string | number | boolean>): void
+export function captureMessage(_message: string, _level?: unknown): void {
+  // Intentionally empty — no telemetry provider.
+}
+
+export function addBreadcrumb(_breadcrumb: unknown): void {
+  // Intentionally empty — no telemetry provider.
+}
+
+// trackEvent seam (deliberately unbuilt): product analytics remains blocked by
+// App Store Guideline 1.3 for a Kids-Category listing. Any future provider
+// must be first-party or explicitly review-approved, and must be added HERE so
+// the SDK surface stays at one module.

@@ -12,7 +12,10 @@
  * real network adapter never runs (and crashes under jest anyway).
  */
 import * as SecureStore from 'expo-secure-store';
-import * as Sentry from '@sentry/react-native';
+// ★ Assert on the telemetry choke-point: @sentry/react-native is no longer a
+// dependency (see src/services/telemetry.ts). The breadcrumb contract this
+// test pins is unchanged; only the module it is read from moved.
+import * as Telemetry from '../../src/services/telemetry';
 
 // Capture every handler api.ts registers at import. The captured state lives
 // INSIDE the factory (jest.mock is hoisted above the import-requires, so any
@@ -218,7 +221,7 @@ describe('401 interceptor — single-flight refresh + retry', () => {
 
     await expect(reject401()(error)).rejects.toBe(error);
 
-    const authCrumbs = (Sentry.addBreadcrumb as jest.Mock).mock.calls.filter(
+    const authCrumbs = (Telemetry.addBreadcrumb as jest.Mock).mock.calls.filter(
       call => (call[0] as { category?: string })?.category === 'auth'
     );
     expect(authCrumbs.length).toBeGreaterThan(0);

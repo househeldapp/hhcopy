@@ -1,11 +1,18 @@
 /**
- * Fail-closed gate tests for src/services/telemetry.ts
- * (recon: docs/sweeps/ANALYTICS_SENTRY_FLIP_RECON.md).
+ * src/services/telemetry.ts — the NO-SDK contract.
  *
- * The compliance-critical inversion: a bundled DSN alone must NOT
- * initialize Sentry — only the explicit EXPO_PUBLIC_TELEMETRY_ENABLED
- * === 'true' opt-in does. Previously DSN presence alone decided (failed
- * open); these tests pin the fail-closed behavior.
+ * ★ This file used to pin a fail-closed gate around @sentry/react-native
+ * (docs/sweeps/ANALYTICS_SENTRY_FLIP_RECON.md). That gate is gone because the
+ * SDK is gone: it was removed from the binary for the Apple 3.1.1 / 1.3
+ * resubmission, since a linked SDK's PrivacyInfo.xcprivacy is aggregated into
+ * the app's privacy report and Sentry's declares CrashData + PerformanceData +
+ * OtherDiagnosticData — contradicting both our own empty manifest and our
+ * App Review answer that no analytics SDK is present.
+ *
+ * What these tests now pin is stronger than the old gate: telemetry is off
+ * even when the environment is fully and correctly configured to turn it on,
+ * because there is no provider to turn on. A future re-wiring has to delete
+ * these assertions deliberately rather than pass them by accident.
  */
 import type { ComponentType } from 'react';
 
@@ -18,14 +25,6 @@ const GATE_ENV_KEYS = [
   'SENTRY_DSN',
   'EXPO_PUBLIC_ENV',
 ] as const;
-
-type SentryMock = {
-  init: jest.Mock;
-  wrap: jest.Mock;
-  captureException: jest.Mock;
-  captureMessage: jest.Mock;
-  addBreadcrumb: jest.Mock;
-};
 
 type TelemetryModule = typeof import('../../src/services/telemetry');
 
@@ -48,143 +47,130 @@ afterEach(() => {
   }
 });
 
-// Fresh module per case — `initialized` is module state, and the env is
-// read at call time under jest (Expo inlines EXPO_PUBLIC_* only in real
-// bundles). jest.require* (not dynamic import — jest's VM has no ESM
-// support) from the same fresh registry keeps the Sentry mock instances
-// identical to the ones telemetry.ts binds.
-function loadTelemetry(env: Record<string, string>): {
-  telemetry: TelemetryModule;
-  sentry: SentryMock;
-} {
+// Fresh module per case — the env is read at call time under jest (Expo
+// inlines EXPO_PUBLIC_* only in real bundles).
+function loadTelemetry(env: Record<string, string>): TelemetryModule {
   jest.resetModules();
   Object.assign(process.env, env);
-  const sentry = jest.requireMock('@sentry/react-native') as SentryMock;
-  const telemetry = jest.requireActual('../../src/services/telemetry') as TelemetryModule;
-  return { telemetry, sentry };
+  return jest.requireActual('../../src/services/telemetry') as TelemetryModule;
 }
 
-describe('telemetry gate — fail-closed', () => {
-  it('does NOT init when the gate is unset, even with a real DSN bundled', async () => {
-    const { telemetry, sentry } = loadTelemetry({ EXPO_PUBLIC_SENTRY_DSN: REAL_DSN });
-
-    expect(telemetry.telemetryEnabled()).toBe(false);
-    telemetry.initTelemetry();
-    expect(sentry.init).not.toHaveBeenCalled();
-  });
-
-  it.each(['false', 'TRUE', 'True', '1', 'yes', ''])(
-    'does NOT init when the gate is %j (only the exact string "true" opts in)',
-    async gateValue => {
-      const { telemetry, sentry } = loadTelemetry({
-        EXPO_PUBLIC_TELEMETRY_ENABLED: gateValue,
-        EXPO_PUBLIC_SENTRY_DSN: REAL_DSN,
-      });
-
-      telemetry.initTelemetry();
-      expect(sentry.init).not.toHaveBeenCalled();
-    }
-  );
-
-  it('does NOT init when the gate is "true" but no DSN is present', async () => {
-    const { telemetry, sentry } = loadTelemetry({ EXPO_PUBLIC_TELEMETRY_ENABLED: 'true' });
-
-    expect(telemetry.telemetryEnabled()).toBe(false);
-    telemetry.initTelemetry();
-    expect(sentry.init).not.toHaveBeenCalled();
-  });
-
-  it('does NOT init on the placeholder DSN stub from .env', async () => {
-    const { telemetry, sentry } = loadTelemetry({
-      EXPO_PUBLIC_TELEMETRY_ENABLED: 'true',
-      EXPO_PUBLIC_SENTRY_DSN: PLACEHOLDER_DSN,
-    });
-
-    telemetry.initTelemetry();
-    expect(sentry.init).not.toHaveBeenCalled();
-  });
-
-  it('leaves the root component untouched when the gate is off', async () => {
-    const { telemetry, sentry } = loadTelemetry({ EXPO_PUBLIC_SENTRY_DSN: REAL_DSN });
-
-    const Root = (() => null) as ComponentType<Record<string, unknown>>;
-    telemetry.initTelemetry();
-    expect(telemetry.wrapRoot(Root)).toBe(Root);
-    expect(sentry.wrap).not.toHaveBeenCalled();
-  });
-});
-
-describe('telemetry gate — enabled ("true" + real DSN)', () => {
-  it('inits with the production config intact (env tag, 10% tracing, PII off, scrubber)', async () => {
-    const { telemetry, sentry } = loadTelemetry({
+describe('telemetry — no SDK is linked', () => {
+  it('★ reports disabled even when the gate is "true" AND a real DSN is present', () => {
+    // The decisive case. Under the old fail-closed gate this configuration
+    // was the ONE that switched telemetry ON. It must now stay off, because
+    // the reason is the absent provider — not a missing variable someone
+    // could set in an EAS environment and silently re-enable collection.
+    const telemetry = loadTelemetry({
       EXPO_PUBLIC_TELEMETRY_ENABLED: 'true',
       EXPO_PUBLIC_SENTRY_DSN: REAL_DSN,
       EXPO_PUBLIC_ENV: 'production',
     });
 
-    expect(telemetry.telemetryEnabled()).toBe(true);
-    telemetry.initTelemetry();
-
-    expect(sentry.init).toHaveBeenCalledTimes(1);
-    const options = sentry.init.mock.calls[0][0];
-    expect(options).toEqual(
-      expect.objectContaining({
-        dsn: REAL_DSN,
-        environment: 'production',
-        tracesSampleRate: 0.1,
-        sendDefaultPii: false,
-      })
-    );
-    // The COPPA scrubber must ride along on every init.
-    const { scrubSentryEvent } = jest.requireActual('../../src/utils/sentryScrub') as {
-      scrubSentryEvent: unknown;
-    };
-    expect(options.beforeSend).toBe(scrubSentryEvent);
+    expect(telemetry.telemetryEnabled()).toBe(false);
   });
 
-  it('defaults to the development env tag + full tracing when EXPO_PUBLIC_ENV is unset', async () => {
-    const { telemetry, sentry } = loadTelemetry({
+  it.each([
+    ['gate unset, real DSN', { EXPO_PUBLIC_SENTRY_DSN: REAL_DSN }],
+    ['gate "true", no DSN', { EXPO_PUBLIC_TELEMETRY_ENABLED: 'true' }],
+    [
+      'gate "true", placeholder DSN',
+      { EXPO_PUBLIC_TELEMETRY_ENABLED: 'true', EXPO_PUBLIC_SENTRY_DSN: PLACEHOLDER_DSN },
+    ],
+    ['nothing configured', {}],
+    ['legacy SENTRY_DSN var', { EXPO_PUBLIC_TELEMETRY_ENABLED: 'true', SENTRY_DSN: REAL_DSN }],
+  ])('reports disabled — %s', (_label, env) => {
+    expect(loadTelemetry(env as Record<string, string>).telemetryEnabled()).toBe(false);
+  });
+
+  it('initTelemetry() is a no-op and never throws, however configured', () => {
+    const telemetry = loadTelemetry({
       EXPO_PUBLIC_TELEMETRY_ENABLED: 'true',
       EXPO_PUBLIC_SENTRY_DSN: REAL_DSN,
     });
 
-    telemetry.initTelemetry();
-
-    expect(sentry.init.mock.calls[0][0]).toEqual(
-      expect.objectContaining({ environment: 'development', tracesSampleRate: 1.0 })
-    );
+    expect(() => telemetry.initTelemetry()).not.toThrow();
+    // Idempotent, as the old contract promised.
+    expect(() => telemetry.initTelemetry()).not.toThrow();
+    expect(telemetry.telemetryEnabled()).toBe(false);
   });
 
-  it('is idempotent — a second initTelemetry() call does not re-init', async () => {
-    const { telemetry, sentry } = loadTelemetry({
-      EXPO_PUBLIC_TELEMETRY_ENABLED: 'true',
-      EXPO_PUBLIC_SENTRY_DSN: REAL_DSN,
-    });
-
-    telemetry.initTelemetry();
-    telemetry.initTelemetry();
-    expect(sentry.init).toHaveBeenCalledTimes(1);
-  });
-
-  it('wraps the root component once initialized', async () => {
-    const { telemetry, sentry } = loadTelemetry({
+  it('wrapRoot() returns the component identically — no wrapper is applied', () => {
+    const telemetry = loadTelemetry({
       EXPO_PUBLIC_TELEMETRY_ENABLED: 'true',
       EXPO_PUBLIC_SENTRY_DSN: REAL_DSN,
     });
 
     const Root = (() => null) as ComponentType<Record<string, unknown>>;
     telemetry.initTelemetry();
-    telemetry.wrapRoot(Root);
-    expect(sentry.wrap).toHaveBeenCalledWith(Root);
+    expect(telemetry.wrapRoot(Root)).toBe(Root);
+  });
+
+  it('capture pass-throughs stay callable no-ops (16 call sites must not crash)', () => {
+    const telemetry = loadTelemetry({});
+
+    expect(() => telemetry.captureException(new Error('boom'))).not.toThrow();
+    expect(() => telemetry.captureMessage('hello')).not.toThrow();
+    expect(() => telemetry.addBreadcrumb({ category: 'auth', message: 'x' })).not.toThrow();
+    // They return nothing — no event id to leak, nothing to await.
+    expect(telemetry.captureException(new Error('boom'))).toBeUndefined();
   });
 });
 
-describe('telemetry pass-throughs', () => {
-  it('re-exports the SDK capture functions unchanged (call sites keep exact behavior)', async () => {
-    const { telemetry, sentry } = loadTelemetry({});
+/**
+ * ★ The compliance wall.
+ *
+ * This is the assertion that actually protects the App Review answer. The
+ * claim in the review notes is "no analytics SDK is linked in this build" —
+ * so a re-added dependency has to fail CI, not get caught by a reviewer on a
+ * fourth submission. Reading package.json is deliberate: it is the fact that
+ * drives autolinking, and therefore the fact that decides whether a pod (and
+ * its PrivacyInfo.xcprivacy) reaches the binary at all.
+ *
+ * If a future decision legitimately re-adds telemetry, delete this block in
+ * the same commit and say so in the PR — do not weaken it.
+ */
+describe('★ privacy-manifest wall — no data-collecting SDK may be a dependency', () => {
+  const pkg = jest.requireActual('../../package.json') as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
 
-    expect(telemetry.captureException).toBe(sentry.captureException);
-    expect(telemetry.captureMessage).toBe(sentry.captureMessage);
-    expect(telemetry.addBreadcrumb).toBe(sentry.addBreadcrumb);
+  const declared = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+
+  // Each of these ships a PrivacyInfo.xcprivacy declaring at least one
+  // NSPrivacyCollectedDataType, which Apple aggregates into the app's privacy
+  // report. StripeFinancialConnections (pulled in by the Stripe RN SDK)
+  // declares NSPrivacyCollectedDataTypePaymentInfo — the single worst line for
+  // a Kids-Category app.
+  const BANNED = [
+    '@sentry/react-native',
+    '@stripe/stripe-react-native',
+    'react-native-firebase',
+    '@react-native-firebase/app',
+    '@react-native-firebase/analytics',
+    'react-native-google-analytics-bridge',
+    'appsflyer-react-native-plugin',
+    'react-native-appsflyer',
+    'react-native-branch',
+    'amplitude-react-native',
+    '@amplitude/analytics-react-native',
+    'posthog-react-native',
+    'mixpanel-react-native',
+  ];
+
+  it.each(BANNED)('%s is not a dependency', name => {
+    expect(declared[name]).toBeUndefined();
+  });
+
+  it('nothing in dependencies matches an analytics/attribution naming pattern', () => {
+    // Backstop for the SDKs nobody thought to list. Deliberately narrow so it
+    // does not fire on unrelated packages.
+    const suspicious = Object.keys(declared).filter(name =>
+      /(^|[/-])(analytics|attribution|appsflyer|adjust|branch-sdk|mixpanel|amplitude|posthog|segment)([/-]|$)/.test(
+        name
+      )
+    );
+    expect(suspicious).toEqual([]);
   });
 });

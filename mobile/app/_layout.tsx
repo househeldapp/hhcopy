@@ -5,7 +5,6 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { StripeProviderWrapper } from '../src/components/StripeProviderWrapper';
 import { AdminPinPrompt } from '../src/components/AdminPinPrompt';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { GlobalToast } from '../src/components/GlobalToast';
@@ -21,10 +20,14 @@ import {
   Nunito_800ExtraBold,
 } from '@expo-google-fonts/nunito';
 
-// Telemetry (Sentry) init + the fail-closed EXPO_PUBLIC_TELEMETRY_ENABLED
-// gate live in src/services/telemetry.ts — the single module allowed to
-// touch the SDK. No-op unless the gate is explicitly 'true' AND a real
-// DSN is bundled.
+// Telemetry lives in src/services/telemetry.ts. ★ As of the 3.1.1/1.3
+// resubmission there is NO mobile telemetry SDK in the binary at all —
+// @sentry/react-native was removed because a linked SDK's
+// PrivacyInfo.xcprivacy is aggregated into the app's privacy report, so the
+// binary declared CrashData/PerformanceData/OtherDiagnosticData for a
+// Kids-Category app while our own manifest declared nothing. "Disabled at
+// runtime" cannot be proven to Apple's scanner; "absent" can. initTelemetry()
+// is retained as a no-op seam so the 16 call sites stay untouched.
 initTelemetry();
 
 SplashScreen.preventAutoHideAsync();
@@ -102,14 +105,6 @@ function RootLayout() {
     return null;
   }
 
-  // This provider only needs any non-empty string at mount time. Nothing in
-  // the app uses the native Stripe SDK any more — the $1 signup charge is a
-  // link-out to hosted Stripe Checkout, and the PaymentSheet that used to need
-  // this went with the $0.50 VPC flow. The provider is left mounted rather
-  // than removed because dropping it would mean touching the native dependency
-  // and the root tree, which is a binary-level change, not a cleanup.
-  const stripePk = process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || 'pk_test_placeholder';
-
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       {/* Phase 3 hotfix 10 Item 2: SafeAreaProvider was missing from
@@ -122,42 +117,49 @@ function RootLayout() {
           modal native window — context can't cross that boundary. */}
       <SafeAreaProvider>
         <StatusBar style="dark" />
-        <StripeProviderWrapper
-          publishableKey={stripePk}
-          merchantIdentifier="merchant.com.househeld.app"
-        >
-          {/* ErrorBoundary wraps the full screen tree so render-time
+        {/* ★ No StripeProvider here any more. @stripe/stripe-react-native was
+            removed from the binary for the 3.1.1/1.3 resubmission: nothing in
+            the app used it (the $1 charge is a browser link-out to hosted
+            Stripe Checkout, and the PaymentSheet went with the $0.50 VPC
+            flow), but its pods — StripePaymentSheet, StripeApplePay,
+            StripeFinancialConnections — were still linked, and
+            StripeFinancialConnections' PrivacyInfo.xcprivacy declares
+            NSPrivacyCollectedDataTypePaymentInfo. Apple aggregates every
+            linked SDK manifest into one privacy report, so the binary
+            declared payment-info collection for a Kids-Category app whose own
+            manifest declares nothing. Do NOT re-add it to mount a provider —
+            there is no consumer. */}
+        {/* ErrorBoundary wraps the full screen tree so render-time
             throws inside any screen surface a recoverable fallback
             instead of a blank/red-screen. AdminPinPrompt + GlobalToast
             render inside the boundary so they're replaced by the
             fallback if THEY throw too. wrapRoot on the default export
             adds telemetry around this whole tree. */}
-          <ErrorBoundary>
-            {/* contentStyle: without it every screen card defaults to white,
-              so the <Redirect> hop out of `/` flashed a white frame between
-              the launch loader and the destination screen painting. Pinning
-              the app background makes the handoff invisible. */}
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                gestureEnabled: false,
-                contentStyle: { backgroundColor: Colors.background },
-              }}
-            >
-              <Stack.Screen name="index" />
-              <Stack.Screen name="(setup)" />
-              <Stack.Screen name="(auth)" />
-              <Stack.Screen name="profile-select" />
-              <Stack.Screen name="(app)" />
-              <Stack.Screen name="(admin)" />
-            </Stack>
-            <AdminPinPrompt />
-            {/* Global toast bridge — non-blocking success confirmations
-              from any screen, including post-navigation flows where a
-              local <Toast> would unmount before being seen. */}
-            <GlobalToast />
-          </ErrorBoundary>
-        </StripeProviderWrapper>
+        <ErrorBoundary>
+          {/* contentStyle: without it every screen card defaults to white,
+            so the <Redirect> hop out of `/` flashed a white frame between
+            the launch loader and the destination screen painting. Pinning
+            the app background makes the handoff invisible. */}
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              gestureEnabled: false,
+              contentStyle: { backgroundColor: Colors.background },
+            }}
+          >
+            <Stack.Screen name="index" />
+            <Stack.Screen name="(setup)" />
+            <Stack.Screen name="(auth)" />
+            <Stack.Screen name="profile-select" />
+            <Stack.Screen name="(app)" />
+            <Stack.Screen name="(admin)" />
+          </Stack>
+          <AdminPinPrompt />
+          {/* Global toast bridge — non-blocking success confirmations
+            from any screen, including post-navigation flows where a
+            local <Toast> would unmount before being seen. */}
+          <GlobalToast />
+        </ErrorBoundary>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
