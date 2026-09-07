@@ -39,6 +39,21 @@ import SubscriptionScreen from '../../app/(admin)/subscription/index';
 import SubscribeScreen from '../../app/(admin)/subscription/subscribe';
 import * as subscriptionsService from '../../src/services/subscriptions';
 import { useSubscriptionStore } from '../../src/stores';
+import { restorePlatform, setPlatform } from '../helpers/platform';
+
+// ★ Apple 3.1.1: the in-app billing controls this suite drives (Switch to
+// Annual / Switch to Monthly / Resume / Keep Annual) are now WEB-ONLY. On
+// native they charged the saved card with no browser hand-off, which is the
+// literal text of the third rejection; native links out instead. They are
+// gated rather than deleted because app/(admin)/subscription/index.tsx is a
+// single shared component that the web build also serves — and the web build
+// is where the native link-out sends people.
+//
+// The behaviour asserted below is unchanged and still reachable; only the
+// platform that renders it moved. The NATIVE branch (controls absent,
+// link-out present) is covered by SubscriptionNativeLinkOut.test.tsx.
+beforeEach(() => setPlatform('web'));
+afterEach(() => restorePlatform());
 
 const mockedService = subscriptionsService as jest.Mocked<typeof subscriptionsService>;
 
@@ -72,6 +87,7 @@ const apiSub = (
   currentPeriodStart: '2026-07-14T00:00:00Z',
   currentPeriodEnd: '2026-08-14T00:00:00Z',
   cancelAtPeriodEnd: opts.cancelAtPeriodEnd ?? false,
+  isBillingManaged: true,
   canceledAt: status === 'canceled' ? '2026-07-15T00:00:00Z' : null,
 });
 

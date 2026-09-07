@@ -39,6 +39,7 @@ jest.mock('../../src/services/subscriptions', () => ({
 import SetupPayment from '../../app/(setup)/payment';
 import { useSubscriptionStore } from '../../src/stores/subscriptionStore';
 import { useExternalCheckoutStore } from '../../src/stores/externalCheckoutStore';
+import { passExternalCheckoutInterstitial } from '../helpers/externalCheckout';
 
 const monthlyPlan = {
   id: 'plan-m',
@@ -148,6 +149,8 @@ describe('the selected plan is the one that reaches checkout', () => {
     render(<SetupPayment />);
     fireEvent.press(await screen.findByText('Pay $1 and start trial'));
     passGate();
+    // ★ Hand-off interstitial now sits between the gate and the browser.
+    await passExternalCheckoutInterstitial();
 
     await waitFor(() => expect(mockCreateCheckout).toHaveBeenCalled());
     expect(mockCreateCheckout.mock.calls[0][0]).toBe('plan-m');
@@ -159,6 +162,8 @@ describe('the selected plan is the one that reaches checkout', () => {
     fireEvent.press(screen.getByText('Annual'));
     fireEvent.press(screen.getByText('Pay $1 and start trial'));
     passGate();
+    // ★ Hand-off interstitial now sits between the gate and the browser.
+    await passExternalCheckoutInterstitial();
 
     await waitFor(() => expect(mockCreateCheckout).toHaveBeenCalled());
     expect(mockCreateCheckout.mock.calls[0][0]).toBe('plan-y');
@@ -171,6 +176,8 @@ describe('the selected plan is the one that reaches checkout', () => {
     fireEvent.press(screen.getByText('Monthly'));
     fireEvent.press(screen.getByText('Pay $1 and start trial'));
     passGate();
+    // ★ Hand-off interstitial now sits between the gate and the browser.
+    await passExternalCheckoutInterstitial();
 
     await waitFor(() => expect(mockCreateCheckout).toHaveBeenCalled());
     expect(mockCreateCheckout.mock.calls[0][0]).toBe('plan-m');
@@ -187,6 +194,8 @@ describe('the selected plan is the one that reaches checkout', () => {
     fireEvent.press(screen.getByText('Annual'));
     fireEvent.press(screen.getByText('Pay $1 and start trial'));
     passGate();
+    // ★ Hand-off interstitial now sits between the gate and the browser.
+    await passExternalCheckoutInterstitial();
 
     await waitFor(() => expect(mockCreateCheckout).toHaveBeenCalled());
     const opts = mockCreateCheckout.mock.calls[0][1];

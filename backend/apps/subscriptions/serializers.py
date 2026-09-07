@@ -56,6 +56,11 @@ class HouseholdSubscriptionSerializer(serializers.ModelSerializer):
     billing_interval = serializers.CharField(source="resolved_billing_interval", read_only=True)
     # Scheduled-but-not-yet-effective plan change (period-end downgrade).
     pending_plan = SubscriptionPlanSerializer(read_only=True)
+    # ★ Whether a real Stripe subscription backs this row. False for the
+    # seeded demo household, whose billing actions can only fail. Clients
+    # gate on this to render text instead of an actionable control — see the
+    # property's docstring on the model.
+    is_billing_managed = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = HouseholdSubscription
@@ -73,6 +78,7 @@ class HouseholdSubscriptionSerializer(serializers.ModelSerializer):
             "canceled_at",
             "pending_plan",
             "pending_plan_effective_at",
+            "is_billing_managed",
         ]
 
 

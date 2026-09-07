@@ -239,6 +239,14 @@ export interface Subscription {
   // Status stays trial/active until the webhook flips it — this flag is what
   // lets the UI show "cancels on {date}" instead of "Renews {date}".
   cancelAtPeriodEnd: boolean;
+  // ★ Whether a real Stripe subscription backs this row. When false EVERY
+  // billing action (cancel, resume, plan change, the hosted management page)
+  // raises server-side, so the UI must render explanatory text rather than an
+  // actionable control. The seeded demo household is the false case, and a
+  // reviewer tapping its priced "Switch to Annual" button — which rendered
+  // because a null plan FK defaulted the interval to monthly — is the third
+  // 3.1.1 rejection. See docs/sweeps/APPLE_311_THIRD_REJECTION_RECON.md §2.
+  isBillingManaged: boolean;
   // A plan change that is scheduled but not yet effective — the annual→monthly
   // downgrade parks here until the renewal date. `billingCycle` still
   // describes what the household is on TODAY, so the current-plan marker

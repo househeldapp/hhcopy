@@ -102,6 +102,10 @@ function mapSubscriptionToUi(s: subscriptionsService.ApiSubscriptionDetail): Sub
     trialEndsAt: s.trialEndsAt,
     cancelledAt: s.canceledAt,
     cancelAtPeriodEnd: s.cancelAtPeriodEnd,
+    // ★ Gates whether ANY billing control is actionable. False on the seeded
+    // demo household (no Stripe subscription), where every billing call
+    // raises — that is what a reviewer tapped.
+    isBillingManaged: s.isBillingManaged,
     pendingPlanName: s.pendingPlan?.name ?? null,
     pendingPlanEffectiveAt: s.pendingPlanEffectiveAt,
   };
