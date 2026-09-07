@@ -164,6 +164,27 @@ class HouseholdSubscription(models.Model):
         plan = self.plan
         return plan.interval if plan is not None else ""
 
+    @property
+    def is_billing_managed(self) -> bool:
+        """True when this row is backed by a real Stripe subscription.
+
+        ★ Exists because the demo/seeded household is NOT. It is created
+        ``status=ACTIVE`` with no plan FK and no Stripe ids so admin writes
+        don't 402, which is correct — but every billing action
+        (switch-plan / resume / cancel, and the hosted management page) needs
+        ``stripe_subscription_id`` and raises without it. The client used to
+        have no way to know, so it rendered a priced plan-change button that
+        could only 500. That is exactly what a reviewer tapped: see
+        docs/sweeps/APPLE_311_THIRD_REJECTION_RECON.md §2.
+
+        Clients must render explanatory TEXT, never an actionable control,
+        when this is False.
+
+        Deliberately a boolean, not the id: the Stripe identifiers are never
+        exposed to clients.
+        """
+        return bool(self.stripe_subscription_id)
+
 
 class SubscriptionEvent(models.Model):
     """Local mirror of Stripe billing events (invoices, refunds, lifecycle).

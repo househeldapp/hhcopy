@@ -53,6 +53,7 @@ import {
   ExternalCheckoutNotice,
   EXTERNAL_CHECKOUT_HINT,
 } from '../../src/components/subscription/ExternalCheckoutNotice';
+import { ExternalCheckoutInterstitial } from '../../src/components/subscription/ExternalCheckoutInterstitial';
 import { useScrollEndFade } from '../../src/hooks/useScrollEndFade';
 import { useSubscriptionStore, useExternalCheckoutStore } from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
@@ -133,6 +134,10 @@ export default function SetupPayment() {
   // had no gate of any kind in front of it. No master PIN exists this early in
   // signup, so this is the designated gate for this surface.
   const [gateVisible, setGateVisible] = useState(false);
+  // ★ Hand-off step between the parental gate and the browser. Order is
+  // deliberate: gate FIRST (a grown-up must be present before we disclose or
+  // leave), interstitial SECOND (the leaving-the-app acknowledgement).
+  const [interstitialVisible, setInterstitialVisible] = useState(false);
   // null = "no explicit choice yet" → resolves to monthly below. Kept as an id
   // rather than an interval so a plans reload (Retry) can't leave a selection
   // pointing at a row that no longer exists.
@@ -235,6 +240,11 @@ export default function SetupPayment() {
 
   const handleGatePassed = () => {
     setGateVisible(false);
+    setInterstitialVisible(true);
+  };
+
+  const handleInterstitialContinue = () => {
+    setInterstitialVisible(false);
     void handleStart();
   };
 
@@ -437,6 +447,16 @@ export default function SetupPayment() {
         onSuccess={handleGatePassed}
         onCancel={() => setGateVisible(false)}
         description="This next step takes a payment. Answer this to confirm a grown-up is here."
+      />
+
+      {/* ★ Pre-tap hand-off. The price stays on the CTA and in the pinned
+          disclosure above it — this screen deliberately restates neither.
+          continueLabel names the browser rather than the amount so the
+          tappable element itself carries the hand-off. */}
+      <ExternalCheckoutInterstitial
+        visible={interstitialVisible}
+        onContinue={handleInterstitialContinue}
+        onCancel={() => setInterstitialVisible(false)}
       />
     </SafeAreaView>
   );

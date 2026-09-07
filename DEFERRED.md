@@ -3,6 +3,44 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## ★ The web app is now a money surface, but its auth storage is documented dev-only (2026-09-07)
+
+The Apple 3.1.1 fix removed the in-app plan-change controls and points parents at
+the Expo **web build** to manage a subscription
+(`WEB_APP_SUBSCRIPTION_URL` in `mobile/src/utils/externalCheckout.ts`). That was
+the right compliance call — the browser hits the same tested `switch-plan` /
+`resume` endpoints, so there is zero money-path behaviour change — but it turns a
+path that was incidental into one we actively drive traffic to.
+
+**The exposure.** On web, `expo-secure-store` has no implementation, so both
+`mobile/src/services/api.ts` (lines 26-52) and
+`mobile/src/services/adminToken.ts` (lines 4-40) fall back to `localStorage`.
+Their own comments say it plainly: *"web storage is NOT secure at rest — this is
+a dev-convenience only, production web clients should use httpOnly cookies via a
+reverse proxy."* What is stored there is the JWT **access + refresh pair** and
+the **master-PIN-derived admin token** (30-min TTL). An XSS on that origin
+yields both, on a COPPA app, for an account that can read every child profile.
+
+This is not a new defect — the $1 signup already runs on the web build — but we
+are now creating the traffic, which changes the risk from latent to operational.
+
+**Resolution path:** httpOnly, `Secure`, `SameSite=Lax` cookies issued by the
+backend for the web client, with the Expo web build reading no token from JS at
+all. That needs a same-site origin (or a reverse proxy) for the cookie to be
+sent, which is why it pairs with the item below.
+
+**★ Do these two together.** The branded-subdomain work
+(`project_branded_bounce_domain`) has to touch the same URL constants and the
+same origin, and doing the cookie migration on `househeld-web.vercel.app` and
+then moving the origin would mean redoing the cookie/CORS/CSRF configuration
+twice. Sequence: pick the subdomain → move the web build there → then migrate
+web auth to httpOnly cookies on that origin.
+
+Related: the manage-subscription link currently ships pointing at
+`househeld-web.vercel.app`, which is also the Path A bounce host. Accepted for
+this resubmission (a fourth Apple rejection costs more than a scruffy hostname);
+swapping it is one line in `externalCheckout.ts` plus an OTA.
+
 ## Two COPPA parent rights exist only by email — Export Data and Consent History have no UI (2026-09-03)
 
 `/parent-rights/` used to tell parents to use **Settings → Child Profiles → Export

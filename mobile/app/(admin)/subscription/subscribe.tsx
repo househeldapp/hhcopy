@@ -30,6 +30,7 @@ import {
   ExternalCheckoutNotice,
   EXTERNAL_CHECKOUT_HINT,
 } from '../../../src/components/subscription/ExternalCheckoutNotice';
+import { ExternalCheckoutInterstitial } from '../../../src/components/subscription/ExternalCheckoutInterstitial';
 import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
 import { FailureAnimation } from '../../../src/components/subscription/FailureAnimation';
 import type { BillingCycle } from '../../../src/types';
@@ -69,6 +70,10 @@ export default function SubscribeScreen() {
   // refresh or come back later.
   const [activationTimedOut, setActivationTimedOut] = useState(false);
   const [returnNote, setReturnNote] = useState<string | null>(null);
+  // ★ Pre-tap hand-off screen (the other link-out site). No parental gate
+  // here: this screen is behind the admin/master-PIN wall already, unlike
+  // (setup)/payment which runs before any PIN exists.
+  const [interstitialVisible, setInterstitialVisible] = useState(false);
 
   useEffect(() => {
     load();
@@ -229,7 +234,7 @@ export default function SubscribeScreen() {
         {plans.length > 0 ? <ExternalCheckoutNotice /> : null}
         <Button
           title="Continue"
-          onPress={handleContinue}
+          onPress={() => setInterstitialVisible(true)}
           fullWidth
           disabled={!selectedPlanId}
           accessibilityHint={plans.length > 0 ? EXTERNAL_CHECKOUT_HINT : undefined}
@@ -363,6 +368,16 @@ export default function SubscribeScreen() {
       {step === 'result' && (
         <ScrollView contentContainerStyle={styles.scrollContent}>{renderResult()}</ScrollView>
       )}
+
+      {/* ★ Same hand-off screen as (setup)/payment.tsx, same imported copy. */}
+      <ExternalCheckoutInterstitial
+        visible={interstitialVisible}
+        onContinue={() => {
+          setInterstitialVisible(false);
+          void handleContinue();
+        }}
+        onCancel={() => setInterstitialVisible(false)}
+      />
     </SafeAreaView>
   );
 }
