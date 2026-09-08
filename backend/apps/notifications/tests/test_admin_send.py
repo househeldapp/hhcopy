@@ -57,10 +57,22 @@ def roster(household):
 
 
 class TestAdminSendAll:
-    def test_criterion_1_send_to_all_creates_row_and_push_per_member(self, owner_client, household, roster):
+    def test_criterion_1_send_to_all_creates_row_and_push_per_member(
+        self, owner_client, household, roster, django_capture_on_commit_callbacks
+    ):
         _entitled_admin(owner_client, household)
 
-        with patch("apps.notifications.services.send_expo_push", return_value=True) as push:
+        # ★ The Expo send now runs on `transaction.on_commit` (it must not sit
+        # inside a caller's transaction holding row locks across a call to
+        # Expo). Every pytest-django test body is itself inside a transaction
+        # that never commits, so without this the callbacks never fire and
+        # `push.call_count` is 0 — a false negative that says "no push" when
+        # production would send three. `execute=True` runs them at the end of
+        # the block, which is where a real request's COMMIT would land.
+        with (
+            patch("apps.notifications.services.send_expo_push", return_value=True) as push,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
             resp = owner_client.post(
                 SEND_URL,
                 {"title": "Dinner at 6", "body": "Wash up before you come down."},

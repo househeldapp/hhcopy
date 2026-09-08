@@ -7,6 +7,7 @@ from datetime import timedelta
 from typing import Any
 
 import sentry_sdk
+from django.db import transaction
 from django.utils import timezone
 
 from apps.users.models import Profile
@@ -75,20 +76,57 @@ def notify(
     # Push fan-out only on first insert. Push failures must not propagate
     # — the DB row is the source of truth for UX.
     if created:
+        # ★ The Expo send is a BLOCKING HTTP call, so it must not run inside a
+        # caller's transaction: 11 request paths call this from inside
+        # @transaction.atomic, and `approve`/`bulk_approve` do it holding
+        # select_for_update locks. A slow Expo then held Postgres rows open and
+        # pushed the request past Heroku's 30s router, which killed the response
+        # while the worker committed — a parent saw a failure for an approval
+        # that had landed. See docs/sweeps/PUSH_INSIDE_TRANSACTION_RECON.md.
+        #
+        # on_commit also stops a push going out for work that then rolled back:
+        # a failed approve could previously still have told the kid "Chore
+        # Approved" before the IntegrityError.
         delivered = False
-        try:
-            delivered = send_expo_push(notification)
-        except Exception as exc:
-            sentry_sdk.capture_exception(exc)
-        # Retry guard (#6): the dedupe row is what stops the next scheduled run
-        # from re-sending. Persist it only when the push actually went out; on a
-        # transient transport failure drop the just-created deduped row so the
-        # next run recreates it and retries, instead of the failure permanently
-        # suppressing delivery. A successful send keeps the row, so it never
-        # double-fires. Notifications without a dedupe_key have no retry channel
-        # (no key to recreate against) — keep them regardless.
-        if not delivered and dedupe_key:
-            Notification.objects.filter(pk=notification.pk).delete()
+        dispatched = False
+
+        def _dispatch() -> None:
+            # Runs AFTER COMMIT inside a transaction; runs IMMEDIATELY under
+            # autocommit (Django executes on_commit callbacks inline when no
+            # atomic block is active). That second case is not incidental — it
+            # is what keeps the return contract below exact for the scheduled
+            # commands, which are the only callers that read it.
+            nonlocal delivered, dispatched
+            dispatched = True
+            try:
+                delivered = send_expo_push(notification)
+            except Exception as exc:
+                sentry_sdk.capture_exception(exc)
+            # Retry guard (#6): the dedupe row is what stops the next scheduled
+            # run from re-sending. Persist it only when the push actually went
+            # out; on a transient transport failure drop the just-created
+            # deduped row so the next run recreates it and retries, instead of
+            # the failure permanently suppressing delivery. A successful send
+            # keeps the row, so it never double-fires. Notifications without a
+            # dedupe_key have no retry channel (no key to recreate against) —
+            # keep them regardless.
+            #
+            # ★ Post-commit this is a COMPENSATING delete in its own
+            # transaction, so the row is briefly visible before it disappears.
+            # Accepted deliberately (Leke, 2026-09-08): a moment of flicker on
+            # the in-app list beats holding a transaction open across a call to
+            # someone else's server.
+            if not delivered and dedupe_key:
+                Notification.objects.filter(pk=notification.pk).delete()
+
+        transaction.on_commit(_dispatch)
+        # `dispatched` is only True in the autocommit case, where the send has
+        # already happened — so the None-on-failed-send contract that
+        # sweep_missed_yesterday, sweep_overdue_chores, send_daily_checkin and
+        # send_due_rewards branch on is preserved byte-for-byte. Inside a
+        # transaction the outcome is unknowable here by construction, so the row
+        # is returned; no request-path caller inspects it for delivery.
+        if dispatched and not delivered and dedupe_key:
             return None
     return notification
 

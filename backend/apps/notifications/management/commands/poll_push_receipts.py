@@ -39,6 +39,7 @@ from django.utils import timezone
 from exponent_server_sdk import PushClient, PushReceipt
 
 from apps.notifications.models import DeviceToken, PushTicket
+from apps.notifications.push import PUSH_TIMEOUT
 from apps.scheduling.observability import scheduled_job
 
 # Expo: "wait 15 minutes after sending" before checking receipts.
@@ -89,9 +90,14 @@ class Command(BaseCommand):
         if not pending:
             return 0
 
+        # PUSH_TIMEOUT: the third bare-PushClient site (the recon found two).
+        # Same unbounded hang, and no HTTP router in front of an hourly
+        # Scheduler job — so this one could stall forever with nothing to kill
+        # it, and receipt polling is itself the APNs-key tripwire.
+        #
         # The SDK keys getReceipts on `.id` of what it's handed — pass shims
         # carrying the EXPO ticket id, not our row pk.
-        receipts: list[PushReceipt] = PushClient().check_receipts_multiple(
+        receipts: list[PushReceipt] = PushClient(timeout=PUSH_TIMEOUT).check_receipts_multiple(
             [SimpleNamespace(id=t.ticket_id) for t in pending]
         )
         by_ticket_id = {t.ticket_id: t for t in pending}
