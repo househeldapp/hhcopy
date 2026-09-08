@@ -54,8 +54,9 @@ evidence the hand-off is external, which is exactly what they keep disputing.
 ### Verdict to report back
 
 > "HouseHeld [disappeared / stayed visible]. Safari opened [full-screen / own window /
+>
 > > overlay]. Address bar [visible / not visible]. Windowed and Full-Screen behaved
-> [the same / differently]."
+> > [the same / differently]."
 
 ---
 
@@ -85,6 +86,7 @@ WHAT CHANGED IN THIS BUILD
 4. Before any payment link opens, the app now shows a full-screen confirmation
    that the user is leaving HouseHeld and that payment happens on our website
    in their browser.
+5. The privacy report for this build declares no collected data types.
 
 GUIDELINE 1.3 - ANSWERS
 1. Analytics SDKs: none. No analytics SDK is linked in this build.
@@ -124,10 +126,15 @@ Note: this demo household has no payment account attached, so the Subscription
 screen shows explanatory text in place of billing controls.
 ```
 
-★ The draft's line _"The privacy report for this build declares no collected
-data types"_ is **deliberately absent** until the IPA check has run. Add it back
-as a fifth WHAT-CHANGED bullet once verified — it is the single most useful
-sentence in the notes, but only if true.
+★ **The privacy-report line is now VERIFIED and included** (bullet 5), against
+build `245f8a2d` / `1.0.14` / commit `6680e864`. In the shipped IPA, 0 of 12
+bundled `PrivacyInfo.xcprivacy` files declare a collected data type, and no
+`NSPrivacyCollectedDataTypeXxx` value string appears anywhere in the bundle —
+both checks run with positive controls, because the first attempt produced a
+false clean (see the recon's verification notes). The app's own manifest
+declares `NSPrivacyCollectedDataTypes` as an empty array and `NSPrivacyTracking`
+false. No Stripe or Sentry artefact is present, and `otool -L` on the main
+binary names neither.
 
 ★ The last DEMO ACCOUNT line pre-empts a reviewer asking why the demo household
 has no billing buttons. Without it the `is_billing_managed` text branch reads as

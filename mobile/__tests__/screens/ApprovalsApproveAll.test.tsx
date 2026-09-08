@@ -148,3 +148,75 @@ describe('Approvals — Approve all N (CATCHUP-BATCH Part 3)', () => {
     expect(loadFromApi).toHaveBeenCalledTimes(2);
   });
 });
+
+// APPROVALS_REFRESH_RECON option A. The single-approve path only ever learned
+// about a failure through apiErrorAlert — which fires the ROOT GlobalToast,
+// drawn behind the popup's native modal window on iOS — and then played the
+// success checkmark anyway, because handleApproveChore returned void. So a
+// failed approve looked exactly like a successful one, and the row that never
+// left the list read as "the list didn't refresh".
+//
+// The refresh model is deliberately unchanged: on SUCCESS the store still
+// updates from the mutation response alone, with no refetch. Only the failure
+// branch re-syncs, mirroring the partial-failure test above.
+describe('Approvals — single approve that does not land (false-success fix)', () => {
+  // The ceremony overlay is deliberately hidden from the a11y tree (it wraps a
+  // bare Ionicons glyph VoiceOver would otherwise read as an unlabelled
+  // character), and RNTL skips hidden elements by default — so BOTH the
+  // presence and the absence assertion have to opt in, or the absence one
+  // passes for the wrong reason. The positive control below is what proves it.
+  const CHECKMARK_QUERY = { includeHiddenElements: true };
+
+  const openPopupAndApprove = async () => {
+    fireEvent.press(screen.getByText('Trash'));
+    await act(async () => {
+      fireEvent.press(screen.getByText('Approve'));
+    });
+  };
+
+  it('plays no checkmark and re-syncs when the approve fails', async () => {
+    const loadFromApi = jest.fn(() => Promise.resolve());
+    seed([mkInstance({ id: 'i1' })]);
+    useChoreStore.setState({
+      loadFromApi,
+      // The real store rethrows after logging (choreStore.approveChore), and
+      // the screen's handler swallows it into a toast.
+      approveChore: jest.fn(() => Promise.reject(new Error('Network Error'))),
+    });
+    render(<ApprovalsScreen />);
+
+    await openPopupAndApprove();
+
+    // No success ceremony over a failed action.
+    expect(screen.queryByTestId('approve-checkmark', CHECKMARK_QUERY)).toBeNull();
+    // Popup closed rather than left sitting with a live Approve button.
+    expect(screen.queryByText('Reject')).toBeNull();
+    // Re-synced: once on mount + once after the failure. This is what retires
+    // a row the server DID approve before the response was lost, so the next
+    // tap can't hit the server's stale-entry guard.
+    expect(loadFromApi).toHaveBeenCalledTimes(2);
+  });
+
+  it('★ positive control — a successful approve still plays the checkmark and does NOT refetch', async () => {
+    const loadFromApi = jest.fn(() => Promise.resolve());
+    seed([mkInstance({ id: 'i1' })]);
+    useChoreStore.setState({
+      loadFromApi,
+      approveChore: jest.fn(async (id: string) => {
+        useChoreStore.setState(state => ({
+          choreInstances: state.choreInstances.map(ci =>
+            ci.id === id ? { ...ci, status: 'approved' as const } : ci
+          ),
+        }));
+      }),
+    });
+    render(<ApprovalsScreen />);
+
+    await openPopupAndApprove();
+
+    // Proves the absence assertion above is not vacuous.
+    expect(screen.queryByTestId('approve-checkmark', CHECKMARK_QUERY)).toBeTruthy();
+    // Success path untouched: mount only, no added round-trip per approval.
+    expect(loadFromApi).toHaveBeenCalledTimes(1);
+  });
+});
