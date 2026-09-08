@@ -191,7 +191,35 @@ addopts = [
     "--cov-report=html",
     "--cov-report=term-missing:skip-covered",
     "--cov-fail-under=75",  # T-1 Phase B P1: raised 60→75; repo at 78% (compliance/auth/reward/allowance coverage)
-    "--reuse-db",
+    # ★ NO `--reuse-db`. Removed deliberately (2026-09-08) — see DEFERRED.md
+    # "`--reuse-db` silently serves a stale schema".
+    #
+    # `--reuse-db` + `--nomigrations` reuses the database via
+    # `create_test_db(keepdb=True)`, which runs `run_syncdb` — that CREATES
+    # MISSING TABLES but NEVER ALTERS EXISTING ONES. So a reused database
+    # silently picks up whole new models while any new COLUMN on an existing
+    # table stays missing forever. It presents as
+    # `UndefinedColumn: column <table>.<col> does not exist` on a scattered
+    # subset of tests, which reads as a logic or ordering bug rather than an
+    # environment one.
+    #
+    # It also went stale asymmetrically: xdist runs each worker against
+    # `test_<db>_gw0…gwN` while `-n0` runs against plain `test_<db>`, so the
+    # serial database could sit untouched for months while the parallel ones
+    # were recreated by every normal run. That produced 58 "failures" that did
+    # not exist, and a confident wrong root cause written into DEFERRED.md.
+    #
+    # Cost of removing it is not measurable here: 3 runs warm-reuse vs 3 runs
+    # create gave 13.2-22.9s vs 13.7-17.4s — the machine noise is larger than
+    # the effect, because `--nomigrations` builds the schema straight from the
+    # models instead of replaying migrations. In CI it is free by construction:
+    # the `postgres:16` service container is new every run, so the test database
+    # never pre-exists and `--reuse-db` was always falling through to a create
+    # anyway.
+    #
+    # If a future session wants the speed back, add `--reuse-db` on the command
+    # line for a single run rather than restoring it here — and re-run with
+    # `--create-db` the moment anything schema-shaped fails.
     "--nomigrations",
     "-n", "auto",
     "-v",
