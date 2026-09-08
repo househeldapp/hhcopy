@@ -13,8 +13,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
+from .models import AndroidLinkToken, HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
+from .reporting import prune_unconsumed_tokens
 from .serializers import (
+    AndroidLinkTokenSerializer,
     CheckoutRequestSerializer,
     HouseholdSubscriptionSerializer,
     SubscriptionEventSerializer,
@@ -171,6 +173,52 @@ class CheckoutSessionView(APIView):
         except SubscriptionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(result)
+
+
+class AndroidLinkTokenView(APIView):
+    """Store the Play `externalTransactionToken` minted before an Android link-out.
+
+    ★ Deliberately separate from `CheckoutSessionView`, not folded into it.
+    There are two link-out paths and only one of them creates a Checkout
+    session: `openExternalSubscriptionManagement` opens the hosted subscription
+    page with no session at all, and *Switch to Annual* then charges the card
+    from the browser via `/subscriptions/switch-plan/`. A token parameter on the
+    checkout call would cover the subscribe path and silently miss every plan
+    change — which is a reportable transaction.
+
+    Android only, by construction: no other platform can mint a token. iOS never
+    calls this.
+
+    Same auth discipline as every other money endpoint in this module
+    (authenticated account holder, household resolved server-side via
+    `_household_for`). The household is never read from the request body.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        serializer = AndroidLinkTokenSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            household = _household_for(request)
+        except SubscriptionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        token = AndroidLinkToken.objects.create(
+            household=household,
+            token=serializer.validated_data["token"],
+        )
+        # Housekeeping on the hot path: one indexed DELETE. Tokens are minted
+        # per link-out and most are never consumed, so pruning here keeps the
+        # table bounded without a dedicated scheduled job. The drain command
+        # prunes too, for households that stop linking out entirely.
+        pruned = prune_unconsumed_tokens()
+
+        return Response(
+            {"id": str(token.id), "pruned": pruned},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 # ---------------------------------------------------------------------------

@@ -119,6 +119,18 @@ class CheckoutRequestSerializer(serializers.Serializer):
         return attrs
 
 
+class AndroidLinkTokenSerializer(serializers.Serializer):
+    """A Play `externalTransactionToken` minted on-device before a link-out.
+
+    Opaque and Google-issued, so there is nothing to validate semantically —
+    only a length bound, so a malformed client cannot write an unbounded string
+    into the column. The household is taken from the authenticated request and
+    is never accepted from the client.
+    """
+
+    token = serializers.CharField(max_length=1024, allow_blank=False, trim_whitespace=True)
+
+
 class SwitchPlanRequestSerializer(serializers.Serializer):
     """Target plan for a plan change (monthly→annual or annual→monthly).
 

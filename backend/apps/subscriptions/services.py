@@ -23,6 +23,7 @@ from apps.compliance.services import log_audit
 from apps.users.models import Household, Profile
 
 from .models import HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
+from .reporting import attempt_report, record_invoice_paid
 
 logger = logging.getLogger(__name__)
 
@@ -768,6 +769,27 @@ def handle_webhook_event(event: dict[str, Any]) -> None:
         # is the verifiable parental consent — stamp the household here. Guarded
         # + row-locked so a webhook retry or a second arrival is a no-op (VPC #12).
         _stamp_consent_from_invoice(household=household, invoice=obj)
+
+        # Play `externaltransactions` outbox (Android external content links).
+        # Writes a durable `pending` row inside this transaction; the network
+        # attempt goes out on commit, and `report_external_transactions` is the
+        # backstop if that attempt fails or the client is not yet configured.
+        #
+        # ★ Deliberately NOT gated on the `created is not None` idiom used for
+        # the email/push side effects below. That idiom keys on
+        # `stripe_event_id`, and Stripe can deliver several distinct event ids
+        # touching one invoice — leaning on it would make a display-history
+        # table the sole dedupe for a money report, on the wrong column.
+        # `record_invoice_paid` owns its own idempotency, keyed on the invoice,
+        # with a partial unique constraint behind it. See
+        # ExternalTransactionReport's docstring.
+        report = record_invoice_paid(household=household, invoice=obj)
+        if report is not None:
+            # Close over the pk, not the instance: the on_commit callback runs
+            # after this transaction, and `attempt_report` re-reads the row.
+            report_pk = report.pk
+            transaction.on_commit(lambda: attempt_report(report_pk))
+
         created = _log_event(
             household=household,
             stripe_event_id=event_id,
