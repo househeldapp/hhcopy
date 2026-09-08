@@ -3,6 +3,92 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## ★ Play `externaltransactions` reporting — three items owed after phase 1 (2026-09-08)
+
+Phase 1 (models, endpoint, gate, routing, outbox, tests) is built. Three pieces
+were deliberately left out and each has a specific trap attached.
+
+**1. ★ `report_external_transactions` needs a Heroku Scheduler entry — but NOT
+yet, and it must not be forgotten.** Nothing is reported until the Play API
+client lands, so a cron tick today has nothing to do; the command says so
+explicitly rather than printing a healthy-looking "0 failed". The moment that
+client is configured, this command MUST be scheduled or the outbox never drains
+and **no transaction is ever reported to Google** — the same failure mode as
+`settle_xp_periods` (nobody levels), `poll_push_receipts`, and
+`sweep_missed_yesterday`. Heartbeat env var is already wired:
+`HEALTHCHECK_URL_REPORT_EXTERNAL_TRANSACTIONS`.
+
+**2. The Play API client (`google-auth` + the existing `httpx`).** Sits behind
+the `PlayReportingClient` protocol in `apps/subscriptions/reporting.py` and is
+faked in tests, so wiring it should not touch the outbox, the gate, or their
+tests. Still owed: service-account token minting, an access-token cache,
+explicit connect/read timeouts (the `PushClient()`-with-no-timeout lesson), and
+the HTTP-status → `retryable` error taxonomy. ★ Blocked on Play Console: the
+External content links page currently shows "you need permission" and it is not
+yet known whether that is Leke's user permissions or a pending enrolment
+approval (Bryson checking). Until then the two read-only probes from the scope
+doc are also unavailable — `GET …/externalTransactions/{madeUpId}` (404 = auth
+OK, 403 = missing Play Console grant) and a fabricated-token create (should 400
+naming the token field).
+
+**3. ★ The refund path — the mapping, not the columns.** `stripe_charge_id` and
+`refunded_micros` exist and `Kind.REFUND` is reserved; nothing populates them.
+What is needed before writing it:
+
+- a **real `charge.refunded` payload from our own account**, to settle whether
+  `charge.invoice` is populated on our API versions (code pinned
+  `2026-01-28.clover`, live endpoint `2026-04-22.dahlia`) or whether it takes a
+  `payment_intent` → invoice hop. This is the single highest-risk unknown in the
+  whole piece;
+- note that `_resolve_household` resolves a charge via the `stripe_customer_id`
+  fallback (charges carry no `household_id` metadata) and `_log_event` at the
+  `charge.refunded` branch records **neither** invoice nor charge id — so there
+  is nothing to join on today;
+- `amount_refunded` is **cumulative**, so a second partial refund must be diffed
+  against `refunded_micros` or it double-counts;
+- Play wants the refund against the **specific recurrence's**
+  `externalTransactionId`, so the mapping must land on one report row, not a
+  household.
+
+**Also settled and worth not re-litigating: cancellations are NOT reportable.**
+The `externaltransactions` API has no cancel method — only create, get, and
+refund — `TRANSACTION_CANCELED` is output-only, and a cancellation moves no
+money. A cancelled subscription simply stops generating renewal reports. Do not
+build a cancellation report.
+
+## ★ The backend test suite has 58 pre-existing SERIAL-ONLY failures, and they mask vacuous passes (2026-09-08)
+
+Not introduced by any current branch — verified by running the serial suite in a
+clean `develop` worktree and getting a byte-identical failure profile (21
+`test_period_award_rollover`, 10 `test_settle_xp_periods_command`, 10
+`test_award_xp_streak`, 5 `test_leaderboard_query_count`, 5
+`test_data_export`, 3 `test_period_progress_and_leaderboard_tz`, and 1 each in
+`test_seed_demo`, `test_is_billing_managed`, `test_latest_due_points`,
+`test_chore_instance_lifecycle`).
+
+`pytest -q` passes 1315/1315 because xdist is in `addopts` and every run fans
+out to ~12 workers; `pytest -n0` fails 58. So the suite is green in CI and red
+serially.
+
+**★ Why this matters beyond tidiness.** Parallel execution does not merely hide
+these 58 — it hides an entire class of order-dependent **vacuous pass**. Found
+concretely while building the Play reporting outbox: the drain command imported
+the Play-client seam by name, so `patch.object(reporting, …)` did not reach its
+binding — but `call_command` imports a command module lazily, so on a fresh
+worker that import happened *inside* a patched block and captured the mock.
+Five command tests passed under xdist and failed the instant the suite ran
+serially. They were asserting the harness. The fix was structural (the drain
+loop moved into `reporting`, so the seam has exactly one binding, with
+`test_seam_has_exactly_one_binding` guarding it) — but the point is that **only
+the serial run surfaced it**.
+
+Resolution path: fix the 58 (likely the same household-local-time and
+seed-ordering assumptions as the timezone-robustness item, which is already
+queued), then add `-n0` as a second CI job so order dependence cannot hide
+again. Until then: **run `pytest -n0 --no-cov` locally on any backend branch
+before opening a PR**, and treat a serial-only failure as a real signal rather
+than a harness quirk. Related: `project_test_timezone_robustness`.
+
 ## ★ The two-Heroku-release gap has narrowed from 9s to 1s — flag the next release carrying a migration (2026-09-08)
 
 `househeld-prod-api` has two independent deploy mechanisms and **both run the
