@@ -56,38 +56,97 @@ refund — `TRANSACTION_CANCELED` is output-only, and a cancellation moves no
 money. A cancelled subscription simply stops generating renewal reports. Do not
 build a cancellation report.
 
-## ★ The backend test suite has 58 pre-existing SERIAL-ONLY failures, and they mask vacuous passes (2026-09-08)
+## ★ `--reuse-db` silently serves a stale schema — it cost a false diagnosis, and xdist separately hides real binding bugs (2026-09-08)
 
-Not introduced by any current branch — verified by running the serial suite in a
-clean `develop` worktree and getting a byte-identical failure profile (21
-`test_period_award_rollover`, 10 `test_settle_xp_periods_command`, 10
-`test_award_xp_streak`, 5 `test_leaderboard_query_count`, 5
-`test_data_export`, 3 `test_period_progress_and_leaderboard_tz`, and 1 each in
-`test_seed_demo`, `test_is_billing_managed`, `test_latest_due_points`,
-`test_chore_instance_lifecycle`).
+★ **This entry supersedes and CORRECTS the version of it that shipped in #707,
+which claimed "the backend test suite has 58 pre-existing serial-only failures
+and xdist is concealing them." That claim was wrong.** Both halves of the
+correction are worth keeping, because one is a footgun and the other is a real
+gap.
 
-`pytest -q` passes 1315/1315 because xdist is in `addopts` and every run fans
-out to ~12 workers; `pytest -n0` fails 58. So the suite is green in CI and red
-serially.
+### The false diagnosis, and what actually caused it
 
-**★ Why this matters beyond tidiness.** Parallel execution does not merely hide
-these 58 — it hides an entire class of order-dependent **vacuous pass**. Found
-concretely while building the Play reporting outbox: the drain command imported
-the Play-client seam by name, so `patch.object(reporting, …)` did not reach its
-binding — but `call_command` imports a command module lazily, so on a fresh
-worker that import happened *inside* a patched block and captured the mock.
-Five command tests passed under xdist and failed the instant the suite ran
-serially. They were asserting the harness. The fix was structural (the drain
-loop moved into `reporting`, so the seam has exactly one binding, with
-`test_seam_has_exactly_one_binding` guarding it) — but the point is that **only
-the serial run surfaced it**.
+`pytest -q` passed 1315/1315 while `pytest -n0` failed **58**, in a stable,
+reproducible set. That looked exactly like xdist masking order-dependent
+failures. It was not. Two checks settled it:
 
-Resolution path: fix the 58 (likely the same household-local-time and
-seed-ordering assumptions as the timezone-robustness item, which is already
-queued), then add `-n0` as a second CI job so order dependence cannot hide
-again. Until then: **run `pytest -n0 --no-cov` locally on any backend branch
-before opening a PR**, and treat a serial-only failure as a real signal rather
-than a harness quirk. Related: `project_test_timezone_robustness`.
+1. **Every one of the 58 also failed in ISOLATION at `-n0`** (one file at a
+   time). Order-dependence cannot survive that — a test that fails alone is not
+   being polluted by a neighbour.
+2. The actual error was a **schema** error, not an assertion:
+   `psycopg2.errors.UndefinedColumn: column xp_transactions.period_start does
+   not exist`. `period_start` was added by the XP engine (#659).
+
+**Root cause: `--reuse-db` in `addopts`, plus how xdist names databases.**
+xdist runs each worker against `test_<db>_gw0…gwN`; `-n0` runs against
+`test_<db>`. The `_gw*` databases were recreated after #659; the plain
+`test_<db>` was created before it and then never used again, because the default
+`addopts` always fans out. It froze in time.
+
+★ **And the specific reason it froze half-updated is worth knowing.** With
+`--reuse-db` + `--nomigrations`, Django's `create_test_db(keepdb=True)` runs
+`run_syncdb`, which **creates missing tables but never ALTERS existing ones.**
+So a stale reused DB silently picks up whole new models (the two Play reporting
+tables appeared fine, which is why the new tests passed) while **any new column
+on an existing table stays missing forever.** That asymmetry is what made the
+failure look selective and behavioural rather than structural.
+
+`pytest -n0 --create-db` → **1315 passed**. There were never 58 broken tests.
+
+**CI was never exposed.** `backend-checks.yml` provisions a `postgres:16`
+service container per run, so the test database never pre-exists and
+`--reuse-db` always falls through to a create. This was one developer machine.
+
+**★ Resolution path — remove `--reuse-db` from `addopts`.** Measured cost of
+always creating: parallel 14.1s → 18.6s, serial 9.5s → 11.7s. Two to five
+seconds, against a footgun that produced a confident, plausible, entirely wrong
+diagnosis and put it in this file. If the speed is wanted, the alternative is a
+documented rule — **run `--create-db` after any model change** — but a rule that
+must be remembered is weaker than a default that cannot bite. Until it is
+removed: a schema-shaped test failure (`UndefinedColumn`, `UndefinedTable`) means
+**run `--create-db` before believing anything else.**
+
+### The separate, REAL gap: xdist does hide order-dependent binding bugs
+
+This part of the original entry stands, and was re-proved on a clean database so
+it cannot be confused with the stale-DB artefact.
+
+The drain command originally imported the Play-client seam by name
+(`from apps.subscriptions.reporting import get_play_reporting_client`), giving it
+a second binding that `patch.object(reporting, …)` could not reach. But
+`call_command` imports a command module **lazily**, so whether the patch appeared
+to work depended on whether that first import happened inside a patched block.
+
+Re-introducing that exact shape on a freshly created database:
+
+| Mode | Result |
+|---|---|
+| `pytest <file>` (parallel — the CI gate) | **2 failed**, 14 passed |
+| `pytest <file> -n0` (serial) | **6 failed**, 10 passed |
+
+**xdist conceals 4 of the 6 real failures**, including
+`test_drains_pending_rows_when_configured` — which passes parallel and fails
+serially. So parallelism genuinely hides most of a real bug's signal, just not
+all of it.
+
+Two things follow:
+
+- **A structural guard beats a behavioural one for this class.**
+  `test_seam_has_exactly_one_binding` asserts
+  `not hasattr(cmd, "get_play_reporting_client")` and fails in **both** modes,
+  which is why it was written that way. Behavioural tests of a patched seam are
+  mode-sensitive by construction.
+- **Add a serial step, not a serial job.** The Actions budget is exhausted
+  (`project_actions_minutes_cut`), and a second job is not needed: the serial
+  run is *faster* than the parallel one on this suite (~10s vs ~14s, no worker
+  startup). A second `uv run pytest -n0 --no-cov` step inside the existing
+  backend test job costs ~10s of an already-running runner and closes the gap.
+
+**Verified state as of 2026-09-08:** on a freshly created DB, both
+`pytest -q` and `pytest -q -n0` pass **1315/1315**. No test in the suite depends
+on parallelism — including every money-path and Play-reporting test.
+Related: `project_test_timezone_robustness` (a genuinely separate issue — 14
+tests that fail in timezones west of UTC).
 
 ## ★ The two-Heroku-release gap has narrowed from 9s to 1s — flag the next release carrying a migration (2026-09-08)
 
@@ -121,20 +180,85 @@ Both phases were no-ops on these two releases (`No migrations to apply.`, then
 gap was enough for v367 to apply `gamification.0003` and v368 to find nothing —
 that separation was luck, and there is now less of it.
 
-**★ Flag this on the next release that actually carries a migration** — the
-Android reporting work will. Two mechanisms entering `migrate` within a second
-of each other can both see an unapplied migration; Django takes no lock across
-the whole `migrate` run, so the protection is per-statement, not per-plan. If
-that release matters, the safe shape is to apply the migration once
-deliberately (`heroku run python manage.py migrate`) *before* merging, so both
-release phases find nothing to do.
+Two mechanisms entering `migrate` within a second of each other can both see an
+unapplied migration; Django takes no lock across the whole `migrate` run, so the
+protection is per-statement, not per-plan.
 
-**Resolution path (unchanged, still Leke's call):** retiring
-`deploy-backend.yml` removes the race entirely and saves ~18 Actions min/mo —
-the native integration deploys on every `main` push regardless of path filters,
-so the slug still tracks `main` HEAD without it. That also makes
+### ★ CORRECTION (2026-09-08, #707): the prescribed mitigation was a guaranteed false pass
+
+This entry previously said the safe shape was
+`heroku run python manage.py migrate` **before** merging the release PR. **That
+does not work, and it fails in the worst possible way — by printing a success
+message.**
+
+`heroku run` starts a one-off dyno from the **current release's slug**. Before
+the release PR merges, that slug predates the migration, so the migration file
+is not in it. Verified on v398 (`932543d3`) while releasing #706:
+
+```
+$ heroku run "python manage.py showmigrations subscriptions" --app househeld-prod-api
+ [X] 0001_initial
+ [X] 0002_unique_stripe_ids
+ [X] 0003_scheduled_plan_change        ← 0004 absent from the slug
+```
+
+So the command reports `No migrations to apply.`, reads exactly like the intended
+outcome, and leaves **both** release phases to race on the migration anyway.
+Same family as every other vacuous pass in this repo: the check ran, the check
+passed, the check was measuring nothing.
+
+### ★ The shape that DOES work — used successfully on #707
+
+Deploy the release tree to Heroku manually **first**. That is one release, so its
+release phase applies the migration with no competing mechanism. Then merge, and
+both auto-deploy phases find nothing.
+
+```bash
+# 1. Feature PR is merged to develop; release PR is open but NOT merged.
+git fetch origin
+git push heroku origin/develop:main          # → ONE release, applies the migration
+
+# 2. Confirm from the release output, then INDEPENDENTLY:
+heroku releases:output vNNN --app househeld-prod-api   # "Applying …0004… OK"
+heroku run "python manage.py showmigrations subscriptions" --app househeld-prod-api
+#   → [X] 0004_…    ← verify here, not from the deploy log alone
+
+# 3. Merge the release PR. Both phases must log "No migrations to apply."
+heroku releases:output vNNN+1 --app househeld-prod-api
+heroku releases:output vNNN+2 --app househeld-prod-api
+```
+
+Measured on #707: v399 (manual push, `Applying subscriptions.0004… OK`), then
+**v400 `richard@` 18:33:20Z** and **v401 `paul@` 18:33:21Z** — a **1-second** gap,
+`richard@` winning — and **both** logged `No migrations to apply.` Confirmed.
+
+Costs of this shape, both acceptable but worth stating: it makes **three**
+releases for one change instead of two (so the "two releases = `backend/**`
+changed" signal reads as three on a migration release), and prod runs the new
+code for the few minutes between the manual push and the merge. The tree is
+identical, and this is the manual-deploy fallback DEPLOY.md already documents.
+
+★ Note when grepping the deploy log for confirmation: the line is
+`Applying subscriptions.0004_play_external_transaction_reporting... OK`, which
+contains **no** substring `migrat`. A `grep -i migrat` over the push output
+silently drops it — hit that during #707. Grep for `Applying` or read
+`heroku releases:output` whole.
+
+### ★ Resolution path — pausing one mechanism is the real fix, and it is now overdue
+
+The manual push above is a **workaround applied per release**, not a fix. The fix
+is to have only one deploy mechanism, which removes the race entirely rather than
+dodging it each time: retiring `deploy-backend.yml` also saves ~18 Actions
+min/mo, and the native integration deploys on every `main` push regardless of
+path filters, so the slug still tracks `main` HEAD without it. That does make
 `wait_for_ci: false` the only deploy behaviour, which needs its own decision.
-See the existing double-deploy notes and `project_actions_minutes_cut`.
+
+★ **Deliberately NOT done as part of #707** — changing the deploy topology on the
+same release that carries a migration is two changes at once, and if anything had
+gone wrong there would have been no way to tell which one did it. **It should
+happen BEFORE the next migration**, so the next one needs no workaround at all.
+Still Leke's call. See the existing double-deploy notes and
+`project_actions_minutes_cut`.
 
 ## ★ Chore double-credit now has ONE database backstop, not two — the documented model is wrong (2026-09-08)
 
