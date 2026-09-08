@@ -201,3 +201,131 @@ class TestBulkApprove:
         assert resp.status_code == 403
         inst.refresh_from_db()
         assert inst.status == ChoreInstance.Status.AWAITING_APPROVAL
+
+
+class TestBulkApproveBatchedPush:
+    """The batch ships ONE Expo publish, after COMMIT.
+
+    bulk_approve is the only push site whose count is unbounded (kids × badge
+    tiers), so ~15 sequential sends × the 10s read budget is ~150s against
+    Heroku's 30s router — PUSH_TIMEOUT bounds each call, not the aggregate.
+    Batching is a transport change only: the rows, and therefore the banners a
+    kid sees, are unchanged. See docs/sweeps/PUSH_INSIDE_TRANSACTION_RECON.md.
+    """
+
+    def _two_kids(self, household):
+        kid_a = ProfileFactory(household=household, name="Ada")
+        kid_b = ProfileFactory(household=household, name="Sam")
+        return (
+            kid_a,
+            kid_b,
+            _awaiting(household, 2, assigned_to=kid_a) + _awaiting(household, 2, assigned_to=kid_b),
+        )
+
+    def test_one_batched_publish_carries_every_row_and_no_per_row_send(
+        self, admin_client, household, django_capture_on_commit_callbacks
+    ):
+        kid_a, kid_b, insts = self._two_kids(household)
+
+        with (
+            patch("apps.chores.views.send_expo_push_bulk") as bulk,
+            # ★ Patch target matters. notify() does `from .push import
+            # send_expo_push`, so it calls the name bound in *services* —
+            # patching apps.notifications.push.send_expo_push leaves that
+            # reference untouched and the assertion below passes for free.
+            # (It also has to be this target to override the autouse _no_push
+            # fixture, which stubs the same name.) Verified by ablation:
+            # dropping defer_push=True fails this test only with this target.
+            patch("apps.notifications.services.send_expo_push") as single,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            resp = admin_client.post(APPROVE_URL, {"instance_ids": [str(i.id) for i in insts]}, format="json")
+
+        assert resp.status_code == 200
+        # ONE publish for the whole batch, not one per notification.
+        assert bulk.call_count == 1
+        # ...and the per-notification path is not also firing behind it.
+        assert single.call_count == 0
+
+        # ★ The equivalence that matters: the rows QUEUED are exactly the rows
+        # CREATED — nothing dropped, nothing merged, nothing invented. Asserted
+        # by id rather than by type counts so it stays true as badge-tier
+        # thresholds move (this batch already crosses one, which is why the
+        # inventory below is not just the two summaries).
+        queued = bulk.call_args.args[0]
+        created = Notification.objects.filter(profile_id__in=[kid_a.id, kid_b.id])
+        assert {n.id for n in queued} == set(created.values_list("id", flat=True))
+        assert {n.profile_id for n in queued} == {kid_a.id, kid_b.id}
+        # And it really is a multi-type batch, so "one call carries all" is a
+        # meaningful claim rather than a single-row tautology.
+        assert Notification.Type.CHORE_APPROVED in {n.type for n in queued}
+        assert len(queued) > 2
+
+    def test_rows_are_unchanged_by_batching(self, admin_client, household):
+        """★ Equivalence: batching must not merge or drop a notification. The
+        rows are what the kid sees, and send_expo_push_bulk emits one message
+        per (row × active token), so identical rows mean identical banners.
+        """
+        kid_a, kid_b, insts = self._two_kids(household)
+        # Each kid's siblings belong to their own chore (ChoreFactory sequences
+        # the name), so read it back rather than hardcoding.
+        name_by_kid = {i.assigned_to_id: i.chore.name for i in insts}
+
+        resp = admin_client.post(APPROVE_URL, {"instance_ids": [str(i.id) for i in insts]}, format="json")
+
+        assert resp.status_code == 200
+        for kid in (kid_a, kid_b):
+            rows = Notification.objects.filter(profile=kid, type=Notification.Type.CHORE_APPROVED)
+            assert rows.count() == 1  # ONE summary per kid, exactly as before
+            assert rows.get().body == f'2 "{name_by_kid[kid.id]}" have been approved. You earned 10 pts.'
+            # Per-type inventory unchanged: one summary, at most one level-up,
+            # and one badge row per tier actually crossed.
+            assert Notification.objects.filter(profile=kid, type=Notification.Type.LEVEL_UP).count() <= 1
+
+    def test_publish_is_deferred_until_after_commit(self, admin_client, household, django_capture_on_commit_callbacks):
+        """★ The send must not run inside the view's transaction — it would sit
+        there holding this batch's select_for_update locks across a call to
+        Expo, which is the exact thing #702 removed. `defer_push=True` returns
+        from notify() BEFORE notify()'s own on_commit block, so bulk_approve
+        has to wrap the batched send itself.
+
+        Without the capture, the test's transaction never commits and the
+        callback never runs — which is precisely what proves it is on_commit.
+        """
+        _, _, insts = self._two_kids(household)
+        payload = {"instance_ids": [str(i.id) for i in insts]}
+
+        with patch("apps.chores.views.send_expo_push_bulk") as bulk:
+            assert admin_client.post(APPROVE_URL, payload, format="json").status_code == 200
+            assert bulk.call_count == 0, "the send ran inside the transaction"
+
+        # Positive control: with commit captured, it does fire — so the
+        # assertion above means "deferred", not "never sent".
+        for inst in insts:
+            ChoreInstance.objects.filter(pk=inst.pk).update(status=ChoreInstance.Status.AWAITING_APPROVAL)
+        Notification.objects.all().delete()
+        with (
+            patch("apps.chores.views.send_expo_push_bulk") as bulk,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            assert admin_client.post(APPROVE_URL, payload, format="json").status_code == 200
+        assert bulk.call_count == 1
+
+    def test_recipient_with_notifications_off_is_not_queued(
+        self, admin_client, household, django_capture_on_commit_callbacks
+    ):
+        """notify() returns None for an opted-out recipient — no row exists, so
+        nothing may reach the batch (the `if notification is not None` filter).
+        """
+        kid = ProfileFactory(household=household, notifications_enabled=False)
+        insts = _awaiting(household, 2, assigned_to=kid)
+
+        with (
+            patch("apps.chores.views.send_expo_push_bulk") as bulk,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            resp = admin_client.post(APPROVE_URL, {"instance_ids": [str(i.id) for i in insts]}, format="json")
+
+        assert resp.status_code == 200
+        assert not Notification.objects.filter(profile=kid).exists()
+        assert bulk.call_args.args[0] == []

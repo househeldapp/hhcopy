@@ -147,6 +147,28 @@ describe('Approvals — Approve all N (CATCHUP-BATCH Part 3)', () => {
     // (once on mount + once after the partial failure).
     expect(loadFromApi).toHaveBeenCalledTimes(2);
   });
+
+  it('★ re-syncs when the batch call THROWS, not only on a reported split', async () => {
+    // The 503 case: Heroku's router kills the response at 30s while the
+    // worker commits, so the batch IS approved but the client only sees an
+    // error. The old code read `result.failed` to decide whether to refetch,
+    // so it never refetched here — the approved rows stayed in the list
+    // marked awaiting, and the next tap hit the server's stale-entry guard.
+    const loadFromApi = jest.fn(() => Promise.resolve());
+    seed(
+      [mkInstance({ id: 'i1' }), mkInstance({ id: 'i2', dueDate: '2026-07-02' })],
+      jest.fn(() => Promise.reject(new Error('Request failed with status code 503')))
+    );
+    useChoreStore.setState({ loadFromApi });
+    render(<ApprovalsScreen />);
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Approve all 2 Trash'));
+    });
+
+    // Mount + once after the throw.
+    expect(loadFromApi).toHaveBeenCalledTimes(2);
+  });
 });
 
 // APPROVALS_REFRESH_RECON option A. The single-approve path only ever learned
