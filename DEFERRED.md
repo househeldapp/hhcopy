@@ -3,6 +3,47 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## ★ `mobile/eas.json` cannot carry comments in ANY form, and nothing validates it in CI (2026-09-08)
+
+Not deferred work — a constraint that cost a broken `develop` and is invisible
+until you trip it. Recorded because the obvious next attempt is the one that
+already failed.
+
+**Both commenting styles are blocked, by different validators:**
+
+| Style | Blocked by | Message |
+|---|---|---|
+| `"//": "…"` object **keys** | the EAS schema, at `eas build` | `eas.json is not valid. - "submit.production.android.//" is not allowed` |
+| `// …` **line** comments | `check-json` in pre-commit (strict JSON) | commit aborted |
+
+The eas-cli parser itself *does* accept JSONC — line comments got past
+`eas config` **and** a real queued build — so it is `check-json` alone that
+rejects them. The two are mutually exclusive, so **eas.json stays
+comment-free** and its reasoning lives here instead.
+
+★ **`app.json` is different, and the difference is not "Expo is more relaxed".**
+`"//"` keys are legal there because Expo ignores unknown config keys — but Expo
+also **embeds the RESOLVED config into the app**. Verified with
+`eas config --platform android --profile production`, which shows a `"//version"`
+key present in the output that ships. Short marker comments are fine; a
+paragraph of reasoning is 600 bytes inside the artifact's manifest, so keep
+prose out of `app.json` too.
+
+★ **CI does not catch either problem.** `mobile-checks.yml` runs
+lint-and-typecheck and jest; nothing parses `eas.json` against the EAS schema.
+PR #711 merged green and left `develop` unable to run `eas build` at all — the
+failure only surfaced when a build was attempted. **Cheap fix available, not yet
+done:** add `npx eas-cli config --platform android --profile production` (or
+`eas build --dry-run` if that ever exists) as a step to the existing mobile CI
+job — it exits non-zero on an invalid `eas.json` and needs no credentials for
+the config read. A step, not a job, for the same Actions-budget reason as the
+serial-pytest step.
+
+**Why this mattered here:** the current `submit.production.android` block
+(`track: internal`, `releaseStatus: draft`) is exactly the sort of value that
+wants an explanatory comment — it is a deliberate safety setting on a store
+upload — and there is nowhere legal to put one. If you change it, come here.
+
 ## ★ Play `externaltransactions` reporting — three items owed after phase 1 (2026-09-08)
 
 Phase 1 (models, endpoint, gate, routing, outbox, tests) is built. Three pieces
