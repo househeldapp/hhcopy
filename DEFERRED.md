@@ -3,6 +3,53 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## ★ The two-Heroku-release gap has narrowed from 9s to 1s — flag the next release carrying a migration (2026-09-08)
+
+`househeld-prod-api` has two independent deploy mechanisms and **both run the
+release phase** (`backend/Procfile`: `migrate` + `sync_subscription_plans`) —
+it is a property of the app, not of the trigger:
+
+| Release author | Mechanism | Fires |
+|---|---|---|
+| `paul@benmore.tech` | Heroku **native** GitHub integration | every push to `main` |
+| `richard@benmore.tech` | our `deploy-backend.yml` | only when `backend/**` changed |
+
+So two releases for one SHA still reliably means "this release contained
+`backend/**`". That signal is intact.
+
+**What changed is the spacing**, measured across today's two releases:
+
+| SHA | Releases | Gap | First |
+|---|---|---|---|
+| `dea2048c` (earlier, on record) | v367 / v368 | **9 s** | — |
+| `8d88dc04` (#701) | v393 / v394 | **1 s** | `richard@` |
+| `8a0485a4` (#703) | v395 / v396 | **1 s** | `paul@` |
+
+★ **Two things to carry forward.** The concurrent-migration window is now
+~1 second, not ~9. And **the order is not deterministic** — `richard@` won the
+first race today, `paul@` the second — so "whichever release applies the
+migration" is genuinely a coin flip, not a stable behaviour to reason about.
+
+Both phases were no-ops on these two releases (`No migrations to apply.`, then
+`2 plan(s) synced.` on each), so nothing was at risk. On `dea2048c` the 9-second
+gap was enough for v367 to apply `gamification.0003` and v368 to find nothing —
+that separation was luck, and there is now less of it.
+
+**★ Flag this on the next release that actually carries a migration** — the
+Android reporting work will. Two mechanisms entering `migrate` within a second
+of each other can both see an unapplied migration; Django takes no lock across
+the whole `migrate` run, so the protection is per-statement, not per-plan. If
+that release matters, the safe shape is to apply the migration once
+deliberately (`heroku run python manage.py migrate`) *before* merging, so both
+release phases find nothing to do.
+
+**Resolution path (unchanged, still Leke's call):** retiring
+`deploy-backend.yml` removes the race entirely and saves ~18 Actions min/mo —
+the native integration deploys on every `main` push regardless of path filters,
+so the slug still tracks `main` HEAD without it. That also makes
+`wait_for_ci: false` the only deploy behaviour, which needs its own decision.
+See the existing double-deploy notes and `project_actions_minutes_cut`.
+
 ## ★ Chore double-credit now has ONE database backstop, not two — the documented model is wrong (2026-09-08)
 
 Not a defect and nothing to build. A **recorded invariant change**, because the

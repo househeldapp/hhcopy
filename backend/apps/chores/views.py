@@ -979,6 +979,37 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
 
         # Approver XP removed — see the APPROVER_XP_BONUS note above.
 
+        # PERF: ONE batched Expo publish for the whole batch, not one HTTPS
+        # round-trip per notification.
+        #
+        # This is the only push site whose COUNT is unbounded: it scales with
+        # kids × badge tiers crossed, so a 3-kid catch-up can be ~15 sequential
+        # sends. #702 moved them off the transaction (no more row locks held
+        # across Expo) but on_commit callbacks still run inside the request, and
+        # PUSH_TIMEOUT bounds each CALL, not the aggregate — 15 × the 10s read
+        # budget is ~150s against Heroku's 30s router. Batching collapses that
+        # to a single call (~13s worst case), which is what actually fits.
+        #
+        # ★ Transport change only. send_expo_push_bulk emits one PushMessage per
+        # (notification × active token), so a kid receives the SAME banners with
+        # the same titles, bodies, data payloads and order — same token filter,
+        # same adult-only gating, same malformed-token and DeviceNotRegistered
+        # handling, and _persist_tickets still runs so poll_push_receipts keeps
+        # its receipt trail. Nothing is merged and nothing is dropped. The one
+        # accepted difference is granularity: a transport failure now loses the
+        # whole batch rather than some of it. These notifications carry no
+        # dedupe_key, so there is no retry channel either way (keyless rows are
+        # kept regardless of delivery) — a mid-batch failure already lost those
+        # pushes silently. See docs/sweeps/PUSH_INSIDE_TRANSACTION_RECON.md.
+        pending_pushes: list[Notification] = []
+
+        def _queue(notification: Notification | None) -> None:
+            # notify() returns None when the recipient has notifications off;
+            # those rows do not exist and must never reach the batch. Mirrors
+            # request_assignments' `if notification is not None` filter.
+            if notification is not None:
+                pending_pushes.append(notification)
+
         by_kid: dict[str, list[tuple[ChoreInstance, dict]]] = {}
         for instance, summary in approved:
             by_kid.setdefault(instance.assigned_to_id, []).append((instance, summary))
@@ -989,33 +1020,61 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             body = f'{len(kid_results)} "{", ".join(kid_chores)}" have been approved.'
             if points:
                 body += f" You earned {points} pts."
-            notify(
-                profile,
-                type=Notification.Type.CHORE_APPROVED,
-                title="Chores Approved",
-                body=body,
-                data={"catch_up": True, "approved": len(kid_results)},
+            _queue(
+                notify(
+                    profile,
+                    type=Notification.Type.CHORE_APPROVED,
+                    title="Chores Approved",
+                    body=body,
+                    data={"catch_up": True, "approved": len(kid_results)},
+                    defer_push=True,
+                )
             )
             for instance, summary in kid_results:
                 if summary.get("tier_reached"):
-                    notify(
-                        profile,
-                        type=Notification.Type.BADGE_EARNED,
-                        title="New Badge",
-                        body=(
-                            f"You have earned a {tier_name(summary['tier_reached'])} badge for ‘{instance.chore.name}.’"
-                        ),
-                        data={"chore_id": str(instance.chore.id), "tier": summary["tier_reached"]},
+                    _queue(
+                        notify(
+                            profile,
+                            type=Notification.Type.BADGE_EARNED,
+                            title="New Badge",
+                            body=(
+                                f"You have earned a {tier_name(summary['tier_reached'])} "
+                                f"badge for ‘{instance.chore.name}.’"
+                            ),
+                            data={"chore_id": str(instance.chore.id), "tier": summary["tier_reached"]},
+                            defer_push=True,
+                        )
                     )
             top_level = max((s["new_level"] for _, s in kid_results if s.get("level_up")), default=None)
             if top_level is not None:
-                notify(
-                    profile,
-                    type=Notification.Type.LEVEL_UP,
-                    title="Level Up",
-                    body=f"You have reached level {top_level}.",
-                    data={"level": top_level},
+                _queue(
+                    notify(
+                        profile,
+                        type=Notification.Type.LEVEL_UP,
+                        title="Level Up",
+                        body=f"You have reached level {top_level}.",
+                        data={"level": top_level},
+                        defer_push=True,
+                    )
                 )
+
+        # ★ on_commit HERE, explicitly — this is NOT redundant with #702.
+        # `defer_push=True` returns from notify() BEFORE notify()'s own
+        # on_commit block, so delivery for deferred rows is entirely this
+        # caller's responsibility (the helper's docstring says so). Calling
+        # send_expo_push_bulk inline would put a blocking HTTPS call straight
+        # back inside @transaction.atomic — with this batch's
+        # select_for_update locks held — undoing #702 on the single worst path
+        # in the codebase. request_assignments needs no wrapper because it is
+        # not atomic; this action is.
+        #
+        # The list is fully populated before the callback runs, so capturing it
+        # is correct. send_expo_push_bulk swallows its own failures (push is
+        # best-effort; the Notification rows are the source of truth), which is
+        # required of an on_commit callback — it runs outside the view's
+        # exception handling and must never raise.
+        transaction.on_commit(lambda: send_expo_push_bulk(pending_pushes))
+
         return Response(
             {
                 "approved": ChoreInstanceSerializer([i for i, _ in approved], many=True).data,

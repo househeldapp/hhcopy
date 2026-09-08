@@ -1,9 +1,9 @@
 # Blocking Expo push calls inside `@transaction.atomic` — DIAGNOSIS → BUILT
 
-**Status:** diagnosed, then **BUILT** — option C (both halves), authorised after
-the shape was reviewed. §1 and §3 are the diagnosis as written; the BUILT box in
-§2 records what shipped and what deliberately did not. ★ One follow-up stays
-open: `bulk_approve`'s per-kid fan-out (§2).
+**Status:** diagnosed, then **BUILT IN FULL** across two PRs. §1 and §3 are the
+diagnosis as written. §2's BUILT box = `on_commit` + the three timeouts. §4 =
+`bulk_approve` batching + the client re-sync, with the before/after a kid
+receives per notification type. Nothing from this recon is left open.
 **Origin:** `APPROVALS_REFRESH_RECON` §2, the leading explanation for the
 approve that committed server-side while the client saw a failure.
 **Risk tier if built:** 2 (money/entitlement paths touched: chore credit,
@@ -99,7 +99,11 @@ request — but it is the only candidate that needs no coincidence.
 >   Previously a rolled-back approve could still have told the kid "Chore
 >   Approved" before the `IntegrityError`.
 >
-> ### ★ Does `bulk_approve` still need the `send_expo_push_bulk` follow-up? **YES — it stays open.**
+> ### ★ Does `bulk_approve` still need the `send_expo_push_bulk` follow-up? **YES — it stayed open, and is now ✅ BUILT (2026-09-08).**
+>
+> Answered below as it stood after the first PR; the analysis held and the work
+> shipped. **See §4 for what a kid receives before vs after, per notification
+> type, and the accepted trade.**
 >
 > The timeout does **not** bound it acceptably. It bounds each *call*, not the
 > aggregate, and the calls are sequential and in-request:
@@ -213,7 +217,84 @@ alone.
 already committed before any push — the correct ordering, arrived at by
 accident.
 
-## 4. Also logged, not chased
+## 4. `bulk_approve` batching — what a kid receives, before vs after
+
+★ **BUILT.** Reported before building, per instruction, because this is the one
+change that could alter *which* pushes a child gets on a money-crediting path.
+
+Worked example: a parent taps "Approve all" on a batch spanning 2 kids, where
+Sam crosses 2 badge tiers and levels up. On Sam's device:
+
+| Notification type | Rows | Banners BEFORE | Banners AFTER | Content |
+|---|---|---|---|---|
+| `CHORE_APPROVED` | 1 per kid | 1 | 1 | identical — `3 "Bed, Dishes" have been approved. You earned 30 pts.` |
+| `BADGE_EARNED` | 1 per tier crossed | 2 | 2 | identical, one per chore |
+| `LEVEL_UP` | 1 per kid (highest level only) | 1 | 1 | identical |
+| **Total** | 4 | **4 banners / 4 Expo calls** | **4 banners / 1 Expo call** | |
+
+★ **Nothing is lost and nothing is merged.** `send_expo_push_bulk` emits one
+`PushMessage` per (notification × active token), so the device receives the same
+number of distinct banners with the same titles, bodies and `data` payloads, in
+the same order (`publish_multiple` preserves request order). Verified equivalent
+line by line, not assumed:
+
+| Property | Single path | Bulk path |
+|---|---|---|
+| Token filter | `is_active=True`, `platform__in=_PUSH_PLATFORMS` | identical |
+| Adult-only gating | `_is_adult_only` | applied — and moot here: none of the three types is in `_ADULT_ONLY_CANDIDATE_TYPES` |
+| Malformed token | deactivate, skip | identical |
+| `DeviceNotRegistered` | deactivate by token STRING | identical |
+| Multi-device | one message per token | identical |
+| Ticket persistence | `_persist_tickets` | `_persist_tickets` — so `poll_push_receipts` keeps its trail |
+
+### ★ The one real difference — accepted
+
+**Failure granularity gets coarser.** Before, each send failed independently: if
+call 2 of 4 died, the other 3 still went. Now one `publish_multiple` either
+reaches Expo or does not, so a transport failure loses all 4 for that kid rather
+than some.
+
+Accepted (Leke, 2026-09-08) because **these notifications carry no `dedupe_key`,
+so there is no retry channel either way** — keyless rows are kept regardless of
+delivery, which means a mid-batch failure already lost those pushes silently.
+The contract is the same best-effort/no-retry; only the blast radius of a single
+transport failure changes. The in-app `Notification` rows — the source of truth
+for the notifications list — are unaffected in every case.
+
+### ★ The landmine this had to avoid
+
+`defer_push=True` returns from `notify()` **before** `notify()`'s own
+`on_commit` block, so delivery for deferred rows is entirely the caller's
+responsibility. Calling `send_expo_push_bulk` inline would have put a blocking
+HTTPS call straight back inside `@transaction.atomic` — **with this batch's
+`select_for_update` locks held** — undoing §2 on the single worst path in the
+codebase. `bulk_approve` therefore wraps its own send:
+`transaction.on_commit(lambda: send_expo_push_bulk(pending_pushes))`.
+`request_assignments` needs no wrapper because it is not atomic.
+
+Also required: the `if notification is not None` filter, since `notify()`
+returns `None` for a recipient with notifications off and those rows do not
+exist.
+
+### The client half (item 7)
+
+`handleApproveAll` read `result.failed` to decide whether to refetch — which
+needs a *response*, so it never refetched in the case that most needs it: the
+server committed the batch and the reply was lost (H12 → 503 with the approvals
+already durable). Those rows sat in the list still marked awaiting, and the next
+tap hit the server's stale-entry guard — the same shape #700 fixed one handler
+over. It now re-syncs on a thrown error too. Harmless when the batch genuinely
+failed: the refetch restores the same awaiting rows.
+
+★ Ablation caught a **vacuous assertion** while testing this: the "no per-row
+send" check patched `apps.notifications.push.send_expo_push`, but `notify()`
+does `from .push import send_expo_push`, so the live reference is the one bound
+in *services* — and the autouse `_no_push` fixture already stubs it. The test
+passed with `defer_push` removed. Patching
+`apps.notifications.services.send_expo_push` makes it bite. Both halves are now
+ablated.
+
+## 5. Also logged, not chased
 
 - ~~**`reject()` carries the same un-swept internal string**~~ — ✅ **FOLDED IN**
   (Leke, same PR). `reject()` refuses on the *same* condition as `approve()` from

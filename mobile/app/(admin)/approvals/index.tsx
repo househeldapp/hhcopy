@@ -377,6 +377,19 @@ export default function ApprovalsScreen() {
         }
       } catch (err) {
         apiErrorAlert(err, 'Could not approve all');
+        // ★ Re-sync on a THROWN error too, not only on a response that
+        // reports failures. The refetch above needs a response to read
+        // `result.failed` from, so it never ran in the one case that most
+        // needs it: the server committed the batch and we lost the reply (an
+        // H12 at Heroku's 30s router returns 503 with the approvals already
+        // durable). Those rows then sat in the list still marked awaiting,
+        // and the next tap hit the server's stale-entry guard — exactly the
+        // shape #700 fixed one handler over, on the single-approve path.
+        //
+        // Safe when the batch genuinely failed: the refetch just restores the
+        // same awaiting rows. Errors are still reported either way — this
+        // only corrects what the list shows.
+        await loadChoresFromApi();
       } finally {
         ids.forEach(clearInFlight);
       }
