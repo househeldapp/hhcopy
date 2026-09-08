@@ -47,6 +47,10 @@
   },
   "submit": {
     "production": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "draft"
+      },
       "ios": {
         "ascApiKeyPath": "../AuthKey_ZYS87CN7P3.p8",
         "ascApiKeyId": "ZYS87CN7P3",

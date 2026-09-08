@@ -170,6 +170,40 @@ jobs:
           SECRET_KEY: test-secret-key-for-ci-only
         run: uv run pytest --cov --cov-report=xml --cov-report=term
 
+      # ★ A STEP, not a job — deliberately. The Actions budget is the
+      # constraint (see project_actions_minutes_cut / DEFERRED.md), and a second
+      # job would pay for a fresh runner, another checkout, another `uv sync`
+      # and another postgres service just to re-run the same suite. This reuses
+      # the runner that is already up and warm, so the marginal cost is only the
+      # test run itself.
+      #
+      # Why it is worth those seconds: `-n auto` (the addopts default) hides
+      # order-dependent binding bugs. Proven on a clean database by
+      # reintroducing a duplicate patch-target binding — parallel failed 2
+      # tests, serial failed 6. xdist concealed 4 of 6, including one that
+      # passed parallel and failed serially. Distributing tests across ~12
+      # workers changes which test in a class runs first, and for anything that
+      # binds a name at import time (a management command resolving a patched
+      # collaborator, say) that ordering decides whether the patch is even
+      # observed.
+      #
+      # `--no-cov` because the previous step already produced the coverage
+      # artefact and enforces the gate; re-measuring here would double the work
+      # and re-evaluate `--cov-fail-under` for no benefit. Serial is also the
+      # faster of the two modes on this suite (~10-11s vs ~14-17s locally) since
+      # there are no workers to start.
+      #
+      # No `--create-db` needed: with `--reuse-db` gone from addopts, every
+      # invocation creates and destroys its own test database, so this step is
+      # self-contained and cannot collide with the parallel step's
+      # `test_*_gw*` databases.
+      - name: Run tests serially (catches order-dependent failures xdist hides)
+        env:
+          DATABASE_URL: postgresql://househeld_test:test_password@localhost:5432/househeld_test
+          DJANGO_SETTINGS_MODULE: config.settings.test
+          SECRET_KEY: test-secret-key-for-ci-only
+        run: uv run pytest -n0 --no-cov
+
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v4
         with:
