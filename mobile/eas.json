@@ -47,6 +47,12 @@
   },
   "submit": {
     "production": {
+      "android": {
+        "//": "★ EXPLICIT, not defaulted. `eas submit` has NO --track flag (its flags are --profile/--id/--latest/--path/--url/--what-to-test/--groups/--wait/--non-interactive), so the track is settable ONLY here. With no android block at all, a submit falls through to whatever EAS defaults to — which is not something the tool will tell you, and 'internal vs production' is not a question to answer by inference.",
+        "track": "internal",
+        "//releaseStatus": "★ `draft` means the upload lands in Play Console but does NOT become a live internal release. Promoting it is a deliberate console action. Keep this until Play external-content-links eligibility resolves: this artifact carries a Stripe test key AND a link-out that is not programme-permitted, so it must never auto-promote.",
+        "releaseStatus": "draft"
+      },
       "ios": {
         "ascApiKeyPath": "../AuthKey_ZYS87CN7P3.p8",
         "ascApiKeyId": "ZYS87CN7P3",
