@@ -34,6 +34,18 @@ logger = logging.getLogger(__name__)
 # iOS/Android. Browsers use the in-app polling pipeline.
 _PUSH_PLATFORMS = (DeviceToken.Platform.IOS, DeviceToken.Platform.ANDROID)
 
+# ★ (connect, read) seconds for every Expo call. The SDK defaults to NO
+# timeout — `PushClient.__init__` reads it from **kwargs and leaves
+# `self.timeout = None`, which propagates to `requests`' `session.post` and
+# blocks FOREVER on an unresponsive Expo. Bare `PushClient()` was therefore an
+# unbounded hang, and it mattered most where nothing else bounds it: the
+# Scheduler commands have no HTTP router in front of them, so a hung send stalls
+# the whole job and the next tick overlaps a process that never exits — nobody
+# levels, no overdue sweep goes out. 3.05 is the `requests` convention (just
+# over the TCP connect-retry window); the read budget is what a healthy Expo
+# publish returns well inside. See docs/sweeps/PUSH_INSIDE_TRANSACTION_RECON.md.
+PUSH_TIMEOUT = (3.05, 10)
+
 # Types the adult-only gate can apply to — the cheap pre-check before any
 # role/binding queries run (Class-K types never reach the classifier's
 # profile access).
@@ -166,7 +178,7 @@ def send_expo_push(notification: Notification) -> bool:
         return True
 
     try:
-        tickets: list[PushTicket] = PushClient().publish_multiple(messages)
+        tickets: list[PushTicket] = PushClient(timeout=PUSH_TIMEOUT).publish_multiple(messages)
     except Exception as exc:
         # Network blip, Expo outage, credential misconfig — everything
         # belongs in Sentry, none of it should propagate. Signal failure so
@@ -255,7 +267,7 @@ def send_expo_push_bulk(notifications: list[Notification]) -> bool:
         return True
 
     try:
-        tickets: list[PushTicket] = PushClient().publish_multiple(messages)
+        tickets: list[PushTicket] = PushClient(timeout=PUSH_TIMEOUT).publish_multiple(messages)
     except Exception as exc:
         sentry_sdk.capture_exception(exc)
         return False

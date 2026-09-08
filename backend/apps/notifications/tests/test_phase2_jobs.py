@@ -439,6 +439,7 @@ class TestMissedYesterdaySweep:
         self._run(datetime(2026, 6, 17, 12, 0, tzinfo=UTC))
         assert self._overdue(kid).count() == 1
 
+    @pytest.mark.django_db(transaction=True)
     def test_push_failure_leaves_the_group_intact_for_retry(self):
         """★ The deliberate divergence from sweep_overdue_chores. On a push
         failure notify() drops the deduped row so the next run can retry. If we
@@ -448,6 +449,17 @@ class TestMissedYesterdaySweep:
 
         Positive control: the retry on the next tick sends the FULL group of 3,
         not a 1-chore message.
+
+        ★ `transaction=True` is LOAD-BEARING here, not tidiness. Since the Expo
+        send moved to `transaction.on_commit`, this contract only holds under
+        autocommit — where Django runs the callback inline, so notify() still
+        knows the send failed and can return None. The ordinary `django_db`
+        fixture wraps each test in a transaction that never commits, so the
+        callback would not run inside the test body and the sweep would write
+        the markers this test forbids. Scheduled commands DO run in autocommit
+        in production, so this marker is what makes the test match production
+        instead of the test harness. ★ Corollary: never wrap one of these
+        commands in `transaction.atomic` — it would silently strand markers.
         """
         hh = HouseholdFactory(timezone="UTC", daily_checkin_hour=8)
         kid = ProfileFactory(household=hh, name="Sam")

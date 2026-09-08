@@ -1,7 +1,9 @@
-# Blocking Expo push calls inside `@transaction.atomic` — DIAGNOSIS
+# Blocking Expo push calls inside `@transaction.atomic` — DIAGNOSIS → BUILT
 
-**Status:** diagnosis only, **nothing built**. Money-adjacent backend change —
-shape first, per instruction.
+**Status:** diagnosed, then **BUILT** — option C (both halves), authorised after
+the shape was reviewed. §1 and §3 are the diagnosis as written; the BUILT box in
+§2 records what shipped and what deliberately did not. ★ One follow-up stays
+open: `bulk_approve`'s per-kid fan-out (§2).
 **Origin:** `APPROVALS_REFRESH_RECON` §2, the leading explanation for the
 approve that committed server-side while the client saw a failure.
 **Risk tier if built:** 2 (money/entitlement paths touched: chore credit,
@@ -70,6 +72,59 @@ request — but it is the only candidate that needs no coincidence.
 
 ## 2. Fix options, and the recommendation
 
+> ## ✅ BUILT (2026-09-08) — option C, both halves
+>
+> Leke authorised both and accepted the ordering consequence. Shipped:
+>
+> - `transaction.on_commit` at the `notify()` choke point — all 11 paths inherit it.
+> - `PUSH_TIMEOUT = (3.05, 10)` at **three** construction sites. ★ The recon said
+>   two; `poll_push_receipts.py` is a third bare `PushClient()` — an hourly
+>   Scheduler job with no router in front, and itself the APNs-key tripwire.
+> - ★ **The retry contract is preserved exactly.** Four sweeps branch on
+>   `notify()` returning `None` when the push failed. Django runs `on_commit`
+>   callbacks **inline under autocommit**, which is how the commands run, so the
+>   send has already happened by the time `notify()` returns and the signal is
+>   unchanged. Inside a transaction the outcome is unknowable there by
+>   construction, so the row is returned; no request-path caller inspects it.
+>   ★ Corollary now in the code: never wrap one of those commands in
+>   `transaction.atomic` — it would silently strand marker rows.
+> - **Test churn was 2 failures, not the sweep expected.** `test_admin_send`
+>   needed `django_capture_on_commit_callbacks`; the missed-yesterday retry test
+>   needed `django_db(transaction=True)` — ★ load-bearing, because pytest-django
+>   wraps every test in a transaction that never commits, so the autocommit path
+>   production actually takes was invisible. Both new tests were **ablated**
+>   (they fail against the old ordering) and the deferred test carries a positive
+>   control so "no push" can't pass for the wrong reason.
+> - New guarantee locked in: **no push goes out for work that rolled back.**
+>   Previously a rolled-back approve could still have told the kid "Chore
+>   Approved" before the `IntegrityError`.
+>
+> ### ★ Does `bulk_approve` still need the `send_expo_push_bulk` follow-up? **YES — it stays open.**
+>
+> The timeout does **not** bound it acceptably. It bounds each *call*, not the
+> aggregate, and the calls are sequential and in-request:
+>
+> | Expo behaviour | `bulk_approve`, 3 kids × (1 summary + 3 badges + 1 level-up) = 15 calls |
+> |---|---|
+> | Healthy (~200–500 ms) | 3–8 s — fine |
+> | Degraded (each hits the 10 s read timeout) | **~150 s** → H12 at 30 s |
+>
+> `on_commit` removes the serious harm — no transaction, no `select_for_update`
+> locks held across Expo — but the callbacks still run inside the request, so a
+> degraded Expo still loses the response on a committed batch. That is the same
+> symptom class #700 just fixed on the single path, and ★ `handleApproveAll`
+> refetches only when it gets a response with `result.failed > 0`, so a 503 there
+> leaves the same stale rows with no re-sync.
+>
+> The follow-up is well-trodden, not speculative: `defer_push=True` already
+> exists for this and has two callers (`chores/services.py:129`,
+> `chores/views.py:402`), and `send_expo_push_bulk` collapses N sends into ONE
+> `publish_multiple` — bounded by a single ~13 s worst case, inside the router
+> limit. `bulk_approve`'s notifies carry no `dedupe_key`, so the retry-gating
+> caveat in that helper's docstring doesn't apply. Not folded in here: it changes
+> which pushes a kid receives (one batched fan-out vs per-kid sends) on a
+> money-crediting path, and deserves its own diff.
+
 ### ★ Recommended: **both — `on_commit` first, timeout in the same PR**
 
 They fix different failure modes and neither subsumes the other. `on_commit`
@@ -85,7 +140,8 @@ there is no `on_commit` to help, see §3).
 
 Concretely: `transaction.on_commit(lambda: send_expo_push(notification))` inside
 `notify()` — one choke point, all 11 paths inherit it — and
-`PushClient(timeout=(3.05, 10))` (connect, read) at the two construction sites.
+`PushClient(timeout=(3.05, 10))` (connect, read) at every construction site
+(three, not two — see the BUILT box).
 The 3.05 s connect figure is the `requests` convention (just over the TCP retry
 window).
 
