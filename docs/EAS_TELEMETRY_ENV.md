@@ -95,10 +95,33 @@ crash reporting.
 
 ## Notes
 
-- `eas.json` build profiles still set `EXPO_PUBLIC_ENV` / `EXPO_PUBLIC_API_URL`
-  per profile; for **builds** those override EAS env vars. The values match, so
-  there is no conflict — optional later cleanup to de-duplicate once EAS env is
-  confirmed working.
+- ★ **CORRECTED 2026-09-09 — this bullet used to say the profile values
+  "override" the EAS env vars and invited a later de-duplication. Both halves
+  were wrong, and acting on the second one breaks production.**
+
+  `build.production` (and `preview`) has an inline `env` block but **no
+  `"environment"` key**, so a build does not *override* the EAS store — it
+  **never reads it at all**. The two paths take env from different places:
+
+  | Path | Source |
+  |---|---|
+  | `eas build --profile production` | the profile's inline `env` **only** |
+  | `eas update --environment production` | the **EAS store** only |
+
+  Proven in the shipped 1.0.14 AAB: `househeld-prod-api` ×1 (inline, present)
+  while `EXPO_PUBLIC_TELEMETRY_ENABLED` ×0 and `pk_test` ×0, despite both being
+  set in the EAS `production` environment.
+
+  ★ **DO NOT "de-duplicate" by deleting `EXPO_PUBLIC_API_URL` from the EAS
+  environment.** It looks unused there — builds ignore it — but it is the *only*
+  source `eas update` has. Deleting it ships the next OTA with no API URL and
+  breaks the app for **every device on the production channel**. Nothing in the
+  repo or CI would catch it.
+
+  The reverse deletion (removing the inline block) is equally unsafe until the
+  profile gains an `"environment"` key. The convergence plan, and why it is gated
+  on the store's `pk_test` Stripe key, is in `DEFERRED.md` — "Build and OTA read
+  DIFFERENT env sources".
 - Binary builds are unaffected by this PR (the Sentry SDK stays in the binary;
   only init is gated). No new build needed.
 - ~~When the Kids-Category answer lands: the flip is …~~ — **the answer landed.**
@@ -200,6 +223,22 @@ project that owns it (Bryson's, post-DSN-unification — see
 
 `EXPO_PUBLIC_*` are inlined at build **and** publish time, so changing the EAS
 environment affects **future builds and future OTA publishes only**.
+
+★ **CORRECTED 2026-09-09 — the "future builds" half of that is wrong.** Changing
+the EAS environment does not affect builds at all: `build.production` carries no
+`"environment"` key, so `eas build` reads only the profile's inline `env`. This
+flip therefore reached **future OTA publishes only** — it never reached any
+binary, including the submission build.
+
+**The conclusion below still holds, for a different and stronger reason.**
+Telemetry is off in the binary because the DSN was deleted (0 `ingest.sentry.io`
+and 0 `o4511433964191744` in the shipped artifact, no Sentry native library) and
+because `telemetryEnabled()` in `mobile/src/services/telemetry.ts` ends
+`return flagged && hasRealDsn && false` — a deliberate hardcoded `&& false` with
+no SDK linked. ★ So if the Guideline 1.3 claim is ever restated, attribute it to
+the absent DSN and the disabled call site, **not** to
+`EXPO_PUBLIC_TELEMETRY_ENABLED=false` in the EAS environment, which no binary
+has ever seen. See `DEFERRED.md` — "Build and OTA read DIFFERENT env sources".
 
 **The installed production binary and every already-published OTA still have
 telemetry ON.** They carry the values that were inlined when they were built or

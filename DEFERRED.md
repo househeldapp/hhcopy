@@ -3,6 +3,129 @@
 Tracks architectural debt and work items that have been intentionally deferred,
 with the reasoning and resolution path for each.
 
+## ★ Build and OTA read DIFFERENT env sources — two sources of truth, one decision needed (2026-09-09)
+
+**The finding.** `mobile/eas.json`'s `build.production` profile has an inline
+`env` block but **no `"environment"` key**. So:
+
+| Path | Env source | Gets |
+|---|---|---|
+| `eas build --profile production` | the profile's **inline `env`** only | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_ENV` |
+| `eas update --environment production` | the **EAS environment store** | those two **plus** `EXPO_PUBLIC_TELEMETRY_ENABLED=false` and `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_…` |
+
+`eas update --help` is explicit: `--environment` selects "the server-side
+defined EAS environment variables during command execution."
+
+**Proven at the artifact level**, not inferred. In the 1.0.14 / vc5 AAB's
+`base/assets/index.android.bundle`: `househeld-prod-api` ×1 (inline, present)
+while `EXPO_PUBLIC_TELEMETRY_ENABLED` ×0 and `pk_test` ×0 — despite both being
+set in the EAS `production` environment.
+
+★ **Which builds this affected: all of them.** Every iOS binary from 1.0.5
+through **1.0.14** was cut with `--profile production`, so none received the EAS
+store. The two `simulator`-profile builds (6.9" screenshots) *did* — that
+profile is the only one carrying `"environment": "production"`, and it also
+re-declares `EXPO_PUBLIC_TELEMETRY_ENABLED` inline, which reads like someone hit
+this once and patched it locally without generalising.
+
+★ **What was wrongly inferred from the store.** Any pre-flight of the form
+"telemetry is off, verified via `eas env:list`" was reading a store that the
+build profile does not consume. **The conclusion still holds, for two better
+reasons**: `telemetryEnabled()` in `src/services/telemetry.ts` ends
+`return flagged && hasRealDsn && false` — a deliberate hardcoded `&& false` with
+no SDK linked — and the artifact contains zero `ingest.sentry.io`, zero
+`o4511433964191744`, and no Sentry native library. The method was wrong; the
+answer was right. Same correction applies to the note in
+`project_android_fcm_readiness` that the client-side Sentry tripwire is
+"disarmed because `EXPO_PUBLIC_TELEMETRY_ENABLED=false`" — it is disarmed
+because the flag is *absent* and the function returns `false` unconditionally.
+
+★ **The Stripe key inverts the risk of the obvious fix.** The store holds
+`EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_…`. Today that is inert twice over:
+it never reaches a binary, and the client never reads it (Path A has the backend
+create the Checkout session — `grep` of `mobile/src` + `mobile/app` is empty).
+**Adding `"environment": "production"` would start injecting a test-mode Stripe
+key into every production binary.** Still functionally inert, but it is exactly
+the "silent test-mode trap for the next payment sheet" already on record.
+
+**★ Decision: add `"environment": "production"` AND delete the inline `env`
+block, so the EAS store is the single source for both paths — but NOT before the
+store's Stripe key is resolved.**
+
+Why not the other direction: dropping the store's variables would leave
+`eas update` with **no env source at all**, so the next OTA would ship a bundle
+with no `EXPO_PUBLIC_API_URL` and break the app for everyone on the production
+channel. The store is load-bearing for OTA; the inline block is load-bearing for
+builds; only converging on the store satisfies both.
+
+Preconditions before flipping, in order:
+1. Resolve `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY` in the EAS `production`
+   environment — correct it to the live key or delete it (it is unread today).
+2. Confirm the store defines everything the build needs — it already carries
+   `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_ENV` with the same values as inline.
+3. Flip `production` (and `preview`, same shape); drop `simulator`'s now-redundant
+   inline `EXPO_PUBLIC_TELEMETRY_ENABLED`.
+4. Cut a build and **verify the bundle**, since this changes build inputs — do not
+   assume. `eas env:list` is not the check; the artifact is.
+
+★ **And the reverse footgun, live right now:** because builds ignore the store,
+`EXPO_PUBLIC_API_URL` there looks unused. Deleting it would silently break the
+next OTA and nothing in the repo would catch it.
+
+## ★ `fastlane supply` is configured to upload store-listing content, and only an absent directory stops it (2026-09-09)
+
+From the first Play submission's log, the args EAS passes to `fastlane supply`:
+
+```
+skip_upload_metadata     false
+skip_upload_images       false
+skip_upload_screenshots  false
+skip_upload_changelogs   false
+sync_image_upload        false
+```
+
+All four `skip_*` flags are **false**, i.e. "do upload these". Nothing was
+uploaded on the 1.0.14 submission only because **no `fastlane/metadata`
+directory exists** in the repo. The moment anyone adds one — for a screenshot
+pipeline, a changelog automation, or by copying a fastlane example — every
+`eas submit` will start silently pushing store-listing content, screenshots and
+changelogs to the live Play listing.
+
+Not deferred work so much as a tripwire: if a `fastlane/` directory ever appears
+under `mobile/`, set the `skip_upload_*` flags explicitly in
+`eas.json`'s `submit.production.android` before the next submit. Also worth
+knowing from the same log: `track_promote_release_status: completed` and
+`deactivate_on_promote: true` apply when promoting off the internal track.
+
+## ★ Android `blockedPermissions` — the full note, moved out of app.json (2026-09-09)
+
+Moved here from `app.json`'s `expo.android.//blockedPermissions`, which was
+**1307 characters and shipped verbatim** inside `base/assets/app.config` in
+every binary on both platforms (Expo embeds the resolved config; verified in the
+1.0.14 AAB). `app.json` keeps a 90-character pointer.
+
+> Trims the merged manifest from 30 permissions to 11. Every entry below arrives
+> from a transitive Maven AAR, not from our code, and has no feature behind it.
+> READ_APP_BADGE + the 15 OEM launcher permissions come from ShortcutBadger (via
+> expo-notifications); BIND_GET_INSTALL_REFERRER_SERVICE from installreferrer (via
+> expo-application, itself a dependency of expo-notifications); USE_BIOMETRIC and
+> USE_FINGERPRINT from androidx.biometric (via expo-secure-store).
+>
+> **★ LATENT TRAP — READ BEFORE ENABLING BADGE COUNTS.**
+> Blocking the badge permissions is safe ONLY because nothing sets a badge today:
+> `app/_layout.tsx` sets `shouldSetBadge: false`, `setBadgeCountAsync` has no callers,
+> and the backend never puts a badge field in a PushMessage. If you enable badge
+> counts, expo-notifications calls `ShortcutBadger.applyCountOrThrow`, and
+> BadgeHelper only catches `ShortcutBadgeException` — a missing OEM permission may
+> surface as an uncaught `SecurityException` instead. So enabling badges means
+> UNBLOCKING these first, or the crash will look unrelated to this list.
+>
+> There is no wildcard — each permission must be listed individually. Verify any
+> change by dumping the manifest from a fresh AAB, not from prebuild output.
+
+Confirmed still true on the 1.0.14 / vc5 AAB: exactly 11 `uses-permission`
+entries, `SYSTEM_ALERT_WINDOW` and `RECORD_AUDIO` both absent.
+
 ## ★ `mobile/eas.json` cannot carry comments in ANY form, and nothing validates it in CI (2026-09-08)
 
 Not deferred work — a constraint that cost a broken `develop` and is invisible
