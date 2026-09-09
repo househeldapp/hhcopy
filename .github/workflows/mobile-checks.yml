@@ -93,6 +93,23 @@ jobs:
       - name: Run Prettier check
         run: npm run format:check
 
+      # ★ A STEP on the job that is already up — not a job — because the
+      # Actions budget is the constraint (see project_actions_minutes_cut).
+      # Costs ~1s: no install, no network, no credentials.
+      #
+      # Why it exists: NOTHING here parses eas.json against the EAS schema.
+      # PR #711 passed lint, type-check, jest, Prettier and gitleaks, merged
+      # green, and left `develop` unable to run `eas build` at all because a
+      # "//" comment key is "not allowed" by that schema. This is the cheapest
+      # shape that actually catches it.
+      #
+      # Deliberately NOT `eas config`: full schema validation needs eas-cli plus
+      # an authenticated project resolution, i.e. a token in CI and a whole
+      # class of false reds when auth (not config) is what broke.
+      - name: Check Expo config (eas.json comment keys, app.json comment size)
+        working-directory: .
+        run: python3 mobile/scripts/check_expo_config.py
+
       # CI-1: advisory only (continue-on-error) — adds signal, never blocks.
       # --audit-level=high allowlists the known-deferred Expo-tree moderates.
       - name: Dependency audit (advisory)

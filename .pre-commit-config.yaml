@@ -48,6 +48,20 @@ repos:
       - id: python-no-log-warn
       - id: python-check-blanket-noqa
 
+  # Expo config guards. Catches two mistakes that every other check misses:
+  # a "//" comment key in eas.json (the EAS schema rejects it and `eas build`
+  # refuses to run — PR #711 merged fully green and left develop unbuildable),
+  # and an over-long "//" key in app.json (Expo embeds the resolved config, so
+  # prose ships inside every binary). See DEFERRED.md.
+  - repo: local
+    hooks:
+      - id: check-expo-config
+        name: check Expo config (eas.json comment keys, app.json comment size)
+        entry: python3 mobile/scripts/check_expo_config.py
+        language: system
+        pass_filenames: false
+        files: ^mobile/(eas|app)\.json$
+
 # Exclude patterns
 exclude: |
   (?x)^(
