@@ -30,6 +30,15 @@
         "EXPO_PUBLIC_ENV": "production"
       }
     },
+    "staging": {
+      "extends": "production",
+      "channel": "preview",
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://househeld-staging-api-cba06b620c57.herokuapp.com",
+        "EXPO_PUBLIC_ENV": "staging"
+      }
+    },
     "simulator": {
       "channel": "production",
       "environment": "production",
