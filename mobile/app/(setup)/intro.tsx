@@ -58,7 +58,7 @@ const STEPS: IntroStep[] = [
   {
     icon: 'card-outline',
     title: 'Start your trial',
-    body: 'A non-refundable $1 today for the first week, then $7.99/month. Cancel anytime.',
+    body: 'A non-refundable $1 today confirms parental consent, not a subscription payment. Your 7-day trial costs nothing more, then $7.99/month.',
   },
 ];
 
