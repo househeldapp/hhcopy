@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { openManageSubscriptions } from '../../../src/services/iap';
 import { useSubscriptionStore } from '../../../src/stores';
 import { isAlreadySubscribed } from '../../../src/utils/checkoutGuard';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
@@ -202,6 +203,35 @@ export default function SubscriptionScreen() {
    */
   const renderManageExternally = () => {
     if (showInAppBillingControls) return null;
+
+    // ★ APPLE-BILLED ROWS GO TO APPLE, NOT TO OUR WEB APP.
+    //
+    // Every billing endpoint we own — cancel, resume, switch-plan,
+    // cancel-plan-change — calls `stripe.Subscription.modify` and RAISES on a
+    // row with no Stripe subscription behind it. An Apple subscription has
+    // none: Apple owns the billing relationship outright, and cancellation
+    // happens in iOS Settings.
+    //
+    // So the web link-out is wrong here too — it would land the parent on a
+    // management screen whose every control 500s against their subscription.
+    // Same "render the affordance that actually works, never one that can only
+    // error" precedent as `is_billing_managed` below.
+    if (subscription?.provider === 'apple') {
+      return (
+        <View style={styles.statusAction}>
+          <Text variant="caption" color={Colors.textSecondary} style={styles.statusNote}>
+            Your subscription is billed by Apple. Manage or cancel it in your Apple Account
+            settings.
+          </Text>
+          <Button
+            title="Manage subscription in Settings"
+            onPress={() => void openManageSubscriptions()}
+            variant="secondary"
+            fullWidth
+          />
+        </View>
+      );
+    }
     // ★ No Stripe subscription behind this row (the seeded demo household).
     // Every billing call would raise, so render TEXT — never a control that
     // can only error. This is the exact defect a reviewer tapped.
@@ -354,15 +384,22 @@ export default function SubscriptionScreen() {
                 </Text>
                 {renderPlanSwitchActions()}
                 {renderManageExternally()}
-                <View style={styles.statusAction}>
-                  <Button
-                    title="Cancel Subscription"
-                    onPress={handleCancel}
-                    variant="secondary"
-                    fullWidth
-                    loading={cancelling}
-                  />
-                </View>
+                {/* ★ Suppressed for Apple-billed rows: POST /subscriptions/cancel/
+                    calls stripe.Subscription.modify and raises when there is no
+                    Stripe subscription. The Apple deep link above is the working
+                    affordance. Stripe rows keep it — Cancel only STOPS a charge,
+                    which 3.1.1 does not govern, so it stays on native. */}
+                {subscription?.provider === 'apple' ? null : (
+                  <View style={styles.statusAction}>
+                    <Button
+                      title="Cancel Subscription"
+                      onPress={handleCancel}
+                      variant="secondary"
+                      fullWidth
+                      loading={cancelling}
+                    />
+                  </View>
+                )}
               </>
             )}
           </View>
@@ -409,15 +446,22 @@ export default function SubscriptionScreen() {
                 </Text>
                 {renderPlanSwitchActions()}
                 {renderManageExternally()}
-                <View style={styles.statusAction}>
-                  <Button
-                    title="Cancel Subscription"
-                    onPress={handleCancel}
-                    variant="secondary"
-                    fullWidth
-                    loading={cancelling}
-                  />
-                </View>
+                {/* ★ Suppressed for Apple-billed rows: POST /subscriptions/cancel/
+                    calls stripe.Subscription.modify and raises when there is no
+                    Stripe subscription. The Apple deep link above is the working
+                    affordance. Stripe rows keep it — Cancel only STOPS a charge,
+                    which 3.1.1 does not govern, so it stays on native. */}
+                {subscription?.provider === 'apple' ? null : (
+                  <View style={styles.statusAction}>
+                    <Button
+                      title="Cancel Subscription"
+                      onPress={handleCancel}
+                      variant="secondary"
+                      fullWidth
+                      loading={cancelling}
+                    />
+                  </View>
+                )}
               </>
             )}
           </View>

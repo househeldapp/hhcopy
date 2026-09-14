@@ -88,6 +88,7 @@ const apiSub = (
   currentPeriodEnd: '2026-08-14T00:00:00Z',
   cancelAtPeriodEnd: opts.cancelAtPeriodEnd ?? false,
   isBillingManaged: true,
+  provider: 'stripe' as const,
   consentRecorded: false,
   canceledAt: status === 'canceled' ? '2026-07-15T00:00:00Z' : null,
 });

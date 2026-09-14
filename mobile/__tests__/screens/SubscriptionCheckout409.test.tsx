@@ -55,6 +55,7 @@ const mkSubscription = (status: Subscription['status']): Subscription => ({
   cancelledAt: null,
   cancelAtPeriodEnd: false,
   isBillingManaged: true,
+  provider: 'stripe' as const,
   pendingPlanName: null,
   pendingPlanEffectiveAt: null,
 });

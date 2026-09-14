@@ -38,6 +38,7 @@ interface ApiSubscription {
   // seeded demo household, whose billing actions can only fail — the client
   // must render text, never an actionable control. Never the Stripe id itself.
   is_billing_managed: boolean;
+  provider: 'stripe' | 'apple';
   consent_recorded: boolean;
   started_at: string | null;
   trial_ends_at: string | null;
@@ -82,6 +83,9 @@ export interface ApiSubscriptionDetail {
   isBillingManaged: boolean;
   // ★ Server-side: has the $1 parental-consent charge settled? Drives the
   // (setup)/payment `consented` state, which must never be inferred locally.
+  // ★ 'apple' means our billing endpoints will RAISE — Apple owns the
+  // subscription. Screens must render an Apple deep link, not a control.
+  provider: 'stripe' | 'apple';
   consentRecorded: boolean;
   startedAt: string | null;
   trialEndsAt: string | null;
@@ -134,6 +138,7 @@ function mapSubscription(s: ApiSubscription): ApiSubscriptionDetail {
     // Fail CLOSED: an older backend or partial payload yields false, which
     // renders explanatory text instead of a control that could only error.
     isBillingManaged: s.is_billing_managed ?? false,
+    provider: s.provider ?? 'stripe',
     consentRecorded: s.consent_recorded ?? false,
     startedAt: s.started_at,
     trialEndsAt: s.trial_ends_at,

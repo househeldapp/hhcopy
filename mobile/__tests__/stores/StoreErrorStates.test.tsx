@@ -95,6 +95,7 @@ const apiSub = {
   currentPeriodEnd: '2026-08-14T00:00:00Z',
   cancelAtPeriodEnd: false,
   isBillingManaged: true,
+  provider: 'stripe' as const,
   consentRecorded: false,
   canceledAt: null,
 };

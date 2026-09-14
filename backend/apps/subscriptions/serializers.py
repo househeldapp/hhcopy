@@ -74,6 +74,12 @@ class HouseholdSubscriptionSerializer(serializers.ModelSerializer):
     # client use, and shipping it would widen the payload for nothing. Same
     # minimal-disclosure reasoning as `is_billing_managed` exposing a flag
     # rather than the Stripe ids.
+    # ★ Which billing provider backs this row. Clients branch on it because an
+    # Apple-billed subscription cannot be cancelled or changed through our
+    # endpoints at all — those call `stripe.Subscription.modify` and raise.
+    # Same "render text, not a control that can only error" precedent as
+    # `is_billing_managed`.
+    provider = serializers.CharField(read_only=True)
     consent_recorded = serializers.SerializerMethodField()
 
     def get_consent_recorded(self, obj) -> bool:
@@ -96,6 +102,7 @@ class HouseholdSubscriptionSerializer(serializers.ModelSerializer):
             "pending_plan",
             "pending_plan_effective_at",
             "is_billing_managed",
+            "provider",
             "consent_recorded",
         ]
 

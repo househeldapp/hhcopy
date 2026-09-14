@@ -109,6 +109,7 @@ function mapSubscriptionToUi(s: subscriptionsService.ApiSubscriptionDetail): Sub
     // demo household (no Stripe subscription), where every billing call
     // raises — that is what a reviewer tapped.
     isBillingManaged: s.isBillingManaged,
+    provider: s.provider,
     pendingPlanName: s.pendingPlan?.name ?? null,
     pendingPlanEffectiveAt: s.pendingPlanEffectiveAt,
   };

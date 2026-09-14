@@ -49,6 +49,7 @@ const apiSub = (
 ): subscriptionsService.ApiSubscriptionDetail => ({
   id: 'sub-1',
   isBillingManaged: true,
+  provider: 'stripe' as const,
   consentRecorded: false,
   plan: opts.plan ?? null,
   billingInterval: opts.plan?.interval ?? '',
@@ -150,6 +151,7 @@ describe('defect (b) — resume (criteria 4 + 5)', () => {
         cancelledAt: null,
         cancelAtPeriodEnd: true,
         isBillingManaged: true,
+        provider: 'stripe' as const,
         pendingPlanName: null,
         pendingPlanEffectiveAt: null,
       },
