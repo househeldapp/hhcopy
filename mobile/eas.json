@@ -55,6 +55,7 @@
     },
     "staging-simulator": {
       "channel": "staging-sim",
+      "environment": "preview",
       "autoIncrement": false,
       "distribution": "internal",
       "ios": {

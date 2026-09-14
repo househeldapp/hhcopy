@@ -140,21 +140,54 @@ choices are recorded here.
 | Choice | Why |
 |---|---|
 | **No `extends`** | `extends: "production"` (or `"staging"`) inherits `autoIncrement: true` and burns a remote build number on a throwaway. Same reason `simulator` duplicates its env literally. |
-| **No `"environment"` key** | The name-matching trap, handled by removing the dependency rather than by guessing the name. |
+| **Explicit `"environment": "preview"`** | Documents the environment that would be inferred anyway. See below — it is *not* inferred from the profile name. |
 | **Dedicated `channel: "staging-sim"`** | No update has ever been published to it, so the **embedded bundle always wins**. |
 | **`autoIncrement: false`** | Confirmed by the absence of an `Incrementing buildNumber` line in the build log. |
 
-★ **On the `"environment"` key.** EAS resolves the server-side environment by
-**profile name** unless the key is set explicitly — a profile called
-`staging-simulator` matches no environment and would silently load **zero**
-server variables. The existing `simulator` profile solves this by naming
-`"environment": "production"` outright. This profile solves it the other way:
-it declares **every** variable it needs inline and sets no `environment` at all,
-so "zero server variables" is the designed state rather than a silent failure.
-That is safe here because nothing in the store is load-bearing for a build —
-every iOS binary 1.0.5 → 1.0.14 shipped from `production`, which has no
-`environment` key either, and `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY` is never read
-by the client (Path A has the backend create the Checkout session).
+## ★★ CORRECTION 2026-09-15 — the environment is resolved by `distribution`, NOT by profile name
+
+**This supersedes the widely-repeated claim that an unmatched profile name loads
+zero server variables.** That claim is wrong, and it is wrong in the unsafe
+direction: a profile that names no `environment` does not get *nothing*, it gets
+a **silently inferred** one. [Expo's documented rule](https://docs.expo.dev/eas/environment-variables/usage/):
+
+> production when distribution is set to `store`, development when
+> `developmentClient` is true, **preview for everything else**
+
+Observed directly in this profile's first build log — profile name
+`staging-simulator`, no `environment` key at the time:
+
+```
+Resolved "preview" environment for the build.
+Environment variables ... loaded from the "preview" environment on EAS:
+EXPO_PUBLIC_ENV, EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY, EXPO_PUBLIC_TELEMETRY_ENABLED
+The following environment variables are defined in both the "staging-simulator"
+build profile "env" configuration and the "preview" environment on EAS:
+EXPO_PUBLIC_ENV, EXPO_PUBLIC_TELEMETRY_ENABLED. The values from the build
+profile configuration will be used.
+```
+
+So inline `env` **shadows** the store per-variable; store variables the profile
+does not declare are **added**. Harmless here — `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY`
+is never read by the client (Path A has the backend create the Checkout session)
+— but the mechanism is the opposite of what was documented.
+
+### ★★ The consequence that is NOT harmless: the next production binary
+
+`build.production` has **no `distribution` key**, which means `store`, which by
+the rule above resolves to the **`production` environment** — the one holding
+`EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_…`. The earlier finding that builds
+never read the store was measured on the **1.0.14 AAB**, cut with an older
+`eas-cli`; the current CLI (24.4.0) demonstrably does resolve and load an
+environment. **Treat "builds ignore the EAS store" as no longer true.**
+
+★ **Action before cutting the IAP submission binary:** resolve the `production`
+environment's Stripe key (set the live value or delete it) and then verify on the
+artifact, not on `eas env:list`. This is the trap `DEFERRED.md` gates the
+convergence plan on; it has now arrived on its own, without anyone flipping
+anything. Still inert today — nothing in `mobile/src` or `mobile/app` reads that
+variable — so it is a hygiene and future-payment-sheet problem, not a live
+breakage.
 
 ★ **On the channel.** A screenshot that does not show the code we built is worse
 than no screenshot, because nothing about it looks wrong — so the channel must be
