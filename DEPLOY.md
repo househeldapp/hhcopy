@@ -204,9 +204,15 @@ nothing about `.github/workflows/` or its `paths:` filters. So the slug tracks
 `main` HEAD regardless.
 
 **Proof, from the CI-2 release itself:** `cc07b81` changed only `.github/**`,
-`DEPLOY.md` and one doc, so `deploy-backend.yml` correctly did **not** run (the
-only workflow on that push was Secrets Scan) — and Heroku still cut release
-**v366 deploying cc07b81b**. Something other than the workflow deployed it.
+`DEPLOY.md` and one doc, so the then-existing `deploy-backend.yml` correctly did
+**not** run (the only workflow on that push was Secrets Scan) — and Heroku still
+cut release **v366 deploying cc07b81b**. Something other than the workflow
+deployed it.
+
+★ That observation is why retiring `deploy-backend.yml` (2026-09-14) was safe:
+it demonstrated the native integration deploys **every** `main` push on its own,
+including pushes the workflow's `paths:` filter excluded. The native trigger is a
+strict superset of what the workflow covered.
 
 So verify the simple way:
 
@@ -215,25 +221,57 @@ heroku releases --app "$APP" --num 3   # top release should name the release SHA
 heroku logs --tail --app "$APP"        # Ctrl-C at "started bound to port"
 ```
 
-#### ★ Why every backend release produces TWO Heroku releases
+#### ★ ONE deploy mechanism (since 2026-09-14) — history below
 
-This is the pattern that had been logged as "benign but unexplained" for ~10
-releases. It is now explained: **two independent mechanisms deploy the same
-commit.**
+**Current state: exactly one mechanism deploys the backend.**
 
 | Release author | Mechanism | Fires |
 |---|---|---|
-| `paul@benmore.tech` | Heroku **native** GitHub auto-deploy | every push to `main` |
-| `richard@benmore.tech` | our `deploy-backend.yml` (via `HEROKU_API_KEY`) | only when `backend/**` changed |
+| `paul@benmore.tech` | Heroku **native** GitHub auto-deploy | **every** push to `main` |
 
-So the count tells you which paths a release touched:
+`deploy-backend.yml` was **retired**. It deployed the same commit a second time
+as `richard@benmore.tech` via `HEROKU_API_KEY`, path-filtered to `backend/**`.
 
-- **two** releases for one SHA → the release contained `backend/**`
-- **one** release (the `paul@` one) → it did not
+★ **Two consequences, both of which invalidate older notes in this file and in
+`DEFERRED.md`:**
 
-Observed directly: every SHA in `v355`–`v368` has both, *except* `cc07b81b`
-(v366) — the docs-only release where our workflow was filtered out. The two
-land within ~10 seconds of each other.
+1. **The release-count signal is GONE.** "Two releases for one SHA → the release
+   contained `backend/**`" was true only while both mechanisms existed. Every
+   release now produces **one** Heroku release regardless of paths. Do not use
+   release count to infer anything.
+2. **The concurrent-migration race is gone**, which is why it was retired. The
+   per-release manual-push workaround in `DEFERRED.md` is no longer needed: a
+   migration-carrying release now has exactly one release phase to apply it.
+
+★ **`HEROKU_API_KEY` is now unused** by any workflow. It is a live production
+credential and should be revoked from the repo secrets (console step).
+
+★ **Single-mechanism bus factor — read this before assuming deploys work.** The
+surviving mechanism is a GitHub OAuth authorization held under **one** account.
+If it is revoked (person leaves, token rotated, app disconnected), **auto-deploy
+stops silently and there is no longer a second mechanism as backup.** Verify it
+is connected before relying on it:
+Heroku dashboard → `househeld-prod-api` → Deploy → GitHub → "Automatic deploys"
+enabled on `main`.
+
+<details>
+<summary>History: why every backend release used to produce TWO Heroku releases</summary>
+
+Logged as "benign but unexplained" for ~10 releases, then explained: two
+independent mechanisms deployed the same commit — the native integration
+(`paul@`, every push) and `deploy-backend.yml` (`richard@`, `backend/**` only).
+Every SHA in `v355`–`v368` had both, *except* `cc07b81b` (v366), the docs-only
+release where the workflow was correctly filtered out. ★ That exception is what
+proved which author was which: the release that survives path-filtering is the
+one that fires unconditionally, i.e. the native one.
+
+They never deduped because they were independent paths — the workflow advanced
+the Heroku git ref, the native one builds from a tarball — so both always
+produced a build. Spacing was variable (measured 1–9s) and **the order was not
+deterministic**; both mechanisms won races. That variance is what made the
+concurrent-migration race unacceptable to keep.
+
+</details>
 
 **Unverified for Vercel.** Whether the `househeld-web` project also has its own
 Git integration connected (which would make `deploy-web.yml` redundant the same
@@ -242,34 +280,44 @@ assume symmetry with Heroku in either direction. To settle it:
 `vercel project inspect househeld-web --scope <benmore-team>`, or look for a
 deployment of a docs-only commit that `deploy-web.yml` skipped.
 
-**Both mechanisms run the release phase.** Whichever wins the race applies the
-migrations; the other finds nothing to do. From the XP-engine release
-(`dea2048c`):
+**The release phase is a property of the app, not the trigger** (`backend/Procfile`:
+`migrate` + `sync_subscription_plans`), so it still runs on every release — there
+is simply only one release now to run it.
+
+⚠ **Historical:** while both mechanisms existed, each ran its own release phase,
+so a migration-carrying release had two `manage.py migrate` runs racing on one
+database, separated only by luck. From the XP-engine release (`dea2048c`):
 
 ```
 v367 (richard@, our workflow) : Applying gamification.0003_… OK
 v368 (paul@, native, +9s)     : No migrations to apply.
 ```
 
-⚠ That is a **concurrent-migration race** that has so far always resolved by
-luck of ~10 seconds' spacing. Two `manage.py migrate` runs against one database
-at the same instant can deadlock or fail one release. It has not bitten us; it
-is not a property to rely on. See the note below on retiring the redundant
-workflow.
+That race is what retiring the workflow removed. It never bit us; it was never a
+property to rely on.
 
 #### Forcing a deploy without a new commit
 
-Both split workflows keep `workflow_dispatch`, so a redeploy (env-var change
-needing a restart, or re-running a failed deploy) can be triggered without a
-commit:
+`deploy-web.yml` keeps `workflow_dispatch` for the Vercel side:
 
 ```bash
-gh workflow run deploy-backend.yml --ref main
 gh workflow run deploy-web.yml --ref main
 ```
 
-The Heroku dashboard's "Deploy Branch" button does the same thing for the
-backend.
+★ For the **backend** there is no longer a workflow to dispatch. Two equivalent
+ways to redeploy without a commit (env-var change needing a restart, or
+re-running a failed deploy):
+
+```bash
+# from a local checkout of the exact tree you want live
+git push heroku <ref>:refs/heads/main
+```
+
+or the Heroku dashboard's **Deploy Branch** button.
+
+> ★ The `git push heroku` form is also the shape used to apply a migration
+> deliberately ahead of a release. See `DEFERRED.md` — but note that with one
+> mechanism this is now an option rather than a required workaround.
 
 > Still true, and still the easiest trap here: a Heroku **`config:set` alone
 > fires the release phase** (and therefore `sync_subscription_plans`) with no

@@ -1,8 +1,22 @@
 name: Deploy Mobile Web (Vercel)
 
 # CI-2 (2026-08-20, Actions-minutes cut): split out of the former single
-# deploy.yml so this job can be PATH-FILTERED independently. See the header of
-# deploy-backend.yml for why this is two files and not `paths:` in one.
+# deploy.yml so this job can be PATH-FILTERED independently.
+#
+# ★ Why a separate FILE rather than `paths:` inside a shared workflow (rationale
+# inherited from the retired deploy-backend.yml, preserved here because this is
+# now the only split deploy workflow left): GitHub evaluates `on.push.paths` at
+# the WORKFLOW level only — there is no per-job path filter. A shared
+# change-detection job bills its own 1-minute minimum on every main push, and
+# step-level guards still pay the job's 1-minute floor. Separate workflow files
+# cost nothing extra.
+#
+# ★ Its sibling deploy-backend.yml was RETIRED (2026-09-14): `househeld-prod-api`
+# already has Heroku's native GitHub auto-deploy on every `main` push, so the
+# workflow was a redundant SECOND deploy of the same commit — two release phases
+# racing on one `manage.py migrate`. Vercel equivalence for THIS workflow is
+# still UNVERIFIED (needs Benmore-team Vercel access), so it stays until someone
+# confirms househeld-web has its own Git integration. Do not assume symmetry.
 #
 # ★ THIS DEPLOY IS ON THE MONEY PATH — do not disable, defer, or gate it behind
 # a manual step. househeld-web.vercel.app hosts the Stripe redirect target for

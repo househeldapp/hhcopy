@@ -326,6 +326,12 @@ it is a property of the app, not of the trigger:
 So two releases for one SHA still reliably means "this release contained
 `backend/**`". That signal is intact.
 
+> ★ **SUPERSEDED 2026-09-14** — `deploy-backend.yml` is retired, so the
+> `richard@` row no longer exists and **the release-count signal is dead**: every
+> release now produces exactly one Heroku release regardless of paths. See the
+> ✅ RESOLVED section at the end of this entry. Kept for the historical reading
+> of releases v355–v401.
+
 **What changed is the spacing**, measured across today's two releases:
 
 | SHA | Releases | Gap | First |
@@ -408,21 +414,50 @@ contains **no** substring `migrat`. A `grep -i migrat` over the push output
 silently drops it — hit that during #707. Grep for `Applying` or read
 `heroku releases:output` whole.
 
-### ★ Resolution path — pausing one mechanism is the real fix, and it is now overdue
+### ✅ RESOLVED (2026-09-14) — `deploy-backend.yml` retired; one mechanism now
 
-The manual push above is a **workaround applied per release**, not a fix. The fix
-is to have only one deploy mechanism, which removes the race entirely rather than
-dodging it each time: retiring `deploy-backend.yml` also saves ~18 Actions
-min/mo, and the native integration deploys on every `main` push regardless of
-path filters, so the slug still tracks `main` HEAD without it. That does make
-`wait_for_ci: false` the only deploy behaviour, which needs its own decision.
+Everything above this heading is **history**. The manual-push workaround was a
+per-release workaround, not a fix; the fix was to have only one deploy mechanism.
 
-★ **Deliberately NOT done as part of #707** — changing the deploy topology on the
-same release that carries a migration is two changes at once, and if anything had
-gone wrong there would have been no way to tell which one did it. **It should
-happen BEFORE the next migration**, so the next one needs no workaround at all.
-Still Leke's call. See the existing double-deploy notes and
-`project_actions_minutes_cut`.
+`deploy-backend.yml` is **deleted**. `househeld-prod-api` now deploys solely via
+Heroku's **native** GitHub auto-deploy (`paul@`, every push to `main`). Done as
+its own PR, deliberately *before* the next migration-carrying release (the Apple
+IAP `provider` column), because changing deploy topology on the same release that
+carries a migration is two changes at once.
+
+**Why it was safe:** the native trigger is a strict **superset** — it fires on
+every `main` push, while the workflow was path-filtered to `backend/**`. Proven by
+`cc07b81b`/v366, the docs-only release the workflow correctly skipped and Heroku
+deployed anyway. The release phase (`migrate` + `sync_subscription_plans`) is a
+property of the app's `Procfile`, not of the trigger, so it still runs.
+
+**What this changes for migrations:** a migration-carrying release now has exactly
+**one** release phase to apply it. The `git push heroku origin/develop:main`
+shape above is still available and still useful if you want the migration applied
+and verified *before* the release PR merges — but it is now an **option**, not a
+required workaround.
+
+★ **What it cost — three things, recorded so nobody re-derives them:**
+
+1. **The release-count signal is dead.** "Two releases = the release contained
+   `backend/**`" held only while both mechanisms existed. Every release is now
+   one release. Any check or doc reading release count is invalid.
+2. **Deploy-failure visibility dropped a tier** — from a red ✗ in the Actions tab
+   to a GitHub **Deployments**-tab status that nobody watches. Not fixed here. If
+   it matters, the cheap fix is a Heroku app webhook on `api:release` → email or
+   Slack.
+3. **Single-mechanism bus factor.** The survivor is a GitHub OAuth authorization
+   under one account. If it is revoked, **auto-deploy stops silently** with no
+   backup mechanism. `HEROKU_API_KEY` is now unused by any workflow and should be
+   revoked from repo secrets (console step).
+
+★ **`wait_for_ci` was considered and deliberately left at `false`.** It would
+replace nothing — `deploy-backend.yml` had no `needs:` on any CI job, so it never
+gated either. Worse, `backend-checks.yml` and `mobile-checks.yml` have **no
+`push:` trigger at all**; the only workflow running on a `main` push is Secrets
+Scan. So `wait_for_ci: true` would gate production on the **secrets scan alone**
+while reading like full CI coverage, and would stall the deploy outright on any
+commit reporting no status. The real gate is CI on the PR, before the merge.
 
 ## ★ Chore double-credit now has ONE database backstop, not two — the documented model is wrong (2026-09-08)
 
