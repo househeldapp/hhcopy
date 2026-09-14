@@ -136,7 +136,7 @@ export default function SetupAccount() {
               What happens next
             </Text>
             <Text variant="body" color={Colors.textSecondary}>
-              Verify your card with a non-refundable $1 charge to start your 7-day trial. Your
+              Verify your card with a non-refundable $1 charge to confirm parental consent. Your
               $7.99/month subscription isn&apos;t charged until the trial ends.
             </Text>
             <Text variant="body" color={Colors.textSecondary}>

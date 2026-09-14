@@ -94,7 +94,7 @@ describe('$1 disclosed as non-refundable', () => {
 
     expect(
       await screen.findByText(
-        'We charge a non-refundable $1 today to verify your card and confirm parental consent. Your subscription renews at $7.99/month after the 7-day trial — cancel anytime in Settings.'
+        'We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then the App Store charges $7.99/month — manage your subscription in Settings.'
       )
     ).toBeTruthy();
   });
@@ -105,9 +105,7 @@ describe('$1 disclosed as non-refundable', () => {
     expect(await screen.findByText('Today')).toBeTruthy();
     expect(screen.getByText('$1.00')).toBeTruthy();
     expect(
-      screen.getByText(
-        'Non-refundable · first-week trial · cancel anytime in Settings → Subscription'
-      )
+      screen.getByText('Non-refundable · parental consent only · not a subscription payment')
     ).toBeTruthy();
   });
 
@@ -116,7 +114,7 @@ describe('$1 disclosed as non-refundable', () => {
 
     expect(
       screen.getByText(
-        'A non-refundable $1 today for the first week, then $7.99/month. Cancel anytime.'
+        'A non-refundable $1 today confirms parental consent, not a subscription payment. Your 7-day trial costs nothing more, then $7.99/month.'
       )
     ).toBeTruthy();
   });
@@ -126,7 +124,7 @@ describe('$1 disclosed as non-refundable', () => {
 
     expect(
       screen.getByText(
-        /Verify your card with a non-refundable \$1 charge to start your 7-day trial\./
+        /Verify your card with a non-refundable \$1 charge to confirm parental consent\./
       )
     ).toBeTruthy();
   });
@@ -174,7 +172,7 @@ describe('annual variant — same two invariants, different recurring price', ()
 
     expect(
       await screen.findByText(
-        'We charge a non-refundable $1 today to verify your card and confirm parental consent. Your subscription renews at $7.99/month after the 7-day trial — cancel anytime in Settings.'
+        'We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then the App Store charges $7.99/month — manage your subscription in Settings.'
       )
     ).toBeTruthy();
     expect(screen.getByText('$7.99 / month')).toBeTruthy();
@@ -187,7 +185,7 @@ describe('annual variant — same two invariants, different recurring price', ()
 
     expect(
       screen.getByText(
-        'We charge a non-refundable $1 today to verify your card and confirm parental consent. Your subscription renews at $39.99/year after the 7-day trial — cancel anytime in Settings.'
+        'We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then the App Store charges $39.99/year — manage your subscription in Settings.'
       )
     ).toBeTruthy();
   });
@@ -199,9 +197,7 @@ describe('annual variant — same two invariants, different recurring price', ()
 
     expect(screen.getByText('$1.00')).toBeTruthy();
     expect(
-      screen.getByText(
-        'Non-refundable · first-week trial · cancel anytime in Settings → Subscription'
-      )
+      screen.getByText('Non-refundable · parental consent only · not a subscription payment')
     ).toBeTruthy();
   });
 

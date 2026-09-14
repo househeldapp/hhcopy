@@ -126,6 +126,56 @@ def _get_or_create_subscription(household: Household) -> HouseholdSubscription:
 # ---------------------------------------------------------------------------
 
 
+def create_consent_checkout_session(
+    *,
+    household: Household,
+    success_url: str,
+    cancel_url: str,
+) -> dict[str, str]:
+    """Create the STANDALONE $1 parental-consent Checkout session (design a1).
+
+    ★ ``mode="payment"``, one price, no subscription. This is the whole point:
+    under a1 the recurring subscription is an Apple IAP, and the $1 must be
+    visibly **not** a subscription payment — both because that is the truth and
+    because it is the 3.1.1 argument (recon §1.6). A charge riding a
+    subscription invoice looks like payment for the subscription; a standalone
+    charge that unlocks nothing is a verification fee.
+
+    ★ ``purpose=coppa_consent`` in ``payment_intent_data.metadata`` is the
+    discriminator the webhook keys on — NOT the amount. Any other PaymentIntent
+    that ever exists on this account (a one-off, a dashboard charge) must not be
+    mistaken for parental consent.
+
+    ★ ``household_id`` is in the same metadata because ``_resolve_household``
+    reads it there first. Without it the webhook would fall back to matching the
+    Stripe customer, which works but is a weaker link.
+
+    Promotion codes are not enabled and must not be: a 100%-off code would zero
+    the charge and void the monetary-transaction VPC entirely.
+    """
+    price_id = (settings.STRIPE_PRICE_ID_TRIAL_FEE or "").strip()
+    if not price_id:
+        raise SubscriptionError("Consent charge price is not configured on the server.")
+
+    customer_id = ensure_stripe_customer(household)
+    metadata = {"household_id": str(household.id), "purpose": CONSENT_CHARGE_PURPOSE}
+
+    session = stripe.checkout.Session.create(
+        mode="payment",
+        customer=customer_id,
+        line_items=[{"price": price_id, "quantity": 1}],
+        success_url=success_url,
+        cancel_url=cancel_url,
+        # The marker has to live on the PAYMENT INTENT, not just the session —
+        # `payment_intent.succeeded` is what the webhook receives, and it does
+        # not carry the session's metadata.
+        payment_intent_data={"metadata": metadata},
+        metadata=metadata,
+        allow_promotion_codes=False,
+    )
+    return {"url": session.url or "", "sessionId": session.id}
+
+
 def create_checkout_session(
     *,
     household: Household,
@@ -682,18 +732,33 @@ def handle_webhook_event(event: dict[str, Any]) -> None:
     if event_type not in SUPPORTED_EVENTS:
         return
 
-    # We subscribe to payment_intent.succeeded but act on none of them. The
-    # only PaymentIntents we ever originated were the retired per-child $0.50
-    # COPPA charges (metadata purpose="coppa_vpc"); with that flow gone, no
-    # code path creates one, so there is nothing left to route. VPC now rides
-    # the $1 line item on the signup Checkout session and is stamped from
-    # `invoice.paid` by _stamp_consent_from_invoice, further down.
-    if event_type == "payment_intent.succeeded":
-        return
-
+    # ★ RE-POINTED (design a1). This branch no-opped from the $0.50 VPC
+    # retirement until now; it is live again because the $1 consent charge is a
+    # STANDALONE PaymentIntent once the subscription moves to StoreKit, so there
+    # is no `subscription_create` invoice for it to ride.
+    #
+    # ★★ BEING IN `SUPPORTED_EVENTS` DOES NOT MEAN STRIPE SENDS IT. That set is
+    # only what *this code* will process; which events actually arrive is
+    # configured on the Stripe webhook endpoint. Measured 2026-09-14: the live
+    # endpoint had 7 events enabled and `payment_intent.succeeded` was NOT among
+    # them — so this branch had never received anything, and the no-op read as
+    # "handled" when it was really "never called".
+    #
+    # A missing subscription here is a SILENT COPPA failure: the card is charged
+    # and consent is never recorded. `check_stripe_webhook_events` exists to make
+    # that drift impossible to ship unnoticed — see its docstring.
+    # ★ Deliberately AFTER household resolution, unlike the no-op it replaces.
+    # The old branch returned early precisely because it had nothing to resolve;
+    # now that it stamps consent it needs the household, and the standalone
+    # consent PaymentIntent carries `household_id` in its metadata for exactly
+    # this lookup (see create_consent_checkout_session).
     household = _resolve_household(obj)
     if household is None:
         logger.warning("Webhook %s has no resolvable household (id=%s)", event_type, event_id)
+        return
+
+    if event_type == "payment_intent.succeeded":
+        _stamp_consent_from_payment_intent(household=household, payment_intent=obj)
         return
 
     if event_type == "checkout.session.completed":
@@ -1036,6 +1101,106 @@ def _reconcile_pending_plan_change(
         sub.pending_plan_effective_at = None
 
 
+#: Metadata marker on the standalone consent charge. The discriminator between
+#: "this PaymentIntent is our $1 COPPA verification" and any other PaymentIntent
+#: that might ever exist on the account. Deliberately a metadata key rather than
+#: an amount check — amounts change, and "was it $1?" is not a statement about
+#: intent.
+CONSENT_CHARGE_PURPOSE = "coppa_consent"
+
+
+def _stamp_consent(
+    *,
+    household: Household,
+    ref: str,
+    amount_cents: int,
+    source: str,
+    extra_metadata: dict[str, Any] | None = None,
+) -> bool:
+    """THE consent stamp. One implementation, two callers. Returns True if it stamped.
+
+    ★ Extracted from ``_stamp_consent_from_invoice`` rather than reimplemented
+    beside it. The invoice path and the standalone-PaymentIntent path must not
+    drift: this is the COPPA verification record, and two copies of it is two
+    places for the idempotency or the audit dedupe to be subtly different.
+
+    The shape is inherited exactly and every part of it is load-bearing:
+
+    * ``select_for_update`` — re-read the household under a row lock, so two
+      concurrent arrivals cannot both see "not stamped".
+    * **idempotent no-op** — if consent is already stamped we return without
+      touching anything. A Stripe redelivery, or a direct-confirm landing after
+      the webhook, must never re-stamp, never duplicate the audit, never
+      re-capture.
+    * **immutable audit, deduped on the ref** — ``ConsentAuditEntry`` is
+      append-only by manager; the dedupe is on ``metadata__payment_intent`` so a
+      second arrival with the same charge adds nothing.
+    * **no network call inside the lock** — the lock spans local writes only.
+
+    ★ **Placement rule (third time this shape has come up — item 2's conflict
+    audit, item 3's notification row, now this).** The stamp is the DURABLE
+    RECORD of parental consent. It opens its own ``transaction.atomic`` block,
+    but that block is a savepoint inside whatever the caller is running: if a
+    caller wraps this in an outer transaction that later rolls back, **the
+    consent record is lost while the customer's card has still been charged.**
+    That is a COPPA failure with a real payment behind it.
+
+    ``test_consent_stamp_survives_a_caller_side_rollback`` pins this
+    structurally, so the rule is enforced by the suite rather than by anyone
+    remembering it a fourth time.
+    """
+    with transaction.atomic():
+        locked = Household.objects.select_for_update().get(pk=household.pk)
+        if locked.coppa_consent_at is not None:
+            return False  # already stamped — idempotent no-op
+        locked.coppa_consent_at = timezone.now()
+        locked.coppa_consent_method = Profile.VerificationMethod.STRIPE_CHARGE
+        locked.coppa_verification_ref = ref
+        locked.save(update_fields=["coppa_consent_at", "coppa_consent_method", "coppa_verification_ref"])
+        # Append-only verification audit, deduped on the charge ref.
+        if not ConsentAuditEntry.objects.filter(
+            action=ConsentAuditEntry.Action.VPC_VERIFIED, metadata__payment_intent=ref
+        ).exists():
+            log_audit(
+                action=ConsentAuditEntry.Action.VPC_VERIFIED,
+                actor=locked.owner,
+                scope={"method": "payment_intent", "amount_cents": amount_cents, "source": source},
+                metadata={"payment_intent": ref, **(extra_metadata or {})},
+            )
+    return True
+
+
+def _stamp_consent_from_payment_intent(*, household: Household, payment_intent: dict[str, Any]) -> None:
+    """Stamp COPPA consent off the STANDALONE $1 charge (design a1).
+
+    ★ Why this path exists at all. Under a1 the recurring subscription moves to
+    StoreKit, so there is no longer a ``subscription_create`` invoice for the $1
+    to ride on — ``_stamp_consent_from_invoice``'s hook stops firing on iOS. The
+    $1 becomes its own PaymentIntent.
+
+    ★ And that separation is not merely mechanical, it is the 3.1.1 argument:
+    a charge that rides the subscription invoice *looks like* payment for the
+    subscription. A standalone charge that unlocks nothing is a verification
+    fee. See the recon §1.6.
+
+    ★ Guarded on our own metadata marker, not on the amount. Any other
+    PaymentIntent on the account — a future one-off, a manual charge from the
+    dashboard — must not be mistaken for parental consent.
+    """
+    metadata = payment_intent.get("metadata") or {}
+    if metadata.get("purpose") != CONSENT_CHARGE_PURPOSE:
+        return
+    ref = payment_intent.get("id") or ""
+    if not ref:
+        return
+    _stamp_consent(
+        household=household,
+        ref=ref,
+        amount_cents=int(payment_intent.get("amount_received") or payment_intent.get("amount") or 0),
+        source="standalone_payment_intent",
+    )
+
+
 def _stamp_consent_from_invoice(*, household: Household, invoice: dict[str, Any]) -> None:
     """Stamp household COPPA consent off the $1 first invoice (R1, COPPA #2).
 
@@ -1053,25 +1218,13 @@ def _stamp_consent_from_invoice(*, household: Household, invoice: dict[str, Any]
         return
     ref = invoice.get("payment_intent") or invoice.get("id") or ""
 
-    with transaction.atomic():
-        locked = Household.objects.select_for_update().get(pk=household.pk)
-        if locked.coppa_consent_at is not None:
-            return  # already stamped — idempotent no-op
-        now = timezone.now()
-        locked.coppa_consent_at = now
-        locked.coppa_consent_method = Profile.VerificationMethod.STRIPE_CHARGE
-        locked.coppa_verification_ref = ref
-        locked.save(update_fields=["coppa_consent_at", "coppa_consent_method", "coppa_verification_ref"])
-        # Append-only verification audit, deduped on the charge ref.
-        if not ConsentAuditEntry.objects.filter(
-            action=ConsentAuditEntry.Action.VPC_VERIFIED, metadata__payment_intent=ref
-        ).exists():
-            log_audit(
-                action=ConsentAuditEntry.Action.VPC_VERIFIED,
-                actor=locked.owner,
-                scope={"method": "payment_intent", "amount_cents": int(invoice.get("amount_paid") or 0)},
-                metadata={"payment_intent": ref, "invoice_id": invoice.get("id") or ""},
-            )
+    _stamp_consent(
+        household=household,
+        ref=ref,
+        amount_cents=int(invoice.get("amount_paid") or 0),
+        source="subscription_create_invoice",
+        extra_metadata={"invoice_id": invoice.get("id") or ""},
+    )
 
 
 def _resolve_household(obj: dict[str, Any]) -> Household | None:

@@ -114,7 +114,7 @@ function afterTrialLabel(plan: SubscriptionPlan): string {
 // config, so the disclosure tests assert the literal strings instead (which is
 // what a legal-copy pin should do anyway).
 function heroDisclosure(plan: SubscriptionPlan): string {
-  return `We charge a non-refundable $1 today to verify your card and confirm parental consent. Your subscription renews at ${renewalLabel(plan)} after the 7-day trial — cancel anytime in Settings.`;
+  return `We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then the App Store charges ${renewalLabel(plan)} — manage your subscription in Settings.`;
 }
 
 export default function SetupPayment() {
@@ -355,7 +355,7 @@ export default function SetupPayment() {
                 </Text>
               </View>
               <Text variant="caption" color={Colors.textSecondary}>
-                Non-refundable · first-week trial · cancel anytime in Settings → Subscription
+                Non-refundable · parental consent only · not a subscription payment
               </Text>
 
               <View style={styles.divider} />

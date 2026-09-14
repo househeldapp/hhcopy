@@ -142,6 +142,18 @@ describe('screen-reader parity', () => {
  * ★ The reason this block exists: the new caption sits in the same footer as
  * approved legal copy that has been through several review rounds. Adding it
  * must not have displaced or reworded any of it.
+ *
+ * ★ The literals below were REVISED (not displaced) in item 4 of design a1, by
+ * approval: the $1 no longer buys the first week once the subscription is an
+ * Apple IAP, so copy saying it did had become both untrue and a 3.1.1 liability.
+ * The block's PURPOSE is unchanged — it still asserts the ExternalCheckoutNotice
+ * has not disturbed the approved copy around it. If you are here because this
+ * failed, check whether the copy changed by approval (update both pins together,
+ * here and in SetupFunnelChargeDisclosure) or by accident (fix the screen).
+ *
+ * ★ Two files pin these strings. That is deliberate — they guard different
+ * things — but it means a copy change must update BOTH. Missing this one is
+ * exactly how item 4 first went red in CI.
  */
 describe('negative parity — the approved $1 copy is untouched', () => {
   it('the hero disclosure still renders byte-for-byte', async () => {
@@ -149,7 +161,7 @@ describe('negative parity — the approved $1 copy is untouched', () => {
 
     expect(
       await screen.findByText(
-        'We charge a non-refundable $1 today to verify your card and confirm parental consent. Your subscription renews at $7.99/month after the 7-day trial — cancel anytime in Settings.'
+        'We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then the App Store charges $7.99/month — manage your subscription in Settings.'
       )
     ).toBeTruthy();
   });
@@ -160,9 +172,7 @@ describe('negative parity — the approved $1 copy is untouched', () => {
     expect(await screen.findByText('Today')).toBeTruthy();
     expect(screen.getByText('$1.00')).toBeTruthy();
     expect(
-      screen.getByText(
-        'Non-refundable · first-week trial · cancel anytime in Settings → Subscription'
-      )
+      screen.getByText('Non-refundable · parental consent only · not a subscription payment')
     ).toBeTruthy();
   });
 
