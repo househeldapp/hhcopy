@@ -10,10 +10,22 @@ on:
   # into develop already cover that content); CI-2 (2026-08-20) removed the
   # remaining `push: main`.
   #
-  # ★ Why push:main was safe to drop — it gated NOTHING. deploy-backend.yml
-  # triggers on the same `push: main` with no `needs:` on this workflow, so
-  # Heroku deploys in PARALLEL with these checks. By the time pytest/mypy went
-  # red on main, prod had already released. It was a post-hoc notification.
+  # ★ Why push:main was safe to drop — it gated NOTHING. The deploy fired on the
+  # same `push: main` with no `needs:` on this workflow, so Heroku deployed in
+  # PARALLEL with these checks. By the time pytest/mypy went red on main, prod
+  # had already released. It was a post-hoc notification.
+  #
+  # ★ Still true after deploy-backend.yml was retired (2026-09-14) — arguably
+  # more so. Heroku's native GitHub auto-deploy is now the only deploy mechanism
+  # and it runs with `wait_for_ci: false`, so it too deploys in parallel with
+  # nothing gating it.
+  #
+  # ★ Do NOT "fix" that by flipping Heroku to `wait_for_ci: true` and assuming
+  # these checks become a gate. They do not run on `push: main` at all — the
+  # only workflow that does is Secrets Scan. `wait_for_ci: true` would gate
+  # production on the secrets scan ALONE while reading like full CI coverage,
+  # and would stall the deploy entirely on any commit that reports no status.
+  # The real gate is this workflow on the PR, before the merge.
   #
   # ★ `main` STAYS in the branch list on purpose — dropping it would also strip
   # coverage from a feature or hotfix PR opened directly against main. The
