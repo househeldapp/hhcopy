@@ -421,6 +421,82 @@ class SubscriptionEvent(models.Model):
         return f"{self.type} · {self.household_id} · {self.occurred_at.isoformat()}"
 
 
+class AppleNotification(models.Model):
+    """One row per App Store Server Notification we have accepted.
+
+    ★ This is the idempotency layer, and it is a dedicated table for the same
+    reason ``ExternalTransactionReport`` is: **Apple retries.** A notification is
+    delivered at least once, and Apple re-sends on any non-2xx for up to five
+    attempts over several days. Without a durable dedupe key, a retry re-runs
+    every side effect.
+
+    ★ Keyed on ``notification_uuid``, which Apple guarantees is stable **across
+    retries of the same notification** — that is the whole point of the field.
+    Explicitly NOT keyed on ``original_transaction_id`` (many notifications per
+    subscription), nor on the signed payload (a retry may be byte-identical but
+    nothing promises it), nor on ``transaction_id``.
+
+    ★ And explicitly NOT leaning on ``SubscriptionEvent.uniq_stripe_event_id_nonempty``
+    or any other table's constraint. That is the #700 / Play-reporting lesson
+    written down twice already: a dedupe that keys on a *different column* in a
+    table owned by a *different concern* will look like it works right up until
+    the two concerns disagree about what "the same thing" means.
+
+    The row is written BEFORE any side effect and inside the same transaction as
+    the state change, so "we recorded it" and "we acted on it" cannot diverge.
+    """
+
+    class Result(models.TextChoices):
+        APPLIED = "applied", "Applied — entitlement state re-derived"
+        RECORDED = "recorded", "Recorded — no entitlement change by design"
+        UNMATCHED = "unmatched", "No household could be resolved"
+        REFUSED = "refused", "Binding refused — series belongs to another household"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+
+    # Apple's per-notification identifier. THE dedupe key.
+    notification_uuid = models.CharField(max_length=64)
+    notification_type = models.CharField(max_length=40)
+    subtype = models.CharField(max_length=40, blank=True, default="")
+
+    # Denormalised for triage; the household may be null when nothing resolved.
+    original_transaction_id = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    household = models.ForeignKey(
+        "users.Household",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="apple_notifications",
+    )
+    environment = models.CharField(max_length=16, blank=True, default="")
+    result = models.CharField(max_length=16, choices=Result.choices)
+
+    # Decoded summary only — never the signed payload. It is large, it carries
+    # customer data, and we already hold everything we act on.
+    metadata = models.JSONField(default=dict, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "apple_notifications"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["notification_type", "-created_at"], name="apple_notif_type_created_idx"),
+        ]
+        constraints = [
+            # ★ THE dedupe. Unconditional (not partial): unlike the Stripe id
+            # columns, there is no "no notification uuid" state — a notification
+            # without one never gets this far.
+            models.UniqueConstraint(
+                fields=["notification_uuid"],
+                name="uniq_apple_notification_uuid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.notification_type}/{self.subtype or '-'} · {self.notification_uuid} · {self.result}"
+
+
 class AppleBindingConflict(models.Model):
     """One row per refused attempt to bind an Apple subscription to a second household.
 

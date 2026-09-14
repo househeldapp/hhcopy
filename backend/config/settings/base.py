@@ -321,6 +321,15 @@ STRIPE_PRICE_ID_TRIAL_FEE = env("STRIPE_PRICE_ID_TRIAL_FEE", default="")
 # no configuration to be safe; dev and staging must opt IN to "Sandbox".
 APPLE_IAP_ENVIRONMENT = env("APPLE_IAP_ENVIRONMENT", default="Production")
 
+# Identity the App Store Server Notification verifier pins itself to. Both are
+# compared against every signed payload by Apple's SignedDataVerifier, so a
+# notification for a different app cannot be applied to our data even if it is
+# genuinely signed by Apple.
+APPLE_BUNDLE_ID = env("APPLE_BUNDLE_ID", default="com.benmore.househeld")
+# ascAppId — the numeric App Store id, same value as the APP_STORE_URL above.
+# Apple's library requires it for Production verification.
+APPLE_APP_APPLE_ID = env("APPLE_APP_APPLE_ID", default="6769126579")
+
 # Expo Push Notifications
 # Notifications sent via Expo Push API (https://expo.dev/push)
 # No credentials needed — uses Expo push tokens from the mobile app

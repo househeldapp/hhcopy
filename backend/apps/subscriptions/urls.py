@@ -12,6 +12,7 @@ from .views import (
     ResumeSubscriptionView,
     SwitchPlanView,
     TransactionListView,
+    apple_notifications_webhook,
     stripe_webhook,
 )
 
@@ -34,4 +35,12 @@ urlpatterns = [
     ),
     path("transactions/", TransactionListView.as_view(), name="subscription-transactions"),
     path("webhook/", stripe_webhook, name="subscription-webhook"),
+    # ★ Apple App Store Server Notifications V2. Authenticated by the JWS
+    # signature, not a shared secret — see the view docstring. This URL goes
+    # into App Store Connect (separately for Production and Sandbox).
+    path(
+        "apple/notifications/",
+        apple_notifications_webhook,
+        name="subscription-apple-notifications",
+    ),
 ]
