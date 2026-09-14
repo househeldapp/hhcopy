@@ -223,3 +223,39 @@ export async function listTransactions(): Promise<ApiTransactionDetail[]> {
   const resp = await api.get<ApiTransaction[]>('/subscriptions/transactions/');
   return resp.data.map(mapTransaction);
 }
+
+// ---------------------------------------------------------------------------
+// Apple StoreKit (design a1, item 5)
+// ---------------------------------------------------------------------------
+
+/**
+ * Mint-or-return this household's StoreKit `appAccountToken`.
+ *
+ * ★ POST because the first call is a write. Idempotent thereafter, which is why
+ * the client asks before every purchase rather than caching it — a cached token
+ * could outlive the household it identifies.
+ */
+export async function fetchAppleAccountToken(): Promise<{ appAccountToken: string }> {
+  const resp = await api.post<{ appAccountToken: string }>('/subscriptions/apple/account-token/');
+  return resp.data;
+}
+
+/**
+ * Hand a signed StoreKit transaction to the server for verification.
+ *
+ * ★ The signed JWS is the ONLY thing sent. Not a product id, not a boolean, not
+ * "I am subscribed" — the server verifies the signature against Apple's roots
+ * and derives everything from the payload. A device-local entitlement read may
+ * trigger this call; it may never substitute for it.
+ *
+ * Returns the SERVER's subscription state, which is the only state the app may
+ * act on.
+ */
+export async function syncAppleTransaction(
+  signedTransaction: string
+): Promise<ApiSubscriptionDetail> {
+  const resp = await api.post<ApiSubscription>('/subscriptions/apple/sync/', {
+    signedTransaction,
+  });
+  return mapSubscription(resp.data);
+}

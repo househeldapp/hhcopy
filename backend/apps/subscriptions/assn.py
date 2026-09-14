@@ -57,6 +57,8 @@ import sentry_sdk
 from django.conf import settings
 from django.db import IntegrityError, transaction
 
+from apps.users.models import Household
+
 from .apple import (
     AppleSubscriptionAlreadyBoundError,
     VerifiedAppleTransaction,
@@ -373,6 +375,63 @@ def apply_notification(decoded: Any) -> AssnOutcome:
         bool(sub and sub.is_entitled),
     )
     return AssnOutcome(http_status=200, detail=f"Applied {ntype}.", notification=note)
+
+
+def verify_signed_transaction(signed_transaction: str) -> VerifiedAppleTransaction:
+    """Verify a client-presented ``JWSTransaction`` and map it to our shape.
+
+    ★ The client-sync counterpart to ``verify_notification``, and it applies the
+    SAME trust chain — Apple's roots, our bundle id, our environment. That is the
+    point: a transaction the client hands us is not more trusted for having come
+    from our own app. The only thing that makes it evidence is the signature.
+
+    Raises :class:`AssnVerificationError` exactly as the notification path does,
+    so the endpoint's fault-attribution (500 ours / 400 theirs) is identical.
+    """
+    from appstoreserverlibrary.signed_data_verifier import VerificationException
+
+    healthy, reason = roots_healthy()
+    if not healthy:
+        raise AssnVerificationError(f"Apple trust roots unusable: {reason}", our_fault=True)
+
+    try:
+        verifier = build_verifier()
+    except AppleRootCertificateError as exc:
+        raise AssnVerificationError(str(exc), our_fault=True) from exc
+
+    try:
+        txn_info = verifier.verify_and_decode_signed_transaction(signed_transaction)
+    except VerificationException as exc:
+        status = getattr(getattr(exc, "status", None), "name", "") or str(exc)
+        raise AssnVerificationError(
+            f"Transaction verification failed: {status}", our_fault=False, status=status
+        ) from exc
+
+    return to_verified_transaction(txn_info)
+
+
+def sync_signed_transaction(*, signed_transaction: str, household: Household) -> HouseholdSubscription:
+    """Verify a client-presented transaction and bind it to the CALLER's household.
+
+    ★ ``household`` is the authenticated caller's, resolved server-side — it is
+    the ``fallback`` in Gate A's resolution order, used only when the series and
+    the token both fail to resolve. If the series is already bound elsewhere,
+    ``bind_transaction`` refuses and records; the caller never wins by asking.
+
+    ★ Deliberately NOT wrapped in an outer ``atomic``: ``bind_transaction``
+    writes its conflict row in whatever transaction is current, so a rollback
+    here would discard the refusal audit. Same placement rule as items 2–4.
+    """
+    txn = verify_signed_transaction(signed_transaction)
+    resolved = resolve_household(txn, fallback=household)
+    bind_transaction(
+        txn=txn,
+        household=resolved or household,
+        source=AppleBindingConflict.Source.CLIENT_SYNC,
+    )
+    sub, _ = HouseholdSubscription.objects.get_or_create(household=household)
+    sub.refresh_from_db()
+    return sub
 
 
 def handle_signed_payload(signed_payload: str) -> AssnOutcome:

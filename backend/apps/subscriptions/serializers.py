@@ -148,3 +148,15 @@ class SwitchPlanRequestSerializer(serializers.Serializer):
         if not attrs.get("plan_id") and not attrs.get("stripe_price_id"):
             raise serializers.ValidationError("Provide either plan_id or stripe_price_id.")
         return attrs
+
+
+class AppleSyncRequestSerializer(serializers.Serializer):
+    """A client-presented StoreKit ``JWSTransaction``.
+
+    ★ One field, and that is the design. The client may hand us a SIGNED
+    TRANSACTION and nothing else — no product id, no boolean, no "I am
+    entitled". Everything the server acts on is read out of the verified JWS, so
+    a compromised or buggy client cannot assert state it has not paid for.
+    """
+
+    signedTransaction = serializers.CharField(max_length=20000)  # noqa: N815 — Apple's field name
