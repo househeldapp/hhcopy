@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 
 import stripe
@@ -13,6 +14,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .assn import handle_signed_payload
 from .models import AndroidLinkToken, HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
 from .reporting import prune_unconsumed_tokens
 from .serializers import (
@@ -326,6 +328,54 @@ class TransactionListView(APIView):
 # ---------------------------------------------------------------------------
 # Webhook
 # ---------------------------------------------------------------------------
+
+
+@csrf_exempt
+def apple_notifications_webhook(request):
+    """App Store Server Notifications V2 endpoint.
+
+    ★ Authentication is the **JWS signature**, not a shared secret. Unlike the
+    Stripe webhook there is no header to compare: Apple signs the payload with a
+    chain terminating at a root we pin ourselves
+    (``apple_certs.PINNED_ROOTS``). So this view deliberately has no
+    ``permission_classes`` and no secret — the cryptography is the authentication,
+    and an unsigned or wrongly-signed body cannot get past
+    ``assn.verify_notification``.
+
+    ★ The status codes are load-bearing and are chosen in ``assn`` rather than
+    here, because they encode *whose fault it is*:
+
+      * **500** — our trust roots are unusable. Apple retries while we fix it.
+        The alternative, a silent 200, would discard every notification during
+        the outage; on a money path that is the worst available outcome.
+      * **400** — the payload itself does not verify. Retrying cannot help.
+      * **200** — accepted, deduped, or not ours (wrong environment). Stops the
+        retry cycle.
+
+    The body is never logged or stored: it is a signed JWS carrying customer
+    transaction data, and we persist only the decoded summary we act on.
+    """
+    if request.method != "POST":
+        return HttpResponse(status=405)
+
+    try:
+        body = json.loads(request.body.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return HttpResponse(status=400)
+
+    signed_payload = body.get("signedPayload")
+    if not signed_payload or not isinstance(signed_payload, str):
+        return HttpResponse(status=400)
+
+    try:
+        outcome = handle_signed_payload(signed_payload)
+    except Exception:
+        # Never let an unexpected error return 200 — that would tell Apple the
+        # notification was handled and stop the retries that could still save it.
+        logger.exception("Unhandled error in App Store notification handler")
+        return HttpResponse(status=500)
+
+    return HttpResponse(status=outcome.http_status)
 
 
 @csrf_exempt
