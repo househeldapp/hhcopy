@@ -49,6 +49,7 @@ const apiSub = (
 ): subscriptionsService.ApiSubscriptionDetail => ({
   id: 'sub-1',
   isBillingManaged: true,
+  consentRecorded: false,
   plan: opts.plan ?? null,
   billingInterval: opts.plan?.interval ?? '',
   pendingPlan: null,

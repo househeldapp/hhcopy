@@ -2,7 +2,9 @@
  * (setup)/payment — $1 CTA resilience on plans-fetch failure
  * (docs/sweeps/FINAL_POLISH_RECON.md §5 #3, Group C).
  *
- * The "Pay $1 and start trial" button was `disabled={!monthlyPlan}` with no
+ * The "Pay $1 to continue" button (was "Pay $1 and start trial" until the
+ * StoreKit rewire — the $1 no longer starts the trial, Apple does) was
+ * `disabled={!monthlyPlan}` with no
  * error state and no retry: a network blip during the plans fetch left a
  * NEW SIGNUP stranded at the money step with a permanently dead button.
  *
@@ -68,7 +70,7 @@ describe('criterion 3 — plans-fetch failure is recoverable', () => {
 
     await screen.findByText(/couldn.t load your plan/i);
     expect(screen.getByText('Try Again')).toBeTruthy();
-    expect(screen.queryByText('Pay $1 and start trial')).toBeNull();
+    expect(screen.queryByText('Pay $1 to continue')).toBeNull();
   });
 
   it('Retry re-fetches; a successful retry re-enables the normal CTA', async () => {
@@ -81,7 +83,7 @@ describe('criterion 3 — plans-fetch failure is recoverable', () => {
 
     fireEvent.press(await screen.findByText('Try Again'));
 
-    await screen.findByText('Pay $1 and start trial');
+    await screen.findByText('Pay $1 to continue');
     expect(mockLoad).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(/couldn.t load your plan/i)).toBeNull();
   });
@@ -93,7 +95,7 @@ describe('criterion 4 — successful fetch keeps the normal CTA', () => {
     mockLoad.mockResolvedValue(undefined);
     render(<SetupPayment />);
 
-    await screen.findByText('Pay $1 and start trial');
+    await screen.findByText('Pay $1 to continue');
     expect(screen.queryByText('Try Again')).toBeNull();
     expect(screen.queryByText(/couldn.t load your plan/i)).toBeNull();
   });
@@ -110,7 +112,7 @@ describe('criterion 4 — successful fetch keeps the normal CTA', () => {
 
     // Unsettled fetch: still the normal (disabled) CTA — never the error.
     expect(screen.queryByText(/couldn.t load your plan/i)).toBeNull();
-    expect(screen.getByText('Pay $1 and start trial')).toBeTruthy();
+    expect(screen.getByText('Pay $1 to continue')).toBeTruthy();
     resolveLoad();
   });
 });

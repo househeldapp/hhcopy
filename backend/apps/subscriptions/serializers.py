@@ -61,6 +61,23 @@ class HouseholdSubscriptionSerializer(serializers.ModelSerializer):
     # gate on this to render text instead of an actionable control — see the
     # property's docstring on the model.
     is_billing_managed = serializers.BooleanField(read_only=True)
+    # ★ "Has this household completed the $1 parental-consent charge?"
+    #
+    # Exists for the (setup)/payment `consented` state: the $1 succeeded but no
+    # subscription was started yet (the parent abandoned between the two steps,
+    # or cancelled Apple's sheet). That screen must read SERVER state, never
+    # local — otherwise an abandoned signup returning on a fresh launch would be
+    # re-charged for consent it has already given.
+    #
+    # ★ Deliberately a BOOLEAN, not `coppa_consent_at`. The client only needs to
+    # know whether consent exists; the timestamp is COPPA audit data with no
+    # client use, and shipping it would widen the payload for nothing. Same
+    # minimal-disclosure reasoning as `is_billing_managed` exposing a flag
+    # rather than the Stripe ids.
+    consent_recorded = serializers.SerializerMethodField()
+
+    def get_consent_recorded(self, obj) -> bool:
+        return obj.household.coppa_consent_at is not None
 
     class Meta:
         model = HouseholdSubscription
@@ -79,6 +96,7 @@ class HouseholdSubscriptionSerializer(serializers.ModelSerializer):
             "pending_plan",
             "pending_plan_effective_at",
             "is_billing_managed",
+            "consent_recorded",
         ]
 
 

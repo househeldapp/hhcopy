@@ -38,6 +38,7 @@ interface ApiSubscription {
   // seeded demo household, whose billing actions can only fail — the client
   // must render text, never an actionable control. Never the Stripe id itself.
   is_billing_managed: boolean;
+  consent_recorded: boolean;
   started_at: string | null;
   trial_ends_at: string | null;
   current_period_start: string | null;
@@ -79,6 +80,9 @@ export interface ApiSubscriptionDetail {
   status: ApiSubscription['status'];
   isEntitled: boolean;
   isBillingManaged: boolean;
+  // ★ Server-side: has the $1 parental-consent charge settled? Drives the
+  // (setup)/payment `consented` state, which must never be inferred locally.
+  consentRecorded: boolean;
   startedAt: string | null;
   trialEndsAt: string | null;
   currentPeriodStart: string | null;
@@ -130,6 +134,7 @@ function mapSubscription(s: ApiSubscription): ApiSubscriptionDetail {
     // Fail CLOSED: an older backend or partial payload yields false, which
     // renders explanatory text instead of a control that could only error.
     isBillingManaged: s.is_billing_managed ?? false,
+    consentRecorded: s.consent_recorded ?? false,
     startedAt: s.started_at,
     trialEndsAt: s.trial_ends_at,
     currentPeriodStart: s.current_period_start,

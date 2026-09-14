@@ -78,7 +78,7 @@ describe('resubscribe external checkout', () => {
   it('criterion 1: opens the external browser with bounce URLs (https successUrl retired)', async () => {
     render(<SubscribeScreen />);
     fireEvent.press(await screen.findByText('Monthly'));
-    fireEvent.press(screen.getByText('Continue'));
+    fireEvent.press(screen.getByText('Subscribe on the web'));
     // ★ Hand-off interstitial before the browser opens (Apple 3.1.1).
     await passExternalCheckoutInterstitial();
 
@@ -125,7 +125,7 @@ describe('resubscribe external checkout', () => {
     mockPoll.mockResolvedValue(false);
     render(<SubscribeScreen />);
     fireEvent.press(await screen.findByText('Monthly'));
-    fireEvent.press(screen.getByText('Continue'));
+    fireEvent.press(screen.getByText('Subscribe on the web'));
     // ★ Hand-off interstitial before the browser opens (Apple 3.1.1).
     await passExternalCheckoutInterstitial();
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalled());
@@ -137,6 +137,6 @@ describe('resubscribe external checkout', () => {
     await screen.findByText(
       'It looks like the payment wasn’t finished. Complete it in your browser, or try again.'
     );
-    expect(screen.getByText('Continue')).toBeTruthy(); // picker usable again
+    expect(screen.getByText('Subscribe on the web')).toBeTruthy(); // picker usable again
   });
 });

@@ -25,6 +25,8 @@ import {
   buildBounceCancelUrl,
 } from '../../../src/utils/externalCheckout';
 import { Button, ScreenHero, Text } from '../../../src/components/ui';
+import { isIapSupported, purchase as purchaseWithApple } from '../../../src/services/iap';
+import { SubscriptionLegalDisclosure } from '../../../src/components/subscription/SubscriptionLegalDisclosure';
 import { PlanCard } from '../../../src/components/subscription/PlanCard';
 import {
   ExternalCheckoutNotice,
@@ -64,6 +66,7 @@ export default function SubscribeScreen() {
   const [step, setStep] = useState<Step>('select');
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [iapBusy, setIapBusy] = useState(false);
   const [resultType, setResultType] = useState<ResultType>('success');
   // True once pollUntilEntitled times out without seeing is_entitled flip.
   // The webhook is still in flight at Stripe's end; user can manually
@@ -140,6 +143,29 @@ export default function SubscribeScreen() {
     selectedPlan && selectedPlan.yearlyPrice > 0 && selectedPlan.monthlyPrice === 0
       ? 'yearly'
       : 'monthly';
+
+  // ★ Step-two equivalent for the re-subscribe path. Same discipline as
+  // (setup)/payment.tsx: open Apple's sheet, then let the SERVER decide
+  // entitlement via the transaction listener. A dismissed sheet is not an
+  // error — it just leaves the screen as it was.
+  const handleApplePurchase = async () => {
+    if (!selectedPlan) return;
+    setIapBusy(true);
+    setError(null);
+    try {
+      await purchaseWithApple(selectedBillingCycle === 'yearly' ? 'annual' : 'monthly');
+      setStep('activating');
+      await pollUntilEntitled();
+      setStep('result');
+    } catch (err) {
+      const message = String((err as Error)?.message ?? err);
+      if (!/cancel/i.test(message)) {
+        setError('We couldn’t reach the App Store. Please try again.');
+      }
+    } finally {
+      setIapBusy(false);
+    }
+  };
 
   const handleContinue = async () => {
     if (!selectedPlan) return;
@@ -226,6 +252,28 @@ export default function SubscribeScreen() {
         ))
       )}
       <View style={styles.continueWrapper}>
+        {/* ★ TWO ways to buy, and BOTH stay. Apple's own wording on the fourth
+            rejection was "In-App Purchase implemented AS WELL AS having a
+            purchase mechanism on your end" — and 3.1.1(a) permits the link-out
+            on the US storefront. Removing the web path would also break the
+            Expo web build and Android outright: neither has StoreKit.
+
+            ★ No consent step here, unlike (setup)/payment.tsx. Any household
+            reaching this screen already completed the $1 — it is the
+            re-subscribe / lapsed path, not signup. */}
+        {isIapSupported() && selectedPlan ? (
+          <>
+            {/* Apple's required disclosure, on the screen that sells it. */}
+            <SubscriptionLegalDisclosure interval={selectedBillingCycle} />
+            <Button
+              title={iapBusy ? 'Opening the App Store…' : 'Subscribe with Apple'}
+              onPress={() => void handleApplePurchase()}
+              fullWidth
+              disabled={!selectedPlanId || iapBusy}
+            />
+          </>
+        ) : null}
+
         {/* ★ 3.1.1 pre-tap disclosure — same component, same string as
             (setup)/payment.tsx. This CTA is the app's other link-out to Stripe
             Checkout (the lapsed/re-subscribe path) and had no disclosure
@@ -233,9 +281,10 @@ export default function SubscribeScreen() {
             empty the button is a disabled placeholder beside a spinner. */}
         {plans.length > 0 ? <ExternalCheckoutNotice /> : null}
         <Button
-          title="Continue"
+          title={isIapSupported() ? 'Subscribe on the web' : 'Continue'}
           onPress={() => setInterstitialVisible(true)}
           fullWidth
+          variant={isIapSupported() ? 'secondary' : undefined}
           disabled={!selectedPlanId}
           accessibilityHint={plans.length > 0 ? EXTERNAL_CHECKOUT_HINT : undefined}
         />

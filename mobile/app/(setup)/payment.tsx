@@ -58,6 +58,8 @@ import { useScrollEndFade } from '../../src/hooks/useScrollEndFade';
 import { useSubscriptionStore, useExternalCheckoutStore } from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
 import { checkoutErrorMessage } from '../../src/utils/checkoutGuard';
+import { isIapSupported, purchase as purchaseWithApple } from '../../src/services/iap';
+import { SubscriptionLegalDisclosure } from '../../src/components/subscription/SubscriptionLegalDisclosure';
 import { goBackOrReplace } from '../../src/utils/backNav';
 import {
   openExternalCheckout,
@@ -121,7 +123,14 @@ export default function SetupPayment() {
   const router = useRouter();
   const { externalReturn } = useLocalSearchParams<{ externalReturn?: string }>();
   const { plans, createCheckout, load } = useSubscriptionStore();
-  const [step, setStep] = useState<'idle' | 'redirecting' | 'activating'>('idle');
+  // ★ `consented` = the $1 has settled but no subscription exists yet. Reached
+  // three ways, all real: returning from the browser after the charge; a fresh
+  // launch after abandoning between the two steps; and cancelling Apple's sheet.
+  const [step, setStep] = useState<'idle' | 'redirecting' | 'activating' | 'consented'>('idle');
+  // Set only when Apple's sheet was dismissed without buying — adds one line to
+  // the `consented` screen. Never an error state: consent IS recorded.
+  const [sheetDismissed, setSheetDismissed] = useState(false);
+  const [iapBusy, setIapBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [returnNote, setReturnNote] = useState<string | null>(null);
   // FINAL_POLISH §5 #3: the store's load() swallows fetch errors (plans just
@@ -169,8 +178,18 @@ export default function SetupPayment() {
     (async () => {
       try {
         const sub = await getMySubscription();
-        if (!cancelled && sub?.isEntitled) {
+        if (cancelled) return;
+        if (sub?.isEntitled) {
           router.replace('/(setup)/complete' as Href);
+          return;
+        }
+        // ★ SERVER state, never local. A parent who paid the $1 and then closed
+        // the app returns here on a cold launch with no client memory at all —
+        // this is the only thing that stops them being charged a second time
+        // for consent they have already given. The server stamp is idempotent,
+        // so the flag is safe to trust and cheap to re-read.
+        if (sub?.consentRecorded) {
+          setStep('consented');
         }
       } catch {
         // No subscription yet / transient — stay on the pay screen.
@@ -214,12 +233,33 @@ export default function SetupPayment() {
     if (ecPhase !== 'done' || ecSource !== 'foreground' || ecFlow !== 'setup') return;
     useExternalCheckoutStore.getState().reset();
     if (ecOutcome === 'success' || ecOutcome === 'success_pending') {
+      // Entitled (or paid and pending) — they have a subscription. Route on,
+      // exactly as before. ★ This branch must NOT be diverted to `consented`:
+      // the foreground handler decides success by POLLING ENTITLEMENT, so
+      // landing here means they really are subscribed, and sending them to a
+      // buy-screen would strand a paying customer.
       router.replace('/(setup)/complete' as Href);
     } else {
-      setStep('idle');
-      setReturnNote(
-        'It looks like the payment wasn’t finished. Complete it in your browser, or try again.'
-      );
+      // ★ Not entitled. On iOS that is the EXPECTED outcome of step one: the $1
+      // records consent and buys nothing, so the poll can never see entitlement.
+      // Ask the server whether consent landed — if it did, this is the
+      // `consented` hand-off, not a failed payment. Only a genuinely unfinished
+      // checkout falls through to the note.
+      void (async () => {
+        try {
+          const sub = await getMySubscription();
+          if (sub?.consentRecorded && !sub.isEntitled) {
+            setStep('consented');
+            return;
+          }
+        } catch {
+          // Transient — fall through to the note, which offers a retry.
+        }
+        setStep('idle');
+        setReturnNote(
+          'It looks like the payment wasn’t finished. Complete it in your browser, or try again.'
+        );
+      })();
     }
   }, [ecPhase, ecSource, ecOutcome, ecFlow, router]);
 
@@ -246,6 +286,42 @@ export default function SetupPayment() {
   const handleInterstitialContinue = () => {
     setInterstitialVisible(false);
     void handleStart();
+  };
+
+  // ★ Step two. The Apple sheet is system-owned; entitlement arrives from the
+  // SERVER via the transaction listener in services/iap.ts, never from anything
+  // observed here. So this handler's only job is to open the sheet and route on
+  // the answer — it deliberately does not set entitlement itself.
+  const handleApplePurchase = async () => {
+    if (!selectedPlan) return;
+    setIapBusy(true);
+    setError(null);
+    try {
+      await purchaseWithApple(isAnnualPlan(selectedPlan) ? 'annual' : 'monthly');
+      setSheetDismissed(false);
+      setStep('activating');
+      const entitled = await useSubscriptionStore.getState().pollUntilEntitled();
+      if (entitled) {
+        router.replace('/(setup)/complete' as Href);
+        return;
+      }
+      // Purchased but the webhook has not landed inside the poll window. The
+      // launch drain in _layout will finish it; do not strand the parent here.
+      router.replace('/(setup)/complete' as Href);
+    } catch (err) {
+      // ★ A dismissed sheet is NOT an error — consent is still recorded and the
+      // only outstanding step is the subscription. Fall back to `consented`
+      // with one extra line, never to a failure screen.
+      const message = String((err as Error)?.message ?? err);
+      if (/cancel/i.test(message)) {
+        setSheetDismissed(true);
+      } else {
+        setError('We couldn’t reach the App Store. Please try again.');
+      }
+      setStep('consented');
+    } finally {
+      setIapBusy(false);
+    }
   };
 
   const handleStart = async () => {
@@ -307,7 +383,49 @@ export default function SetupPayment() {
           contentContainerStyle={styles.contentInner}
           {...scrollFade.scrollProps}
         >
-          <View style={styles.hero}>
+          {step === 'consented' ? (
+            <View style={styles.hero}>
+              <View style={styles.consentedHeading}>
+                <Ionicons name="checkmark-circle" size={22} color={Colors.success} />
+                <Text variant="h2">Parental consent confirmed</Text>
+              </View>
+              <Text variant="body" color={Colors.textSecondary}>
+                Your $1 verification is complete. Your subscription is purchased through the App
+                Store.
+              </Text>
+              {/* ★ Only when the sheet was dismissed. Says what is outstanding
+                  without implying anything went wrong — nothing did. */}
+              {sheetDismissed ? (
+                <Text variant="body" color={Colors.textSecondary}>
+                  You haven&apos;t started your subscription yet.
+                </Text>
+              ) : null}
+              {/* ★ Apple's required disclosure, on the screen that sells the
+                  subscription: title, length, price, price-per-unit, auto-renew
+                  and functional legal links. */}
+              {selectedPlan ? (
+                <SubscriptionLegalDisclosure
+                  interval={isAnnualPlan(selectedPlan) ? 'yearly' : 'monthly'}
+                />
+              ) : null}
+              {/* ★ The escape hatch. Someone who cannot or will not complete an
+                  Apple purchase must not be stranded — the web path still sells
+                  the same subscription (3.1.1(a), and the web build has no
+                  StoreKit at all). */}
+              <Pressable
+                onPress={() => void handleStart()}
+                hitSlop={8}
+                accessibilityRole="link"
+                accessibilityLabel="Use the web instead"
+              >
+                <Text variant="caption" weight="medium" color={Colors.primary}>
+                  Use the web instead
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          <View style={[styles.hero, step === 'consented' && styles.hidden]}>
             <Text variant="h2">Start your trial</Text>
             {/* ★ Legal disclosure — per-plan price, everything else fixed. Hidden
                 only when no plan resolved at all (the plansFailed state below):
@@ -322,7 +440,7 @@ export default function SetupPayment() {
           {/* Picker only when the backend actually exposes both intervals — a
               single-option picker is noise, and it keeps a monthly-only backend
               rendering exactly as it did before. */}
-          {selectablePlans.length > 1 ? (
+          {selectablePlans.length > 1 && step !== 'consented' ? (
             <View style={styles.picker}>
               <Text variant="body" weight="semiBold">
                 Choose your plan
@@ -344,7 +462,7 @@ export default function SetupPayment() {
             </View>
           ) : null}
 
-          {selectedPlan ? (
+          {selectedPlan && step !== 'consented' ? (
             <View style={styles.card}>
               <View style={styles.lineItem}>
                 <Text variant="body" weight="semiBold">
@@ -416,19 +534,31 @@ export default function SetupPayment() {
                 Retry button links out to nothing) and once the link-out has
                 already happened. */}
             {step === 'idle' ? <ExternalCheckoutNotice /> : null}
-            <Button
-              title={
-                step === 'redirecting'
-                  ? 'Finish payment in your browser…'
-                  : step === 'activating'
-                    ? 'Activating…'
-                    : 'Pay $1 and start trial'
-              }
-              fullWidth
-              disabled={!selectedPlan || step !== 'idle'}
-              onPress={() => setGateVisible(true)}
-              accessibilityHint={step === 'idle' ? EXTERNAL_CHECKOUT_HINT : undefined}
-            />
+            {step === 'consented' ? (
+              /* ★ "Continue to the App Store", not "Start your 7-day trial":
+                 Apple's sheet is what starts it, and we must not promise a
+                 price the sheet could contradict. */
+              <Button
+                title={iapBusy ? 'Opening the App Store…' : 'Continue to the App Store'}
+                fullWidth
+                disabled={!selectedPlan || iapBusy}
+                onPress={() => void handleApplePurchase()}
+              />
+            ) : (
+              <Button
+                title={
+                  step === 'redirecting'
+                    ? 'Finish payment in your browser…'
+                    : step === 'activating'
+                      ? 'Activating…'
+                      : 'Pay $1 to continue'
+                }
+                fullWidth
+                disabled={!selectedPlan || step !== 'idle'}
+                onPress={() => setGateVisible(true)}
+                accessibilityHint={step === 'idle' ? EXTERNAL_CHECKOUT_HINT : undefined}
+              />
+            )}
           </>
         )}
       </ScreenFooter>
@@ -464,6 +594,8 @@ export default function SetupPayment() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
+  hidden: { display: 'none' },
+  consentedHeading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
   header: {
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.xs,

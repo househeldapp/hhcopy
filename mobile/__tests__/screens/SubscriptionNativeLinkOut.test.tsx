@@ -116,6 +116,7 @@ const apiSub = (opts: {
     status,
     isEntitled: true,
     isBillingManaged: opts.isBillingManaged ?? true,
+    consentRecorded: false,
     startedAt: '2026-08-01T00:00:00Z',
     trialEndsAt: status === 'trialing' ? '2026-08-08T00:00:00Z' : null,
     currentPeriodStart: '2026-08-01T00:00:00Z',

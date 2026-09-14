@@ -106,6 +106,7 @@ const apiSub = (
   currentPeriodEnd: '2026-08-20T00:00:00Z',
   cancelAtPeriodEnd: opts.cancelAtPeriodEnd ?? false,
   isBillingManaged: true,
+  consentRecorded: false,
   canceledAt: status === 'canceled' ? '2026-07-21T00:00:00Z' : null,
 });
 

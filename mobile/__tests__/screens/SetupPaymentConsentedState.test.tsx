@@ -1,0 +1,155 @@
+/**
+ * (setup)/payment — the `consented` state.
+ *
+ * ★ The state that exists because the $1 and the subscription are now two
+ * separate purchases. Consent is recorded server-side; no subscription exists
+ * yet. It is reached three ways and every one of them is a real user situation,
+ * not an error:
+ *
+ *   1. A cold launch after abandoning between the two steps.
+ *   2. Returning from the browser having paid the $1 (iOS).
+ *   3. Cancelling Apple's sheet.
+ *
+ * ★ The invariant under all three: the $1 is NEVER charged twice. The screen
+ * reads `consentRecorded` from the SERVER, so a parent with no client state at
+ * all — fresh install, new device — still lands here rather than back at the
+ * pay button.
+ */
+import React from 'react';
+import { render, screen, waitFor } from '@testing-library/react-native';
+
+const mockReplace = jest.fn();
+jest.mock('expo-router', () => ({
+  useRouter: () => ({
+    replace: mockReplace,
+    push: jest.fn(),
+    back: jest.fn(),
+    canGoBack: () => false,
+  }),
+  useLocalSearchParams: () => ({}),
+}));
+
+const mockGetMySubscription = jest.fn();
+jest.mock('../../src/services/subscriptions', () => ({
+  __esModule: true,
+  listPlans: jest.fn(() => Promise.resolve([])),
+  getMySubscription: (...a: unknown[]) => mockGetMySubscription(...a),
+  listTransactions: jest.fn(() => Promise.resolve([])),
+  createCheckout: jest.fn(),
+  cancelSubscription: jest.fn(),
+}));
+
+jest.mock('../../src/services/iap', () => ({
+  isIapSupported: () => true,
+  purchase: jest.fn(() => Promise.resolve()),
+}));
+
+import SetupPayment from '../../app/(setup)/payment';
+import { useAuthStore, useSetupStore } from '../../src/stores';
+import { useSubscriptionStore } from '../../src/stores/subscriptionStore';
+
+const monthlyPlan = {
+  id: 'plan-m',
+  name: 'Monthly',
+  monthlyPrice: 7.99,
+  yearlyPrice: 0,
+  maxMembers: 0,
+  maxChoresPerWeek: 0,
+  features: [],
+  isRecommended: false,
+};
+
+const sub = (over: Record<string, unknown> = {}) => ({
+  isEntitled: false,
+  consentRecorded: false,
+  status: 'none',
+  ...over,
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  useSetupStore.getState().reset();
+  useAuthStore.setState({ isAuthenticated: true, user: { id: 'u1', email: 'p@e.com' } as never });
+  useSubscriptionStore.setState({
+    plans: [monthlyPlan],
+    subscription: null,
+    loading: false,
+    load: jest.fn(() => Promise.resolve()),
+  });
+  mockGetMySubscription.mockResolvedValue(sub());
+});
+
+describe('★ the $1 is never charged twice', () => {
+  it('a cold launch with consent already recorded lands on the consented screen', async () => {
+    mockGetMySubscription.mockResolvedValue(sub({ consentRecorded: true }));
+
+    render(<SetupPayment />);
+
+    expect(await screen.findByText('Parental consent confirmed')).toBeTruthy();
+  });
+
+  it('★ and the pay-again CTA is gone', async () => {
+    mockGetMySubscription.mockResolvedValue(sub({ consentRecorded: true }));
+
+    render(<SetupPayment />);
+    await screen.findByText('Parental consent confirmed');
+
+    expect(screen.queryByText('Pay $1 to continue')).toBeNull();
+    expect(screen.getByText('Continue to the App Store')).toBeTruthy();
+  });
+
+  it('no consent recorded keeps the normal pay screen', async () => {
+    render(<SetupPayment />);
+
+    expect(await screen.findByText('Pay $1 to continue')).toBeTruthy();
+    expect(screen.queryByText('Parental consent confirmed')).toBeNull();
+  });
+
+  it('an already-entitled household still routes straight to complete', async () => {
+    mockGetMySubscription.mockResolvedValue(sub({ isEntitled: true, consentRecorded: true }));
+
+    render(<SetupPayment />);
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(setup)/complete'));
+  });
+});
+
+describe('the consented screen itself', () => {
+  beforeEach(() => {
+    mockGetMySubscription.mockResolvedValue(sub({ consentRecorded: true }));
+  });
+
+  it('★ shows Apple’s required disclosure — price, per-unit, auto-renew, links', async () => {
+    render(<SetupPayment />);
+    await screen.findByText('Parental consent confirmed');
+
+    expect(screen.getByText('HouseHeld Family — Monthly')).toBeTruthy();
+    expect(
+      screen.getByText('7-day trial, then $7.99 per month. Renews automatically until cancelled.')
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Privacy Policy')).toBeTruthy();
+    expect(screen.getByLabelText('Terms of Use')).toBeTruthy();
+  });
+
+  it('★ offers the web escape hatch rather than a dead end', async () => {
+    render(<SetupPayment />);
+    await screen.findByText('Parental consent confirmed');
+
+    expect(screen.getByLabelText('Use the web instead')).toBeTruthy();
+  });
+
+  it('the CTA does not promise a price Apple’s sheet could contradict', async () => {
+    render(<SetupPayment />);
+    await screen.findByText('Parental consent confirmed');
+
+    expect(screen.getByText('Continue to the App Store')).toBeTruthy();
+    expect(screen.queryByText('Start your 7-day trial')).toBeNull();
+  });
+
+  it('★ calls nothing free — the ban holds on the new state too', async () => {
+    render(<SetupPayment />);
+    await screen.findByText('Parental consent confirmed');
+
+    expect(screen.queryByText(/free/i)).toBeNull();
+  });
+});

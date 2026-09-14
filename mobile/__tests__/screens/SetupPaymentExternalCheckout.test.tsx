@@ -86,7 +86,7 @@ async function passParentalGate() {
 
 async function startCheckout() {
   render(<SetupPayment />);
-  fireEvent.press(await screen.findByText('Pay $1 and start trial'));
+  fireEvent.press(await screen.findByText('Pay $1 to continue'));
   await passParentalGate();
   // ★ New step: acknowledge the leaving-the-app interstitial before the
   // browser opens (Apple 3.1.1 hand-off screen).
@@ -123,7 +123,7 @@ describe('setup payment external checkout', () => {
       'It looks like the payment wasn’t finished. Complete it in your browser, or try again.'
     );
     // Usable again — the CTA is back to its idle label, not stuck redirecting.
-    expect(screen.getByText('Pay $1 and start trial')).toBeTruthy();
+    expect(screen.getByText('Pay $1 to continue')).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
     expect(useExternalCheckoutStore.getState().phase).toBe('idle'); // released
   });
