@@ -172,22 +172,42 @@ does not declare are **added**. Harmless here — `EXPO_PUBLIC_STRIPE_PUBLISHABL
 is never read by the client (Path A has the backend create the Checkout session)
 — but the mechanism is the opposite of what was documented.
 
-### ★★ The consequence that is NOT harmless: the next production binary
+### ★★ Second half of the mechanism: loaded ≠ in the bundle
 
-`build.production` has **no `distribution` key**, which means `store`, which by
-the rule above resolves to the **`production` environment** — the one holding
-`EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_…`. The earlier finding that builds
-never read the store was measured on the **1.0.14 AAB**, cut with an older
-`eas-cli`; the current CLI (24.4.0) demonstrably does resolve and load an
-environment. **Treat "builds ignore the EAS store" as no longer true.**
+`EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY` was **loaded into this build** (the log says
+so) and is **absent from the shipped bundle**. Measured on the extracted
+`HouseHeld.app/main.jsbundle`:
 
-★ **Action before cutting the IAP submission binary:** resolve the `production`
-environment's Stripe key (set the live value or delete it) and then verify on the
-artifact, not on `eas env:list`. This is the trap `DEFERRED.md` gates the
-convergence plan on; it has now arrived on its own, without anyone flipping
-anything. Still inert today — nothing in `mobile/src` or `mobile/app` reads that
-variable — so it is a hygiene and future-payment-sheet problem, not a live
-breakage.
+| String | Count |
+|---|---|
+| `househeld-staging-api-cba06b620c57` | **1** — inline env landed |
+| `househeld-prod-api-3cd56fa2dbf5` | **0** |
+| `Subscribe with Apple` | **1** — positive control |
+| `pk_test` | **0** |
+
+The reason is Metro, not EAS: `EXPO_PUBLIC_*` variables are **inlined at the
+reference site**. A variable no code reads is never substituted, so it never
+reaches the bundle no matter which environment supplied it.
+
+★ **This reconciles the contradiction rather than replacing one error with
+another.** The 1.0.14 AAB's `pk_test ×0` was real, but it does **not** license
+the conclusion "builds ignore the EAS store" — the key would have been absent
+either way. Two independent facts, previously conflated:
+
+1. **Which environment a build loads** — by `distribution`, as above.
+2. **Which variables reach the bundle** — only those referenced in code.
+
+★ **What this means for the IAP submission binary.** `build.production` has no
+`distribution` key → `store` → the **`production`** environment, which holds
+`pk_test_…`. Today that is inert *twice over*: nothing reads the variable (0 hits
+in `mobile/src` + `mobile/app`, with `EXPO_PUBLIC_API_URL` returning hits through
+the same grep as a positive control). The trap arms itself the moment some code
+*does* read it — i.e. when a native payment sheet is added — which is exactly the
+scenario [[reference_stripe_pk_test_on_production]] describes. Fix the store
+value before that lands, not because the next binary leaks it.
+
+★ **Verify on the artifact, never on `eas env:list`** — the store can hold a
+variable the bundle does not contain, and now we know both halves of why.
 
 ★ **On the channel.** A screenshot that does not show the code we built is worse
 than no screenshot, because nothing about it looks wrong — so the channel must be
