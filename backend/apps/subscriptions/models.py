@@ -13,7 +13,26 @@ from __future__ import annotations
 
 import uuid
 
+from django.conf import settings
 from django.db import models
+from django.utils import timezone
+
+
+def _expected_apple_environment() -> str:
+    """The ONLY Apple environment this deployment will honour.
+
+    ★ Defaults to ``"Production"`` on purpose, and the default is the security
+    control. The threat is not a misconfigured production box — it is that
+    **sandbox purchases are free and anyone can make one**, so a sandbox
+    transaction pointed at the production webhook would be a free subscription
+    for whoever asked. Defaulting to Production blocks that with no production
+    configuration required; dev and staging must opt IN to ``"Sandbox"`` via
+    ``APPLE_IAP_ENVIRONMENT``.
+
+    Read at call time rather than import time so tests (and a staging box) can
+    flip it with ``override_settings``.
+    """
+    return getattr(settings, "APPLE_IAP_ENVIRONMENT", "Production")
 
 
 class SubscriptionPlan(models.Model):
@@ -51,7 +70,43 @@ class SubscriptionPlan(models.Model):
 
 
 class HouseholdSubscription(models.Model):
-    """Mirror of the Stripe subscription for one household."""
+    """Mirror of the billing provider's subscription for one household.
+
+    ★ Historically a pure Stripe mirror; as of the Apple IAP work it mirrors
+    EITHER Stripe OR Apple, discriminated by ``provider``. Deliberately ONE
+    model rather than a second ``AppleSubscription`` table, so that
+    ``is_entitled`` stays a single property with a single definition — every
+    reader (the ``IsHouseholdEntitled`` gate, the serializer, the client seed,
+    the reconcile command) already goes through it, and splitting the source
+    would mean auditing all of them.
+
+    Consequence to accept knowingly: rows are partly-null by provider. A Stripe
+    row leaves the ``apple_*`` columns blank and vice versa. That is cheaper
+    than two sources feeding one answer.
+
+    ★ Stripe does not go away. The Expo **web** build has no StoreKit, and it is
+    both the Path A bounce host and the manage-subscription destination, so
+    dual-provider is the permanent steady state, not a migration window.
+    """
+
+    class Provider(models.TextChoices):
+        STRIPE = "stripe", "Stripe"
+        APPLE = "apple", "Apple App Store"
+
+    class AppleEnvironment(models.TextChoices):
+        """Mirrors ASSN v2 / App Store Server API ``environment``.
+
+        ★ NOT bookkeeping. A **Sandbox** notification must never entitle a
+        production household — that is the ``pk_test``-on-production trap
+        (reference_stripe_pk_test_on_production) in a new costume, except here
+        the attacker does not even need our keys: anyone can point a sandbox
+        purchase at a production webhook URL. ``apple_entitled`` fails closed on
+        anything that is not an exact match for the running environment.
+        """
+
+        UNKNOWN = "", "Unknown"
+        SANDBOX = "Sandbox", "Sandbox"
+        PRODUCTION = "Production", "Production"
 
     class Status(models.TextChoices):
         NONE = "none", "None"
@@ -75,6 +130,57 @@ class HouseholdSubscription(models.Model):
         null=True,
         blank=True,
         related_name="subscriptions",
+    )
+
+    # Which billing provider backs this row. Existing rows are all Stripe, and
+    # the default keeps every current code path unchanged.
+    provider = models.CharField(
+        max_length=16,
+        choices=Provider.choices,
+        default=Provider.STRIPE,
+    )
+
+    # ---- Apple (StoreKit 2 / App Store Server) -----------------------------
+    #
+    # ★ THE binding key. Apple's stable identifier for a subscription series:
+    # it survives renewals, so it is the only thing that can answer "is this the
+    # same subscription?" across a year of transactions. Scoped to an Apple ID,
+    # NOT to a HouseHeld account — and one Apple ID can sign into any number of
+    # HouseHeld accounts, which is exactly why the uniqueness constraint below
+    # is load-bearing rather than tidy. See `apple.py` for the collision policy.
+    apple_original_transaction_id = models.CharField(max_length=64, blank=True, default="")
+
+    # ★ Our own opaque UUID4, minted once per household and sent to Apple as
+    # StoreKit's `appAccountToken` so purchases carry a back-reference to us.
+    #
+    # ★ Deliberately NOT `household.id`, which is also a UUID and was the
+    # obvious shortcut. Two reasons it is the wrong choice: it would ship an
+    # internal identifier to a third party and into client-visible transaction
+    # data, and — decisively — it could never be rotated, so a binding could
+    # never be broken without also changing the household's primary key.
+    #
+    # ★ Stable per household rather than per purchase, and that is a bug
+    # mitigation, not laziness: StoreKit has a documented defect where
+    # `appAccountToken` reports a stale FIRST value on later purchases. With a
+    # per-purchase token that silently misattributes; with a stable one the
+    # stale value IS the correct value, so the defect cannot bite.
+    apple_account_token = models.UUIDField(null=True, blank=True)
+
+    apple_product_id = models.CharField(max_length=128, blank=True, default="")
+    # Drives `apple_entitled`. Apple is authoritative for this; we never
+    # extrapolate it locally.
+    apple_expires_at = models.DateTimeField(null=True, blank=True)
+    # Set by REFUND / REVOKE notifications. Independent of expiry: a refunded
+    # subscription can still have a future `apple_expires_at`.
+    apple_is_revoked = models.BooleanField(default=False)
+    # Renewal intent, for rendering cancel state. NOT an entitlement input —
+    # auto-renew off still entitles until `apple_expires_at`.
+    apple_auto_renew = models.BooleanField(default=True)
+    apple_environment = models.CharField(
+        max_length=16,
+        choices=AppleEnvironment.choices,
+        blank=True,
+        default=AppleEnvironment.UNKNOWN,
     )
 
     stripe_customer_id = models.CharField(max_length=128, blank=True, default="")
@@ -141,15 +247,89 @@ class HouseholdSubscription(models.Model):
                 condition=~models.Q(stripe_customer_id=""),
                 name="unique_stripe_customer_id",
             ),
+            # ★ THE anti-bleed constraint, and the reason this is a DB
+            # constraint rather than a service-layer check.
+            #
+            # One Apple subscription must entitle at most ONE household, ever.
+            # The application-level policy in `apple.py` refuses a collision
+            # before it reaches here — but that policy runs inside a webhook
+            # handler that Apple delivers AT LEAST ONCE and may deliver
+            # concurrently, so two racing notifications could both pass a
+            # read-then-write check. This constraint is the layer that makes
+            # that race impossible rather than unlikely.
+            #
+            # Same partial-unique idiom as the Stripe ids above (and as
+            # ExternalTransactionReport.uniq_etr_stripe_invoice_id_nonempty):
+            # blank is the "no Apple subscription" state and must stay
+            # non-unique, or the second Stripe-only household would collide on
+            # "".
+            models.UniqueConstraint(
+                fields=["apple_original_transaction_id"],
+                condition=~models.Q(apple_original_transaction_id=""),
+                name="unique_apple_original_transaction_id",
+            ),
+            # The token is ours and minted per household, so a duplicate means
+            # a minting bug, not a user action. Nullable-unique: NULLs do not
+            # collide in Postgres, so pre-Apple rows are unaffected.
+            models.UniqueConstraint(
+                fields=["apple_account_token"],
+                condition=models.Q(apple_account_token__isnull=False),
+                name="unique_apple_account_token",
+            ),
         ]
 
     def __str__(self) -> str:
         return f"{self.household.name} · {self.status}"
 
     @property
-    def is_entitled(self) -> bool:
-        """True if the household should have paid-feature access right now."""
+    def stripe_entitled(self) -> bool:
+        """Stripe's half of the entitlement answer — the original rule, unchanged."""
         return self.status in {self.Status.TRIALING, self.Status.ACTIVE}
+
+    @property
+    def apple_entitled(self) -> bool:
+        """Apple's half. Server-verified state only — never a client claim.
+
+        ★ Fails closed on every unknown. Three independent ways to be
+        un-entitled, and all three are checked here rather than by callers:
+
+          * no expiry recorded at all (we have never verified a transaction),
+          * expiry in the past,
+          * revoked (refund / Apple-side revocation) — independent of expiry,
+            because a refunded subscription can still carry a future
+            ``apple_expires_at``.
+
+        ★ And the environment check, which is the one that looks optional and
+        is not: a **Sandbox** transaction must never entitle a household on
+        production. Sandbox purchases are free and anyone can make one, so
+        without this a sandbox notification aimed at the production webhook is
+        a free subscription for anybody. ``UNKNOWN`` never entitles either —
+        if we could not read the environment we do not grant access.
+
+        ``apple_auto_renew`` is deliberately NOT an input: a customer who has
+        turned off renewal keeps access until ``apple_expires_at``.
+        """
+        if self.apple_is_revoked:
+            return False
+        if self.apple_expires_at is None:
+            return False
+        if self.apple_environment != _expected_apple_environment():
+            return False
+        return self.apple_expires_at > timezone.now()
+
+    @property
+    def is_entitled(self) -> bool:
+        """True if the household should have paid-feature access right now.
+
+        ★ Still the single definition of "entitled" for the whole codebase —
+        the gate, the serializer, the client seed, the reconcile command. The
+        dual-provider change is absorbed HERE so none of those readers change.
+
+        OR, not XOR, and deliberately: a household holding both a live Stripe
+        subscription and a live Apple one is a billing incident to remediate,
+        not a reason to deny access to someone paying twice.
+        """
+        return self.stripe_entitled or self.apple_entitled
 
     @property
     def resolved_billing_interval(self) -> str:
@@ -239,6 +419,89 @@ class SubscriptionEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.type} · {self.household_id} · {self.occurred_at.isoformat()}"
+
+
+class AppleBindingConflict(models.Model):
+    """One row per refused attempt to bind an Apple subscription to a second household.
+
+    ★ Why a purpose-built table rather than a ``SubscriptionEvent`` row or a
+    ``ConsentAuditEntry``: ``SubscriptionEvent`` is the **display history** the
+    Payment History screen renders — the same reasoning that kept the Play
+    reporting outbox out of it (see ``ExternalTransactionReport``'s docstring)
+    applies here, and more so, because a conflict is not a billing event the
+    customer should see in their transaction list. ``ConsentAuditEntry`` is the
+    COPPA ledger and must not be diluted with billing disputes.
+
+    ★ What this table is FOR, concretely: the collision policy REFUSES rather
+    than transferring, which means a real paying customer can be turned away.
+    That is the right trade (silently moving an entitlement between households
+    is worse), but it is only defensible if every refusal is visible. Without
+    this row a refusal is indistinguishable from the product being broken.
+
+    ★ The expected shape of the data is NOT abuse. By far the likeliest cause
+    is a **duplicate signup** — a parent who forgot their password, made a
+    second HouseHeld account, and re-presented the same Apple ID. Read these
+    rows as "someone needs account recovery" first and "someone is sharing a
+    subscription" second; the user-facing copy is written that way too.
+
+    Append-only by convention (nothing updates it) rather than by the
+    ``ImmutableAuditManager`` machinery — that is reserved for the COPPA ledger
+    where immutability is a regulatory requirement rather than good practice.
+    """
+
+    class Source(models.TextChoices):
+        NOTIFICATION = "notification", "App Store Server Notification"
+        CLIENT_SYNC = "client_sync", "Client-triggered verification"
+        RESTORE = "restore", "Restore purchases"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+
+    # The subscription series that was already bound. Not a FK to
+    # HouseholdSubscription: the incumbent row can be deleted (household
+    # deletion releases the binding) and the conflict record must outlive it.
+    apple_original_transaction_id = models.CharField(max_length=64, db_index=True)
+
+    # Who already holds it. SET_NULL so a later deletion cannot erase the
+    # history of the refusal.
+    incumbent_household = models.ForeignKey(
+        "users.Household",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="apple_binding_conflicts_as_incumbent",
+    )
+    # Who was refused.
+    claimant_household = models.ForeignKey(
+        "users.Household",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="apple_binding_conflicts_as_claimant",
+    )
+
+    source = models.CharField(max_length=16, choices=Source.choices)
+    apple_environment = models.CharField(max_length=16, blank=True, default="")
+    # Free-form context (product id, notification type, transaction id). Never
+    # the signed payload itself — it is large and carries customer data.
+    metadata = models.JSONField(default=dict, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "apple_binding_conflicts"
+        ordering = ["-created_at"]
+        indexes = [
+            # "Has this series collided before, and how often?" — the triage
+            # query, and the one that separates a one-off duplicate signup from
+            # a subscription being passed around.
+            models.Index(
+                fields=["apple_original_transaction_id", "-created_at"],
+                name="abc_orig_txn_created_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"AppleBindingConflict · {self.apple_original_transaction_id} · {self.created_at.isoformat()}"
 
 
 class ExternalTransactionReport(models.Model):

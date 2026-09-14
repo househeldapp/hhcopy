@@ -307,6 +307,20 @@ STRIPE_PRICE_ID_ANNUAL = env("STRIPE_PRICE_ID_ANNUAL", default="")
 # pattern so non-setup-flow callers keep working.
 STRIPE_PRICE_ID_TRIAL_FEE = env("STRIPE_PRICE_ID_TRIAL_FEE", default="")
 
+# Apple In-App Purchase (StoreKit 2 / App Store Server)
+#
+# ★ The ONLY Apple environment this deployment will honour, compared exactly
+# against the `environment` field on every verified transaction
+# (HouseholdSubscription.apple_entitled). Anything else — including an
+# unreadable value — does not entitle.
+#
+# ★ "Production" is the default BECAUSE it is the security control, not because
+# it is the common case. Sandbox purchases are free and anyone can make one, so
+# a sandbox transaction aimed at the production webhook would otherwise be a
+# free subscription for whoever asked. Defaulting closed means production needs
+# no configuration to be safe; dev and staging must opt IN to "Sandbox".
+APPLE_IAP_ENVIRONMENT = env("APPLE_IAP_ENVIRONMENT", default="Production")
+
 # Expo Push Notifications
 # Notifications sent via Expo Push API (https://expo.dev/push)
 # No credentials needed — uses Expo push tokens from the mobile app
