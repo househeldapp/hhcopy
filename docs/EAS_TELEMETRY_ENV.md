@@ -131,6 +131,54 @@ crash reporting.
 
 ---
 
+## The `staging-simulator` profile — why it looks different from `simulator`
+
+Added 2026-09-15 to capture the App Store Connect IAP review screenshot against
+staging. `mobile/eas.json` **cannot carry comments**, so the four deliberate
+choices are recorded here.
+
+| Choice | Why |
+|---|---|
+| **No `extends`** | `extends: "production"` (or `"staging"`) inherits `autoIncrement: true` and burns a remote build number on a throwaway. Same reason `simulator` duplicates its env literally. |
+| **No `"environment"` key** | The name-matching trap, handled by removing the dependency rather than by guessing the name. |
+| **Dedicated `channel: "staging-sim"`** | No update has ever been published to it, so the **embedded bundle always wins**. |
+| **`autoIncrement: false`** | Confirmed by the absence of an `Incrementing buildNumber` line in the build log. |
+
+★ **On the `"environment"` key.** EAS resolves the server-side environment by
+**profile name** unless the key is set explicitly — a profile called
+`staging-simulator` matches no environment and would silently load **zero**
+server variables. The existing `simulator` profile solves this by naming
+`"environment": "production"` outright. This profile solves it the other way:
+it declares **every** variable it needs inline and sets no `environment` at all,
+so "zero server variables" is the designed state rather than a silent failure.
+That is safe here because nothing in the store is load-bearing for a build —
+every iOS binary 1.0.5 → 1.0.14 shipped from `production`, which has no
+`environment` key either, and `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY` is never read
+by the client (Path A has the backend create the Checkout session).
+
+★ **On the channel.** A screenshot that does not show the code we built is worse
+than no screenshot, because nothing about it looks wrong — so the channel must be
+one that *cannot* serve an update. Measured 2026-09-15:
+
+| Channel | Updates | Runtime |
+|---|---|---|
+| `production` | **20+** | `exposdk:54.0.0` — same as ours |
+| `preview` | **0** | — |
+
+`production` would certainly have replaced the bundle. `preview` — which the
+existing `staging` build profile uses, and which CLAUDE.md still calls "the EAS
+update branch" — happens to be empty today, so it would have worked **by
+accident**; nothing stops someone publishing to it before the build is installed.
+`staging-sim` has never existed, so the embedded bundle wins by construction
+rather than by luck.
+
+★ Counting these is itself a trap: `eas update:list --json` returns
+`{name, id, currentPage:[…]}`, and a parser that looks for a nested `updates` key
+reports **0 for every branch** — including `production`. Always read a branch you
+know is populated as the positive control before believing a zero.
+
+---
+
 ## Kids-Category flip
 
 **Landed 2026-08-10 — and EXECUTED 2026-08-10 on both `production` and `preview`.**

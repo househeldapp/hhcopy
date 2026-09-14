@@ -52,6 +52,19 @@
         "EXPO_PUBLIC_ENV": "production",
         "EXPO_PUBLIC_TELEMETRY_ENABLED": "false"
       }
+    },
+    "staging-simulator": {
+      "channel": "staging-sim",
+      "autoIncrement": false,
+      "distribution": "internal",
+      "ios": {
+        "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://househeld-staging-api-cba06b620c57.herokuapp.com",
+        "EXPO_PUBLIC_ENV": "staging",
+        "EXPO_PUBLIC_TELEMETRY_ENABLED": "false"
+      }
     }
   },
   "submit": {
