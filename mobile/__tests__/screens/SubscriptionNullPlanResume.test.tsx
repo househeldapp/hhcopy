@@ -88,6 +88,8 @@ const apiSub = (
   currentPeriodEnd: '2026-08-14T00:00:00Z',
   cancelAtPeriodEnd: opts.cancelAtPeriodEnd ?? false,
   isBillingManaged: true,
+  provider: 'stripe' as const,
+  consentRecorded: false,
   canceledAt: status === 'canceled' ? '2026-07-15T00:00:00Z' : null,
 });
 
@@ -145,7 +147,7 @@ describe('criterion 2 — the 409 loop cannot occur', () => {
     // The state that used to offer the plan picker (mapper nulled the sub)
     // now engages the guard instead.
     await screen.findByText("You're Already Subscribed");
-    expect(screen.queryByText('Continue')).toBeNull();
+    expect(screen.queryByText('Subscribe on the web')).toBeNull();
     expect(mockedService.createCheckout).not.toHaveBeenCalled();
 
     // The loop's reload leg (what the 409 handler does) never re-nulls the

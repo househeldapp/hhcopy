@@ -61,6 +61,29 @@ class HouseholdSubscriptionSerializer(serializers.ModelSerializer):
     # gate on this to render text instead of an actionable control — see the
     # property's docstring on the model.
     is_billing_managed = serializers.BooleanField(read_only=True)
+    # ★ "Has this household completed the $1 parental-consent charge?"
+    #
+    # Exists for the (setup)/payment `consented` state: the $1 succeeded but no
+    # subscription was started yet (the parent abandoned between the two steps,
+    # or cancelled Apple's sheet). That screen must read SERVER state, never
+    # local — otherwise an abandoned signup returning on a fresh launch would be
+    # re-charged for consent it has already given.
+    #
+    # ★ Deliberately a BOOLEAN, not `coppa_consent_at`. The client only needs to
+    # know whether consent exists; the timestamp is COPPA audit data with no
+    # client use, and shipping it would widen the payload for nothing. Same
+    # minimal-disclosure reasoning as `is_billing_managed` exposing a flag
+    # rather than the Stripe ids.
+    # ★ Which billing provider backs this row. Clients branch on it because an
+    # Apple-billed subscription cannot be cancelled or changed through our
+    # endpoints at all — those call `stripe.Subscription.modify` and raise.
+    # Same "render text, not a control that can only error" precedent as
+    # `is_billing_managed`.
+    provider = serializers.CharField(read_only=True)
+    consent_recorded = serializers.SerializerMethodField()
+
+    def get_consent_recorded(self, obj) -> bool:
+        return obj.household.coppa_consent_at is not None
 
     class Meta:
         model = HouseholdSubscription
@@ -79,6 +102,8 @@ class HouseholdSubscriptionSerializer(serializers.ModelSerializer):
             "pending_plan",
             "pending_plan_effective_at",
             "is_billing_managed",
+            "provider",
+            "consent_recorded",
         ]
 
 
@@ -148,3 +173,15 @@ class SwitchPlanRequestSerializer(serializers.Serializer):
         if not attrs.get("plan_id") and not attrs.get("stripe_price_id"):
             raise serializers.ValidationError("Provide either plan_id or stripe_price_id.")
         return attrs
+
+
+class AppleSyncRequestSerializer(serializers.Serializer):
+    """A client-presented StoreKit ``JWSTransaction``.
+
+    ★ One field, and that is the design. The client may hand us a SIGNED
+    TRANSACTION and nothing else — no product id, no boolean, no "I am
+    entitled". Everything the server acts on is read out of the verified JWS, so
+    a compromised or buggy client cannot assert state it has not paid for.
+    """
+
+    signedTransaction = serializers.CharField(max_length=20000)  # noqa: N815 — Apple's field name

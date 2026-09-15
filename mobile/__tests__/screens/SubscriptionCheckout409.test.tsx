@@ -55,6 +55,7 @@ const mkSubscription = (status: Subscription['status']): Subscription => ({
   cancelledAt: null,
   cancelAtPeriodEnd: false,
   isBillingManaged: true,
+  provider: 'stripe' as const,
   pendingPlanName: null,
   pendingPlanEffectiveAt: null,
 });
@@ -90,7 +91,7 @@ describe('Subscribe screen — already-subscribed guard (criterion 1)', () => {
 
       expect(screen.getByText("You're Already Subscribed")).toBeTruthy();
       expect(screen.queryByText('Monthly')).toBeNull();
-      expect(screen.queryByText('Continue')).toBeNull();
+      expect(screen.queryByText('Subscribe on the web')).toBeNull();
       expect(mockCreateCheckout).not.toHaveBeenCalled();
     }
   );
@@ -146,7 +147,7 @@ describe('Subscribe screen — checkout errors (criteria 2 + 4)', () => {
   const startCheckout = async () => {
     render(<SubscribeScreen />);
     fireEvent.press(screen.getByText('Monthly'));
-    fireEvent.press(screen.getByText('Continue'));
+    fireEvent.press(screen.getByText('Subscribe on the web'));
     // ★ Hand-off interstitial before the browser opens (Apple 3.1.1).
     await passExternalCheckoutInterstitial();
     await waitFor(() => expect(mockCreateCheckout).toHaveBeenCalled());

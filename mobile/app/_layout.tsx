@@ -11,6 +11,7 @@ import { GlobalToast } from '../src/components/GlobalToast';
 import { useAuthStore } from '../src/stores';
 import { Colors } from '../src/constants';
 import { captureException, initTelemetry, wrapRoot } from '../src/services/telemetry';
+import { initIap, syncPendingPurchases, teardownIap } from '../src/services/iap';
 import {
   useFonts,
   Nunito_400Regular,
@@ -99,6 +100,18 @@ function RootLayout() {
   // calls. This root call stays the deliberate one for deep entry points.
   useEffect(() => {
     void useAuthStore.getState().checkStoredAuth({ coalesce: true });
+  }, []);
+
+  // ★ StoreKit must be initialised at APP START, not when the purchase screen
+  // mounts. The transaction listener is what receives a purchase that completed
+  // while the app was backgrounded or killed (Ask-to-Buy approval, a payment
+  // that settled after a force-quit), and `syncPendingPurchases` drains
+  // anything StoreKit is still holding from a previous run. Attaching either
+  // later would miss exactly the cases where a customer has paid and is waiting
+  // for something to happen. No-ops on Android.
+  useEffect(() => {
+    void initIap().then(() => syncPendingPurchases());
+    return teardownIap;
   }, []);
 
   if (!fontsSettled) {

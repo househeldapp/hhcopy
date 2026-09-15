@@ -19,6 +19,7 @@ import type { Subscription } from '../../src/types';
 const uiSub = (overrides: Partial<Subscription> = {}): Subscription => ({
   id: 'sub-1',
   isBillingManaged: true,
+  provider: 'stripe' as const,
   planId: 'plan-m',
   status: 'trial',
   billingCycle: 'monthly',

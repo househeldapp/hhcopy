@@ -3,7 +3,7 @@
  * CTAs, and the parity guarantees that come with adding copy to the signup
  * funnel's money step.
  *
- * 1.0.12 was rejected under 3.1.1. `Pay $1 and start trial` is a full-width
+ * 1.0.12 was rejected under 3.1.1. `Pay $1 to continue` is a full-width
  * blue primary CTA and the word "browser" appeared only AFTER the tap, so the
  * button was visually indistinguishable from an IAP button. This pins:
  *
@@ -92,14 +92,14 @@ describe('the disclosure is present BEFORE the tap', () => {
     expect(await screen.findByText(EXTERNAL_CHECKOUT_NOTICE)).toBeTruthy();
     // Pre-tap: the button still reads as the pay CTA, and the disclosure sits
     // with it rather than replacing it.
-    expect(screen.getByText('Pay $1 and start trial')).toBeTruthy();
+    expect(screen.getByText('Pay $1 to continue')).toBeTruthy();
   });
 
   it('(admin)/subscription/subscribe — the re-subscribe CTA discloses it too', async () => {
     render(<SubscribeScreen />);
 
     expect(await screen.findByText(EXTERNAL_CHECKOUT_NOTICE)).toBeTruthy();
-    expect(screen.getByText('Continue')).toBeTruthy();
+    expect(screen.getByText('Subscribe on the web')).toBeTruthy();
   });
 
   it('names the browser, the venue, and negates the App Store reading', () => {
@@ -114,20 +114,20 @@ describe('the disclosure is present BEFORE the tap', () => {
 describe('screen-reader parity', () => {
   it('(setup)/payment — the CTA carries the hint', async () => {
     render(<SetupPayment />);
-    await screen.findByText('Pay $1 and start trial');
+    await screen.findByText('Pay $1 to continue');
 
-    expect(
-      screen.getByRole('button', { name: 'Pay $1 and start trial' }).props.accessibilityHint
-    ).toBe(EXTERNAL_CHECKOUT_HINT);
+    expect(screen.getByRole('button', { name: 'Pay $1 to continue' }).props.accessibilityHint).toBe(
+      EXTERNAL_CHECKOUT_HINT
+    );
   });
 
   it('(admin)/subscription/subscribe — the CTA carries the hint', async () => {
     render(<SubscribeScreen />);
-    await screen.findByText('Continue');
+    await screen.findByText('Subscribe on the web');
 
-    expect(screen.getByRole('button', { name: 'Continue' }).props.accessibilityHint).toBe(
-      EXTERNAL_CHECKOUT_HINT
-    );
+    expect(
+      screen.getByRole('button', { name: 'Subscribe on the web' }).props.accessibilityHint
+    ).toBe(EXTERNAL_CHECKOUT_HINT);
   });
 
   it('the hint is not a substitute for the visible caption', () => {

@@ -30,6 +30,15 @@
         "EXPO_PUBLIC_ENV": "production"
       }
     },
+    "staging": {
+      "extends": "production",
+      "channel": "preview",
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://househeld-staging-api-cba06b620c57.herokuapp.com",
+        "EXPO_PUBLIC_ENV": "staging"
+      }
+    },
     "simulator": {
       "channel": "production",
       "environment": "production",
@@ -41,6 +50,20 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://househeld-prod-api-3cd56fa2dbf5.herokuapp.com",
         "EXPO_PUBLIC_ENV": "production",
+        "EXPO_PUBLIC_TELEMETRY_ENABLED": "false"
+      }
+    },
+    "staging-simulator": {
+      "channel": "staging-sim",
+      "environment": "preview",
+      "autoIncrement": false,
+      "distribution": "internal",
+      "ios": {
+        "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://househeld-staging-api-cba06b620c57.herokuapp.com",
+        "EXPO_PUBLIC_ENV": "staging",
         "EXPO_PUBLIC_TELEMETRY_ENABLED": "false"
       }
     }

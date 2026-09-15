@@ -131,6 +131,107 @@ crash reporting.
 
 ---
 
+## The `staging-simulator` profile — why it looks different from `simulator`
+
+Added 2026-09-15 to capture the App Store Connect IAP review screenshot against
+staging. `mobile/eas.json` **cannot carry comments**, so the four deliberate
+choices are recorded here.
+
+| Choice | Why |
+|---|---|
+| **No `extends`** | `extends: "production"` (or `"staging"`) inherits `autoIncrement: true` and burns a remote build number on a throwaway. Same reason `simulator` duplicates its env literally. |
+| **Explicit `"environment": "preview"`** | Documents the environment that would be inferred anyway. See below — it is *not* inferred from the profile name. |
+| **Dedicated `channel: "staging-sim"`** | No update has ever been published to it, so the **embedded bundle always wins**. |
+| **`autoIncrement: false`** | Confirmed by the absence of an `Incrementing buildNumber` line in the build log. |
+
+## ★★ CORRECTION 2026-09-15 — the environment is resolved by `distribution`, NOT by profile name
+
+**This supersedes the widely-repeated claim that an unmatched profile name loads
+zero server variables.** That claim is wrong, and it is wrong in the unsafe
+direction: a profile that names no `environment` does not get *nothing*, it gets
+a **silently inferred** one. [Expo's documented rule](https://docs.expo.dev/eas/environment-variables/usage/):
+
+> production when distribution is set to `store`, development when
+> `developmentClient` is true, **preview for everything else**
+
+Observed directly in this profile's first build log — profile name
+`staging-simulator`, no `environment` key at the time:
+
+```
+Resolved "preview" environment for the build.
+Environment variables ... loaded from the "preview" environment on EAS:
+EXPO_PUBLIC_ENV, EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY, EXPO_PUBLIC_TELEMETRY_ENABLED
+The following environment variables are defined in both the "staging-simulator"
+build profile "env" configuration and the "preview" environment on EAS:
+EXPO_PUBLIC_ENV, EXPO_PUBLIC_TELEMETRY_ENABLED. The values from the build
+profile configuration will be used.
+```
+
+So inline `env` **shadows** the store per-variable; store variables the profile
+does not declare are **added**. Harmless here — `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY`
+is never read by the client (Path A has the backend create the Checkout session)
+— but the mechanism is the opposite of what was documented.
+
+### ★★ Second half of the mechanism: loaded ≠ in the bundle
+
+`EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY` was **loaded into this build** (the log says
+so) and is **absent from the shipped bundle**. Measured on the extracted
+`HouseHeld.app/main.jsbundle`:
+
+| String | Count |
+|---|---|
+| `househeld-staging-api-cba06b620c57` | **1** — inline env landed |
+| `househeld-prod-api-3cd56fa2dbf5` | **0** |
+| `Subscribe with Apple` | **1** — positive control |
+| `pk_test` | **0** |
+
+The reason is Metro, not EAS: `EXPO_PUBLIC_*` variables are **inlined at the
+reference site**. A variable no code reads is never substituted, so it never
+reaches the bundle no matter which environment supplied it.
+
+★ **This reconciles the contradiction rather than replacing one error with
+another.** The 1.0.14 AAB's `pk_test ×0` was real, but it does **not** license
+the conclusion "builds ignore the EAS store" — the key would have been absent
+either way. Two independent facts, previously conflated:
+
+1. **Which environment a build loads** — by `distribution`, as above.
+2. **Which variables reach the bundle** — only those referenced in code.
+
+★ **What this means for the IAP submission binary.** `build.production` has no
+`distribution` key → `store` → the **`production`** environment, which holds
+`pk_test_…`. Today that is inert *twice over*: nothing reads the variable (0 hits
+in `mobile/src` + `mobile/app`, with `EXPO_PUBLIC_API_URL` returning hits through
+the same grep as a positive control). The trap arms itself the moment some code
+*does* read it — i.e. when a native payment sheet is added — which is exactly the
+scenario [[reference_stripe_pk_test_on_production]] describes. Fix the store
+value before that lands, not because the next binary leaks it.
+
+★ **Verify on the artifact, never on `eas env:list`** — the store can hold a
+variable the bundle does not contain, and now we know both halves of why.
+
+★ **On the channel.** A screenshot that does not show the code we built is worse
+than no screenshot, because nothing about it looks wrong — so the channel must be
+one that *cannot* serve an update. Measured 2026-09-15:
+
+| Channel | Updates | Runtime |
+|---|---|---|
+| `production` | **20+** | `exposdk:54.0.0` — same as ours |
+| `preview` | **0** | — |
+
+`production` would certainly have replaced the bundle. `preview` — which the
+existing `staging` build profile uses, and which CLAUDE.md still calls "the EAS
+update branch" — happens to be empty today, so it would have worked **by
+accident**; nothing stops someone publishing to it before the build is installed.
+`staging-sim` has never existed, so the embedded bundle wins by construction
+rather than by luck.
+
+★ Counting these is itself a trap: `eas update:list --json` returns
+`{name, id, currentPage:[…]}`, and a parser that looks for a nested `updates` key
+reports **0 for every branch** — including `production`. Always read a branch you
+know is populated as the positive control before believing a zero.
+
+---
+
 ## Kids-Category flip
 
 **Landed 2026-08-10 — and EXECUTED 2026-08-10 on both `production` and `preview`.**

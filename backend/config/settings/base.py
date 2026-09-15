@@ -321,6 +321,56 @@ STRIPE_PRICE_ID_TRIAL_FEE = env("STRIPE_PRICE_ID_TRIAL_FEE", default="")
 # no configuration to be safe; dev and staging must opt IN to "Sandbox".
 APPLE_IAP_ENVIRONMENT = env("APPLE_IAP_ENVIRONMENT", default="Production")
 
+# ★ The single, narrow exception to the rule above: households whose UUIDs are
+# listed here may be entitled by a **Sandbox** transaction even on production.
+#
+# It exists for App Review. Apple's own guidance is that an app "in review by
+# App Review" receives TEST-environment receipts — the classic `21007`
+# fall-back-to-sandbox rule — so with a strict Production-only gate a reviewer's
+# purchase completes at Apple and is then refused entitlement here. The app
+# never unlocks, which reads as "the in-app purchase does not work" and is a 2.1
+# rejection on the very feature the submission exists to add.
+#
+# ★ Why an allow-list and not a global flag. There is NO field in a signed
+# transaction that distinguishes an App Review purchase from any other sandbox
+# purchase — not `environment`, not `storefront`, not `appAccountToken`. So
+# "accept Sandbox on production" necessarily means "accept every sandbox
+# purchase on earth", which is exactly the free-subscription hole
+# APPLE_IAP_ENVIRONMENT was defaulted closed to prevent. Keying on a household
+# we control narrows the exposure to accounts that hold nothing of value, and
+# removing the id revokes it instantly with no deploy.
+#
+# ★ Empty by default, so every environment is closed until someone opts a
+# specific household in.
+APPLE_IAP_SANDBOX_HOUSEHOLD_IDS = env.list("APPLE_IAP_SANDBOX_HOUSEHOLD_IDS", default=[])
+
+# ★ The second, deliberately time-boxed exception: while now() is before this
+# instant, a **Sandbox** transaction entitles ANY household.
+#
+# The allow-list above covers a reviewer who follows the review notes. This
+# covers one who does not — who signs up with their own account instead of the
+# demo one. That is not a hypothetical: two of the four rejections so far came
+# from reviewers not doing what the notes said. Nothing in a signed transaction
+# identifies a self-created reviewer account in advance, so the only remaining
+# lever is TIME: trade a broad population for a short duration instead of a
+# narrow population for an unbounded one.
+#
+# ★ Exposure while open: anyone holding a sandbox Apple account who makes a
+# sandbox purchase against the production bundle gets free access until the
+# window closes. Keep it to the days a review is actually in flight.
+#
+# ★ Closing it needs NO deploy and NO data migration. Both this and the
+# allow-list are read at call time inside ``apple_entitled``, which is a
+# computed property with no denormalised copy anywhere — so setting this to a
+# past instant (or clearing it) un-entitles every non-allow-listed sandbox
+# household on the very next request. `heroku config:set` is the whole
+# revocation procedure.
+#
+# Empty by default = closed. An UNPARSEABLE value is also closed: a typo must
+# fail towards the locked door, never leave it propped open.
+# Format: ISO-8601, e.g. "2026-10-01T00:00:00Z".
+APPLE_IAP_SANDBOX_UNTIL = env("APPLE_IAP_SANDBOX_UNTIL", default="")
+
 # Identity the App Store Server Notification verifier pins itself to. Both are
 # compared against every signed payload by Apple's SignedDataVerifier, so a
 # notification for a different app cannot be applied to our data even if it is

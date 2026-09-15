@@ -99,7 +99,7 @@ afterEach(() => jest.restoreAllMocks());
 describe('GAP-4 — the $1 CTA no longer links out unguarded', () => {
   it('tapping Pay raises the gate and starts NO checkout', async () => {
     render(<SetupPayment />);
-    fireEvent.press(await screen.findByText('Pay $1 and start trial'));
+    fireEvent.press(await screen.findByText('Pay $1 to continue'));
 
     expect(screen.getByText('Parents only')).toBeTruthy();
     expect(
@@ -111,7 +111,7 @@ describe('GAP-4 — the $1 CTA no longer links out unguarded', () => {
 
   it('an adult birth year proceeds to checkout (parent path works)', async () => {
     render(<SetupPayment />);
-    fireEvent.press(await screen.findByText('Pay $1 and start trial'));
+    fireEvent.press(await screen.findByText('Pay $1 to continue'));
     answer(ADULT_YEAR);
     // ★ The gate now hands off to the interstitial, not straight to Safari.
     await passExternalCheckoutInterstitial();
@@ -124,7 +124,7 @@ describe('GAP-4 — the $1 CTA no longer links out unguarded', () => {
 
   it('a year inside the 18-year window starts no checkout, and says so without hinting', async () => {
     render(<SetupPayment />);
-    fireEvent.press(await screen.findByText('Pay $1 and start trial'));
+    fireEvent.press(await screen.findByText('Pay $1 to continue'));
     answer(CHILD_YEAR);
 
     // Asserted off the exported constants, not re-typed copies — a re-typed
@@ -137,7 +137,7 @@ describe('GAP-4 — the $1 CTA no longer links out unguarded', () => {
 
   it('an unparseable year starts no checkout and reads as a typo, not a refusal', async () => {
     render(<SetupPayment />);
-    fireEvent.press(await screen.findByText('Pay $1 and start trial'));
+    fireEvent.press(await screen.findByText('Pay $1 to continue'));
     answer(FUTURE_YEAR);
 
     expect(screen.getByText(BIRTH_YEAR_GATE_ERROR_IMPLAUSIBLE)).toBeTruthy();
@@ -148,7 +148,7 @@ describe('GAP-4 — the $1 CTA no longer links out unguarded', () => {
 
   it('a failed attempt clears the field, so repeat-tapping cannot pass', async () => {
     render(<SetupPayment />);
-    fireEvent.press(await screen.findByText('Pay $1 and start trial'));
+    fireEvent.press(await screen.findByText('Pay $1 to continue'));
     answer(CHILD_YEAR);
 
     // Field empty and Continue disabled again — a rejected year cannot be
@@ -159,7 +159,7 @@ describe('GAP-4 — the $1 CTA no longer links out unguarded', () => {
 
   it('cancelling the gate starts no checkout', async () => {
     render(<SetupPayment />);
-    fireEvent.press(await screen.findByText('Pay $1 and start trial'));
+    fireEvent.press(await screen.findByText('Pay $1 to continue'));
     fireEvent.press(screen.getByText('Cancel'));
 
     expect(mockCreateCheckout).not.toHaveBeenCalled();

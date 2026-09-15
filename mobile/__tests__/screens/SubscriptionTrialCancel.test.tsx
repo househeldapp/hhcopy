@@ -62,6 +62,8 @@ const apiSub = (status: 'trialing' | 'active', cancelAtPeriodEnd = false) => ({
   currentPeriodEnd: status === 'trialing' ? '2026-07-27T00:00:00Z' : '2026-08-14T00:00:00Z',
   cancelAtPeriodEnd,
   isBillingManaged: true,
+  provider: 'stripe' as const,
+  consentRecorded: false,
   canceledAt: null,
 });
 

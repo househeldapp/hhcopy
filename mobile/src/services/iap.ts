@@ -1,0 +1,290 @@
+/**
+ * StoreKit purchase flow (design a1, item 5).
+ *
+ * ★ THE TWO RULES THIS MODULE EXISTS TO ENFORCE. Everything else here is
+ * plumbing; these are the parts that cost money or break entitlement.
+ *
+ * ── Rule 1: the server decides entitlement. Always. ──────────────────────────
+ * A device-local `getActiveSubscriptions()` / `currentEntitlements` read may
+ * TRIGGER a server check. It may never SET `isEntitled`. Nothing in this file
+ * writes to `entitlementStore`; it calls `/subscriptions/apple/sync/` with the
+ * signed transaction and lets the SERVER answer.
+ *
+ * That is the #672 bleed lesson one layer down. In #672 a stale client flag was
+ * overridden by a correct server. If the client could assert entitlement here,
+ * the server itself would be wrong and no client fix could recover it.
+ *
+ * ── Rule 2: never finish a transaction the server has not accepted. ──────────
+ * `finishTransaction()` is irreversible — it tells Apple "delivered, stop
+ * telling me about this". If we finish before the server has bound the
+ * subscription, and the bind then fails (offline, 500, app killed), Apple never
+ * replays it and the customer has **paid and got nothing** with no way back.
+ *
+ * So the order is always: purchase → verify server-side → THEN finish. An
+ * unfinished transaction is a recoverable state; a prematurely finished one is
+ * not.
+ *
+ * ── The unfinished-transaction queue ─────────────────────────────────────────
+ * StoreKit persists any transaction we have not finished and re-delivers it.
+ * That covers the cases that actually happen:
+ *
+ *   • Payment completes while the app is BACKGROUNDED — Apple queues it; the
+ *     listener fires when we return, or `syncPendingPurchases()` picks it up.
+ *   • The app is KILLED mid-purchase (or crashes, or the user force-quits at the
+ *     Face ID prompt) — nothing is lost. On next launch `initIap()` re-attaches
+ *     the listener and `syncPendingPurchases()` drains the queue.
+ *   • Ask-to-Buy — the parent approves hours later on another device. The
+ *     transaction simply arrives whenever it arrives, through the same path.
+ *
+ * ★ All three converge on ONE code path, deliberately. There is no separate
+ * "resume" branch to get wrong: the listener and the launch drain both call
+ * `deliverPurchase`, which is idempotent because the server's bind is.
+ */
+import { Platform } from 'react-native';
+import * as IAP from 'expo-iap';
+import { captureException } from './telemetry';
+import * as subscriptionsService from './subscriptions';
+import { useSubscriptionStore } from '../stores/subscriptionStore';
+
+/** Product ids, as configured in App Store Connect. */
+export const APPLE_PRODUCT_IDS = {
+  monthly: 'com.benmore.househeld.sub.monthly',
+  annual: 'com.benmore.househeld.sub.annual',
+} as const;
+
+export type ApplePlanKey = keyof typeof APPLE_PRODUCT_IDS;
+
+export interface IapProduct {
+  id: string;
+  displayPrice: string;
+  title: string;
+}
+
+/**
+ * A purchase carrying the signed transaction we send to the server.
+ *
+ * ★ `purchaseToken` is expo-iap's name for Apple's `JWSTransaction` — the
+ * signed representation. It is the ONLY thing we send: no product id, no
+ * boolean, nothing the client could be wrong or lying about.
+ */
+interface RawPurchase {
+  id?: string;
+  productId?: string;
+  purchaseToken?: string;
+  transactionId?: string;
+}
+
+let connected = false;
+let purchaseSub: { remove: () => void } | undefined;
+let errorSub: { remove: () => void } | undefined;
+
+/** iOS-only by construction: Android keeps the external-links flow. */
+export const isIapSupported = (): boolean => Platform.OS === 'ios';
+
+/**
+ * Deliver one purchase: verify server-side, then — and only then — finish it.
+ *
+ * ★ Rule 2 lives here. `finishTransaction` is inside the success path and
+ * nowhere else. If the sync throws for any reason the transaction stays
+ * unfinished, StoreKit keeps it, and the next launch retries it.
+ *
+ * Returns true when the server accepted it.
+ */
+async function deliverPurchase(purchase: RawPurchase): Promise<boolean> {
+  const signedTransaction = purchase.purchaseToken;
+  if (!signedTransaction) {
+    // No signed representation means nothing verifiable. Do NOT finish it —
+    // leaving it queued is strictly safer than discarding it.
+    captureException(new Error('StoreKit purchase carried no signed transaction'), {
+      level: 'warning',
+      tags: { area: 'iap', step: 'deliver' },
+    });
+    return false;
+  }
+
+  const serverSubscription = await subscriptionsService.syncAppleTransaction(signedTransaction);
+  // ★ Entitlement is applied from the SERVER's response, never from a local
+  // StoreKit read. See the store action's comment.
+  useSubscriptionStore.getState().applyServerSubscription(serverSubscription);
+
+  // Server accepted and bound it. Safe to tell Apple we are done.
+  await IAP.finishTransaction({ purchase: purchase as never, isConsumable: false });
+  return true;
+}
+
+/**
+ * Start the connection and attach the transaction listener.
+ *
+ * ★ Call this at app start, not at purchase time. The listener is what receives
+ * a transaction that completed while we were backgrounded or dead; attaching it
+ * only when the purchase screen mounts would miss exactly those cases.
+ */
+export async function initIap(): Promise<void> {
+  if (!isIapSupported()) return;
+
+  if (!connected) {
+    try {
+      await IAP.initConnection();
+      connected = true;
+    } catch (err) {
+      captureException(err, { level: 'warning', tags: { area: 'iap', step: 'init' } });
+      return;
+    }
+  }
+
+  // ★ Listener attachment is checked SEPARATELY from the connection, and that
+  // separation is load-bearing. `teardownIap()` removes the listeners but the
+  // connection stays open, so an early return on `connected` alone would leave
+  // us connected with NO listener — silently dropping every incoming
+  // transaction. That is reachable in normal operation: the root layout returns
+  // `teardownIap` as its effect cleanup, and React runs mount → cleanup → mount
+  // on a remount (and twice in StrictMode during development).
+  if (purchaseSub) return;
+
+  purchaseSub = IAP.purchaseUpdatedListener(purchase => {
+    void deliverPurchase(purchase as RawPurchase).catch(err => {
+      // Swallowed on purpose: the transaction stays unfinished and will be
+      // retried by syncPendingPurchases() on the next launch. Surfacing a
+      // failure here would be noise the customer cannot act on.
+      captureException(err, { level: 'warning', tags: { area: 'iap', step: 'listener' } });
+    });
+  });
+
+  errorSub = IAP.purchaseErrorListener(err => {
+    // A user cancelling is not an error worth reporting.
+    const message = String(err?.message ?? err);
+    if (/cancel/i.test(message)) return;
+    captureException(new Error(`StoreKit purchase error: ${message}`), {
+      level: 'warning',
+      tags: { area: 'iap', step: 'purchase' },
+    });
+  });
+}
+
+export function teardownIap(): void {
+  purchaseSub?.remove();
+  errorSub?.remove();
+  purchaseSub = undefined;
+  errorSub = undefined;
+}
+
+/**
+ * Drain anything StoreKit is still holding. Safe to call repeatedly.
+ *
+ * ★ Call on launch AND on returning to foreground. This is the backstop for
+ * every "the app was not running when it completed" case, and the reason a
+ * killed app does not lose a purchase.
+ */
+export async function syncPendingPurchases(): Promise<number> {
+  if (!isIapSupported()) return 0;
+  await initIap();
+
+  let pending: unknown[] = [];
+  try {
+    pending = (await IAP.getAvailablePurchases()) as unknown[];
+  } catch (err) {
+    captureException(err, { level: 'warning', tags: { area: 'iap', step: 'drain' } });
+    return 0;
+  }
+
+  let delivered = 0;
+  for (const p of pending) {
+    try {
+      if (await deliverPurchase(p as RawPurchase)) delivered += 1;
+    } catch (err) {
+      // One bad transaction must not abort the rest of the queue.
+      captureException(err, { level: 'warning', tags: { area: 'iap', step: 'drain-item' } });
+    }
+  }
+  return delivered;
+}
+
+export async function fetchProducts(): Promise<IapProduct[]> {
+  if (!isIapSupported()) return [];
+  await initIap();
+  const raw = (await IAP.fetchProducts({
+    skus: Object.values(APPLE_PRODUCT_IDS),
+    type: 'subs',
+  })) as unknown[];
+
+  return (raw ?? []).map(p => {
+    const r = p as { id?: string; productId?: string; displayPrice?: string; title?: string };
+    return {
+      id: r.id ?? r.productId ?? '',
+      displayPrice: r.displayPrice ?? '',
+      title: r.title ?? '',
+    };
+  });
+}
+
+/**
+ * Buy a subscription.
+ *
+ * ★ THE ACCOUNT-TOKEN WIRING — the dependency item 3 surfaced and could not
+ * close on its own.
+ *
+ * We fetch the household's `appAccountToken` from the server and hand it to
+ * StoreKit. Apple then echoes it on every notification for this subscription
+ * series, which is the ONLY way the very first `SUBSCRIBED` notification can be
+ * resolved to a household: at that moment `originalTransactionId` is unknown
+ * (nothing is bound yet) and a webhook has no authenticated caller.
+ *
+ * ★ Fetched per purchase, never cached on device. The endpoint is idempotent —
+ * it mints once and returns the same value thereafter — so asking is free, and
+ * a cached token could go stale against a household that was re-created.
+ *
+ * ★ If the token fetch fails we do NOT purchase. Taking money we might not be
+ * able to attribute is worse than making the customer try again: the
+ * notification would land UNMATCHED and entitle nobody until a manual sync.
+ *
+ * ★ Note the platform key is `apple`, not `ios` — renamed in expo-iap 5.x, and
+ * the 3.x shape fails validation at runtime rather than at compile time.
+ */
+export async function purchase(plan: ApplePlanKey): Promise<void> {
+  if (!isIapSupported()) throw new Error('In-app purchase is not available on this platform.');
+  await initIap();
+
+  const { appAccountToken } = await subscriptionsService.fetchAppleAccountToken();
+  if (!appAccountToken) {
+    throw new Error('Could not start the purchase. Please try again.');
+  }
+
+  await IAP.requestPurchase({
+    request: { apple: { sku: APPLE_PRODUCT_IDS[plan], appAccountToken } },
+    type: 'subs',
+  } as never);
+  // Nothing is returned on purpose: the transaction arrives via the listener,
+  // and the SERVER's answer — not this call — is what grants entitlement.
+}
+
+/**
+ * Restore purchases.
+ *
+ * ★ Apple sends no notification on a reinstall, because nothing changed on
+ * their side. So the client is the only thing that can prompt us — which is
+ * precisely why the server still re-verifies every transaction rather than
+ * trusting the restore.
+ */
+export async function restore(): Promise<number> {
+  if (!isIapSupported()) return 0;
+  await initIap();
+  try {
+    await IAP.restorePurchases();
+  } catch (err) {
+    captureException(err, { level: 'warning', tags: { area: 'iap', step: 'restore' } });
+  }
+  return syncPendingPurchases();
+}
+
+/**
+ * Deep link to Apple's subscription management.
+ *
+ * ★ An Apple-billed subscription is cancelled in iOS Settings, not by our
+ * cancel endpoint — calling `/subscriptions/cancel/` on an Apple-provider row
+ * hits Stripe and raises. This is what the approved copy ("manage your
+ * subscription in Settings") points at.
+ */
+export async function openManageSubscriptions(): Promise<void> {
+  if (!isIapSupported()) return;
+  await IAP.deepLinkToSubscriptions();
+}

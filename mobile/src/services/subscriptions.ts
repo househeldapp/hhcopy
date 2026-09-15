@@ -38,6 +38,8 @@ interface ApiSubscription {
   // seeded demo household, whose billing actions can only fail — the client
   // must render text, never an actionable control. Never the Stripe id itself.
   is_billing_managed: boolean;
+  provider: 'stripe' | 'apple';
+  consent_recorded: boolean;
   started_at: string | null;
   trial_ends_at: string | null;
   current_period_start: string | null;
@@ -79,6 +81,12 @@ export interface ApiSubscriptionDetail {
   status: ApiSubscription['status'];
   isEntitled: boolean;
   isBillingManaged: boolean;
+  // ★ Server-side: has the $1 parental-consent charge settled? Drives the
+  // (setup)/payment `consented` state, which must never be inferred locally.
+  // ★ 'apple' means our billing endpoints will RAISE — Apple owns the
+  // subscription. Screens must render an Apple deep link, not a control.
+  provider: 'stripe' | 'apple';
+  consentRecorded: boolean;
   startedAt: string | null;
   trialEndsAt: string | null;
   currentPeriodStart: string | null;
@@ -130,6 +138,8 @@ function mapSubscription(s: ApiSubscription): ApiSubscriptionDetail {
     // Fail CLOSED: an older backend or partial payload yields false, which
     // renders explanatory text instead of a control that could only error.
     isBillingManaged: s.is_billing_managed ?? false,
+    provider: s.provider ?? 'stripe',
+    consentRecorded: s.consent_recorded ?? false,
     startedAt: s.started_at,
     trialEndsAt: s.trial_ends_at,
     currentPeriodStart: s.current_period_start,
@@ -222,4 +232,40 @@ export async function cancelPlanChange(): Promise<ApiSubscriptionDetail> {
 export async function listTransactions(): Promise<ApiTransactionDetail[]> {
   const resp = await api.get<ApiTransaction[]>('/subscriptions/transactions/');
   return resp.data.map(mapTransaction);
+}
+
+// ---------------------------------------------------------------------------
+// Apple StoreKit (design a1, item 5)
+// ---------------------------------------------------------------------------
+
+/**
+ * Mint-or-return this household's StoreKit `appAccountToken`.
+ *
+ * ★ POST because the first call is a write. Idempotent thereafter, which is why
+ * the client asks before every purchase rather than caching it — a cached token
+ * could outlive the household it identifies.
+ */
+export async function fetchAppleAccountToken(): Promise<{ appAccountToken: string }> {
+  const resp = await api.post<{ appAccountToken: string }>('/subscriptions/apple/account-token/');
+  return resp.data;
+}
+
+/**
+ * Hand a signed StoreKit transaction to the server for verification.
+ *
+ * ★ The signed JWS is the ONLY thing sent. Not a product id, not a boolean, not
+ * "I am subscribed" — the server verifies the signature against Apple's roots
+ * and derives everything from the payload. A device-local entitlement read may
+ * trigger this call; it may never substitute for it.
+ *
+ * Returns the SERVER's subscription state, which is the only state the app may
+ * act on.
+ */
+export async function syncAppleTransaction(
+  signedTransaction: string
+): Promise<ApiSubscriptionDetail> {
+  const resp = await api.post<ApiSubscription>('/subscriptions/apple/sync/', {
+    signedTransaction,
+  });
+  return mapSubscription(resp.data);
 }
