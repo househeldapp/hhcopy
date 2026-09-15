@@ -12,10 +12,12 @@ webhooks.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC
 
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 
 def _expected_apple_environment() -> str:
@@ -50,6 +52,33 @@ def _sandbox_entitlement_allowed(household_id: object) -> bool:
     """
     allowed = getattr(settings, "APPLE_IAP_SANDBOX_HOUSEHOLD_IDS", None) or []
     return str(household_id) in {str(h).strip() for h in allowed if str(h).strip()}
+
+
+def _sandbox_window_open() -> bool:
+    """Is the time-boxed App Review sandbox window currently open?
+
+    ★ Covers the reviewer who ignores the notes and signs up with their own
+    account, whom the household allow-list cannot reach because nothing in a
+    signed transaction identifies them in advance. See
+    ``APPLE_IAP_SANDBOX_UNTIL`` for the exposure trade.
+
+    ★ Three ways this returns False, and all three are the locked door:
+    unset, unparseable, or past. A typo in a config var must never leave the
+    window propped open — the cost of failing closed is one review round, the
+    cost of failing open is unbounded free subscriptions.
+
+    Read at call time, so `heroku config:set` opens and closes it with no
+    deploy and no data change.
+    """
+    raw = str(getattr(settings, "APPLE_IAP_SANDBOX_UNTIL", "") or "").strip()
+    if not raw:
+        return False
+    parsed = parse_datetime(raw)
+    if parsed is None:
+        return False
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed, UTC)
+    return timezone.now() < parsed
 
 
 class SubscriptionPlan(models.Model):
@@ -330,17 +359,22 @@ class HouseholdSubscription(models.Model):
             return False
         if self.apple_expires_at is None:
             return False
-        # ★ ONE exception to the environment rule, and it is not a widening of
-        # it: a household explicitly named in APPLE_IAP_SANDBOX_HOUSEHOLD_IDS
-        # may be entitled by a Sandbox transaction, because App Review purchases
-        # arrive as test-environment transactions and would otherwise never
-        # unlock the app for the reviewer.
+        # ★ TWO exceptions to the environment rule, and neither is a widening of
+        # it. App Review purchases arrive as test-environment transactions and
+        # would otherwise never unlock the app for the reviewer:
         #
-        # Note what this still refuses: every household not on the list (fails
-        # closed), and any environment that is not literally "Sandbox" — so
-        # ``UNKNOWN`` remains un-entitled for everyone, allow-listed or not.
+        #   * the household is named in APPLE_IAP_SANDBOX_HOUSEHOLD_IDS — covers
+        #     a reviewer who uses the demo account the notes give them;
+        #   * the APPLE_IAP_SANDBOX_UNTIL window is open — covers one who does
+        #     not, by trading a broad population for a short duration.
+        #
+        # Note what this still refuses: every household not on the list once the
+        # window has closed (fails closed), and any environment that is not
+        # literally "Sandbox" — so ``UNKNOWN`` remains un-entitled for everyone,
+        # allow-listed or not, window open or not.
         environment_ok = self.apple_environment == _expected_apple_environment() or (
-            self.apple_environment == "Sandbox" and _sandbox_entitlement_allowed(self.household_id)
+            self.apple_environment == "Sandbox"
+            and (_sandbox_entitlement_allowed(self.household_id) or _sandbox_window_open())
         )
         if not environment_ok:
             return False

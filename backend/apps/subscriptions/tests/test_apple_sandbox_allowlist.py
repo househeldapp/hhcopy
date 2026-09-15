@@ -23,6 +23,7 @@ identical input, or neither proves anything.
 
 from __future__ import annotations
 
+import uuid
 from datetime import timedelta
 
 import pytest
@@ -35,9 +36,15 @@ pytestmark = pytest.mark.django_db
 
 
 def _sandbox_sub(**kwargs):
-    """A subscription whose ONLY disqualifying property is the environment."""
+    """A subscription whose ONLY disqualifying property is the environment.
+
+    The transaction id is unique per call — `apple_original_transaction_id`
+    carries a unique constraint (the anti-bleed control), so a fixed literal
+    makes any test that builds two subscriptions fail on the constraint rather
+    than on the behaviour under test.
+    """
     sub = HouseholdSubscriptionFactory()
-    sub.apple_original_transaction_id = "2000000000000001"
+    sub.apple_original_transaction_id = str(uuid.uuid4().int)[:16]
     sub.apple_expires_at = timezone.now() + timedelta(days=30)
     sub.apple_is_revoked = False
     sub.apple_environment = kwargs.pop("environment", "Sandbox")
@@ -172,3 +179,105 @@ class TestConfigShapes:
             APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=["", "   "],
         ):
             assert sub.apple_entitled is False
+
+
+class TestTheTimeBoxedWindow:
+    """★ The second exception: covers a reviewer who ignores the notes.
+
+    Ablated the same way as the allow-list — the SAME Sandbox transaction on the
+    SAME unlisted household, entitled with the window open and refused with it
+    closed. Either assertion alone would pass against a gate that answers
+    identically every time.
+    """
+
+    def test_open_window_entitles_an_unlisted_household(self):
+        sub = _sandbox_sub()
+        future = (timezone.now() + timedelta(days=3)).isoformat()
+        with override_settings(
+            APPLE_IAP_ENVIRONMENT="Production",
+            APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+            APPLE_IAP_SANDBOX_UNTIL=future,
+        ):
+            assert sub.apple_entitled is True
+
+    def test_closed_window_refuses_the_same_unlisted_household(self):
+        sub = _sandbox_sub()
+        past = (timezone.now() - timedelta(minutes=1)).isoformat()
+        with override_settings(
+            APPLE_IAP_ENVIRONMENT="Production",
+            APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+            APPLE_IAP_SANDBOX_UNTIL=past,
+        ):
+            assert sub.apple_entitled is False
+
+    def test_unset_window_is_closed(self):
+        sub = _sandbox_sub()
+        with override_settings(
+            APPLE_IAP_ENVIRONMENT="Production",
+            APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+            APPLE_IAP_SANDBOX_UNTIL="",
+        ):
+            assert sub.apple_entitled is False
+
+    def test_unparseable_window_fails_closed(self):
+        """★ A typo must fail towards the locked door, never leave it propped open."""
+        sub = _sandbox_sub()
+        for garbage in ("soon", "2026-13-45", "next tuesday", "0"):
+            with override_settings(
+                APPLE_IAP_ENVIRONMENT="Production",
+                APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+                APPLE_IAP_SANDBOX_UNTIL=garbage,
+            ):
+                assert sub.apple_entitled is False, f"{garbage!r} must not open the window"
+
+    def test_naive_timestamps_are_treated_as_utc(self):
+        sub = _sandbox_sub()
+        naive_future = (timezone.now() + timedelta(days=3)).replace(tzinfo=None).isoformat()
+        with override_settings(
+            APPLE_IAP_ENVIRONMENT="Production",
+            APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+            APPLE_IAP_SANDBOX_UNTIL=naive_future,
+        ):
+            assert sub.apple_entitled is True
+
+    def test_window_does_not_relax_anything_except_environment(self):
+        future = (timezone.now() + timedelta(days=3)).isoformat()
+        settings_kwargs = {
+            "APPLE_IAP_ENVIRONMENT": "Production",
+            "APPLE_IAP_SANDBOX_HOUSEHOLD_IDS": [],
+            "APPLE_IAP_SANDBOX_UNTIL": future,
+        }
+        with override_settings(**settings_kwargs):
+            assert _sandbox_sub(environment="UNKNOWN").apple_entitled is False
+            assert _sandbox_sub(apple_is_revoked=True).apple_entitled is False
+            expired = _sandbox_sub()
+            expired.apple_expires_at = timezone.now() - timedelta(minutes=1)
+            expired.save()
+            assert expired.apple_entitled is False
+
+    def test_closing_the_window_revokes_with_no_data_change(self):
+        """★ The whole revocation procedure is a config change.
+
+        apple_entitled is computed at read time with no denormalised copy, so
+        the SAME unmodified row flips to un-entitled the moment the window
+        closes. No sweep, no migration, no deploy.
+        """
+        sub = _sandbox_sub()
+        snapshot = (sub.apple_expires_at, sub.apple_environment, sub.apple_is_revoked)
+
+        with override_settings(
+            APPLE_IAP_ENVIRONMENT="Production",
+            APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+            APPLE_IAP_SANDBOX_UNTIL=(timezone.now() + timedelta(days=3)).isoformat(),
+        ):
+            assert sub.apple_entitled is True
+
+        with override_settings(
+            APPLE_IAP_ENVIRONMENT="Production",
+            APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+            APPLE_IAP_SANDBOX_UNTIL="",
+        ):
+            assert sub.apple_entitled is False
+
+        sub.refresh_from_db()
+        assert (sub.apple_expires_at, sub.apple_environment, sub.apple_is_revoked) == snapshot
