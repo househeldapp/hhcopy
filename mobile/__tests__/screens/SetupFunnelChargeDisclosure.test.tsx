@@ -43,6 +43,13 @@ jest.mock('../../src/services/subscriptions', () => ({
   cancelSubscription: jest.fn(),
 }));
 
+import {
+  ANNUAL_DISCLOSURE,
+  ANNUAL_TITLE,
+  MONTHLY_DISCLOSURE,
+  MONTHLY_TITLE,
+  SubscriptionLegalDisclosure,
+} from '../../src/components/subscription/SubscriptionLegalDisclosure';
 import SetupIntro from '../../app/(setup)/intro';
 import SetupAccount from '../../app/(setup)/account';
 import SetupPayment from '../../app/(setup)/payment';
@@ -217,5 +224,55 @@ describe('annual variant — same two invariants, different recurring price', ()
     selectAnnual();
 
     expect(screen.queryByText(/free/i)).toBeNull();
+  });
+});
+
+/**
+ * ★ The App Store subscription disclosure — pinned byte-exact, same as the four
+ * $1 literals above and for the same reason: Apple requires title, length,
+ * price, price-per-unit, auto-renew and functional legal links ON THE SCREEN
+ * THAT SELLS THE SUBSCRIPTION, and this is legal copy that has been approved.
+ *
+ * ★ Asserted against the exported constants rather than by rendering the
+ * `consented` screen. Reaching that state needs a server round-trip
+ * (`consentRecorded`) plus a browser return, and a render test for it would be
+ * asserting the state machine, not the copy. These strings are what must not
+ * drift; SetupPaymentConsentedState.test.tsx covers the state that shows them.
+ */
+describe('App Store subscription disclosure', () => {
+  it('monthly states price and auto-renew', () => {
+    expect(MONTHLY_TITLE).toBe('HouseHeld Family — Monthly');
+    expect(MONTHLY_DISCLOSURE).toBe(
+      '7-day trial, then $7.99 per month. Renews automatically until cancelled.'
+    );
+  });
+
+  it('★ annual states price AND price-per-unit, because they differ', () => {
+    expect(ANNUAL_TITLE).toBe('HouseHeld Family — Annual');
+    expect(ANNUAL_DISCLOSURE).toBe(
+      '7-day trial, then $39.99 per year ($3.33 per month). Renews automatically until cancelled.'
+    );
+  });
+
+  it('★ neither mentions managing the subscription in Settings', () => {
+    // Post-purchase guidance reads oddly on the screen that SELLS the thing —
+    // nothing exists to manage yet. That copy lives on the management screen.
+    for (const copy of [MONTHLY_DISCLOSURE, ANNUAL_DISCLOSURE]) {
+      expect(copy).not.toMatch(/settings/i);
+      expect(copy).not.toMatch(/manage/i);
+    }
+  });
+
+  it('★ neither calls anything free — the ban extends to the new copy', () => {
+    for (const copy of [MONTHLY_TITLE, ANNUAL_TITLE, MONTHLY_DISCLOSURE, ANNUAL_DISCLOSURE]) {
+      expect(copy).not.toMatch(/free/i);
+    }
+  });
+
+  it('renders both legal links, which Apple requires to be functional here', () => {
+    render(<SubscriptionLegalDisclosure interval="monthly" />);
+
+    expect(screen.getByLabelText('Privacy Policy')).toBeTruthy();
+    expect(screen.getByLabelText('Terms of Use')).toBeTruthy();
   });
 });

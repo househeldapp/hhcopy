@@ -4,6 +4,8 @@ from django.urls import path
 
 from .views import (
     AndroidLinkTokenView,
+    AppleAccountTokenView,
+    AppleSyncView,
     CancelPlanChangeView,
     CancelSubscriptionView,
     CheckoutSessionView,
@@ -25,6 +27,17 @@ urlpatterns = [
         AndroidLinkTokenView.as_view(),
         name="subscription-android-link-token",
     ),
+    # ★ Minted once per household, passed to StoreKit at purchase so Apple can
+    # echo it back on every notification for that series. Without it a first
+    # purchase has nothing to bind to — see the view docstring.
+    path(
+        "apple/account-token/",
+        AppleAccountTokenView.as_view(),
+        name="subscription-apple-account-token",
+    ),
+    # Client-triggered verification: restore-purchases, and the first-purchase
+    # race the webhook cannot resolve on its own.
+    path("apple/sync/", AppleSyncView.as_view(), name="subscription-apple-sync"),
     path("cancel/", CancelSubscriptionView.as_view(), name="subscription-cancel"),
     path("resume/", ResumeSubscriptionView.as_view(), name="subscription-resume"),
     path("switch-plan/", SwitchPlanView.as_view(), name="subscription-switch-plan"),

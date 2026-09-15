@@ -24,7 +24,7 @@ from __future__ import annotations
 import random
 from datetime import UTC, date, datetime, time, timedelta
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone as djtz
 
@@ -48,6 +48,33 @@ DEMO_PASSWORD = "demoPassword123"
 MASTER_PIN = "1234"
 
 random.seed(42)  # deterministic
+
+
+def _rotated_credentials(user: User) -> list[str]:
+    """Which demo credentials differ from this file's defaults.
+
+    ★ The guard this feeds is deliberately keyed on credential drift rather
+    than on "is this production". There is no reliable production marker here —
+    prod and staging both load ``config.settings.prod`` — and an environment
+    check would answer the wrong question anyway. The harm is not "ran on
+    production", it is "silently overwrote credentials that something external
+    depends on". Drift detects exactly that, on any box, and a machine whose
+    demo account still matches these defaults has nothing to lose.
+
+    Verified 2026-09-15: production's demo account had BOTH rotated (the App
+    Store review notes carry the rotated password and master PIN 1233, not the
+    1234 in this file), while staging's freshly seeded copy matched. So this
+    guard fires on production and stays silent on staging — the two cases it
+    exists to tell apart.
+    """
+    drift: list[str] = []
+    if not user.check_password(DEMO_PASSWORD):
+        drift.append("password differs from DEMO_PASSWORD in this file")
+    household = Household.objects.filter(owner=user).first()
+    if household and household.master_pin and not household.check_master_pin(MASTER_PIN):
+        drift.append(f"household master PIN differs from MASTER_PIN ({MASTER_PIN}) in this file")
+    return drift
+
 
 # `current_level` is deliberately NOT specified here — it is derived from
 # `total_xp` via level_for_xp at create time. The hardcoded values this
@@ -482,10 +509,33 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser) -> None:
         parser.add_argument("--reset", action="store_true", help="Delete existing demo data first.")
+        parser.add_argument(
+            "--force-reset",
+            action="store_true",
+            help="Reset even when the demo credentials have been rotated away from the seed defaults. "
+            "Only use this if you are certain the App Store review notes do not depend on them.",
+        )
 
     @transaction.atomic
     def handle(self, *args, **options) -> None:
-        if options["reset"]:
+        if options["reset"] or options["force_reset"]:
+            existing = User.objects.filter(email=DEMO_EMAIL).first()
+            if existing and not options["force_reset"]:
+                drift = _rotated_credentials(existing)
+                if drift:
+                    raise CommandError(
+                        "Refusing to reset: this demo account's credentials have been rotated "
+                        "away from the seed defaults, which means something outside this repo "
+                        "depends on them.\n  "
+                        + "\n  ".join(drift)
+                        + f"\n\nOn production the App Store review notes carry the demo email, "
+                        f"password and master PIN. Resetting would silently restore "
+                        f"{DEMO_EMAIL} / {DEMO_PASSWORD} / PIN {MASTER_PIN} and a reviewer "
+                        "following the notes could no longer sign in or pass the master-PIN "
+                        "gate — a rejection for a one-character reason.\n"
+                        "Re-run with --force-reset only if you have confirmed that is safe, "
+                        "and update the review notes in App Store Connect afterwards."
+                    )
             User.objects.filter(email=DEMO_EMAIL).delete()
             self.stdout.write("Deleted existing demo user + cascade.")
 

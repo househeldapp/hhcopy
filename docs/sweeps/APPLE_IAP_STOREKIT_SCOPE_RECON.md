@@ -1073,6 +1073,85 @@ Flagging it now rather than at release time.
 
 ---
 
+## 11. ★ ITEM 5 — the purchase-flow state model (approved 2026-09-14, built)
+
+★ **Written down because it was not.** This model was proposed and approved in
+conversation during the previous session but never persisted, so the next session
+was told to "read the state model in the recon doc" and found §1–10 with no such
+section. That is the failure this section exists to prevent.
+
+### `(setup)/payment.tsx` — `idle | redirecting | activating | consented`
+
+`consented` is new. It means **the $1 has settled but no subscription exists
+yet** — the direct consequence of a1 splitting one purchase into two.
+
+★ **It reads SERVER state, never local**, via a new `consent_recorded` boolean on
+`HouseholdSubscriptionSerializer`. A parent who paid the $1 and closed the app
+returns on a cold launch with no client memory at all; the server flag is the
+only thing that stops them being charged a second time for consent they have
+already given. Deliberately a boolean rather than `coppa_consent_at` — the client
+needs "does consent exist", not the audit timestamp.
+
+| Reached by | Screen |
+|---|---|
+| Cold launch after abandoning between steps | `consented` |
+| Returning from the browser having paid the $1 (iOS) | `consented` |
+| Cancelling Apple's sheet | `consented` + "You haven't started your subscription yet." |
+| Cancelling the $1 in the browser | `idle`, nothing charged |
+
+★ **The routing subtlety that caused a real bug during the build:** the
+foreground-return handler decides success by **polling entitlement**, so
+`ecOutcome === 'success'` means the household genuinely IS subscribed. Diverting
+that branch to `consented` stranded a paying customer on a buy-screen. The
+`consented` hand-off belongs in the NOT-entitled branch, which on iOS is the
+expected outcome of step one. Caught by `criterion 4: safety net`.
+
+**Return handoff:** automatic by two independent paths — the `househeld://`
+deep link, and an `AppState` re-foreground fallback. The bounce page's button is
+a third, tap-based fallback. Unchanged from Path A.
+
+**CTAs:** step one `Pay $1 to continue` (was `Pay $1 and start trial` — the $1 no
+longer starts the trial, Apple does). Step two **`Continue to the App Store`**,
+deliberately not "Start your 7-day trial": Apple's sheet is what starts it, and
+we must not promise a price the sheet could contradict.
+
+★ **Escape hatch, not a dead end:** `consented` carries a "Use the web instead"
+link to the Stripe path, for anyone who cannot or will not complete an IAP.
+
+### `(admin)/subscription/subscribe.tsx` — two options, both kept
+
+**"Subscribe with Apple"** (iOS only) and **"Subscribe on the web"** (the
+existing Stripe link-out, labelled `Continue` when IAP is unavailable). No
+consent step — any household here already completed the $1.
+
+★ **Both stay**, per Apple's own wording on the fourth rejection: *"In-App
+Purchase implemented as well as having a purchase mechanism on your end."*
+Removing the web path would also break the Expo web build and Android outright —
+neither has StoreKit.
+
+### The disclosure block
+
+Apple requires title, length, price, **price-per-unit**, auto-renew and
+**functional** legal links on the screen that sells the subscription. One
+component (`SubscriptionLegalDisclosure`) so the two purchase surfaces cannot
+drift. Annual carries a second figure because price and price-per-unit differ
+there ($39.99/year = $3.33/month); on monthly they coincide.
+
+★ **No "manage your subscription in Settings"** — post-purchase guidance reads
+oddly on the screen that sells the thing, and nothing exists to manage yet.
+
+★ **Links verified**: both `302` to iubenda and resolve `200` with real content
+(72KB / 62KB). What remains unproven is that `Linking.openURL` opens them on a
+real device — that belongs in the device gate.
+
+### ★ Copy pins: TWO files, always
+
+`SetupFunnelChargeDisclosure.test.tsx` pins the copy; `ExternalCheckoutNotice.test.tsx`
+pins the same strings in a negative-parity block for a different reason. **A copy
+change must update both or CI goes red** — it did on #722, and again on this
+build when the two CTA labels changed. The interstitial's button reads
+`Continue in browser`, so a bare `Continue` pin is always the screen CTA.
+
 ## Sources
 
 - [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) — 3.1.1, 3.1.1(a), 3.1.3, 3.1.3(b), 1.3 quoted verbatim

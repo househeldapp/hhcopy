@@ -247,6 +247,8 @@ export interface Subscription {
   // because a null plan FK defaulted the interval to monthly — is the third
   // 3.1.1 rejection. See docs/sweeps/APPLE_311_THIRD_REJECTION_RECON.md §2.
   isBillingManaged: boolean;
+  // ★ 'apple' = Apple owns billing; our cancel/switch/resume endpoints raise.
+  provider: 'stripe' | 'apple';
   // A plan change that is scheduled but not yet effective — the annual→monthly
   // downgrade parks here until the renewal date. `billingCycle` still
   // describes what the household is on TODAY, so the current-plan marker

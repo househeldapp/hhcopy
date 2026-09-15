@@ -140,14 +140,14 @@ describe('the picker itself', () => {
 
     await screen.findByText('Today');
     expect(screen.queryByText('Choose your plan')).toBeNull();
-    expect(screen.getByText('Pay $1 and start trial')).toBeTruthy();
+    expect(screen.getByText('Pay $1 to continue')).toBeTruthy();
   });
 });
 
 describe('the selected plan is the one that reaches checkout', () => {
   it('default (monthly) sends the monthly plan id', async () => {
     render(<SetupPayment />);
-    fireEvent.press(await screen.findByText('Pay $1 and start trial'));
+    fireEvent.press(await screen.findByText('Pay $1 to continue'));
     passGate();
     // ★ Hand-off interstitial now sits between the gate and the browser.
     await passExternalCheckoutInterstitial();
@@ -160,7 +160,7 @@ describe('the selected plan is the one that reaches checkout', () => {
     render(<SetupPayment />);
     await screen.findByText('Annual');
     fireEvent.press(screen.getByText('Annual'));
-    fireEvent.press(screen.getByText('Pay $1 and start trial'));
+    fireEvent.press(screen.getByText('Pay $1 to continue'));
     passGate();
     // ★ Hand-off interstitial now sits between the gate and the browser.
     await passExternalCheckoutInterstitial();
@@ -174,7 +174,7 @@ describe('the selected plan is the one that reaches checkout', () => {
     await screen.findByText('Annual');
     fireEvent.press(screen.getByText('Annual'));
     fireEvent.press(screen.getByText('Monthly'));
-    fireEvent.press(screen.getByText('Pay $1 and start trial'));
+    fireEvent.press(screen.getByText('Pay $1 to continue'));
     passGate();
     // ★ Hand-off interstitial now sits between the gate and the browser.
     await passExternalCheckoutInterstitial();
@@ -192,7 +192,7 @@ describe('the selected plan is the one that reaches checkout', () => {
     render(<SetupPayment />);
     await screen.findByText('Annual');
     fireEvent.press(screen.getByText('Annual'));
-    fireEvent.press(screen.getByText('Pay $1 and start trial'));
+    fireEvent.press(screen.getByText('Pay $1 to continue'));
     passGate();
     // ★ Hand-off interstitial now sits between the gate and the browser.
     await passExternalCheckoutInterstitial();
@@ -224,7 +224,7 @@ describe('★ the parental gate covers BOTH plan paths', () => {
 
   it('the monthly CTA raises the gate before any checkout', async () => {
     render(<SetupPayment />);
-    fireEvent.press(await screen.findByText('Pay $1 and start trial'));
+    fireEvent.press(await screen.findByText('Pay $1 to continue'));
 
     expect(screen.getByText('Parents only')).toBeTruthy();
     expect(mockCreateCheckout).not.toHaveBeenCalled();
@@ -235,7 +235,7 @@ describe('★ the parental gate covers BOTH plan paths', () => {
     render(<SetupPayment />);
     await screen.findByText('Annual');
     fireEvent.press(screen.getByText('Annual'));
-    fireEvent.press(screen.getByText('Pay $1 and start trial'));
+    fireEvent.press(screen.getByText('Pay $1 to continue'));
 
     expect(screen.getByText('Parents only')).toBeTruthy();
     expect(mockCreateCheckout).not.toHaveBeenCalled();
@@ -246,7 +246,7 @@ describe('★ the parental gate covers BOTH plan paths', () => {
     render(<SetupPayment />);
     await screen.findByText('Annual');
     fireEvent.press(screen.getByText('Annual'));
-    fireEvent.press(screen.getByText('Pay $1 and start trial'));
+    fireEvent.press(screen.getByText('Pay $1 to continue'));
     fireEvent.press(screen.getByText('Cancel'));
 
     expect(mockCreateCheckout).not.toHaveBeenCalled();

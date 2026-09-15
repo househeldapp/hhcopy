@@ -12,10 +12,12 @@ webhooks.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC
 
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 
 def _expected_apple_environment() -> str:
@@ -33,6 +35,62 @@ def _expected_apple_environment() -> str:
     flip it with ``override_settings``.
     """
     return getattr(settings, "APPLE_IAP_ENVIRONMENT", "Production")
+
+
+def _sandbox_entitlement_allowed(household_id: object) -> bool:
+    """May THIS household be entitled by a Sandbox transaction?
+
+    ★ The App Review exception, deliberately scoped to named households. See
+    ``APPLE_IAP_SANDBOX_HOUSEHOLD_IDS`` in settings for why it is an allow-list
+    rather than a flag: nothing in a signed transaction distinguishes an App
+    Review purchase from any other sandbox purchase, so a global switch would
+    mean "any sandbox purchase entitles anyone".
+
+    Compared as strings so a UUID column and a config value that is inevitably
+    a string agree. Read at call time, like the environment above, so tests and
+    a reviewer window can change it without a restart.
+    """
+    allowed = getattr(settings, "APPLE_IAP_SANDBOX_HOUSEHOLD_IDS", None) or []
+    return str(household_id) in {str(h).strip() for h in allowed if str(h).strip()}
+
+
+def _sandbox_window_open() -> bool:
+    """Is the time-boxed App Review sandbox window currently open?
+
+    ★ Covers the reviewer who ignores the notes and signs up with their own
+    account, whom the household allow-list cannot reach because nothing in a
+    signed transaction identifies them in advance. See
+    ``APPLE_IAP_SANDBOX_UNTIL`` for the exposure trade.
+
+    ★ Three ways this returns False, and all three are the locked door:
+    unset, unparseable, or past. A typo in a config var must never leave the
+    window propped open — the cost of failing closed is one review round, the
+    cost of failing open is unbounded free subscriptions.
+
+    Read at call time, so `heroku config:set` opens and closes it with no
+    deploy and no data change.
+    """
+    raw = str(getattr(settings, "APPLE_IAP_SANDBOX_UNTIL", "") or "").strip()
+    if not raw:
+        return False
+    try:
+        parsed = parse_datetime(raw)
+    except ValueError:
+        # ★ NOT redundant with the `is None` below, and the difference is a
+        # production incident. `parse_datetime` returns None for input it cannot
+        # recognise ("soon", "2026-13-45") but RAISES ValueError for input that
+        # is well formed and impossible ("2026-02-30T00:00:00Z" — day out of
+        # range). This function is reached from `is_entitled`, which gates EVERY
+        # admin write, so an uncaught raise here would turn a one-character
+        # config typo into a 500 on every admin write for every household,
+        # subscribed or not — far outside the payment surface this change was
+        # supposed to touch.
+        return False
+    if parsed is None:
+        return False
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed, UTC)
+    return timezone.now() < parsed
 
 
 class SubscriptionPlan(models.Model):
@@ -313,7 +371,24 @@ class HouseholdSubscription(models.Model):
             return False
         if self.apple_expires_at is None:
             return False
-        if self.apple_environment != _expected_apple_environment():
+        # ★ TWO exceptions to the environment rule, and neither is a widening of
+        # it. App Review purchases arrive as test-environment transactions and
+        # would otherwise never unlock the app for the reviewer:
+        #
+        #   * the household is named in APPLE_IAP_SANDBOX_HOUSEHOLD_IDS — covers
+        #     a reviewer who uses the demo account the notes give them;
+        #   * the APPLE_IAP_SANDBOX_UNTIL window is open — covers one who does
+        #     not, by trading a broad population for a short duration.
+        #
+        # Note what this still refuses: every household not on the list once the
+        # window has closed (fails closed), and any environment that is not
+        # literally "Sandbox" — so ``UNKNOWN`` remains un-entitled for everyone,
+        # allow-listed or not, window open or not.
+        environment_ok = self.apple_environment == _expected_apple_environment() or (
+            self.apple_environment == "Sandbox"
+            and (_sandbox_entitlement_allowed(self.household_id) or _sandbox_window_open())
+        )
+        if not environment_ok:
             return False
         return self.apple_expires_at > timezone.now()
 

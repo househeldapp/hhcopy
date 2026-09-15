@@ -14,11 +14,13 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .assn import handle_signed_payload
+from .apple import AppleSubscriptionAlreadyBoundError, ensure_account_token
+from .assn import AssnVerificationError, handle_signed_payload, sync_signed_transaction
 from .models import AndroidLinkToken, HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
 from .reporting import prune_unconsumed_tokens
 from .serializers import (
     AndroidLinkTokenSerializer,
+    AppleSyncRequestSerializer,
     CheckoutRequestSerializer,
     HouseholdSubscriptionSerializer,
     SubscriptionEventSerializer,
@@ -175,6 +177,94 @@ class CheckoutSessionView(APIView):
         except SubscriptionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(result)
+
+
+class AppleAccountTokenView(APIView):
+    """Mint (once) and return this household's StoreKit ``appAccountToken``.
+
+    ★ This endpoint is the fix for a gap item 3 surfaced and could not close on
+    its own: **a first purchase has nothing to bind to.** When the very first
+    ``SUBSCRIBED`` notification arrives, ``originalTransactionId`` is unknown
+    (nothing is bound yet) and a webhook has no authenticated caller — so
+    ``resolve_household`` returns ``None`` and the notification lands
+    ``UNMATCHED``, entitling nobody.
+
+    The ``appAccountToken`` is the only thing that closes that loop: the client
+    fetches it here, passes it to StoreKit at purchase, and Apple echoes it back
+    on every notification for that subscription series.
+
+    ★ POST, not GET, because it is a write on first call — it mints. It is
+    idempotent thereafter (``ensure_account_token`` returns the stored value), so
+    a client may call it before every purchase without consequence, which is
+    exactly how it should be used: never cache it in client storage, just ask.
+
+    Household-scoped server-side via ``_household_for``; the household is never
+    read from the request body. Same auth discipline as every money endpoint here.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        try:
+            household = _household_for(request)
+        except SubscriptionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        sub, _ = HouseholdSubscription.objects.get_or_create(household=household)
+        token = ensure_account_token(sub)
+        return Response({"appAccountToken": str(token)})
+
+
+class AppleSyncView(APIView):
+    """Client-triggered verification of a StoreKit transaction.
+
+    ★ THE RULE THIS ENDPOINT EXISTS TO ENFORCE (Gate A, rule 1): a device-local
+    ``Transaction.currentEntitlements`` read may **trigger** a server check; it
+    may never **assert** entitlement. So the client sends the signed transaction
+    — not a boolean, not a product id, not "I am subscribed" — and the server
+    verifies the JWS against Apple's roots before anything is written.
+
+    That is the ``#672`` bleed lesson one layer down: there, a stale client flag
+    was overridden by a correct server. If we accepted a client claim here, the
+    server itself would be wrong and no client fix could recover it.
+
+    Covers the two cases the webhook cannot:
+
+    * **Restore purchases** — the customer reinstalls; Apple sends no new
+      notification because nothing changed, so only the client can prompt us.
+    * **The webhook lost the race** — a first purchase whose notification
+      arrived before any binding existed and landed ``UNMATCHED``. The client
+      re-presents the same transaction with an authenticated caller, so
+      ``resolve_household``'s fallback resolves it.
+
+    Returns the refreshed subscription so the client updates from the SERVER's
+    answer, never from its own.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        serializer = AppleSyncRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            household = _household_for(request)
+        except SubscriptionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            sub = sync_signed_transaction(
+                signed_transaction=serializer.validated_data["signedTransaction"],
+                household=household,
+            )
+        except AppleSubscriptionAlreadyBoundError as e:
+            # Policy rule 3 — refused, recorded, alerted. 409 so the client can
+            # show the account-recovery copy rather than a generic failure.
+            return Response({"detail": str(e), "code": e.code}, status=status.HTTP_409_CONFLICT)
+        except AssnVerificationError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(HouseholdSubscriptionSerializer(sub).data)
 
 
 class AndroidLinkTokenView(APIView):

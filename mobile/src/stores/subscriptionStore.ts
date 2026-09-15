@@ -43,6 +43,9 @@ interface SubscriptionState {
   // server-owned trial policy (apps/subscriptions/views.py hardcodes 7).
   getTrialLengthDays: () => number;
   getActivePlan: () => SubscriptionPlan | null;
+  // Apply the SERVER's answer after an Apple transaction has been verified.
+  // ★ Takes the server's subscription payload — never a client-side belief.
+  applyServerSubscription: (apiSub: subscriptionsService.ApiSubscriptionDetail) => void;
   // Poll MySubscription until is_entitled flips true (or timeout elapses).
   // Used by the subscribe.tsx "Activating…" handoff after Stripe redirects
   // back: the webhook lands asynchronously, so the local mirror may briefly
@@ -106,6 +109,7 @@ function mapSubscriptionToUi(s: subscriptionsService.ApiSubscriptionDetail): Sub
     // demo household (no Stripe subscription), where every billing call
     // raises — that is what a reviewer tapped.
     isBillingManaged: s.isBillingManaged,
+    provider: s.provider,
     pendingPlanName: s.pendingPlan?.name ?? null,
     pendingPlanEffectiveAt: s.pendingPlanEffectiveAt,
   };
@@ -252,6 +256,17 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
     const { subscription, plans } = get();
     if (!subscription) return null;
     return plans.find(p => p.id === subscription.planId) ?? null;
+  },
+
+  applyServerSubscription: apiSub => {
+    // ★ The one place an Apple sync is allowed to touch entitlement, and it
+    // does so from the SERVER's `isEntitled`, not from anything the device
+    // observed. `markEntitled()` is never called on a client-local StoreKit
+    // read — that is the #672 bleed, one layer down (see services/iap.ts).
+    set({ subscription: mapSubscriptionToUi(apiSub) });
+    if (apiSub.isEntitled) {
+      useEntitlementStore.getState().markEntitled();
+    }
   },
 
   pollUntilEntitled: async (opts = {}) => {
