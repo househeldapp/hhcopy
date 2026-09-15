@@ -272,8 +272,19 @@ export default function SubscribeScreen() {
             reaching this screen already completed the $1 — it is the
             re-subscribe / lapsed path, not signup. */}
         {applePathShown ? (
-          <>
-            {/* Apple's required disclosure, on the screen that sells it. */}
+          /* ★ Disclosure and button are ONE group, for the same reason the web
+             pair below is. Apple requires this disclosure on the screen that
+             sells the subscription, and it describes what THIS button buys —
+             but appended after the plan cards it floated against whichever card
+             happened to render last. Cards are in sort order (Monthly, Annual)
+             and the disclosure follows all of them, so with Monthly selected a
+             reviewer read "$39.99/yr · SAVE 58% vs monthly" immediately above
+             "HouseHeld Family — Monthly · then $7.99 per month". Two prices,
+             adjacent, nothing binding the caption to what it describes. Annual
+             only looked right by accident — it is both selected and last.
+             ★ Monthly is now the default, so the mis-bound case was the one
+             every parent would have seen first. */
+          <View style={styles.applePathGroup}>
             <SubscriptionLegalDisclosure interval={selectedBillingCycle} />
             <Button
               title={iapBusy ? 'Opening the App Store…' : 'Subscribe with Apple'}
@@ -281,7 +292,7 @@ export default function SubscribeScreen() {
               fullWidth
               disabled={!selectedPlan || iapBusy}
             />
-          </>
+          </View>
         ) : null}
 
         {/* ★ The notice and the web CTA are ONE group, deliberately.
@@ -468,6 +479,14 @@ const styles = StyleSheet.create({
   continueWrapper: {
     marginTop: Spacing.lg,
     alignSelf: 'stretch',
+  },
+  // Two delimited purchase blocks: [cards] ─── [disclosure + Apple] ───
+  // [notice + web]. Each caption sits inside the block it describes.
+  applePathGroup: {
+    alignSelf: 'stretch',
+    paddingTop: Spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
   },
   webPathGroup: {
     alignSelf: 'stretch',

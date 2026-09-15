@@ -25,15 +25,31 @@
 import React from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, type Href } from 'expo-router';
+import { useRouter, usePathname, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius } from '../../constants';
 import { Text } from '../ui';
 import { useEntitlementStore } from '../../stores/entitlementStore';
 import { useSubscriptionStore } from '../../stores/subscriptionStore';
 
+/**
+ * ★ The one route the banner must NOT appear on: its own destination.
+ *
+ * Suffix-matched, not compared for equality, because whether expo-router
+ * includes the `(admin)` group segment in `usePathname()` is the uncertain
+ * part — groups are normally excluded, giving `/subscription/subscribe`, but
+ * an exact comparison that guessed wrong would fail SILENTLY, leaving the
+ * banner up with nothing to indicate the guard never fired. The suffix holds
+ * under either representation. Proven by the pair of assertions in
+ * `SubscriptionLapsedBannerRouteScope.test.tsx` — the suppression AND a
+ * positive control on another admin route — and confirmed on the rendered
+ * screen, not just in the test.
+ */
+const SUBSCRIBE_ROUTE_SUFFIX = '/subscription/subscribe';
+
 export const SubscriptionLapsedBanner: React.FC = () => {
   const router = useRouter();
+  const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const isEntitled = useEntitlementStore(s => s.isEntitled);
   // Heading variant. The hotfix-6 note above promised two states but only
@@ -46,6 +62,16 @@ export const SubscriptionLapsedBanner: React.FC = () => {
   const hadTrial = useSubscriptionStore(s => Boolean(s.subscription?.trialEndsAt));
 
   if (isEntitled !== false) return null;
+
+  // ★ Route-scoped suppression, and ONLY this route. On the subscribe screen
+  // the banner's "Subscribe to continue" CTA pushes another copy of the screen
+  // you are already on — odd in production, and worse in the App Store review
+  // screenshot cut from this screen, where two competing subscribe affordances
+  // are exactly the ambiguity that has cost four review rounds. Every other
+  // admin screen is unaffected: the banner is still mounted once, globally, in
+  // (admin)/_layout.tsx, and its position there is load-bearing (#670) — this
+  // suppresses the render, it does NOT move the mount.
+  if (pathname.endsWith(SUBSCRIBE_ROUTE_SUFFIX)) return null;
 
   const onSubscribe = () => {
     router.push('/(admin)/subscription/subscribe' as Href);
