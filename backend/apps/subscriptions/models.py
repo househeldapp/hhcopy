@@ -35,6 +35,23 @@ def _expected_apple_environment() -> str:
     return getattr(settings, "APPLE_IAP_ENVIRONMENT", "Production")
 
 
+def _sandbox_entitlement_allowed(household_id: object) -> bool:
+    """May THIS household be entitled by a Sandbox transaction?
+
+    ★ The App Review exception, deliberately scoped to named households. See
+    ``APPLE_IAP_SANDBOX_HOUSEHOLD_IDS`` in settings for why it is an allow-list
+    rather than a flag: nothing in a signed transaction distinguishes an App
+    Review purchase from any other sandbox purchase, so a global switch would
+    mean "any sandbox purchase entitles anyone".
+
+    Compared as strings so a UUID column and a config value that is inevitably
+    a string agree. Read at call time, like the environment above, so tests and
+    a reviewer window can change it without a restart.
+    """
+    allowed = getattr(settings, "APPLE_IAP_SANDBOX_HOUSEHOLD_IDS", None) or []
+    return str(household_id) in {str(h).strip() for h in allowed if str(h).strip()}
+
+
 class SubscriptionPlan(models.Model):
     """A purchasable plan (one product, one billing interval).
 
@@ -313,7 +330,19 @@ class HouseholdSubscription(models.Model):
             return False
         if self.apple_expires_at is None:
             return False
-        if self.apple_environment != _expected_apple_environment():
+        # ★ ONE exception to the environment rule, and it is not a widening of
+        # it: a household explicitly named in APPLE_IAP_SANDBOX_HOUSEHOLD_IDS
+        # may be entitled by a Sandbox transaction, because App Review purchases
+        # arrive as test-environment transactions and would otherwise never
+        # unlock the app for the reviewer.
+        #
+        # Note what this still refuses: every household not on the list (fails
+        # closed), and any environment that is not literally "Sandbox" — so
+        # ``UNKNOWN`` remains un-entitled for everyone, allow-listed or not.
+        environment_ok = self.apple_environment == _expected_apple_environment() or (
+            self.apple_environment == "Sandbox" and _sandbox_entitlement_allowed(self.household_id)
+        )
+        if not environment_ok:
             return False
         return self.apple_expires_at > timezone.now()
 

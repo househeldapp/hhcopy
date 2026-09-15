@@ -321,6 +321,29 @@ STRIPE_PRICE_ID_TRIAL_FEE = env("STRIPE_PRICE_ID_TRIAL_FEE", default="")
 # no configuration to be safe; dev and staging must opt IN to "Sandbox".
 APPLE_IAP_ENVIRONMENT = env("APPLE_IAP_ENVIRONMENT", default="Production")
 
+# ★ The single, narrow exception to the rule above: households whose UUIDs are
+# listed here may be entitled by a **Sandbox** transaction even on production.
+#
+# It exists for App Review. Apple's own guidance is that an app "in review by
+# App Review" receives TEST-environment receipts — the classic `21007`
+# fall-back-to-sandbox rule — so with a strict Production-only gate a reviewer's
+# purchase completes at Apple and is then refused entitlement here. The app
+# never unlocks, which reads as "the in-app purchase does not work" and is a 2.1
+# rejection on the very feature the submission exists to add.
+#
+# ★ Why an allow-list and not a global flag. There is NO field in a signed
+# transaction that distinguishes an App Review purchase from any other sandbox
+# purchase — not `environment`, not `storefront`, not `appAccountToken`. So
+# "accept Sandbox on production" necessarily means "accept every sandbox
+# purchase on earth", which is exactly the free-subscription hole
+# APPLE_IAP_ENVIRONMENT was defaulted closed to prevent. Keying on a household
+# we control narrows the exposure to accounts that hold nothing of value, and
+# removing the id revokes it instantly with no deploy.
+#
+# ★ Empty by default, so every environment is closed until someone opts a
+# specific household in.
+APPLE_IAP_SANDBOX_HOUSEHOLD_IDS = env.list("APPLE_IAP_SANDBOX_HOUSEHOLD_IDS", default=[])
+
 # Identity the App Store Server Notification verifier pins itself to. Both are
 # compared against every signed payload by Apple's SignedDataVerifier, so a
 # notification for a different app cannot be applied to our data even if it is
