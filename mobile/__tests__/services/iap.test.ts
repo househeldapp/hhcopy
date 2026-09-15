@@ -190,4 +190,46 @@ describe('platform gating', () => {
     expect(await iap.fetchProducts()).toEqual([]);
     await expect(iap.purchase('monthly')).rejects.toThrow(/not available/i);
   });
+
+  // ★ The LAUNCH wiring specifically. app/_layout.tsx now calls
+  // initIap().then(syncPendingPurchases) in a root effect, so this runs on
+  // every cold start for every user on every platform — not just for someone
+  // who opened the purchase screen. Asserting `isIapSupported() === false`
+  // above does not prove the launch path is inert; these assert that StoreKit
+  // is never actually *reached* on Android.
+  it('the launch wiring touches no StoreKit API on Android', async () => {
+    Platform.OS = 'android';
+    jest.clearAllMocks();
+
+    await iap.initIap();
+    await iap.syncPendingPurchases();
+    iap.teardownIap();
+
+    expect(IAP.initConnection).not.toHaveBeenCalled();
+    expect(IAP.getAvailablePurchases).not.toHaveBeenCalled();
+    expect(IAP.purchaseUpdatedListener).not.toHaveBeenCalled();
+    expect(IAP.purchaseErrorListener).not.toHaveBeenCalled();
+    expect(subs.syncAppleTransaction).not.toHaveBeenCalled();
+  });
+
+  // POSITIVE CONTROL — without this, the assertions above would pass just as
+  // happily against an initIap() that was broken on every platform.
+  //
+  // ★ teardownIap() first, because module state persists across tests in this
+  // file: initIap() returns early when a listener is already attached. NOT
+  // asserting initConnection here for the same reason and it is deliberate
+  // behaviour, not a test workaround — teardownIap() removes the listeners but
+  // leaves the connection open, which is exactly the asymmetry the listener
+  // check in initIap() exists to handle.
+  it('the same launch wiring DOES reach StoreKit on iOS', async () => {
+    Platform.OS = 'ios';
+    iap.teardownIap();
+    jest.clearAllMocks();
+
+    await iap.initIap();
+    await iap.syncPendingPurchases();
+
+    expect(IAP.purchaseUpdatedListener).toHaveBeenCalled();
+    expect(IAP.getAvailablePurchases).toHaveBeenCalled();
+  });
 });
