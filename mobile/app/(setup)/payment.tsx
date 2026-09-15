@@ -58,7 +58,7 @@ import { useScrollEndFade } from '../../src/hooks/useScrollEndFade';
 import { useSubscriptionStore, useExternalCheckoutStore } from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
 import { checkoutErrorMessage } from '../../src/utils/checkoutGuard';
-import { isIapSupported, purchase as purchaseWithApple } from '../../src/services/iap';
+import { purchase as purchaseWithApple } from '../../src/services/iap';
 import { SubscriptionLegalDisclosure } from '../../src/components/subscription/SubscriptionLegalDisclosure';
 import { goBackOrReplace } from '../../src/utils/backNav';
 import {
