@@ -131,7 +131,13 @@ export default function SubscribeScreen() {
     }
   }, [ecPhase, ecSource, ecOutcome, ecFlow]);
 
-  const selectedPlan = plans.find(p => p.id === selectedPlanId);
+  // Default to monthly, mirroring (setup)/payment.tsx exactly. Derived rather
+  // than seeded by an effect so there is no first render with nothing selected.
+  // ★ Before this, a parent landed on the money screen with two cards, a
+  // browser caption and a greyed-out CTA — and no price disclosure or Apple
+  // option at all, because both hang off `selectedPlan`. Nothing told them a
+  // card had to be tapped first.
+  const selectedPlan = plans.find(p => p.id === selectedPlanId) ?? plans[0] ?? null;
 
   // Guard every route into this screen (Change Plan row, lapsed banner,
   // deep links): a trialing/active/past_due household would only hit the
@@ -143,6 +149,10 @@ export default function SubscribeScreen() {
     selectedPlan && selectedPlan.yearlyPrice > 0 && selectedPlan.monthlyPrice === 0
       ? 'yearly'
       : 'monthly';
+
+  // Both the Apple CTA and its legal disclosure hang off this, and the web
+  // group's divider keys off it too — one name so the three cannot drift.
+  const applePathShown = isIapSupported() && Boolean(selectedPlan);
 
   // ★ Step-two equivalent for the re-subscribe path. Same discipline as
   // (setup)/payment.tsx: open Apple's sheet, then let the SERVER decide
@@ -246,7 +256,7 @@ export default function SubscribeScreen() {
             key={plan.id}
             plan={plan}
             billingCycle={selectedBillingCycle}
-            isSelected={selectedPlanId === plan.id}
+            isSelected={selectedPlan?.id === plan.id}
             onSelect={() => setSelectedPlanId(plan.id)}
           />
         ))
@@ -261,7 +271,7 @@ export default function SubscribeScreen() {
             ★ No consent step here, unlike (setup)/payment.tsx. Any household
             reaching this screen already completed the $1 — it is the
             re-subscribe / lapsed path, not signup. */}
-        {isIapSupported() && selectedPlan ? (
+        {applePathShown ? (
           <>
             {/* Apple's required disclosure, on the screen that sells it. */}
             <SubscriptionLegalDisclosure interval={selectedBillingCycle} />
@@ -269,25 +279,36 @@ export default function SubscribeScreen() {
               title={iapBusy ? 'Opening the App Store…' : 'Subscribe with Apple'}
               onPress={() => void handleApplePurchase()}
               fullWidth
-              disabled={!selectedPlanId || iapBusy}
+              disabled={!selectedPlan || iapBusy}
             />
           </>
         ) : null}
 
-        {/* ★ 3.1.1 pre-tap disclosure — same component, same string as
-            (setup)/payment.tsx. This CTA is the app's other link-out to Stripe
-            Checkout (the lapsed/re-subscribe path) and had no disclosure
-            either. Shown only when there is a plan to pay for: with plans
-            empty the button is a disabled placeholder beside a spinner. */}
-        {plans.length > 0 ? <ExternalCheckoutNotice /> : null}
-        <Button
-          title={isIapSupported() ? 'Subscribe on the web' : 'Continue'}
-          onPress={() => setInterstitialVisible(true)}
-          fullWidth
-          variant={isIapSupported() ? 'secondary' : undefined}
-          disabled={!selectedPlanId}
-          accessibilityHint={plans.length > 0 ? EXTERNAL_CHECKOUT_HINT : undefined}
-        />
+        {/* ★ The notice and the web CTA are ONE group, deliberately.
+            ExternalCheckoutNotice is a 3.1.1 PRE-TAP disclosure about the
+            link-out, so it must stay above the button it describes. In
+            (setup)/payment.tsx that is unambiguous — the notice renders only at
+            step 'idle' and the Apple CTA only at 'consented', so they are never
+            on screen together. Here BOTH CTAs are shown at once by design, and
+            the same "above the button" placement put the notice directly
+            beneath "Subscribe with Apple", where proximity read it as that
+            button's caption: "this is not an App Store purchase. Apple doesn't
+            process it." On the review screenshot for the IAP product, on an app
+            rejected four times under 3.1.1, that is the worst possible reading.
+            Found by looking at the rendered image, not the source. The divider
+            is applied ONLY when the Apple path is above it — with no second CTA
+            (Android, Expo web) a rule floating above the only button is noise. */}
+        <View style={[styles.webPathGroup, applePathShown && styles.webPathGroupDivided]}>
+          {plans.length > 0 ? <ExternalCheckoutNotice /> : null}
+          <Button
+            title={isIapSupported() ? 'Subscribe on the web' : 'Continue'}
+            onPress={() => setInterstitialVisible(true)}
+            fullWidth
+            variant={isIapSupported() ? 'secondary' : undefined}
+            disabled={!selectedPlan}
+            accessibilityHint={plans.length > 0 ? EXTERNAL_CHECKOUT_HINT : undefined}
+          />
+        </View>
       </View>
     </>
   );
@@ -447,6 +468,17 @@ const styles = StyleSheet.create({
   continueWrapper: {
     marginTop: Spacing.lg,
     alignSelf: 'stretch',
+  },
+  webPathGroup: {
+    alignSelf: 'stretch',
+  },
+  // The visual break that stops ExternalCheckoutNotice reading as a caption on
+  // the Apple button above it. Applied only when that button is actually there.
+  webPathGroupDivided: {
+    marginTop: Spacing.lg,
+    paddingTop: Spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
   },
   emptyState: {
     paddingVertical: Spacing.xl,
