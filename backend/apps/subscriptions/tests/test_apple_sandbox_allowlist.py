@@ -222,7 +222,20 @@ class TestTheTimeBoxedWindow:
     def test_unparseable_window_fails_closed(self):
         """★ A typo must fail towards the locked door, never leave it propped open."""
         sub = _sandbox_sub()
-        for garbage in ("soon", "2026-13-45", "next tuesday", "0"):
+        # ★ Two DIFFERENT failure modes, and only the second one bites.
+        # parse_datetime RETURNS None for unrecognisable input but RAISES
+        # ValueError for well-formed-and-impossible input. The raising cases
+        # were absent from this list originally and the bug they expose --
+        # every admin write 500ing on a config typo, because is_entitled gates
+        # them all -- shipped past a green suite as a result.
+        for garbage in (
+            "soon",
+            "2026-13-45",
+            "next tuesday",
+            "0",
+            "2026-02-30T00:00:00Z",  # raises: day out of range for February
+            "2026-01-32T00:00:00Z",  # raises: day out of range
+        ):
             with override_settings(
                 APPLE_IAP_ENVIRONMENT="Production",
                 APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
@@ -281,3 +294,39 @@ class TestTheTimeBoxedWindow:
 
         sub.refresh_from_db()
         assert (sub.apple_expires_at, sub.apple_environment, sub.apple_is_revoked) == snapshot
+
+
+class TestConfigTypoCannotBreakUnrelatedTraffic:
+    """★ The blast radius, not just the feature.
+
+    `_sandbox_window_open` is reached from `is_entitled`, which gates every
+    admin write in the app. So a malformed APPLE_IAP_SANDBOX_UNTIL must not be
+    able to raise — a typo has to leave the window closed, never take down
+    chore creation for households that have nothing to do with Apple.
+    """
+
+    IMPOSSIBLE_DATES = ("2026-02-30T00:00:00Z", "2026-01-32T00:00:00Z", "2026-04-31T12:00:00Z")
+
+    def test_a_stripe_subscribed_household_is_unaffected_by_a_malformed_window(self):
+        sub = HouseholdSubscriptionFactory()
+        sub.status = sub.Status.ACTIVE
+        sub.save()
+        for bad in self.IMPOSSIBLE_DATES:
+            with override_settings(APPLE_IAP_ENVIRONMENT="Production", APPLE_IAP_SANDBOX_UNTIL=bad):
+                assert sub.is_entitled is True, f"{bad!r} must not disturb a Stripe household"
+
+    def test_an_unsubscribed_household_still_evaluates_rather_than_raising(self):
+        sub = HouseholdSubscriptionFactory()
+        for bad in self.IMPOSSIBLE_DATES:
+            with override_settings(APPLE_IAP_ENVIRONMENT="Production", APPLE_IAP_SANDBOX_UNTIL=bad):
+                assert sub.is_entitled is False
+
+    def test_a_sandbox_household_is_refused_not_crashed(self):
+        sub = _sandbox_sub()
+        for bad in self.IMPOSSIBLE_DATES:
+            with override_settings(
+                APPLE_IAP_ENVIRONMENT="Production",
+                APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+                APPLE_IAP_SANDBOX_UNTIL=bad,
+            ):
+                assert sub.apple_entitled is False

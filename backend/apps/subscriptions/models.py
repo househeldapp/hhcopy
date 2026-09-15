@@ -73,7 +73,19 @@ def _sandbox_window_open() -> bool:
     raw = str(getattr(settings, "APPLE_IAP_SANDBOX_UNTIL", "") or "").strip()
     if not raw:
         return False
-    parsed = parse_datetime(raw)
+    try:
+        parsed = parse_datetime(raw)
+    except ValueError:
+        # ★ NOT redundant with the `is None` below, and the difference is a
+        # production incident. `parse_datetime` returns None for input it cannot
+        # recognise ("soon", "2026-13-45") but RAISES ValueError for input that
+        # is well formed and impossible ("2026-02-30T00:00:00Z" — day out of
+        # range). This function is reached from `is_entitled`, which gates EVERY
+        # admin write, so an uncaught raise here would turn a one-character
+        # config typo into a 500 on every admin write for every household,
+        # subscribed or not — far outside the payment surface this change was
+        # supposed to touch.
+        return False
     if parsed is None:
         return False
     if timezone.is_naive(parsed):
