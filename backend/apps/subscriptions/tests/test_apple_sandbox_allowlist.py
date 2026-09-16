@@ -25,11 +25,13 @@ from __future__ import annotations
 
 import uuid
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.test import override_settings
 from django.utils import timezone
 
+from apps.subscriptions import assn
 from factories.subscriptions import HouseholdSubscriptionFactory
 
 pytestmark = pytest.mark.django_db
@@ -330,3 +332,123 @@ class TestConfigTypoCannotBreakUnrelatedTraffic:
                 APPLE_IAP_SANDBOX_UNTIL=bad,
             ):
                 assert sub.apple_entitled is False
+
+
+# ---------------------------------------------------------------------------
+# ★ The exception applied at the VERIFIER, not only at the model
+# ---------------------------------------------------------------------------
+
+
+class TestTheVerifierPin:
+    """★ Why this layer needed the exception too, and why the model alone was not enough.
+
+    `apple_entitled` refuses a Sandbox transaction for an unlisted household.
+    That is the second layer. The FIRST layer is `build_verifier`, which pins
+    Apple's `SignedDataVerifier` to one environment — and a pin of `Production`
+    makes the library raise `INVALID_ENVIRONMENT` before the payload decodes at
+    all. So a reviewer's TestFlight purchase (always Sandbox) died one layer
+    ABOVE the allow-list written to let it through: the allow-list was correct,
+    consulted nothing, and the app never unlocked. See
+    docs/sweeps/APPLE_IAP_SANDBOX_ENV_PIN_BUILD.md.
+
+    The pin now asks the same question the model asks, of the same settings, so
+    the two layers cannot disagree about WHO the exception covers. They remain
+    independent — either can still refuse.
+    """
+
+    def _pin(self, household_id) -> str:
+        """The environment the verifier was actually constructed with.
+
+        Returned as its string value rather than the enum so the assertions read
+        as the thing under test ("Sandbox"/"Production") — the same two literals
+        the model layer compares — instead of an import handle.
+        """
+        with patch("appstoreserverlibrary.signed_data_verifier.SignedDataVerifier") as mock:
+            assn.build_verifier(sandbox_for_household=household_id)
+        return str(mock.call_args.kwargs["environment"].value)
+
+    def test_listed_household_gets_the_sandbox_pin(self):
+        hh = uuid.uuid4()
+        with override_settings(
+            APPLE_IAP_ENVIRONMENT="Production",
+            APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[str(hh)],
+            APPLE_IAP_SANDBOX_UNTIL="",
+        ):
+            env = self._pin(hh)
+        assert env == "Sandbox"
+
+    def test_open_window_gets_the_sandbox_pin_for_an_unlisted_household(self):
+        future = (timezone.now() + timedelta(days=3)).isoformat()
+        with override_settings(
+            APPLE_IAP_ENVIRONMENT="Production",
+            APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+            APPLE_IAP_SANDBOX_UNTIL=future,
+        ):
+            env = self._pin(uuid.uuid4())
+        assert env == "Sandbox"
+
+    def test_neither_listed_nor_in_window_keeps_the_production_pin(self):
+        """★ THE negative control. Without this the two assertions above would
+        pass just as happily against a pin hardcoded to Sandbox — which is the
+        free-subscription hole, not the fix."""
+        past = (timezone.now() - timedelta(days=1)).isoformat()
+        with override_settings(
+            APPLE_IAP_ENVIRONMENT="Production",
+            APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+            APPLE_IAP_SANDBOX_UNTIL=past,
+        ):
+            env = self._pin(uuid.uuid4())
+        assert env == "Production"
+
+    def test_no_household_keeps_the_production_pin_even_with_the_window_open(self):
+        """★ The webhook path, which has no authenticated caller and therefore
+        cannot name a household. It must be unchanged by this work: a Sandbox
+        notification aimed at the production webhook is still refused."""
+        future = (timezone.now() + timedelta(days=3)).isoformat()
+        with override_settings(
+            APPLE_IAP_ENVIRONMENT="Production",
+            APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+            APPLE_IAP_SANDBOX_UNTIL=future,
+        ):
+            env = self._pin(None)
+        assert env == "Production"
+
+    def test_default_call_is_unchanged(self):
+        """No argument at all behaves exactly as before this change.
+
+        ★ Every existing caller — `verify_notification` above all — reaches
+        `build_verifier` with no argument. This asserts the new parameter did not
+        quietly widen them, even with the window standing open.
+        """
+        future = (timezone.now() + timedelta(days=3)).isoformat()
+        with (
+            override_settings(
+                APPLE_IAP_ENVIRONMENT="Production",
+                APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+                APPLE_IAP_SANDBOX_UNTIL=future,
+            ),
+            patch("appstoreserverlibrary.signed_data_verifier.SignedDataVerifier") as mock,
+        ):
+            assn.build_verifier()
+        assert mock.call_args.kwargs["environment"].value == "Production"
+
+    def test_sandbox_deployment_still_pins_sandbox_for_everyone(self):
+        """Staging opted the whole deployment in; no allow-list required."""
+        with override_settings(
+            APPLE_IAP_ENVIRONMENT="Sandbox",
+            APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+            APPLE_IAP_SANDBOX_UNTIL="",
+        ):
+            env = self._pin(None)
+        assert env == "Sandbox"
+
+    def test_malformed_window_keeps_the_production_pin(self):
+        """A config typo must fail towards the locked door at this layer too."""
+        for bad in ("soon", "2026-13-45", "2026-02-30T00:00:00Z", "yesterday"):
+            with override_settings(
+                APPLE_IAP_ENVIRONMENT="Production",
+                APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+                APPLE_IAP_SANDBOX_UNTIL=bad,
+            ):
+                env = self._pin(uuid.uuid4())
+            assert env == "Production", f"{bad!r} must not open the pin"

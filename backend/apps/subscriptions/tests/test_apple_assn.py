@@ -34,7 +34,7 @@ from apps.subscriptions.apple_certs import (
     roots_healthy,
 )
 from apps.subscriptions.assn import ACT_ON, RECORD_ONLY, apply_notification, classify, handle_signed_payload
-from apps.subscriptions.models import AppleBindingConflict, AppleNotification
+from apps.subscriptions.models import AppleBindingConflict, AppleNotification, HouseholdSubscription
 from factories.subscriptions import HouseholdSubscriptionFactory
 
 pytestmark = pytest.mark.django_db
@@ -75,6 +75,7 @@ def _decoded(
     auto_renew: int = 1,
     app_account_token: str | None = None,
     with_transaction: bool = True,
+    environment: str = "Production",
 ):
     """A decoded notification shaped like the library's, without a real JWS.
 
@@ -93,6 +94,13 @@ def _decoded(
             expiresDate=_ms(expires) if expires else None,
             revocationDate=_ms(timezone.now()) if revoked else None,
             appAccountToken=app_account_token,
+            # ★ Carried explicitly because `to_verified_transaction` now READS it
+            # rather than stamping `_expected_environment()`. While the stamp
+            # existed this attribute was absent from the fixture and nothing
+            # noticed — the tautology hid the omission in the tests exactly as it
+            # hid the hole in production. Absent now maps to UNKNOWN, which
+            # entitles nobody; see `TestEnvironmentIsReadNotStamped`.
+            environment=environment,
         )
     renewal = SimpleNamespace(autoRenewStatus=auto_renew)
     return SimpleNamespace(
@@ -584,3 +592,145 @@ class TestEndpoint:
             )
 
         assert response.status_code == 500
+
+
+# ---------------------------------------------------------------------------
+# ★ The environment is READ from the payload, never stamped from config
+# ---------------------------------------------------------------------------
+
+
+class TestEnvironmentIsReadNotStamped:
+    """★ The regression guard for the defect that the verifier fix created.
+
+    `to_verified_transaction` used to set `environment=_expected_environment()`
+    — the deployment's expectation, not the payload's contents. That was
+    genuinely CORRECT while the verifier was pinned to one environment for
+    everybody: verification could only succeed on a payload whose environment
+    already matched, so stamping the expectation was a tautology. It read as
+    fine in review for exactly that reason.
+
+    `build_verifier`'s per-household Sandbox pin removes the premise. Verification
+    can now succeed on a Sandbox transaction while the deployment still expects
+    Production, and the old stamp would persist `apple_environment="Production"`
+    for a Sandbox purchase. That row then satisfies `apple_entitled`'s FIRST
+    branch (`== _expected_apple_environment()`) and never consults the allow-list
+    or the window at all — and because the stamp is durable, it keeps entitling
+    that household long after both have closed. A permanent free subscription,
+    created by the fix, in a file the fix had no other reason to touch.
+
+    These tests pin the payload as the only source of truth.
+    """
+
+    def _txn(self, environment):
+        return SimpleNamespace(
+            originalTransactionId=SERIES,
+            productId=PRODUCT,
+            expiresDate=_ms(timezone.now() + timedelta(days=30)),
+            revocationDate=None,
+            appAccountToken=None,
+            environment=environment,
+        )
+
+    @override_settings(APPLE_IAP_ENVIRONMENT="Production")
+    def test_a_sandbox_payload_is_recorded_as_sandbox_on_a_production_deployment(self):
+        """★ The one that would have caught the hole. Production is what the
+        deployment expects; Sandbox is what Apple actually signed."""
+        txn = assn.to_verified_transaction(self._txn("Sandbox"))
+
+        assert txn.environment == "Sandbox"
+
+    @override_settings(APPLE_IAP_ENVIRONMENT="Production")
+    def test_a_production_payload_is_recorded_as_production(self):
+        """Positive control — otherwise the assertion above would pass against a
+        mapper hardcoded to Sandbox."""
+        txn = assn.to_verified_transaction(self._txn("Production"))
+
+        assert txn.environment == "Production"
+
+    @override_settings(APPLE_IAP_ENVIRONMENT="Sandbox")
+    def test_a_production_payload_on_a_sandbox_deployment_is_still_production(self):
+        """The mirror image: the config must not win in either direction."""
+        txn = assn.to_verified_transaction(self._txn("Production"))
+
+        assert txn.environment == "Production"
+
+    @override_settings(APPLE_IAP_ENVIRONMENT="Production")
+    def test_an_absent_environment_is_unknown_not_the_expected_one(self):
+        txn = assn.to_verified_transaction(self._txn(None))
+
+        assert txn.environment == ""
+
+    @override_settings(APPLE_IAP_ENVIRONMENT="Production")
+    def test_an_unrecognised_environment_is_unknown(self):
+        for bogus in ("production", "SANDBOX", "Xcode", "LocalTesting", "  ", 7):
+            txn = assn.to_verified_transaction(self._txn(bogus))
+            assert txn.environment == "", f"{bogus!r} must not be accepted verbatim"
+
+    @override_settings(APPLE_IAP_ENVIRONMENT="Production")
+    def test_an_enum_valued_environment_is_unwrapped(self):
+        """Apple's library hands us an `Environment` member, not a string."""
+        from appstoreserverlibrary.models.Environment import Environment
+
+        txn = assn.to_verified_transaction(self._txn(Environment.SANDBOX))
+
+        assert txn.environment == "Sandbox"
+
+
+class TestTheSandboxGrantStaysRevocable:
+    """★ The end-to-end property `settings/base.py` promises, asserted through
+    the whole chain rather than at the model alone: closing the window
+    un-entitles on the very NEXT READ, with no deploy, no migration and no data
+    change.
+
+    This is what the stamp defect would have destroyed. A row persisted as
+    "Production" is entitled forever; a row persisted truthfully as "Sandbox" is
+    re-evaluated against the allow-list and the window on every single read.
+    """
+
+    def _persisted_sandbox_sub(self):
+        sub, _token = _resolvable_household()
+        txn = assn.to_verified_transaction(
+            SimpleNamespace(
+                originalTransactionId=str(uuid.uuid4().int)[:16],
+                productId=PRODUCT,
+                expiresDate=_ms(timezone.now() + timedelta(days=30)),
+                revocationDate=None,
+                appAccountToken=None,
+                environment="Sandbox",
+            )
+        )
+        bind_transaction(txn=txn, household=sub.household, source=AppleBindingConflict.Source.CLIENT_SYNC)
+        sub.refresh_from_db()
+        return sub
+
+    @override_settings(APPLE_IAP_ENVIRONMENT="Production")
+    def test_the_persisted_row_says_sandbox(self):
+        sub = self._persisted_sandbox_sub()
+
+        # ★ Bound to a name so the two ruff versions in this repo (pre-commit's
+        # and uv's) cannot disagree about how to wrap an assert message.
+        why = "persisting the deployment's expectation instead of the payload is the hole"
+        assert sub.apple_environment == "Sandbox", why
+
+    def test_entitled_while_listed_then_revoked_on_the_next_read(self):
+        sub = self._persisted_sandbox_sub()
+
+        with override_settings(
+            APPLE_IAP_ENVIRONMENT="Production",
+            APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[str(sub.household_id)],
+            APPLE_IAP_SANDBOX_UNTIL="",
+        ):
+            assert sub.is_entitled is True
+
+        before = HouseholdSubscription.objects.get(pk=sub.pk)
+        with override_settings(
+            APPLE_IAP_ENVIRONMENT="Production",
+            APPLE_IAP_SANDBOX_HOUSEHOLD_IDS=[],
+            APPLE_IAP_SANDBOX_UNTIL="",
+        ):
+            assert sub.is_entitled is False
+
+        after = HouseholdSubscription.objects.get(pk=sub.pk)
+        assert after.apple_environment == before.apple_environment
+        assert after.apple_expires_at == before.apple_expires_at
+        assert after.apple_is_revoked == before.apple_is_revoked

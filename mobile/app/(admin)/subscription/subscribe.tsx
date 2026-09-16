@@ -13,7 +13,7 @@ import { useRouter, useLocalSearchParams, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing } from '../../../src/constants';
-import { useSubscriptionStore, useExternalCheckoutStore } from '../../../src/stores';
+import { useSubscriptionStore, useExternalCheckoutStore, useToastStore } from '../../../src/stores';
 import {
   checkoutErrorMessage,
   checkoutErrorStatus,
@@ -25,7 +25,11 @@ import {
   buildBounceCancelUrl,
 } from '../../../src/utils/externalCheckout';
 import { Button, ScreenHero, Text } from '../../../src/components/ui';
-import { isIapSupported, purchase as purchaseWithApple } from '../../../src/services/iap';
+import {
+  isIapSupported,
+  purchase as purchaseWithApple,
+  restore as restoreApplePurchases,
+} from '../../../src/services/iap';
 import { SubscriptionLegalDisclosure } from '../../../src/components/subscription/SubscriptionLegalDisclosure';
 import { PlanCard } from '../../../src/components/subscription/PlanCard';
 import {
@@ -67,6 +71,7 @@ export default function SubscribeScreen() {
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [iapBusy, setIapBusy] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [resultType, setResultType] = useState<ResultType>('success');
   // True once pollUntilEntitled times out without seeing is_entitled flip.
   // The webhook is still in flight at Stripe's end; user can manually
@@ -174,6 +179,46 @@ export default function SubscribeScreen() {
       }
     } finally {
       setIapBusy(false);
+    }
+  };
+
+  // ★ Restore lives on the PAYWALL, not the admin subscription screen, and that
+  // is a correctness constraint rather than a layout preference: the customer
+  // who needs it has reinstalled, is lapsed, and is locked out — the admin
+  // screen is unreachable to them. Apple also requires a restore path for
+  // auto-renewable subscriptions, and this app had none; `restore()` existed
+  // with zero callers.
+  const handleRestore = async () => {
+    setRestoring(true);
+    setError(null);
+    try {
+      const outcome = await restoreApplePurchases();
+      if (outcome.status === 'restored') {
+        useToastStore.getState().show('Subscription restored.', 'success');
+        setStep('activating');
+        await pollUntilEntitled();
+        setStep('result');
+        return;
+      }
+      if (outcome.status === 'nothing-to-restore') {
+        useToastStore.getState().show('No previous purchases found.', 'info');
+        return;
+      }
+      // ★ A rejection must NEVER render as "No previous purchases found". That
+      // conflation is what made the sandbox-environment bug invisible from the
+      // device: the server was refusing a valid purchase and the only message
+      // available said everything was normal.
+      //
+      // ★ A toast, NOT `setError`. `error` is only rendered inside the 'result'
+      // step's full-screen failure state, so setting it while the customer is
+      // still on the plan picker displays nothing whatsoever — silent failure,
+      // which is the very thing this branch exists to prevent. Caught by
+      // SubscriptionRestoreControl.test.tsx rather than by reading the code.
+      useToastStore
+        .getState()
+        .show('We couldn’t restore your purchase. Please try again.', 'error');
+    } finally {
+      setRestoring(false);
     }
   };
 
@@ -320,6 +365,21 @@ export default function SubscribeScreen() {
             accessibilityHint={plans.length > 0 ? EXTERNAL_CHECKOUT_HINT : undefined}
           />
         </View>
+
+        {/* ★ iOS only. Android buys through the web path, where there is no
+            StoreKit queue to restore from — `restore()` no-ops there, so a
+            button would be a control that cannot do anything. Same
+            `isIapSupported()` gate the Apple CTA uses. */}
+        {isIapSupported() ? (
+          <Button
+            title={restoring ? 'Restoring…' : 'Restore Purchases'}
+            onPress={handleRestore}
+            fullWidth
+            variant="ghost"
+            disabled={restoring || iapBusy}
+            accessibilityHint="Recovers a subscription already purchased with this Apple ID"
+          />
+        ) : null}
       </View>
     </>
   );

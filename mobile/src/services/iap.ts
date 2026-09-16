@@ -168,6 +168,30 @@ export function teardownIap(): void {
   errorSub = undefined;
 }
 
+/** What a drain actually did. `failed > 0` means a transaction was REJECTED. */
+export interface DrainResult {
+  delivered: number;
+  failed: number;
+}
+
+/**
+ * The result of a customer-initiated restore, as three distinguishable states.
+ *
+ * ★ Deliberately not a number. `restore()` used to return `0` both when there
+ * was nothing to restore AND when the server rejected a perfectly valid
+ * purchase, so the UI could only ever say "No previous purchases found" — the
+ * reassuring message — at the exact moment a paying customer was being refused.
+ *
+ * That is not hypothetical. It is what happened during the App Review device
+ * gate: the server was returning 400 on every sync, and the only signal a user
+ * would have received was "nothing to restore". The failure that cost a day of
+ * diagnosis would have been reported to the customer as normal.
+ */
+export type RestoreOutcome =
+  | { status: 'restored'; count: number }
+  | { status: 'nothing-to-restore' }
+  | { status: 'failed' };
+
 /**
  * Drain anything StoreKit is still holding. Safe to call repeatedly.
  *
@@ -175,8 +199,8 @@ export function teardownIap(): void {
  * every "the app was not running when it completed" case, and the reason a
  * killed app does not lose a purchase.
  */
-export async function syncPendingPurchases(): Promise<number> {
-  if (!isIapSupported()) return 0;
+export async function syncPendingPurchases(): Promise<DrainResult> {
+  if (!isIapSupported()) return { delivered: 0, failed: 0 };
   await initIap();
 
   let pending: unknown[] = [];
@@ -184,19 +208,24 @@ export async function syncPendingPurchases(): Promise<number> {
     pending = (await IAP.getAvailablePurchases()) as unknown[];
   } catch (err) {
     captureException(err, { level: 'warning', tags: { area: 'iap', step: 'drain' } });
-    return 0;
+    // ★ `failed: 1`, not `0`. A drain that threw is NOT "nothing to restore" —
+    // see the RestoreOutcome comment below for why conflating them cost a day.
+    return { delivered: 0, failed: 1 };
   }
 
   let delivered = 0;
+  let failed = 0;
   for (const p of pending) {
     try {
       if (await deliverPurchase(p as RawPurchase)) delivered += 1;
+      else failed += 1;
     } catch (err) {
       // One bad transaction must not abort the rest of the queue.
+      failed += 1;
       captureException(err, { level: 'warning', tags: { area: 'iap', step: 'drain-item' } });
     }
   }
-  return delivered;
+  return { delivered, failed };
 }
 
 export async function fetchProducts(): Promise<IapProduct[]> {
@@ -265,15 +294,24 @@ export async function purchase(plan: ApplePlanKey): Promise<void> {
  * precisely why the server still re-verifies every transaction rather than
  * trusting the restore.
  */
-export async function restore(): Promise<number> {
-  if (!isIapSupported()) return 0;
+export async function restore(): Promise<RestoreOutcome> {
+  if (!isIapSupported()) return { status: 'nothing-to-restore' };
   await initIap();
   try {
     await IAP.restorePurchases();
   } catch (err) {
+    // ★ Surfaced, not swallowed. StoreKit itself refusing is a failure the
+    // customer must be told about — they cannot act on "nothing to restore".
     captureException(err, { level: 'warning', tags: { area: 'iap', step: 'restore' } });
+    return { status: 'failed' };
   }
-  return syncPendingPurchases();
+
+  const { delivered, failed } = await syncPendingPurchases();
+  if (delivered > 0) return { status: 'restored', count: delivered };
+  // ★ Order matters: a rejection outranks an empty queue. Only a drain that
+  // found nothing AND refused nothing is genuinely "nothing to restore".
+  if (failed > 0) return { status: 'failed' };
+  return { status: 'nothing-to-restore' };
 }
 
 /**
