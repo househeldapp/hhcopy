@@ -292,12 +292,51 @@ describe('★ restore() must distinguish "nothing" from "refused"', () => {
     expect(outcome.status).toBe('failed');
   });
 
-  it('★ reports FAILED when StoreKit refuses the restore outright', async () => {
-    (IAP.restorePurchases as jest.Mock).mockRejectedValueOnce(new Error('not signed in'));
+  /**
+   * ★ The three shapes around `AppStore.sync()` failing.
+   *
+   * `restorePurchases()` is `AppStore.sync()` — the call that prompts for an
+   * App Store password. In sandbox it fails routinely and that says NOTHING
+   * about whether entitlements are readable: `getAvailablePurchases()` reads
+   * `Transaction.currentEntitlements`, which needs no sync.
+   *
+   * The first version of this function returned `failed` the moment the sync
+   * threw, never looking at the queue. That killed a device-gate slot: the
+   * prompt failed, Restore reported an error, and the entitlement that was
+   * sitting right there was never fetched. The drain is the authority.
+   */
+  it('★★ sync throws but the drain DELIVERS → restored (the case that did not exist before)', async () => {
+    (IAP.restorePurchases as jest.Mock).mockRejectedValueOnce(new Error('sandbox auth failed'));
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([purchaseWithToken]);
+
+    const outcome = await iap.restore();
+
+    expect(outcome).toEqual({ status: 'restored', count: 1 });
+    // The drain must actually have been attempted — the whole defect was
+    // returning before this ran.
+    expect(IAP.getAvailablePurchases).toHaveBeenCalled();
+  });
+
+  it('★ sync throws and the queue is EMPTY → failed (not nothing-to-restore)', async () => {
+    // Honest: we could not CONFIRM there was nothing, so we do not claim it.
+    // But we only say so after looking.
+    (IAP.restorePurchases as jest.Mock).mockRejectedValueOnce(new Error('sandbox auth failed'));
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([]);
 
     const outcome = await iap.restore();
 
     expect(outcome.status).toBe('failed');
+    expect(IAP.getAvailablePurchases).toHaveBeenCalled();
+  });
+
+  it('★ sync SUCCEEDS and the queue is empty → nothing-to-restore', async () => {
+    // The discriminator for the two above: same empty queue, different answer,
+    // decided solely by whether the sync threw.
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([]);
+
+    const outcome = await iap.restore();
+
+    expect(outcome).toEqual({ status: 'nothing-to-restore' });
   });
 
   it('never finishes a transaction the server rejected', async () => {

@@ -205,6 +205,23 @@ export async function syncPendingPurchases(): Promise<DrainResult> {
 
   let pending: unknown[] = [];
   try {
+    // ★ Called with NO options on purpose, and the default is load-bearing —
+    // it is not merely "what the library happens to do".
+    //
+    // expo-iap defaults `onlyIncludeActiveItemsIOS` to TRUE, so this returns
+    // only entitlements the customer CURRENTLY holds. That is what makes
+    // `restore()`'s `delivered > 0 → 'restored'` truthful: an expired
+    // subscription never enters this queue, so we can never report success for
+    // one.
+    //
+    // ★ Passing `onlyIncludeActiveItemsIOS: false` would look like a
+    // completeness improvement and would quietly break that. Expired
+    // transactions would enter the drain, the server would verify and bind them
+    // happily (the signature is valid; only the expiry has passed),
+    // `deliverPurchase` would return true, and Restore would tell a customer
+    // "Subscription restored." while their entitlement did not change — the
+    // exact dishonesty the three-state RestoreOutcome was added to remove,
+    // pointed the other way. A lapsed customer must re-subscribe, not restore.
     pending = (await IAP.getAvailablePurchases()) as unknown[];
   } catch (err) {
     captureException(err, { level: 'warning', tags: { area: 'iap', step: 'drain' } });
@@ -297,20 +314,48 @@ export async function purchase(plan: ApplePlanKey): Promise<void> {
 export async function restore(): Promise<RestoreOutcome> {
   if (!isIapSupported()) return { status: 'nothing-to-restore' };
   await initIap();
+  // ★ Noted, NOT returned on. This is `AppStore.sync()`, and it is the call
+  // that makes iOS prompt for an App Store password — which in sandbox fails
+  // routinely (a cancelled prompt, a flaky sandbox auth) and means NOTHING
+  // about whether entitlements are readable. `getAvailablePurchases()` below
+  // reads `Transaction.currentEntitlements`, which needs no sync at all; the
+  // sync is a belt-and-braces refresh, not a precondition.
+  //
+  // ★ This USED to `return {status:'failed'}` here, and that was a regression
+  // of my own making. The original code swallowed this error silently and
+  // carried on to the drain. The swallow was wrong about what it TOLD the user
+  // and right about what it DID next; making it honest, I also made it stop —
+  // and turned a routinely-recoverable sandbox hiccup into a hard failure that
+  // never even looked at the queue. Honest reporting is not the same as
+  // stopping. See docs/sweeps/APPLE_IAP_SANDBOX_ENV_PIN_BUILD.md.
+  //
+  // ★ And `captureException` here goes NOWHERE. `services/telemetry` is a
+  // no-op shim — `@sentry/react-native` was removed for the Apple 3.1.1 / 1.3
+  // resubmission and there is no mobile crash visibility at all. So the
+  // `RestoreOutcome` returned below is not the *primary* diagnostic, it is the
+  // ONLY one. That is precisely why conflating "failed" with
+  // "nothing-to-restore" was expensive, and why returning early here destroyed
+  // the single signal we have by reporting the wrong terminal state.
+  let syncErrored = false;
   try {
     await IAP.restorePurchases();
   } catch (err) {
-    // ★ Surfaced, not swallowed. StoreKit itself refusing is a failure the
-    // customer must be told about — they cannot act on "nothing to restore".
+    syncErrored = true;
+    // Kept for the seam, not for the reporting — see the note above.
     captureException(err, { level: 'warning', tags: { area: 'iap', step: 'restore' } });
-    return { status: 'failed' };
   }
 
   const { delivered, failed } = await syncPendingPurchases();
+  // ★ The drain is the authority. A sync that threw is irrelevant if the
+  // entitlements came back anyway — which is the common sandbox case, and the
+  // one that cost a device-gate slot.
   if (delivered > 0) return { status: 'restored', count: delivered };
   // ★ Order matters: a rejection outranks an empty queue. Only a drain that
-  // found nothing AND refused nothing is genuinely "nothing to restore".
-  if (failed > 0) return { status: 'failed' };
+  // found nothing AND refused nothing — AND was not preceded by a sync we know
+  // failed — is genuinely "nothing to restore". `syncErrored` with an empty
+  // queue stays `failed` because we could not CONFIRM there was nothing; that
+  // is the honest answer, and it is now reached only after actually trying.
+  if (failed > 0 || syncErrored) return { status: 'failed' };
   return { status: 'nothing-to-restore' };
 }
 
