@@ -131,9 +131,10 @@ describe('★ the unfinished-transaction queue', () => {
       { purchaseToken: 'b' },
     ]);
 
-    const delivered = await iap.syncPendingPurchases();
+    const { delivered, failed } = await iap.syncPendingPurchases();
 
     expect(delivered).toBe(2);
+    expect(failed).toBe(0);
     expect(IAP.finishTransaction).toHaveBeenCalledTimes(2);
   });
 
@@ -146,9 +147,12 @@ describe('★ the unfinished-transaction queue', () => {
       .mockRejectedValueOnce(new Error('boom'))
       .mockResolvedValueOnce({ isEntitled: true, status: 'active' });
 
-    const delivered = await iap.syncPendingPurchases();
+    const { delivered, failed } = await iap.syncPendingPurchases();
 
     expect(delivered).toBe(1);
+    // ★ The rejected one is COUNTED now rather than silently dropped — that
+    // count is what lets Restore say "failed" instead of "nothing to restore".
+    expect(failed).toBe(1);
     expect(IAP.finishTransaction).toHaveBeenCalledTimes(1);
   });
 
@@ -186,7 +190,7 @@ describe('platform gating', () => {
     Platform.OS = 'android';
 
     expect(iap.isIapSupported()).toBe(false);
-    expect(await iap.syncPendingPurchases()).toBe(0);
+    expect(await iap.syncPendingPurchases()).toEqual({ delivered: 0, failed: 0 });
     expect(await iap.fetchProducts()).toEqual([]);
     await expect(iap.purchase('monthly')).rejects.toThrow(/not available/i);
   });
@@ -231,5 +235,86 @@ describe('platform gating', () => {
 
     expect(IAP.purchaseUpdatedListener).toHaveBeenCalled();
     expect(IAP.getAvailablePurchases).toHaveBeenCalled();
+  });
+});
+
+describe('★ restore() must distinguish "nothing" from "refused"', () => {
+  /**
+   * ★ The defect this locks out, in the exact shape it shipped in.
+   *
+   * `restore()` returned a plain number and swallowed every failure, so a
+   * server REJECTING a valid purchase and a customer having NOTHING to restore
+   * both came back as `0` — and the UI could only render the reassuring
+   * message. During the App Review device gate the backend was returning 400 on
+   * every sync; a customer tapping Restore would have been told "No previous
+   * purchases found" while their paid subscription was being refused.
+   *
+   * These tests pin the three states apart.
+   */
+
+  it('reports restored when the server accepts a queued transaction', async () => {
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([purchaseWithToken]);
+
+    const outcome = await iap.restore();
+
+    expect(outcome).toEqual({ status: 'restored', count: 1 });
+  });
+
+  it('reports nothing-to-restore only when the queue is genuinely empty', async () => {
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([]);
+
+    const outcome = await iap.restore();
+
+    expect(outcome).toEqual({ status: 'nothing-to-restore' });
+  });
+
+  it('★ reports FAILED — not nothing-to-restore — when the server rejects', async () => {
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([purchaseWithToken]);
+    (subs.syncAppleTransaction as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status code 400'), {
+        response: { status: 400, data: { detail: 'Transaction verification failed' } },
+      })
+    );
+
+    const outcome = await iap.restore();
+
+    expect(outcome.status).toBe('failed');
+    expect(outcome.status).not.toBe('nothing-to-restore');
+  });
+
+  it('★ reports FAILED when the drain itself throws', async () => {
+    (IAP.getAvailablePurchases as jest.Mock).mockRejectedValueOnce(
+      new Error('StoreKit unavailable')
+    );
+
+    const outcome = await iap.restore();
+
+    expect(outcome.status).toBe('failed');
+  });
+
+  it('★ reports FAILED when StoreKit refuses the restore outright', async () => {
+    (IAP.restorePurchases as jest.Mock).mockRejectedValueOnce(new Error('not signed in'));
+
+    const outcome = await iap.restore();
+
+    expect(outcome.status).toBe('failed');
+  });
+
+  it('never finishes a transaction the server rejected', async () => {
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([purchaseWithToken]);
+    (subs.syncAppleTransaction as jest.Mock).mockRejectedValueOnce(new Error('400'));
+
+    await iap.restore();
+
+    expect(IAP.finishTransaction).not.toHaveBeenCalled();
+  });
+
+  it('no-ops on Android rather than reporting a failure', async () => {
+    Platform.OS = 'android';
+
+    const outcome = await iap.restore();
+
+    expect(outcome).toEqual({ status: 'nothing-to-restore' });
+    expect(IAP.restorePurchases).not.toHaveBeenCalled();
   });
 });

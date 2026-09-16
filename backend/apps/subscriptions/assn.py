@@ -66,7 +66,13 @@ from .apple import (
     resolve_household,
 )
 from .apple_certs import AppleRootCertificateError, load_root_certificates, roots_healthy
-from .models import AppleBindingConflict, AppleNotification, HouseholdSubscription
+from .models import (
+    AppleBindingConflict,
+    AppleNotification,
+    HouseholdSubscription,
+    _sandbox_entitlement_allowed,
+    _sandbox_window_open,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -173,7 +179,28 @@ def _expected_environment() -> str:
     return getattr(settings, "APPLE_IAP_ENVIRONMENT", "Production")
 
 
-def build_verifier():
+def _use_sandbox_pin(household_id: object | None) -> bool:
+    """Should the verifier accept a **Sandbox** transaction for THIS caller?
+
+    ★ Mirrors ``apple_entitled``'s App Review exception exactly — same allow-list,
+    same window, read at call time — so the two layers cannot disagree about who
+    the exception covers. They stay independent (either can refuse); they simply
+    answer the same question the same way.
+
+    ★ Fails closed on ``None``, and that default is the security control. The
+    notification endpoint has no authenticated caller, so it cannot name a
+    household and keeps the Production pin unconditionally — a Sandbox
+    notification aimed at the production webhook is refused exactly as before.
+    """
+    if _expected_environment() == "Sandbox":
+        # Dev/staging opted the whole deployment in. Unchanged behaviour.
+        return True
+    if household_id is None:
+        return False
+    return _sandbox_entitlement_allowed(household_id) or _sandbox_window_open()
+
+
+def build_verifier(*, sandbox_for_household: object | None = None):
     """Construct Apple's ``SignedDataVerifier`` pinned to OUR environment and app.
 
     ★ The ``environment`` argument is not cosmetic and is the reason the
@@ -183,13 +210,20 @@ def build_verifier():
     never reaches binding, never reaches the model, and cannot entitle anyone.
     The model's `apple_entitled` check is the second, independent layer.
 
+    ★ ``sandbox_for_household`` widens that pin for ONE named household, and is
+    the whole reason App Review can complete a purchase. A TestFlight purchase is
+    a Sandbox transaction, so with an unconditional Production pin the reviewer's
+    payment succeeds at Apple and is then refused here — the app never unlocks
+    and the allow-list in ``apple_entitled`` is never even reached. Default
+    ``None`` reproduces the old behaviour exactly.
+
     Imported lazily so the module is importable (and the rest of the suite runs)
     on a machine without the library installed.
     """
     from appstoreserverlibrary.models.Environment import Environment
     from appstoreserverlibrary.signed_data_verifier import SignedDataVerifier
 
-    env = Environment.SANDBOX if _expected_environment() == "Sandbox" else Environment.PRODUCTION
+    env = Environment.SANDBOX if _use_sandbox_pin(sandbox_for_household) else Environment.PRODUCTION
     app_apple_id = getattr(settings, "APPLE_APP_APPLE_ID", None)
     return SignedDataVerifier(
         root_certificates=load_root_certificates(),
@@ -257,6 +291,38 @@ def _token(raw: Any) -> UUID | None:
         return None
 
 
+def _environment_str(raw: Any) -> str:
+    """The environment Apple ACTUALLY signed, never the one we expected.
+
+    ★ This function exists because reading it from the payload used to be
+    unnecessary, and "unnecessary" quietly became "load-bearing". While the
+    verifier was pinned to one environment for everybody, a successful
+    verification *proved* the payload matched ``_expected_environment()``, so
+    stamping the expectation was correct by construction. ``build_verifier``'s
+    per-household Sandbox pin removes that construction: verification can now
+    succeed on a Sandbox transaction while the deployment still expects
+    Production. Stamping the expectation there would persist
+    ``apple_environment="Production"`` for a Sandbox purchase, which sails
+    through ``apple_entitled``'s FIRST branch without ever consulting the
+    allow-list or the window — and, because the stamp is durable, keeps
+    entitling that household long after the window shuts. That is the
+    free-subscription hole the environment check exists to close, re-opened from
+    the inside.
+
+    ★ Anything absent or unrecognised maps to ``UNKNOWN`` (the empty string),
+    which ``apple_entitled`` refuses for everyone — allow-listed or not, window
+    open or not. Fail closed: we do not grant access on an environment we could
+    not read.
+    """
+    value = getattr(raw, "value", raw)
+    text = str(value or "")
+    valid = {
+        HouseholdSubscription.AppleEnvironment.SANDBOX.value,
+        HouseholdSubscription.AppleEnvironment.PRODUCTION.value,
+    }
+    return text if text in valid else HouseholdSubscription.AppleEnvironment.UNKNOWN.value
+
+
 def to_verified_transaction(txn_info: Any, renewal_info: Any = None) -> VerifiedAppleTransaction:
     """Map Apple's decoded transaction onto our provider-agnostic shape.
 
@@ -275,7 +341,7 @@ def to_verified_transaction(txn_info: Any, renewal_info: Any = None) -> Verified
         original_transaction_id=str(getattr(txn_info, "originalTransactionId", "") or ""),
         product_id=str(getattr(txn_info, "productId", "") or ""),
         expires_at=_dt(getattr(txn_info, "expiresDate", None)),
-        environment=_expected_environment(),
+        environment=_environment_str(getattr(txn_info, "environment", None)),
         app_account_token=_token(getattr(txn_info, "appAccountToken", None)),
         is_revoked=getattr(txn_info, "revocationDate", None) is not None,
         auto_renew=auto_renew,
@@ -377,13 +443,21 @@ def apply_notification(decoded: Any) -> AssnOutcome:
     return AssnOutcome(http_status=200, detail=f"Applied {ntype}.", notification=note)
 
 
-def verify_signed_transaction(signed_transaction: str) -> VerifiedAppleTransaction:
+def verify_signed_transaction(
+    signed_transaction: str, *, household: Household | None = None
+) -> VerifiedAppleTransaction:
     """Verify a client-presented ``JWSTransaction`` and map it to our shape.
 
     ★ The client-sync counterpart to ``verify_notification``, and it applies the
     SAME trust chain — Apple's roots, our bundle id, our environment. That is the
     point: a transaction the client hands us is not more trusted for having come
     from our own app. The only thing that makes it evidence is the signature.
+
+    ★ ``household`` is the AUTHENTICATED caller's, and it is available here only
+    because this path has one — unlike the webhook, where Apple is the caller and
+    the household is not known until the transaction has already been decoded.
+    That asymmetry is why the App Review exception can be applied at the verifier
+    on this path and not on that one. Passing ``None`` keeps the Production pin.
 
     Raises :class:`AssnVerificationError` exactly as the notification path does,
     so the endpoint's fault-attribution (500 ours / 400 theirs) is identical.
@@ -395,7 +469,7 @@ def verify_signed_transaction(signed_transaction: str) -> VerifiedAppleTransacti
         raise AssnVerificationError(f"Apple trust roots unusable: {reason}", our_fault=True)
 
     try:
-        verifier = build_verifier()
+        verifier = build_verifier(sandbox_for_household=household.id if household is not None else None)
     except AppleRootCertificateError as exc:
         raise AssnVerificationError(str(exc), our_fault=True) from exc
 
@@ -422,7 +496,7 @@ def sync_signed_transaction(*, signed_transaction: str, household: Household) ->
     writes its conflict row in whatever transaction is current, so a rollback
     here would discard the refusal audit. Same placement rule as items 2–4.
     """
-    txn = verify_signed_transaction(signed_transaction)
+    txn = verify_signed_transaction(signed_transaction, household=household)
     resolved = resolve_household(txn, fallback=household)
     bind_transaction(
         txn=txn,

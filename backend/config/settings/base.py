@@ -359,6 +359,13 @@ APPLE_IAP_SANDBOX_HOUSEHOLD_IDS = env.list("APPLE_IAP_SANDBOX_HOUSEHOLD_IDS", de
 # sandbox purchase against the production bundle gets free access until the
 # window closes. Keep it to the days a review is actually in flight.
 #
+# ★ That exposure was INERT until the verifier was fixed, so do not read "we set
+# this before and nothing happened" as evidence it is cheap. Before the sandbox
+# environment pin (docs/sweeps/APPLE_IAP_SANDBOX_ENV_PIN_BUILD.md) a Sandbox
+# transaction was refused by ``build_verifier`` regardless of this window, so
+# setting it did nothing at all on the client-sync path. It is live now.
+# Closing it after approval is load-bearing, not tidiness.
+#
 # ★ Closing it needs NO deploy and NO data migration. Both this and the
 # allow-list are read at call time inside ``apple_entitled``, which is a
 # computed property with no denormalised copy anywhere — so setting this to a
