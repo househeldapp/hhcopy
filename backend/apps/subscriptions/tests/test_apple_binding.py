@@ -481,3 +481,173 @@ class TestReleasingABinding:
         sub = HouseholdSubscriptionFactory()
 
         assert release_binding_for_household(sub.household) is False
+
+
+# ---------------------------------------------------------------------------
+# ★ Provider-aware serialisation — the Apple row must describe ITSELF
+# ---------------------------------------------------------------------------
+
+
+class TestProviderAwareResolution:
+    """★ The Stripe columns are never written for an Apple row.
+
+    `bind_transaction` sets `provider` and the `apple_*` fields and touches
+    NOTHING else — not `status`, not `current_period_start/end`, not
+    `billing_interval`, not the plan FK. So serialising those raw described a
+    Stripe subscription that does not exist: a null period end (every date on
+    screen blank) and an interval of "" (which the client floors to monthly,
+    showing an ANNUAL subscriber the monthly plan).
+
+    ★ Every test here is paired with the same assertion on a Stripe row. A
+    provider-aware branch that silently changed the Stripe path would be a far
+    worse bug than the one it fixes — Stripe is the paying population.
+    """
+
+    def _apple(self, **kwargs):
+        sub = HouseholdSubscriptionFactory()
+        sub.provider = HouseholdSubscription.Provider.APPLE
+        sub.apple_original_transaction_id = str(uuid.uuid4().int)[:16]
+        sub.apple_product_id = kwargs.pop("product_id", "com.benmore.househeld.sub.monthly")
+        sub.apple_expires_at = kwargs.pop("expires_at", timezone.now() + timedelta(days=30))
+        sub.apple_auto_renew = kwargs.pop("auto_renew", True)
+        sub.apple_environment = "Production"
+        for k, v in kwargs.items():
+            setattr(sub, k, v)
+        sub.save()
+        return sub
+
+    # --- period end ---
+
+    def test_apple_period_end_comes_from_the_apple_expiry(self):
+        expiry = timezone.now() + timedelta(days=12)
+        sub = self._apple(expires_at=expiry)
+
+        assert sub.resolved_period_end == expiry
+
+    def test_apple_period_end_is_the_same_value_entitlement_uses(self):
+        """★ The date on screen cannot disagree with the access granted."""
+        sub = self._apple()
+
+        assert sub.resolved_period_end == sub.apple_expires_at
+        assert sub.apple_entitled is True
+
+    def test_stripe_period_end_is_untouched(self):
+        """★ NEGATIVE CONTROL."""
+        period_end = timezone.now() + timedelta(days=5)
+        sub = HouseholdSubscriptionFactory()
+        sub.provider = HouseholdSubscription.Provider.STRIPE
+        sub.current_period_end = period_end
+        sub.apple_expires_at = timezone.now() + timedelta(days=999)  # must be ignored
+        sub.save()
+
+        assert sub.resolved_period_end == period_end
+
+    # --- cancel at period end ---
+
+    def test_apple_auto_renew_off_reads_as_cancel_at_period_end(self):
+        sub = self._apple(auto_renew=False)
+
+        assert sub.resolved_cancel_at_period_end is True
+
+    def test_apple_auto_renew_on_does_not(self):
+        sub = self._apple(auto_renew=True)
+
+        assert sub.resolved_cancel_at_period_end is False
+
+    def test_apple_cancel_flag_does_not_end_entitlement(self):
+        """Auto-renew off keeps access until expiry — the model's existing rule."""
+        sub = self._apple(auto_renew=False)
+
+        assert sub.resolved_cancel_at_period_end is True
+        assert sub.apple_entitled is True
+
+    def test_stripe_cancel_at_period_end_is_untouched(self):
+        """★ NEGATIVE CONTROL."""
+        sub = HouseholdSubscriptionFactory()
+        sub.provider = HouseholdSubscription.Provider.STRIPE
+        sub.cancel_at_period_end = True
+        sub.apple_auto_renew = True  # must be ignored
+        sub.save()
+
+        assert sub.resolved_cancel_at_period_end is True
+
+    # --- billing interval ---
+
+    def test_apple_annual_product_resolves_yearly(self):
+        sub = self._apple(product_id="com.benmore.househeld.sub.annual")
+
+        assert sub.resolved_billing_interval == "yearly"
+
+    def test_apple_monthly_product_resolves_monthly(self):
+        sub = self._apple(product_id="com.benmore.househeld.sub.monthly")
+
+        assert sub.resolved_billing_interval == "monthly"
+
+    def test_apple_with_no_product_id_falls_back_to_the_existing_order(self):
+        """The Apple branch ADDS a source, it does not replace the chain.
+
+        With no product id the row resolves exactly as before — Stripe mirror →
+        plan FK → "". Here the factory's plan FK answers.
+        """
+        sub = self._apple(product_id="")
+
+        assert sub.resolved_billing_interval == sub.plan.interval
+
+    def test_apple_with_nothing_to_go_on_reports_unknown_not_monthly(self):
+        """★ Fails to "", never to monthly — the conflation this property exists
+        to stop, asserted for the Apple path too."""
+        sub = self._apple(product_id="")
+        sub.plan = None
+        sub.billing_interval = ""
+        sub.save()
+
+        assert sub.resolved_billing_interval == ""
+
+    def test_stripe_billing_interval_is_untouched(self):
+        """★ NEGATIVE CONTROL — the Stripe mirror still wins."""
+        sub = HouseholdSubscriptionFactory()
+        sub.provider = HouseholdSubscription.Provider.STRIPE
+        sub.billing_interval = "yearly"
+        sub.apple_product_id = "com.benmore.househeld.sub.monthly"  # must be ignored
+        sub.save()
+
+        assert sub.resolved_billing_interval == "yearly"
+
+    # --- the serialized payload, which is what the client actually sees ---
+
+    def test_the_payload_an_apple_subscriber_receives(self):
+        from apps.subscriptions.serializers import HouseholdSubscriptionSerializer
+
+        expiry = timezone.now() + timedelta(days=9)
+        sub = self._apple(
+            expires_at=expiry,
+            product_id="com.benmore.househeld.sub.annual",
+            auto_renew=False,
+        )
+        data = HouseholdSubscriptionSerializer(sub).data
+
+        assert data["is_entitled"] is True
+        assert data["provider"] == "apple"
+        assert data["current_period_end"] is not None, "a blank date is the bug"
+        assert data["billing_interval"] == "yearly"
+        assert data["cancel_at_period_end"] is True
+
+    def test_the_payload_a_stripe_subscriber_receives_is_unchanged(self):
+        """★ NEGATIVE CONTROL on the full payload."""
+        from apps.subscriptions.serializers import HouseholdSubscriptionSerializer
+
+        period_end = timezone.now() + timedelta(days=5)
+        sub = HouseholdSubscriptionFactory()
+        sub.provider = HouseholdSubscription.Provider.STRIPE
+        sub.status = HouseholdSubscription.Status.ACTIVE
+        sub.billing_interval = "monthly"
+        sub.current_period_end = period_end
+        sub.cancel_at_period_end = False
+        sub.save()
+        data = HouseholdSubscriptionSerializer(sub).data
+
+        assert data["provider"] == "stripe"
+        assert data["status"] == "active"
+        assert data["billing_interval"] == "monthly"
+        assert data["cancel_at_period_end"] is False
+        assert data["current_period_end"] is not None

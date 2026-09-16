@@ -12,7 +12,7 @@ webhooks.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC
+from datetime import UTC, datetime
 
 from django.conf import settings
 from django.db import models
@@ -407,17 +407,70 @@ class HouseholdSubscription(models.Model):
         return self.stripe_entitled or self.apple_entitled
 
     @property
+    def is_apple_billed(self) -> bool:
+        """Whether Apple, not Stripe, is the source of truth for this row.
+
+        ★ Reads `provider` rather than sniffing for Apple ids, so a row mid-way
+        through binding cannot be half-classified.
+        """
+        return self.provider == self.Provider.APPLE
+
+    @property
     def resolved_billing_interval(self) -> str:
         """The interval this household is actually billed on, best available.
 
         Order: the Stripe-price mirror (authoritative) → the plan FK → "".
         Callers must treat "" as unknown, never as monthly — that
         conflation is the defect this property exists to fix.
+
+        ★ An Apple row has neither: no Stripe price mirror and, usually, no plan
+        FK — the product is identified by `apple_product_id`. Without this
+        branch every Apple subscriber resolves to "", which the client's
+        `resolveBillingCycle` then floors to monthly, so an ANNUAL Apple
+        subscriber was shown monthly everywhere. Same conflation this property
+        was written to prevent, arriving through the other provider.
         """
+        if self.is_apple_billed and self.apple_product_id:
+            # `Interval` is SubscriptionPlan's, not this model's — the interval
+            # vocabulary belongs to the plan catalogue and is reused here so an
+            # Apple row and a Stripe row cannot report it in different words.
+            return (
+                SubscriptionPlan.Interval.YEARLY
+                if self.apple_product_id.endswith((".annual", ".yearly"))
+                else SubscriptionPlan.Interval.MONTHLY
+            )
         if self.billing_interval:
             return self.billing_interval
         plan = self.plan
         return plan.interval if plan is not None else ""
+
+    @property
+    def resolved_period_end(self) -> datetime | None:
+        """When access currently runs out — whoever is billing it.
+
+        ★ The Stripe columns are never written for an Apple row, so serialising
+        `current_period_end` raw sent the client `null` and every date on the
+        subscription screen rendered blank. Apple's equivalent is
+        `apple_expires_at`, which `apple_entitled` already treats as
+        authoritative — this exposes the SAME value the entitlement decision
+        uses, so the date on screen cannot disagree with the access granted.
+        """
+        if self.is_apple_billed:
+            return self.apple_expires_at
+        return self.current_period_end
+
+    @property
+    def resolved_cancel_at_period_end(self) -> bool:
+        """Is this subscription set to stop at the end of the current period?
+
+        ★ Apple's equivalent of Stripe's `cancel_at_period_end` is auto-renew
+        being OFF. Deliberately NOT an entitlement input (a customer who
+        cancelled keeps access until expiry — see `apple_entitled`); it drives
+        only whether the UI says "Cancels {date}" or "Renews {date}".
+        """
+        if self.is_apple_billed:
+            return not self.apple_auto_renew
+        return self.cancel_at_period_end
 
     @property
     def is_billing_managed(self) -> bool:

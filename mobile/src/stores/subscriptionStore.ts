@@ -85,7 +85,27 @@ function mapSubscriptionToUi(s: subscriptionsService.ApiSubscriptionDetail): Sub
   // the UI offer a checkout the backend is guaranteed to 409, and the 409
   // handler's reload re-nulled it — an infinite loop. Screens fall back to
   // a generic label when getActivePlan() resolves nothing.
-  if (s.status === 'none') return null;
+  // ★ THE BOUNDARY FIX. `status` is the STRIPE lifecycle column and is
+  // meaningless for an Apple-billed row — `bind_transaction` never writes it,
+  // so it sits at whatever Stripe last left: 'none' on a household that never
+  // used Stripe, 'canceled' on one that did. Neither describes an Apple
+  // subscriber, and BOTH render as "not subscribed".
+  //
+  // ★ Derived HERE rather than in the screens, deliberately. The server already
+  // absorbed both providers into one `is_entitled`; the client was re-deriving
+  // "is this subscribed" per screen from a provider-specific column, so every
+  // consumer of `status` was wrong for Apple in its own way — the paywall
+  // offered a plan picker to a paying customer, and the manage screen showed a
+  // "Cancelled" card. Fixing it at the mapper means the next screen inherits
+  // the right answer instead of the next bug.
+  //
+  // ★ And it must come BEFORE the early return: without it a brand-new
+  // household that subscribed through Apple has `status: 'none'` and collapses
+  // to NO subscription at all — strictly worse than the wrong card, and the
+  // common path for a real customer rather than a seeded demo one.
+  const appleEntitled = s.provider === 'apple' && s.isEntitled;
+
+  if (!appleEntitled && s.status === 'none') return null;
   const statusMap: Record<string, Subscription['status']> = {
     trialing: 'trial',
     active: 'active',
@@ -98,7 +118,10 @@ function mapSubscriptionToUi(s: subscriptionsService.ApiSubscriptionDetail): Sub
   return {
     id: s.id,
     planId: s.plan?.id ?? '',
-    status: statusMap[s.status] ?? 'none',
+    // ★ An entitled Apple row is 'active' by definition. Anything else falls
+    // through to the Stripe path unchanged — including an Apple row that is NOT
+    // entitled, which correctly reads as lapsed and routes to the paywall.
+    status: appleEntitled ? 'active' : (statusMap[s.status] ?? 'none'),
     billingCycle: resolveBillingCycle(s),
     startedAt: s.startedAt ?? new Date().toISOString(),
     renewsAt: s.currentPeriodEnd,

@@ -180,3 +180,135 @@ describe('defect (b) — resume (criteria 4 + 5)', () => {
     expect(mockedService.resumeSubscription).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * ★ The store-boundary fix — `is_entitled` was fetched, mapped, then DROPPED.
+ *
+ * `status` is the STRIPE lifecycle column. `bind_transaction` never writes it,
+ * so for an Apple-billed row it sits at whatever Stripe last left: 'none' on a
+ * household that never used Stripe, 'canceled' on one that did. Both render as
+ * "not subscribed", so a paying Apple customer saw a plan picker on the paywall
+ * and a "Cancelled" card on the manage screen.
+ *
+ * The server had already collapsed both providers into one `is_entitled`. The
+ * client re-derived "is this subscribed" per screen from a provider-specific
+ * column instead — so the defect was per-screen, and walking the app found it
+ * one screen at a time. Deriving at the mapper means the NEXT screen inherits
+ * the right answer rather than the next bug.
+ */
+const appleSub = (
+  status: ApiStatus,
+  isEntitled: boolean,
+  opts: {
+    periodEnd?: string | null;
+    billingInterval?: subscriptionsService.ApiSubscriptionDetail['billingInterval'];
+  } = {}
+): subscriptionsService.ApiSubscriptionDetail => ({
+  ...apiSub(status),
+  provider: 'apple' as const,
+  isBillingManaged: false,
+  isEntitled,
+  plan: null,
+  billingInterval: opts.billingInterval ?? 'monthly',
+  currentPeriodEnd: opts.periodEnd === undefined ? '2026-09-17T00:07:19Z' : opts.periodEnd,
+});
+
+describe('★ an entitled Apple row is subscribed, whatever the Stripe column says', () => {
+  it("maps status='canceled' + entitled to active (the seeded-demo shape)", async () => {
+    primeLoad(appleSub('canceled', true));
+
+    await useSubscriptionStore.getState().load();
+    const sub = useSubscriptionStore.getState().subscription;
+
+    expect(sub).not.toBeNull();
+    expect(sub!.status).toBe('active');
+    expect(isAlreadySubscribed(sub!.status)).toBe(true);
+  });
+
+  it("★ maps status='none' + entitled to active, instead of collapsing to null", async () => {
+    // The common real-customer path: a brand-new household that subscribed
+    // through Apple never touches Stripe, so `status` stays 'none' and the
+    // early return used to discard the row entirely — no subscription at all,
+    // strictly worse than the wrong card.
+    primeLoad(appleSub('none', true));
+
+    await useSubscriptionStore.getState().load();
+    const sub = useSubscriptionStore.getState().subscription;
+
+    expect(sub).not.toBeNull();
+    expect(sub!.status).toBe('active');
+  });
+
+  it('carries the Apple expiry through as renewsAt so dates are not blank', async () => {
+    primeLoad(appleSub('canceled', true, { periodEnd: '2026-09-17T00:07:19Z' }));
+
+    await useSubscriptionStore.getState().load();
+
+    expect(useSubscriptionStore.getState().subscription!.renewsAt).toBe('2026-09-17T00:07:19Z');
+  });
+
+  it('honours an annual Apple interval rather than flooring to monthly', async () => {
+    primeLoad(appleSub('canceled', true, { billingInterval: 'yearly' }));
+
+    await useSubscriptionStore.getState().load();
+
+    expect(useSubscriptionStore.getState().subscription!.billingCycle).toBe('yearly');
+  });
+
+  it('★ an Apple row that is NOT entitled still reads as lapsed', async () => {
+    // Negative control on the Apple side: the fix must not make every Apple
+    // row look subscribed.
+    primeLoad(appleSub('canceled', false));
+
+    await useSubscriptionStore.getState().load();
+    const sub = useSubscriptionStore.getState().subscription;
+
+    expect(sub!.status).toBe('cancelled');
+    expect(isAlreadySubscribed(sub!.status)).toBe(false);
+  });
+
+  it("★ an unentitled Apple row with status='none' still maps to null", async () => {
+    primeLoad(appleSub('none', false));
+
+    await useSubscriptionStore.getState().load();
+
+    expect(useSubscriptionStore.getState().subscription).toBeNull();
+  });
+});
+
+describe('★★ STRIPE NEGATIVE CONTROL — identical in every state', () => {
+  // The paying population is Stripe. A provider-aware branch that quietly
+  // altered the Stripe path would be a far worse defect than the one it fixes,
+  // so every state is pinned, not just the interesting ones.
+  const cases: Array<[ApiStatus, string | null]> = [
+    ['none', null],
+    ['trialing', 'trial'],
+    ['active', 'active'],
+    ['past_due', 'active'],
+    ['canceled', 'cancelled'],
+  ];
+
+  it.each(cases)('status=%s maps to %s exactly as before', async (status, expected) => {
+    primeLoad(apiSub(status));
+
+    await useSubscriptionStore.getState().load();
+    const sub = useSubscriptionStore.getState().subscription;
+
+    if (expected === null) {
+      expect(sub).toBeNull();
+      return;
+    }
+    expect(sub!.status).toBe(expected);
+    expect(sub!.renewsAt).toBe('2026-08-14T00:00:00Z');
+  });
+
+  it('a Stripe row is unaffected by isEntitled disagreeing with status', async () => {
+    // ★ Proves the new branch is gated on PROVIDER, not on isEntitled alone.
+    // If it keyed on entitlement only, this row would flip to 'active'.
+    primeLoad({ ...apiSub('canceled'), isEntitled: true });
+
+    await useSubscriptionStore.getState().load();
+
+    expect(useSubscriptionStore.getState().subscription!.status).toBe('cancelled');
+  });
+});
