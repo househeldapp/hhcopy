@@ -54,6 +54,14 @@ class HouseholdSubscriptionSerializer(serializers.ModelSerializer):
     # read as monthly and showed annual households the wrong switch
     # affordance (ANNUAL_DOWNGRADE_RECON §3).
     billing_interval = serializers.CharField(source="resolved_billing_interval", read_only=True)
+    # ★ Same shadowing discipline as `billing_interval` above, and for the same
+    # reason one provider down: the Stripe period columns are never written for
+    # an Apple row, so serialising them raw sent `null` and blanked every date
+    # on the subscription screen. These source from the model properties so
+    # there is ONE definition of "when does access end" per provider, shared
+    # with the entitlement decision rather than re-derived per reader.
+    current_period_end = serializers.DateTimeField(source="resolved_period_end", read_only=True)
+    cancel_at_period_end = serializers.BooleanField(source="resolved_cancel_at_period_end", read_only=True)
     # Scheduled-but-not-yet-effective plan change (period-end downgrade).
     pending_plan = SubscriptionPlanSerializer(read_only=True)
     # ★ Whether a real Stripe subscription backs this row. False for the
