@@ -219,7 +219,15 @@ export default function SubscriptionScreen() {
     if (subscription?.provider === 'apple') {
       return (
         <View style={styles.statusAction}>
-          <Text variant="caption" color={Colors.textSecondary} style={styles.statusNote}>
+          {/* ★ Composed rather than changing `statusNote` itself: that style is
+              shared by five call sites and only this one sits directly above a
+              button, where a zero gap made the disclosure read as the button's
+              own label. */}
+          <Text
+            variant="caption"
+            color={Colors.textSecondary}
+            style={[styles.statusNote, styles.statusNoteAboveAction]}
+          >
             Your subscription is billed by Apple. Manage or cancel it in your Apple Account
             settings.
           </Text>
@@ -675,6 +683,12 @@ const styles = StyleSheet.create({
   statusNote: {
     marginTop: Spacing.md,
     textAlign: 'center',
+  },
+  // Separates the Apple-billing disclosure from the button underneath it.
+  // Deliberately smaller than the note's own `marginTop` so the note stays
+  // grouped WITH its button rather than floating equidistant between the two.
+  statusNoteAboveAction: {
+    marginBottom: Spacing.smPlus,
   },
   plansSection: {
     marginBottom: Spacing.lg,

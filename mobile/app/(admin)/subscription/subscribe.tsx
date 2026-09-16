@@ -371,14 +371,16 @@ export default function SubscribeScreen() {
             button would be a control that cannot do anything. Same
             `isIapSupported()` gate the Apple CTA uses. */}
         {isIapSupported() ? (
-          <Button
-            title={restoring ? 'Restoring…' : 'Restore Purchases'}
-            onPress={handleRestore}
-            fullWidth
-            variant="ghost"
-            disabled={restoring || iapBusy}
-            accessibilityHint="Recovers a subscription already purchased with this Apple ID"
-          />
+          <View style={styles.restoreAction}>
+            <Button
+              title={restoring ? 'Restoring…' : 'Restore Purchases'}
+              onPress={handleRestore}
+              fullWidth
+              variant="ghost"
+              disabled={restoring || iapBusy}
+              accessibilityHint="Recovers a subscription already purchased with this Apple ID"
+            />
+          </View>
         ) : null}
       </View>
     </>
@@ -550,6 +552,14 @@ const styles = StyleSheet.create({
   },
   webPathGroup: {
     alignSelf: 'stretch',
+  },
+  // ★ Restore is a DIFFERENT action from the two purchase CTAs above it —
+  // recovering something already bought, not buying. With no gap the three read
+  // as one block and Restore looks like a third way to pay, which is the last
+  // thing this screen should suggest to a 3.1.1 reviewer.
+  restoreAction: {
+    alignSelf: 'stretch',
+    marginTop: Spacing.md,
   },
   // The visual break that stops ExternalCheckoutNotice reading as a caption on
   // the Apple button above it. Applied only when that button is actually there.
