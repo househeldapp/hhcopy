@@ -360,14 +360,43 @@ export async function restore(): Promise<RestoreOutcome> {
 }
 
 /**
- * Deep link to Apple's subscription management.
+ * Present Apple's subscription-management sheet.
  *
- * ★ An Apple-billed subscription is cancelled in iOS Settings, not by our
- * cancel endpoint — calling `/subscriptions/cancel/` on an Apple-provider row
- * hits Stripe and raises. This is what the approved copy ("manage your
- * subscription in Settings") points at.
+ * ★ An Apple-billed subscription is cancelled by Apple, not by our cancel
+ * endpoint — calling `/subscriptions/cancel/` on an Apple-provider row hits
+ * Stripe and raises. This is the affordance that replaces it, and for an
+ * Apple-billed household it is the ONLY management route we offer.
+ *
+ * ★ Uses StoreKit 2's IN-APP sheet (`AppStore.showManageSubscriptions`), not
+ * the `deepLinkToSubscriptions` App Store URL, and the difference is a review
+ * risk rather than a preference. Apple's subscriptions PAGE only resolves
+ * production accounts: a purchase made in the sandbox — which is every
+ * TestFlight purchase, and therefore every purchase an App Review reviewer
+ * makes — is simply absent from it. A reviewer who bought through the app and
+ * tapped this button saw a sheet with no HouseHeld subscription in it, which on
+ * an app already rejected four times under 3.1.1 reads as "subscription
+ * management is broken". Apple's own guidance is to present the sheet in-app
+ * for anything off the App Store.
+ *
+ * ★ The deep link is kept as a FALLBACK, deliberately. If the sheet throws, a
+ * production subscriber would otherwise be left with no management route at
+ * all, and for them the App Store page is a fully correct destination. It can
+ * only fire where the sheet has already failed, so it cannot make the sandbox
+ * case worse than it was before this change.
+ *
+ * ★ Known cost of that choice, recorded rather than discovered later: the
+ * fallback is silent, and with telemetry a no-op shim (see ./telemetry) a
+ * systemic failure of the primary sheet would degrade everyone to the old
+ * behaviour with nothing to signal it. Accepted because the alternative —
+ * surfacing an error on a path that still worked — is worse for the customer.
  */
 export async function openManageSubscriptions(): Promise<void> {
   if (!isIapSupported()) return;
-  await IAP.deepLinkToSubscriptions();
+  try {
+    await IAP.showManageSubscriptionsIOS();
+  } catch (err) {
+    captureException(err, { level: 'warning', tags: { area: 'iap', step: 'manage-sheet' } });
+    // Correct for production accounts; the sandbox gap is pre-existing, not new.
+    await IAP.deepLinkToSubscriptions();
+  }
 }

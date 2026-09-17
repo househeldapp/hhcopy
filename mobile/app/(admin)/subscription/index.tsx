@@ -228,11 +228,10 @@ export default function SubscriptionScreen() {
             color={Colors.textSecondary}
             style={[styles.statusNote, styles.statusNoteAboveAction]}
           >
-            Your subscription is billed by Apple. Manage or cancel it in your Apple Account
-            settings.
+            Your subscription is billed by Apple. Use Manage Subscription to change or cancel it.
           </Text>
           <Button
-            title="Manage subscription in Settings"
+            title="Manage Subscription"
             onPress={() => void openManageSubscriptions()}
             variant="secondary"
             fullWidth
@@ -445,12 +444,23 @@ export default function SubscriptionScreen() {
               </>
             ) : (
               <>
+                {/* ★ Apple rows state the DATE without claiming what happens at
+                    it. `apple_auto_renew` is only ever written from a
+                    notification's renewalInfo, and the client-sync path
+                    (assn.py `verify_signed_transaction`) decodes the transaction
+                    alone — so the flag is stuck at its `True` default and
+                    "Renews" would be asserted even for a customer who has
+                    cancelled. The expiry itself IS verified, so it is shown;
+                    the renew/cancel claim is not, so it is not made. Restore
+                    the ternary here once renewalInfo reaches this path. */}
                 <Text
                   variant="body"
                   color={Colors.textSecondary}
                   style={styles.statusSubtitleSpacing}
                 >
-                  Renews {formatDate(subscription?.renewsAt ?? null)}
+                  {subscription?.provider === 'apple'
+                    ? `Access through ${formatDate(subscription?.renewsAt ?? null)}`
+                    : `Renews ${formatDate(subscription?.renewsAt ?? null)}`}
                 </Text>
                 {renderPlanSwitchActions()}
                 {renderManageExternally()}
