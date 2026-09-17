@@ -55,10 +55,10 @@ import {
 } from '../../src/components/subscription/ExternalCheckoutNotice';
 import { ExternalCheckoutInterstitial } from '../../src/components/subscription/ExternalCheckoutInterstitial';
 import { useScrollEndFade } from '../../src/hooks/useScrollEndFade';
-import { useSubscriptionStore, useExternalCheckoutStore } from '../../src/stores';
+import { useSubscriptionStore, useExternalCheckoutStore, useToastStore } from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
 import { checkoutErrorMessage } from '../../src/utils/checkoutGuard';
-import { purchase as purchaseWithApple } from '../../src/services/iap';
+import { purchase as purchaseWithApple, syncPendingPurchases } from '../../src/services/iap';
 import { SubscriptionLegalDisclosure } from '../../src/components/subscription/SubscriptionLegalDisclosure';
 import { goBackOrReplace } from '../../src/utils/backNav';
 import {
@@ -127,6 +127,9 @@ export default function SetupPayment() {
   // three ways, all real: returning from the browser after the charge; a fresh
   // launch after abandoning between the two steps; and cancelling Apple's sheet.
   const [step, setStep] = useState<'idle' | 'redirecting' | 'activating' | 'consented'>('idle');
+  // ★ Set when a purchase was expected but no transaction ever reached us. Drives
+  // honest copy on the consented screen instead of a success we cannot support.
+  const [purchaseNotReceived, setPurchaseNotReceived] = useState(false);
   // Set only when Apple's sheet was dismissed without buying — adds one line to
   // the `consented` screen. Never an error state: consent IS recorded.
   const [sheetDismissed, setSheetDismissed] = useState(false);
@@ -299,15 +302,59 @@ export default function SetupPayment() {
     try {
       await purchaseWithApple(isAnnualPlan(selectedPlan) ? 'annual' : 'monthly');
       setSheetDismissed(false);
+      setPurchaseNotReceived(false);
       setStep('activating');
       const entitled = await useSubscriptionStore.getState().pollUntilEntitled();
       if (entitled) {
         router.replace('/(setup)/complete' as Href);
         return;
       }
-      // Purchased but the webhook has not landed inside the poll window. The
-      // launch drain in _layout will finish it; do not strand the parent here.
-      router.replace('/(setup)/complete' as Href);
+
+      // ★ The poll is PASSIVE — it re-asks the server, but something has to PUSH
+      // the transaction there. Normally the StoreKit listener does. If the
+      // listener never fired, polling for longer cannot help, which is exactly
+      // how a purchase came back "successful" with no /apple/sync/ ever sent and
+      // setup completed for an unentitled household.
+      //
+      // So drain explicitly. This is the same path the launch drain uses, and it
+      // turns "wait for a push that may never come" into "push whatever we
+      // hold" — which both RESCUES the slow case and, by its return value, tells
+      // the two failures apart.
+      const { delivered, failed } = await syncPendingPurchases();
+      if (delivered > 0) {
+        // Something was accepted. Re-check briefly: acceptance is not the same
+        // as THIS household being entitled — the queue belongs to the Apple
+        // Account, so a transaction already bound elsewhere delivers fine and
+        // entitles someone else.
+        const nowEntitled = await useSubscriptionStore
+          .getState()
+          .pollUntilEntitled({ timeoutMs: 5_000 });
+        if (nowEntitled) {
+          router.replace('/(setup)/complete' as Href);
+          return;
+        }
+      }
+
+      if (delivered > 0 || failed > 0) {
+        // A transaction exists but has not entitled this household yet. Someone
+        // who has paid must never be stranded, so setup still completes — but
+        // the copy must not claim a subscription we cannot see.
+        useToastStore
+          .getState()
+          .show(
+            'Your purchase is still confirming. Reopen the app in a few minutes if it hasn’t unlocked.',
+            'info'
+          );
+        router.replace('/(setup)/complete' as Href);
+        return;
+      }
+
+      // ★ Nothing in the queue at all: no purchase reached us. Do NOT complete
+      // setup on a success we have no evidence for — that is the defect this
+      // block exists to remove. Back to `consented`, which is not a dead end:
+      // it offers the Apple purchase again and the web path beside it.
+      setPurchaseNotReceived(true);
+      setStep('consented');
     } catch (err) {
       // ★ A dismissed sheet is NOT an error — consent is still recorded and the
       // only outstanding step is the subscription. Fall back to `consented`
@@ -390,14 +437,30 @@ export default function SetupPayment() {
                 <Text variant="h2">Parental consent confirmed</Text>
               </View>
               <Text variant="body" color={Colors.textSecondary}>
-                Your $1 verification is complete. Your subscription is purchased through the App
-                Store.
+                {/* ★ "Your subscription IS purchased" reads as past tense — as if
+                    the purchase already happened — when this screen's whole
+                    purpose is that it has NOT yet. Harmless-looking until it sits
+                    directly above "we haven't received a purchase", where the two
+                    flatly contradict. Reworded to state WHERE a subscription is
+                    bought, which is true in every state this screen has. */}
+                Your $1 verification is complete. Subscriptions are purchased through the App Store.
               </Text>
               {/* ★ Only when the sheet was dismissed. Says what is outstanding
                   without implying anything went wrong — nothing did. */}
               {sheetDismissed ? (
                 <Text variant="body" color={Colors.textSecondary}>
                   You haven&apos;t started your subscription yet.
+                </Text>
+              ) : null}
+              {/* ★ The sheet ran but no transaction reached us. Worded to be true
+                  in BOTH readings, because we cannot tell them apart: nothing was
+                  bought, or something was bought and has not arrived. It must not
+                  accuse a paying parent of not paying, and must not claim a
+                  purchase we cannot see. */}
+              {purchaseNotReceived ? (
+                <Text variant="body" color={Colors.textSecondary}>
+                  We haven&apos;t received a purchase from the App Store. If you were charged,
+                  reopening the app will finish it — otherwise you can try again below.
                 </Text>
               ) : null}
               {/* ★ Apple's required disclosure, on the screen that sells the
