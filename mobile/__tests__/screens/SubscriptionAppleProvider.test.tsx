@@ -88,7 +88,7 @@ describe('★ an Apple-billed subscription never renders a control that would ra
   it('offers the Apple deep link instead', async () => {
     mount('apple');
 
-    expect(await screen.findByText('Manage subscription in Settings')).toBeTruthy();
+    expect(await screen.findByText('Manage Subscription')).toBeTruthy();
   });
 
   it('does not offer the web management link-out', async () => {
@@ -105,9 +105,34 @@ describe('★ an Apple-billed subscription never renders a control that would ra
 
     expect(
       await screen.findByText(
-        'Your subscription is billed by Apple. Manage or cancel it in your Apple Account settings.'
+        'Your subscription is billed by Apple. Use Manage Subscription to change or cancel it.'
       )
     ).toBeTruthy();
+  });
+});
+
+describe('★ the renew/cancel claim is not made for Apple rows', () => {
+  /**
+   * ★ `apple_auto_renew` is only ever written from a notification's
+   * renewalInfo, and the client-sync path decodes the transaction alone
+   * (`assn.py verify_signed_transaction`) — so the flag sits at its `True`
+   * default forever, and zero notifications have ever arrived in production.
+   * "Renews {date}" would therefore be asserted even to a customer who has
+   * cancelled. The expiry IS verified, so it is shown; the claim about what
+   * happens at it is not, so it is not made.
+   */
+  it('states the date without claiming a renewal', async () => {
+    mount('apple');
+
+    expect(await screen.findByText(/Access through/)).toBeTruthy();
+    expect(screen.queryByText(/^Renews /)).toBeNull();
+  });
+
+  it('★ a Stripe row still says Renews — the claim is suppressed per provider, not globally', async () => {
+    mount('stripe');
+
+    expect(await screen.findByText(/Renews /)).toBeTruthy();
+    expect(screen.queryByText(/Access through/)).toBeNull();
   });
 });
 
@@ -122,6 +147,6 @@ describe('★ negative control — Stripe rows are untouched', () => {
     mount('stripe');
 
     expect(await screen.findByText('Manage subscription in your browser')).toBeTruthy();
-    expect(screen.queryByText('Manage subscription in Settings')).toBeNull();
+    expect(screen.queryByText('Manage Subscription')).toBeNull();
   });
 });
