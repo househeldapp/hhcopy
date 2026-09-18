@@ -35,6 +35,13 @@ export default function SetupLayout() {
       <Stack.Screen name="account" />
       <Stack.Screen name="payment" />
       <Stack.Screen name="complete" />
+      {/*
+        Terminal recovery for a household that has paid but has no admin
+        profile (draft lost on reinstall). Reached only from the onboarding
+        gate and payment — never part of the forward walk, and deliberately
+        has no back affordance: there is nowhere behind it to return to.
+      */}
+      <Stack.Screen name="recover" />
     </Stack>
   );
 }

@@ -19,14 +19,21 @@ jest.mock('expo-router', () => ({
 jest.mock('../../src/services/auth', () => ({
   __esModule: true,
   completeOnboarding: jest.fn(() => Promise.resolve({})),
+  me: jest.fn(() => Promise.reject(new Error('offline'))),
+}));
+jest.mock('../../src/services/subscriptions', () => ({
+  getMySubscription: jest.fn(() => Promise.resolve({ isEntitled: false })),
 }));
 
 import SetupComplete from '../../app/(setup)/complete';
 import * as auth from '../../src/services/auth';
+import { getMySubscription } from '../../src/services/subscriptions';
 import { useProfileStore, useSetupStore } from '../../src/stores';
 import type { Household, Profile } from '../../src/types';
 
 const mockedStamp = auth.completeOnboarding as jest.Mock;
+const mockedMe = auth.me as jest.Mock;
+const mockedGetSub = getMySubscription as jest.Mock;
 
 const parent = { id: 'a1', name: 'Dad', role: 'admin', hasPinSet: false } as Profile;
 
@@ -92,10 +99,17 @@ describe('SetupComplete — gate routing (Bryson #3)', () => {
     expect(mockedStamp).not.toHaveBeenCalled();
   });
 
-  it('criterion 4: zero-profile edge routes to /(setup)/payment (self-correcting)', async () => {
-    // Draft lost on reinstall: nothing to commit, no profiles exist yet.
+  // ★ This case used to assert `/(setup)/payment` and call it "self-correcting".
+  // It was the bug, asserted as the contract: payment bounces an entitled
+  // household back to this screen, which finds no draft and re-consults the
+  // gate, which returned payment again — a ~2.2s loop with no exit. The hop was
+  // individually correct, which is why a single-hop assertion stayed green. The
+  // ring itself is covered by SetupRedirectRing.test.tsx; these two pin the
+  // branch that distinguishes the cases.
+  it('criterion 4a: zero-profile + NOT entitled still routes to payment (genuine resume)', async () => {
     useProfileStore.setState({ profiles: [], household: mkHousehold() });
     useSetupStore.setState({ hasDraft: () => false } as never);
+    mockedGetSub.mockResolvedValueOnce({ isEntitled: false } as never);
 
     render(<SetupComplete />);
     await waitFor(() => expect(screen.getByText("You're all set!")).toBeTruthy());
@@ -105,6 +119,32 @@ describe('SetupComplete — gate routing (Bryson #3)', () => {
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(setup)/payment'));
     expect(mockReplace).not.toHaveBeenCalledWith('/profile-select');
     expect(mockedStamp).not.toHaveBeenCalled();
+  });
+
+  it('criterion 4b: zero-profile + ENTITLED routes to recovery, never back to payment', async () => {
+    useProfileStore.setState({ profiles: [], household: mkHousehold() });
+    useSetupStore.setState({ hasDraft: () => false } as never);
+    mockedGetSub.mockResolvedValueOnce({ isEntitled: true } as never);
+
+    render(<SetupComplete />);
+    await waitFor(() => expect(screen.getByText("You're all set!")).toBeTruthy());
+
+    fireEvent.press(screen.getByText('Go to app'));
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(setup)/recover'));
+    expect(mockReplace).not.toHaveBeenCalledWith('/(setup)/payment');
+  });
+
+  it('re-reads /auth/me/ before consulting the gate', async () => {
+    // A commit that succeeded while its re-hydration failed leaves the store
+    // with empty profiles and the draft already wiped. The re-read is what
+    // stops that routing as if no profile exists.
+    render(<SetupComplete />);
+    await waitFor(() => expect(screen.getByText("You're all set!")).toBeTruthy());
+
+    fireEvent.press(screen.getByText('Go to app'));
+
+    await waitFor(() => expect(mockedMe).toHaveBeenCalled());
   });
 
   it('pending phase "Go to app" also routes through the gate', async () => {

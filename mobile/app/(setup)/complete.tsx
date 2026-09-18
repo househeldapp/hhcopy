@@ -29,6 +29,7 @@ import { BorderRadius, Colors, Spacing } from '../../src/constants';
 import { Button, Text } from '../../src/components/ui';
 import { useProfileStore, useSetupStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
+import { getMySubscription } from '../../src/services/subscriptions';
 import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
 
 const AUTO_REDIRECT_MS = 1800;
@@ -55,9 +56,41 @@ export default function SetupComplete() {
   // shouldStampCompletion path stamps it now instead of on next login.
   // Zero-profile edge (draft lost / commit pending) → /(setup)/payment,
   // which self-corrects — never a broken empty profile-select.
+  //
+  // ★ Two changes here, and they are ONE fix — do not land the second without
+  // the first. See __tests__/screens/SetupRedirectRing.test.tsx.
+  //
+  //   (1) The gate is told whether the household has paid. A zero-profile
+  //       household that HAS paid cannot be resumed through payment: payment
+  //       bounces entitled households back here, this screen finds no draft and
+  //       re-consults the gate, and the two cycled every ~2.2s forever with no
+  //       exit — not even "Go to app", which calls this same function.
+  //
+  //   (2) `profiles` is re-read from /auth/me/ instead of trusted from the
+  //       store, because a commit-setup that succeeded while its re-hydration
+  //       failed leaves `profiles` empty with the draft already wiped.
+  //
+  // ★ (2) alone would be strictly WORSE than shipping nothing: it removes the
+  // common cause of an empty `profiles` while leaving the genuine
+  // zero-profile-after-reinstall case intact, converting a reliable loop into
+  // an intermittent one. It is necessary and not sufficient. Ship it with (1).
   const navigateNext = useCallback(async () => {
+    try {
+      const user = await auth.me();
+      useProfileStore.getState().loadFromApiUser(user);
+    } catch {
+      // Best-effort: fall through to whatever the store already holds rather
+      // than blocking navigation on a network blip.
+    }
     const { household, profiles } = useProfileStore.getState();
-    const gate = nextRouteAfterAuth(household, profiles);
+    // ★ SERVER state, never the store — the same rule payment.tsx follows for
+    // the same flag. This boolean is what breaks the redirect ring, so reading
+    // it from a store that may be stale or never populated would rebuild the
+    // ring out of a different stale input.
+    const isEntitled = await getMySubscription()
+      .then(sub => sub?.isEntitled === true)
+      .catch(() => false);
+    const gate = nextRouteAfterAuth(household, profiles, { isEntitled });
     if (gate.shouldStampCompletion) {
       await auth.completeOnboarding().catch(() => {
         // Best-effort — gate re-evaluates correctly on next login if this

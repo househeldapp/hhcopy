@@ -28,6 +28,35 @@ describe('nextRouteAfterAuth', () => {
     expect(nextRouteAfterAuth(household(), []).href).toBe('/(setup)/payment');
   });
 
+  // ★ The zero-profile branch split. An entitled household with no admin
+  // profile has PAID and cannot be resumed through payment — payment bounces
+  // entitled households onward, which used to cycle. Recovery collects the one
+  // missing input (a name) and commits. See SetupRedirectRing.test.tsx.
+  it('routes a zero-profile ENTITLED household to recovery, not payment', () => {
+    const gate = nextRouteAfterAuth(household(), [], { isEntitled: true });
+    expect(gate.href).toBe('/(setup)/recover');
+    expect(gate.shouldStampCompletion).toBe(false);
+  });
+
+  it('routes a zero-profile UNENTITLED household to payment (unchanged)', () => {
+    expect(nextRouteAfterAuth(household(), [], { isEntitled: false }).href).toBe(
+      '/(setup)/payment'
+    );
+  });
+
+  // ★ Callers that cannot know — app/index.tsx gates inside a render path and
+  // cannot await a fetch — must keep the pre-existing behaviour. The flag means
+  // "we positively know it is entitled", never "it isn't".
+  it('defaults to payment when entitlement is not supplied at all', () => {
+    expect(nextRouteAfterAuth(household(), []).href).toBe('/(setup)/payment');
+  });
+
+  it('ignores entitlement once profiles exist', () => {
+    expect(nextRouteAfterAuth(household(), [admin()], { isEntitled: true }).href).toBe(
+      '/profile-select'
+    );
+  });
+
   it('routes a household WITH profiles to profile-select', () => {
     expect(nextRouteAfterAuth(household(), [admin(), member()]).href).toBe('/profile-select');
   });

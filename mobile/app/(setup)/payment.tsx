@@ -55,7 +55,12 @@ import {
 } from '../../src/components/subscription/ExternalCheckoutNotice';
 import { ExternalCheckoutInterstitial } from '../../src/components/subscription/ExternalCheckoutInterstitial';
 import { useScrollEndFade } from '../../src/hooks/useScrollEndFade';
-import { useSubscriptionStore, useExternalCheckoutStore, useToastStore } from '../../src/stores';
+import {
+  useSubscriptionStore,
+  useExternalCheckoutStore,
+  useSetupStore,
+  useToastStore,
+} from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
 import { checkoutErrorMessage } from '../../src/utils/checkoutGuard';
 import { purchase as purchaseWithApple, syncPendingPurchases } from '../../src/services/iap';
@@ -183,7 +188,19 @@ export default function SetupPayment() {
         const sub = await getMySubscription();
         if (cancelled) return;
         if (sub?.isEntitled) {
-          router.replace('/(setup)/complete' as Href);
+          // ★ Second, independent cut through the redirect ring. `/(setup)/
+          // complete` is only a valid destination when there is a draft for it
+          // to commit; with no draft it finds nothing to do and re-consults the
+          // onboarding gate, which used to send the household straight back
+          // here — a ~2.2s loop with no exit. The gate now also routes
+          // known-entitled zero-profile households to recovery, so this branch
+          // is belt-and-braces: it makes the ring unreachable even when the
+          // caller could not tell the gate about entitlement, which is the case
+          // for `app/index.tsx` (it gates inside a render path and cannot await
+          // a fetch). See __tests__/screens/SetupRedirectRing.test.tsx.
+          router.replace(
+            (useSetupStore.getState().hasDraft() ? '/(setup)/complete' : '/(setup)/recover') as Href
+          );
           return;
         }
         // ★ SERVER state, never local. A parent who paid the $1 and then closed
