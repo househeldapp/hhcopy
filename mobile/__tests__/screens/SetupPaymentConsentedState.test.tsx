@@ -105,12 +105,29 @@ describe('★ the $1 is never charged twice', () => {
     expect(screen.queryByText('Parental consent confirmed')).toBeNull();
   });
 
-  it('an already-entitled household still routes straight to complete', async () => {
+  // ★ An entitled household leaves this screen immediately either way — that
+  // was and remains the invariant. What the destination now depends on is
+  // whether there is a draft for /(setup)/complete to commit. Sending a
+  // draftless household there was the redirect ring: complete found nothing to
+  // do, re-consulted the onboarding gate, and the gate sent it straight back
+  // here, ~every 2.2s, forever. See SetupRedirectRing.test.tsx.
+  it('an already-entitled household WITH a draft routes to complete (commits it)', async () => {
     mockGetMySubscription.mockResolvedValue(sub({ isEntitled: true, consentRecorded: true }));
+    useSetupStore.setState({ hasDraft: () => true } as never);
 
     render(<SetupPayment />);
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(setup)/complete'));
+  });
+
+  it('an already-entitled household with NO draft routes to recovery, not complete', async () => {
+    mockGetMySubscription.mockResolvedValue(sub({ isEntitled: true, consentRecorded: true }));
+    useSetupStore.setState({ hasDraft: () => false } as never);
+
+    render(<SetupPayment />);
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(setup)/recover'));
+    expect(mockReplace).not.toHaveBeenCalledWith('/(setup)/complete');
   });
 });
 
