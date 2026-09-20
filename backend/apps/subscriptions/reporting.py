@@ -7,7 +7,8 @@ link to be reported to the Google Play Developer API from our backend. This
 module owns everything on OUR side of that boundary:
 
   * the **reportability gate** — which Stripe invoices are Android-origin at all
-    (§ ``should_report`` / ``record_invoice_paid``),
+    AND fell inside Play's 24-hour attribution window
+    (§ ``record_invoice_paid`` / ``_within_attribution_window``),
   * ``billing_reason`` → transaction-kind routing,
   * the opaque ``externalTransactionId`` scheme,
   * the request payload,
@@ -15,13 +16,14 @@ module owns everything on OUR side of that boundary:
     transaction, attempted on commit, and drained by
     ``report_external_transactions``.
 
-★ What is deliberately NOT here (phase 1): the Play API client itself. It sits
-behind the ``PlayReportingClient`` protocol below and is faked in tests. Until
-the real client lands, ``get_play_reporting_client()`` returns an unconfigured
-stub, ``attempt_report`` short-circuits, and rows accumulate as ``pending``
-without burning attempts — so the backlog drains naturally once the client is
-wired. The refund path (``Kind.REFUND``) is likewise unbuilt: the columns exist,
-the mapping does not.
+★ What is deliberately NOT here: the HTTP client itself. It sits behind the
+``PlayReportingClient`` protocol below, lives in ``play_client.py``, and is
+faked in tests. When no service-account credential is configured — dev, CI, and
+any environment with no business talking to Google — ``get_play_reporting_client()``
+returns an unconfigured stub, ``attempt_report`` short-circuits, and rows
+accumulate as ``pending`` without burning attempts, so a backlog drains
+naturally once a credential is wired. The refund path (``Kind.REFUND``) is still
+unbuilt: the columns exist, the mapping does not.
 
 ★ Placement rule, learned the hard way (PUSH_INSIDE_TRANSACTION_RECON): the
 network call must not run inside ``handle_webhook_event``'s ``@transaction.atomic``
@@ -89,7 +91,29 @@ MICROS_PER_CENT = 10_000
 # Housekeeping only, not a correctness bound — Google does not document a token
 # TTL. Unconsumed tokens older than this are pruned so the table does not grow
 # without limit from parents who link out and back out.
+#
+# ★ Deliberately LONGER than ATTRIBUTION_WINDOW below, and the two must not be
+# merged. This one answers "when may we forget a row?"; that one answers "is
+# this transaction reportable?". Collapsing them would make a storage-retention
+# tweak silently move a money boundary.
 UNCONSUMED_TOKEN_TTL = timedelta(days=7)
+
+# ★ Play's service fee applies to transactions completed "within 24 hours of
+# following an external content link" — so this, not the mere existence of a
+# token, is what makes a purchase reportable.
+#
+# Getting it wrong leaks money in one direction and compliance in the other. Too
+# wide and we report purchases Google charges no fee on, handing over 10% of
+# revenue we owe nothing on — the same over-reporting leak as reporting iOS
+# invoices, just arriving by a different route. Too narrow and we fail to report
+# transactions we are obliged to report.
+#
+# ★ Measured against the INVOICE's own timestamp, never `now()`. A webhook can
+# be processed late — Stripe retries, a redelivery, a backlog — and keying on
+# our processing time would let a transaction flip from reportable to not
+# because a retry took 25 hours. `_invoice_time` is when the money actually
+# moved, which is the event Google's rule is about.
+ATTRIBUTION_WINDOW = timedelta(hours=24)
 
 # ``billing_reason`` is the discriminator for every invoice-driven report. It is
 # the same field `_stamp_consent_from_invoice` already keys on, so the taxonomy
@@ -129,13 +153,13 @@ class ReportResult:
 
 
 class PlayReportingClient(Protocol):
-    """The seam the outbox calls. Real implementation lands in phase 2.
+    """The seam the outbox calls. Implemented by ``play_client.PlayReportingHttpClient``.
 
     Kept deliberately narrow — one create call and a configuration probe — so
-    the phase-2 client (google-auth service-account token minting, an access
-    token cache, explicit connect/read timeouts, and the HTTP-status → retryable
-    error taxonomy) can be dropped in without touching the outbox, the gate, or
-    any of their tests.
+    the real client (google-auth service-account token minting, an access token
+    cache, explicit connect/read timeouts, and the HTTP-status → retryable error
+    taxonomy) drops in without touching the outbox, the gate, or any of their
+    tests. It did: wiring it changed this file by two lines.
     """
 
     def is_configured(self) -> bool:
@@ -148,7 +172,7 @@ class PlayReportingClient(Protocol):
 
 
 class UnconfiguredPlayReportingClient:
-    """Phase-1 stub. Reports nothing and says so.
+    """The no-credential stub. Reports nothing and says so.
 
     ★ This is not a no-op that pretends to succeed — that would mark rows
     ``reported`` and lose them. It declares itself unconfigured, which makes
@@ -166,7 +190,7 @@ class UnconfiguredPlayReportingClient:
         # Unreachable via attempt_report, which checks is_configured() first.
         # Explicit rather than `pass` so a future caller that skips the check
         # fails loudly instead of silently dropping a money report.
-        raise NotImplementedError("Play reporting client is not configured (phase 1).")
+        raise NotImplementedError("Play reporting client is not configured (no service-account credential).")
 
 
 def get_play_reporting_client() -> PlayReportingClient:
@@ -176,8 +200,16 @@ def get_play_reporting_client() -> PlayReportingClient:
     — because that is where ``attempt_report`` BINDS it. Patching where a
     collaborator is defined rather than bound is how the `send_expo_push`
     assertion in #704 passed vacuously.
+
+    ★ This stays the SINGLE binding of the seam. ``play_client`` is imported
+    inside the function, not at module scope, for two reasons: it imports
+    ``ReportResult`` from here (a module-level import would be circular), and a
+    second module-level name would recreate exactly the two-binding shape that
+    let five command tests pass vacuously under xdist in #706.
     """
-    return UnconfiguredPlayReportingClient()
+    from .play_client import build_play_reporting_client
+
+    return build_play_reporting_client() or UnconfiguredPlayReportingClient()
 
 
 # ---------------------------------------------------------------------------
@@ -314,6 +346,28 @@ def _unconsumed_token(household: Household, *, lock: bool = False) -> AndroidLin
     return qs.order_by("-created_at").first()
 
 
+def _within_attribution_window(token: AndroidLinkToken, transaction_time: datetime) -> bool:
+    """Was this transaction completed within Play's fee window of the link-out?
+
+    ★ The age check is deliberately kept OUT of ``_unconsumed_token``'s query,
+    even though filtering in SQL would be marginally cheaper and give the same
+    answer (the newest unconsumed token is the youngest, so if it is stale they
+    all are). Keeping it separate preserves a distinction worth having: "no
+    token at all" means iOS or desktop web, while "a token, but too old" means a
+    parent genuinely DID link out from Android and converted late. Those are
+    different events, only one of them is interesting, and a query that returns
+    None for both cannot tell them apart. ``record_invoice_paid`` logs them
+    separately for that reason.
+
+    ★ Unbounded below on purpose. A negative delta means the token looks newer
+    than the invoice, which in the only realistic case is seconds of clock skew
+    between Stripe and our database; rejecting a genuine purchase over that
+    would be a compliance failure, and the invoice-id uniqueness constraint
+    already bounds the replay case that could otherwise abuse it.
+    """
+    return transaction_time - token.created_at <= ATTRIBUTION_WINDOW
+
+
 def initial_report_for_subscription(stripe_subscription_id: str) -> ExternalTransactionReport | None:
     """The Kind.INITIAL row for this subscription, or None if not Android-origin.
 
@@ -349,6 +403,8 @@ def record_invoice_paid(*, household: Household, invoice: dict[str, Any]) -> Ext
       * the ``billing_reason`` is not one we report (e.g. ``manual``),
       * ``initial``: no unconsumed Android link token, so this purchase did not
         come from an Android link-out (iOS, or desktop web),
+      * ``initial``: a token exists but the transaction happened more than
+        ``ATTRIBUTION_WINDOW`` after it, so Play charges no fee on it,
       * ``renewal``/``proration``: no initial report for this subscription, so
         the series is not Android-origin,
       * this invoice has already been recorded (Stripe redelivery).
@@ -378,11 +434,31 @@ def record_invoice_paid(*, household: Household, invoice: dict[str, Any]) -> Ext
     token: AndroidLinkToken | None = None
     initial_id = ""
 
+    # One reading, used for both the attribution check and the reported
+    # `transactionTime`, so the window we judge by and the instant we report can
+    # never disagree.
+    transaction_time = _invoice_time(invoice)
+
     if kind == ExternalTransactionReport.Kind.INITIAL:
         token = _unconsumed_token(household, lock=True)
         if token is None:
             # Not Android-origin. This is the branch that stops us handing
             # Google 10% of iOS and desktop-web revenue.
+            return None
+        if not _within_attribution_window(token, transaction_time):
+            # Android-origin, but outside Play's fee window: the parent linked
+            # out, backed out, and came back later. No fee is owed, so
+            # reporting it would pay Google 10% on a transaction it is owed
+            # nothing on. Logged distinctly from "no token" — a rise here is
+            # worth seeing, because it is real Android-attributable revenue
+            # arriving too late to count.
+            logger.info(
+                "Play reporting: invoice %s has an Android link token but it is %s old "
+                "(> %s attribution window); not reporting.",
+                invoice_id,
+                transaction_time - token.created_at,
+                ATTRIBUTION_WINDOW,
+            )
             return None
     else:
         initial = initial_report_for_subscription(subscription_id)
@@ -414,7 +490,7 @@ def record_invoice_paid(*, household: Household, invoice: dict[str, Any]) -> Ext
                 tax_micros=0,
                 currency=(invoice.get("currency") or "usd").lower(),
                 region_code=REGION_CODE,
-                transaction_time=_invoice_time(invoice),
+                transaction_time=transaction_time,
                 state=ExternalTransactionReport.State.PENDING,
             )
             if token is not None:

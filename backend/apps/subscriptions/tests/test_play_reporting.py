@@ -24,7 +24,7 @@ Stripe calls: invoices are plain dicts matching the real payload shape.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -34,6 +34,7 @@ from django.utils import timezone
 from apps.subscriptions import reporting
 from apps.subscriptions.models import AndroidLinkToken, ExternalTransactionReport
 from apps.subscriptions.reporting import (
+    ATTRIBUTION_WINDOW,
     REGION_CODE,
     ReportResult,
     attempt_report,
@@ -105,6 +106,23 @@ def make_event(obj, *, event_id="evt_test_1", event_type="invoice.paid"):
 
 def mint_token(household, *, token="ett_from_device"):
     return AndroidLinkToken.objects.create(household=household, token=token)
+
+
+def mint_token_aged(household, *, before_paid_at, token="ett_from_device"):
+    """A token created ``before_paid_at`` ahead of the fixture invoice's paid_at.
+
+    ``created_at`` is ``auto_now_add``, so it cannot be set on create and must
+    be written with a queryset ``.update()``, which bypasses the field's
+    auto behaviour. Everything here is anchored to ``PAID_AT`` rather than to
+    the wall clock, because the attribution window is measured between two
+    recorded instants and a test that mixed in ``now()`` would drift.
+    """
+    row = AndroidLinkToken.objects.create(household=household, token=token)
+    AndroidLinkToken.objects.filter(pk=row.pk).update(
+        created_at=datetime.fromtimestamp(PAID_AT, tz=UTC) - before_paid_at
+    )
+    row.refresh_from_db()
+    return row
 
 
 class FakeClient:
@@ -423,6 +441,127 @@ class TestReportabilityGate:
             )
             is None
         )
+
+
+class TestAttributionWindow:
+    """★ Play charges its fee only on transactions completed within 24 hours of
+    the link-out, so token EXISTENCE is not sufficient — token AGE decides.
+
+    Reporting outside the window hands Google 10% of revenue it is owed nothing
+    on; refusing inside it fails a reporting obligation. Both directions are
+    asserted here, and `TestAttributionWindowAblation` proves the pair is not
+    passing vacuously.
+    """
+
+    def test_inside_the_window_is_reported(self):
+        household = HouseholdFactory()
+        mint_token_aged(household, before_paid_at=timedelta(hours=23))
+
+        report = record_invoice_paid(household=household, invoice=make_invoice())
+
+        assert report is not None
+        assert ExternalTransactionReport.objects.count() == 1
+
+    def test_outside_the_window_is_not_reported(self):
+        household = HouseholdFactory()
+        mint_token_aged(household, before_paid_at=timedelta(hours=25))
+
+        report = record_invoice_paid(household=household, invoice=make_invoice())
+
+        assert report is None
+        assert ExternalTransactionReport.objects.count() == 0
+
+    def test_exactly_at_the_boundary_is_reported(self):
+        """Inclusive at exactly 24h. "Within 24 hours" reads inclusive, and at
+        the single boundary instant a missed obligation is the worse error of
+        the two."""
+        household = HouseholdFactory()
+        mint_token_aged(household, before_paid_at=ATTRIBUTION_WINDOW)
+
+        assert record_invoice_paid(household=household, invoice=make_invoice()) is not None
+
+    def test_an_expired_token_is_left_unconsumed(self):
+        """Not consumed, because no report exists to attribute it to. Age only
+        grows, so leaving it cannot cause a later false positive, and it stays
+        visible to the 7-day prune and to anyone asking "how often does this
+        happen?"."""
+        household = HouseholdFactory()
+        token = mint_token_aged(household, before_paid_at=timedelta(hours=25))
+
+        record_invoice_paid(household=household, invoice=make_invoice())
+
+        token.refresh_from_db()
+        assert token.consumed_at is None
+        assert token.consumed_by is None
+
+    def test_a_fresh_relink_after_a_stale_token_is_reported(self):
+        """The real user story: link out, back out, come back days later and
+        link out AGAIN before buying. The newest token is what counts."""
+        household = HouseholdFactory()
+        stale = mint_token_aged(household, before_paid_at=timedelta(days=3), token="ett_stale")
+        fresh = mint_token_aged(household, before_paid_at=timedelta(minutes=5), token="ett_fresh")
+
+        report = record_invoice_paid(household=household, invoice=make_invoice())
+
+        assert report is not None
+        fresh.refresh_from_db()
+        stale.refresh_from_db()
+        assert fresh.consumed_by_id == report.id
+        assert stale.consumed_at is None
+
+    def test_the_window_is_measured_against_the_invoice_not_our_clock(self):
+        """★ The subtle one. The fixture invoice is dated 2023 while the test
+        runs now, so a `timezone.now()`-based check would compute an age of
+        YEARS and refuse every one of these transactions. Both a token just
+        before the invoice and one just after it must be accepted — which is
+        only true if the comparison uses the invoice's own timestamp.
+        """
+        inside = HouseholdFactory()
+        mint_token_aged(inside, before_paid_at=timedelta(hours=1))
+        assert record_invoice_paid(household=inside, invoice=make_invoice(invoice_id="in_a")) is not None
+
+        # Token recorded slightly AFTER the invoice instant — seconds of clock
+        # skew between Stripe and our database must not reject a real purchase.
+        skewed = HouseholdFactory()
+        mint_token_aged(skewed, before_paid_at=timedelta(seconds=-30))
+        assert record_invoice_paid(household=skewed, invoice=make_invoice(invoice_id="in_b")) is not None
+
+    def test_renewals_are_unaffected_by_token_age(self):
+        """Renewals gate on the initial REPORT, not on a token — they carry
+        `initialExternalTransactionId` and no token at all. A series whose
+        initial qualified must keep renewing however old that token now is."""
+        household = HouseholdFactory()
+        mint_token_aged(household, before_paid_at=timedelta(hours=1))
+        initial = record_invoice_paid(household=household, invoice=make_invoice(invoice_id="in_init"))
+        assert initial is not None
+
+        renewal = record_invoice_paid(
+            household=household,
+            invoice=make_invoice(invoice_id="in_renew", billing_reason="subscription_cycle"),
+        )
+
+        assert renewal is not None
+        assert renewal.initial_external_transaction_id == initial.external_transaction_id
+
+
+class TestAttributionWindowAblation:
+    """★ Proves the window pair above is not vacuous.
+
+    Neutralising the age check must make the out-of-window case report. If
+    `test_outside_the_window_is_not_reported` were passing because
+    `record_invoice_paid` refuses that invoice for some unrelated reason, this
+    would fail and say so.
+    """
+
+    def test_without_the_window_check_a_stale_token_would_be_reported(self):
+        household = HouseholdFactory()
+        mint_token_aged(household, before_paid_at=timedelta(hours=25))
+
+        with patch.object(reporting, "_within_attribution_window", return_value=True):
+            report = record_invoice_paid(household=household, invoice=make_invoice())
+
+        assert report is not None, "the 25h case must be blocked by the window check, not by something else"
+        assert ExternalTransactionReport.objects.count() == 1
 
 
 class TestGateAblation:

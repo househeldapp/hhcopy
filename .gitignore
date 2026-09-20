@@ -78,6 +78,16 @@ venv.bak/
 *.p8
 AuthKey_*.p8
 *.mobileprovision
+# Google service-account keys. The filename Google hands you is
+# <project>-<keyid>.json, which matches nothing above — a downloaded Play
+# reporting or FCM key lands in the repo root uncovered. These belong in
+# ~/.househeld-keys/ (mode 600) alongside the .p8 files; the pattern here is
+# the backstop for the copy someone downloads again next time.
+# (mobile/google-services.json is deliberately TRACKED — it is the FCM client
+# config, not a private key. Do not add it here.)
+*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+service-account*.json
+*serviceaccount*.json
 CLAUDE_CODE_SETUP.md
 HOUSEHELD_BENMORE_REFACTOR.md
 BENMORE_REFACTOR_IMPLEMENTATION_PLAN.md

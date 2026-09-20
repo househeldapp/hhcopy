@@ -32,6 +32,11 @@ dependencies = [
     "pytz>=2024.1",
     "argon2-cffi>=25.1.0",
     "app-store-server-library>=3.1.2,<4",
+    # Google Play Developer API — service-account access tokens for
+    # `externaltransactions` reporting. Used for CREDENTIALS ONLY; the HTTP call
+    # itself goes over the existing httpx (see apps/subscriptions/play_client.py),
+    # so the `requests` extra is deliberately NOT taken.
+    "google-auth>=2.58.0,<3",
 ]
 
 [project.optional-dependencies]
