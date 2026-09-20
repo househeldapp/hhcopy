@@ -387,6 +387,41 @@ APPLE_BUNDLE_ID = env("APPLE_BUNDLE_ID", default="com.benmore.househeld")
 # Apple's library requires it for Production verification.
 APPLE_APP_APPLE_ID = env("APPLE_APP_APPLE_ID", default="6769126579")
 
+# Google Play Developer API — `externaltransactions` reporting
+#
+# ★ The whole credential, as the raw JSON Google hands you when you create the
+# service-account key. A blob rather than a path because Heroku has no
+# filesystem to put a key file on.
+#
+# ★ This key lives on HEROKU ONLY and must never be added to EAS. The three Play
+# service accounts are deliberately separate (FCM, `eas submit`, reporting)
+# precisely so that a compromise of the Expo account — where the FCM and submit
+# keys necessarily live — does not also grant the ability to file financial
+# reports against our Play listing.
+#
+# ★ Empty by default = the reporting client reports itself unconfigured, the
+# outbox leaves rows `pending` WITHOUT burning attempts, and nothing is sent.
+# That is the correct behaviour for dev, CI, and any environment that has no
+# business talking to Google.
+#
+# Never log this, never echo it, never put it in a Sentry breadcrumb. It is a
+# signing key: anyone holding it can act as us against the Play Developer API.
+PLAY_REPORTING_SERVICE_ACCOUNT_JSON = env("PLAY_REPORTING_SERVICE_ACCOUNT_JSON", default="")
+
+# The Play listing the reports are filed against. Matches `android.package` in
+# mobile/app.json — a mismatch is a 404 from Play, not a silent misfile.
+PLAY_PACKAGE_NAME = env("PLAY_PACKAGE_NAME", default="com.benmore.househeld")
+
+# ★ Explicit connect/read timeouts, because the default in every HTTP client
+# that has one is "too long" and the default in several is "none at all". This
+# client runs inside `report_external_transactions` under Heroku Scheduler,
+# where there is no router timeout to kill a hung socket — an un-timed read can
+# wedge the whole drain until the dyno is reaped, and the outbox stops draining
+# with no error anywhere. (`PushClient()` with no timeout is the same trap this
+# project has already hit once.)
+PLAY_REPORTING_CONNECT_TIMEOUT = env.float("PLAY_REPORTING_CONNECT_TIMEOUT", default=5.0)
+PLAY_REPORTING_READ_TIMEOUT = env.float("PLAY_REPORTING_READ_TIMEOUT", default=15.0)
+
 # Expo Push Notifications
 # Notifications sent via Expo Push API (https://expo.dev/push)
 # No credentials needed — uses Expo push tokens from the mobile app

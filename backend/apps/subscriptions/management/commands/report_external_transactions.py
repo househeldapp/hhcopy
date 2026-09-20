@@ -7,15 +7,15 @@ command is the backstop for everything that path cannot guarantee:
     so **Stripe never retries it** and without this command the report would be
     silently lost,
   * Play being unreachable or rate-limiting at the moment of the webhook,
-  * and, in phase 1, every report — because the Play client is not wired yet, so
-    rows sit `pending` until it is.
+  * and every report in any environment with no service-account credential, so
+    rows sit `pending` until one is configured.
 
-★ NOT SCHEDULED YET, AND OWED. Nothing is reported until the Play API client
-lands (phase 2), so there is nothing for a cron tick to do today. The moment
-that client is configured this command MUST get a Heroku Scheduler entry or the
-outbox never drains and no transaction is ever reported — the same failure mode
-as `settle_xp_periods` (nobody levels), `poll_push_receipts`, and
-`sweep_missed_yesterday`. Recorded in DEFERRED.md.
+★ SCHEDULED — daily on Heroku Scheduler, verified 2026-09-14. That entry is
+load-bearing, not housekeeping: without it the outbox never drains and no
+transaction is ever reported, the same failure mode as `settle_xp_periods`
+(nobody levels), `poll_push_receipts`, and `sweep_missed_yesterday`. Heroku
+Scheduler has no API, so the verification note in DEFERRED.md is the only
+record that it exists — do not "re-add" it without checking the dashboard.
 
 ★ This command deliberately does NOT wrap its loop in `transaction.atomic`.
 Django runs `on_commit` callbacks INLINE under autocommit, which is how
@@ -84,13 +84,14 @@ class Command(BaseCommand):
                 self.stderr.write(f"{external_transaction_id}: {detail}")
 
             if not summary.configured:
-                # Phase-1 honesty: say so loudly rather than printing "0 failed"
-                # for a run that never tried anything. A silent no-op here would
-                # read as "the outbox is healthy".
+                # Say so loudly rather than printing "0 failed" for a run that
+                # never tried anything. A silent no-op here would read as "the
+                # outbox is healthy". On production this warning means
+                # PLAY_REPORTING_SERVICE_ACCOUNT_JSON is unset or empty.
                 self.stdout.write(
                     self.style.WARNING(
                         f"Play reporting client is not configured — {summary.left_pending} row(s) left pending, "
-                        "no attempts made. This is expected until the phase-2 client lands."
+                        "no attempts made. Set PLAY_REPORTING_SERVICE_ACCOUNT_JSON to enable reporting."
                     )
                 )
                 self.stdout.write(f"pruned {summary.pruned} unconsumed link token(s)")

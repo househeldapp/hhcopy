@@ -167,33 +167,64 @@ serial-pytest step.
 wants an explanatory comment — it is a deliberate safety setting on a store
 upload — and there is nowhere legal to put one. If you change it, come here.
 
-## ★ Play `externaltransactions` reporting — three items owed after phase 1 (2026-09-08)
+## ★ Play `externaltransactions` reporting — what is left after the HTTP client (2026-09-18)
 
-Phase 1 (models, endpoint, gate, routing, outbox, tests) is built. Three pieces
-were deliberately left out and each has a specific trap attached.
+Phase 1 (models, endpoint, gate, routing, outbox, tests) and phase 2 (the HTTP
+client) are both built. What remains is one build item and two operational ones.
 
-**1. ★ `report_external_transactions` needs a Heroku Scheduler entry — but NOT
-yet, and it must not be forgotten.** Nothing is reported until the Play API
-client lands, so a cron tick today has nothing to do; the command says so
-explicitly rather than printing a healthy-looking "0 failed". The moment that
-client is configured, this command MUST be scheduled or the outbox never drains
-and **no transaction is ever reported to Google** — the same failure mode as
-`settle_xp_periods` (nobody levels), `poll_push_receipts`, and
-`sweep_missed_yesterday`. Heartbeat env var is already wired:
-`HEALTHCHECK_URL_REPORT_EXTERNAL_TRANSACTIONS`.
+**1. ★ CORRECTED — `report_external_transactions` IS scheduled.** This entry
+previously said "needs a Heroku Scheduler entry — but NOT yet". That is stale
+and was wrong as of 2026-09-14, when all ten jobs were verified against the
+expected-cadence table; this command runs daily. Heroku Scheduler has no API
+(probed three ways), so that verification note is the only record the entry
+exists — **check the dashboard before "re-adding" it.** The reason it matters is
+unchanged: without it the outbox never drains and **no transaction is ever
+reported to Google**, the same failure mode as `settle_xp_periods` (nobody
+levels), `poll_push_receipts`, and `sweep_missed_yesterday`. Heartbeat env var
+`HEALTHCHECK_URL_REPORT_EXTERNAL_TRANSACTIONS` is wired but, like all eight
+`HEALTHCHECK_URL_*` vars, still unset on prod — so the heartbeat is inert and
+nothing catches a job that stops running.
 
-**2. The Play API client (`google-auth` + the existing `httpx`).** Sits behind
-the `PlayReportingClient` protocol in `apps/subscriptions/reporting.py` and is
-faked in tests, so wiring it should not touch the outbox, the gate, or their
-tests. Still owed: service-account token minting, an access-token cache,
-explicit connect/read timeouts (the `PushClient()`-with-no-timeout lesson), and
-the HTTP-status → `retryable` error taxonomy. ★ Blocked on Play Console: the
-External content links page currently shows "you need permission" and it is not
-yet known whether that is Leke's user permissions or a pending enrolment
-approval (Bryson checking). Until then the two read-only probes from the scope
-doc are also unavailable — `GET …/externalTransactions/{madeUpId}` (404 = auth
-OK, 403 = missing Play Console grant) and a fabricated-token create (should 400
-naming the token field).
+**2. ★ DONE — the Play API client.** `apps/subscriptions/play_client.py`:
+service-account token minting via `google-auth`, an access-token cache (one
+`Credentials` object, lock-guarded), explicit connect/read/write/pool timeouts,
+and the HTTP-status → `retryable` taxonomy. The seam held — wiring it changed
+`reporting.py` by two lines and touched neither the outbox, the gate, nor their
+tests. Three classification decisions worth not re-deriving: **409 ALREADY_EXISTS
+is success** (our ids are uuid4, so a 409 on our own id means an earlier attempt
+landed and we missed the response — the timeout-then-retry case); **403 splits on
+the error `reason`**, because Google returns 403 for BOTH a missing Play Console
+grant (terminal) and quota exhaustion (retryable), distinguishable only in the
+body; and **unknown 4xx is terminal** while the unknown tail is retryable.
+
+**★ Still owed on it: the credential itself.** `PLAY_REPORTING_SERVICE_ACCOUNT_JSON`
+is unset everywhere, so the client reports itself unconfigured and rows stay
+`pending` without burning attempts. The key belongs on **Heroku only, never
+EAS** — the three Play service accounts are separate precisely so that an Expo
+compromise (which necessarily holds the FCM and `eas submit` keys) cannot file
+financial reports against our listing.
+
+★ **The Play Console grant IS in place — verified 2026-09-18.** The account is
+`househeld-play-reporting@househeld-fedf6.iam.gserviceaccount.com`, and it holds
+exactly four **app-level** permissions on `com.benmore.househeld`, with no
+account-level permissions at all: *View app information*, *View app quality
+information*, **View financial data**, and **Manage orders and subscriptions**.
+That is the correct least-privilege shape — no Admin, no release rights, no
+store presence. ★ But "plausible" is not "proven": Google does not document
+which Console permission maps to `externaltransactions`, so the grant being
+right is an inference. The probe is still the only empirical proof.
+
+★ Note for the three-key separation: the reporting SA lives in the SAME GCP
+project as FCM (`househeld-fedf6`). The separation that matters is per-KEY and
+holds — the reporting key never goes to EAS — but a project-level compromise
+would reach both, so the projects are not an additional boundary.
+
+What is actually missing is the key. Mint one for that SA, set
+`PLAY_REPORTING_SERVICE_ACCOUNT_JSON` on Heroku, then run
+`heroku run python manage.py probe_play_reporting --app househeld-prod-api` —
+read-only, calls `get` and never `create`, and the status code is the whole
+diagnostic: **404 = credential and grant both good**, 403 = grant wrong after
+all, 401 = bad key or clock skew.
 
 **3. ★ The refund path — the mapping, not the columns.** `stripe_charge_id` and
 `refunded_micros` exist and `Kind.REFUND` is reserved; nothing populates them.
