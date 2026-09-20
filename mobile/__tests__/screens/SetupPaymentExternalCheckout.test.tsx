@@ -21,6 +21,14 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({}),
 }));
 
+jest.mock('../../src/services/playLinkOut', () => ({
+  __esModule: true,
+  isPlayLinkOutSupported: jest.fn(() => false),
+  launchPlayLinkOut: jest.fn(),
+  initPlayLinkOut: jest.fn(),
+  resetPlayLinkOutConnection: jest.fn(),
+}));
+
 jest.mock('../../src/services/subscriptions', () => ({
   __esModule: true,
   listPlans: jest.fn(() => Promise.resolve([])),
@@ -35,6 +43,8 @@ import { BIRTH_YEAR_GATE_PROMPT } from '../../src/components/ui/BirthYearGate';
 import { useSubscriptionStore } from '../../src/stores/subscriptionStore';
 import { useExternalCheckoutStore } from '../../src/stores/externalCheckoutStore';
 import { passExternalCheckoutInterstitial } from '../helpers/externalCheckout';
+import { isPlayLinkOutSupported, launchPlayLinkOut } from '../../src/services/playLinkOut';
+import { PLAY_LINK_OUT_FALLBACK_BODY } from '../../src/constants/playLinkOutCopy';
 
 const monthlyPlan = {
   id: 'plan-m',
@@ -138,5 +148,52 @@ describe('setup payment external checkout', () => {
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(setup)/complete'));
     expect(mockReplace).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * Android fail-closed — the screen half of the Play external content links
+ * work (docs/sweeps/PLAY_EXTERNALTRANSACTIONS_REPORTING_SCOPE.md).
+ *
+ * ★ The service tests prove we refuse to link out without a reporting token.
+ * These prove the refusal REACHES THE PARENT. A fail-closed that renders
+ * nothing is indistinguishable from a dead button, which is the one outcome
+ * the design must not produce.
+ */
+describe('setup payment — Android link-out refused', () => {
+  beforeEach(() => {
+    (isPlayLinkOutSupported as jest.Mock).mockReturnValue(true);
+    (launchPlayLinkOut as jest.Mock).mockResolvedValue({ ok: false, reason: 'unavailable' });
+  });
+
+  afterEach(() => {
+    (isPlayLinkOutSupported as jest.Mock).mockReturnValue(false);
+  });
+
+  async function attemptCheckout() {
+    render(<SetupPayment />);
+    fireEvent.press(await screen.findByText('Pay $1 to continue'));
+    await passParentalGate();
+    await passExternalCheckoutInterstitial();
+    await waitFor(() => expect(launchPlayLinkOut).toHaveBeenCalled());
+  }
+
+  it('shows the text-only fallback instead of opening a browser', async () => {
+    await attemptCheckout();
+
+    expect(await screen.findByText(PLAY_LINK_OUT_FALLBACK_BODY)).toBeTruthy();
+    // The positive control lives in criterion 1 above: on the non-Android path
+    // this same flow DOES call Linking.openURL, so "not called" here cannot be
+    // passing against a screen that never opens a browser at all.
+    expect(Linking.openURL).not.toHaveBeenCalled();
+  });
+
+  it('★ does not arm the return coordinator', async () => {
+    await attemptCheckout();
+
+    // Arming it would leave the store awaiting a return that can never arrive,
+    // and the AppState fallback polling for a checkout that never started.
+    // Criterion 1 asserts the opposite on the success path.
+    expect(useExternalCheckoutStore.getState().phase).not.toBe('awaiting');
   });
 });

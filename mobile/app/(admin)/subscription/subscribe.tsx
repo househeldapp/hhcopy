@@ -24,6 +24,7 @@ import {
   buildBounceSuccessUrl,
   buildBounceCancelUrl,
 } from '../../../src/utils/externalCheckout';
+import { PLAY_LINK_OUT_FALLBACK_BODY } from '../../../src/constants/playLinkOutCopy';
 import { Button, ScreenHero, Text } from '../../../src/components/ui';
 import {
   isIapSupported,
@@ -248,7 +249,16 @@ export default function SubscribeScreen() {
       // Path A: real external browser — the app backgrounds here. There is
       // no promise to await; the return arrives via the payment-return deep
       // link or the AppState foreground fallback above.
-      await openExternalCheckout(url, 'resubscribe');
+      //
+      // ★ Android can refuse — see the same branch in (setup)/payment.tsx. A
+      // fail-closed link-out is a checkout failure and reuses this screen's
+      // persistent inline error, sharing one copy constant so the two surfaces
+      // cannot drift.
+      const outcome = await openExternalCheckout(url, 'resubscribe');
+      if (!outcome.opened) {
+        setError(PLAY_LINK_OUT_FALLBACK_BODY);
+        return;
+      }
     } catch (e: unknown) {
       if (checkoutErrorStatus(e) === 409) {
         // The local mirror was stale — refresh it so the select-step
