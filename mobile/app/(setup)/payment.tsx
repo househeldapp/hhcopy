@@ -71,6 +71,7 @@ import {
   buildBounceSuccessUrl,
   buildBounceCancelUrl,
 } from '../../src/utils/externalCheckout';
+import { PLAY_LINK_OUT_FALLBACK_BODY } from '../../src/constants/playLinkOutCopy';
 import type { SubscriptionPlan } from '../../src/types';
 
 // Path A (3.1.1 link-out): native checkout opens in the REAL browser and
@@ -411,7 +412,19 @@ export default function SetupPayment() {
       // Path A: real external browser — the app backgrounds here. There is
       // no promise to await; the return arrives via the payment-return deep
       // link or the AppState foreground fallback above.
-      await openExternalCheckout(url, 'setup');
+      //
+      // ★ Android can refuse: under Play's external content links programme we
+      // fail CLOSED rather than link out without a reporting token. That is a
+      // checkout failure like any other on this screen, so it uses the same
+      // persistent inline error surface — not a toast, which would vanish
+      // before a parent could read the hostname, and not a bespoke dialog,
+      // which would duplicate a surface this screen already has.
+      const outcome = await openExternalCheckout(url, 'setup');
+      if (!outcome.opened) {
+        setError(PLAY_LINK_OUT_FALLBACK_BODY);
+        setStep('idle');
+        return;
+      }
     } catch (err) {
       // 409 (already subscribed) gets human copy instead of the raw axios
       // message; other failures keep their own message.

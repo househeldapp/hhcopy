@@ -10,6 +10,21 @@
  */
 import { Linking } from 'react-native';
 import { useExternalCheckoutStore, type CheckoutFlow } from '../stores/externalCheckoutStore';
+import {
+  isPlayLinkOutSupported,
+  launchPlayLinkOut,
+  type LinkOutFailure,
+} from '../services/playLinkOut';
+
+/**
+ * Whether the browser actually opened, and if not, why.
+ *
+ * ★ A caller MUST render something on `opened: false`. Every failure here is a
+ * deliberate fail-closed: we refused to link out because doing so would either
+ * breach Play policy or produce a purchase we could never report. Swallowing
+ * that turns a considered refusal into a dead button.
+ */
+export type LinkOutOutcome = { opened: true } | { opened: false; reason: LinkOutFailure };
 
 // Hosted on the existing web property (prod PAYMENT_WEBSITE_URL, which
 // already serves the VPC flow's return pages). The page MUST be live on
@@ -47,9 +62,26 @@ export const WEB_APP_SUBSCRIPTION_URL = 'https://househeld-web.vercel.app/(admin
  * is no checkout session to settle and no deep-link bounce. The local mirror
  * refreshes on the next `load()` when the screen regains focus, which is the
  * same path a webhook-driven change already relies on.
+ *
+ * ★ ANDROID TAKES A DIFFERENT ROUTE, and it is not optional. A plain
+ * `Linking.openURL` to an external payment surface is the form Play's policy
+ * prohibits; enrolling in the external content links programme does not permit
+ * it, it REPLACES it. On Android the link-out goes through
+ * `launchPlayLinkOut`, which mints a Play reporting token and persists it to
+ * our backend before the browser opens — without that token any resulting
+ * purchase is permanently unreportable.
+ *
+ * iOS keeps `Linking.openURL`: Apple's 3.1.1 requirement is the opposite shape
+ * (a real external browser, no in-app sheet) and there is no token to mint.
  */
-export async function openExternalSubscriptionManagement(): Promise<void> {
+export async function openExternalSubscriptionManagement(): Promise<LinkOutOutcome> {
+  if (isPlayLinkOutSupported()) {
+    const result = await launchPlayLinkOut(WEB_APP_SUBSCRIPTION_URL);
+    return result.ok ? { opened: true } : { opened: false, reason: result.reason };
+  }
+
   await Linking.openURL(WEB_APP_SUBSCRIPTION_URL);
+  return { opened: true };
 }
 
 // {CHECKOUT_SESSION_ID} is Stripe's literal template placeholder — it must
@@ -67,8 +99,28 @@ export function buildBounceCancelUrl(flow: CheckoutFlow): string {
  * coordinator. From here the app is backgrounded — there is no promise; the
  * return arrives via the deep link (app/payment-return.tsx) and/or the
  * originating screen's AppState fallback.
+ *
+ * ★ Android routes through the Play programme, same reasoning as
+ * {@link openExternalSubscriptionManagement} — and this is the path that
+ * matters most, because it is where a first subscription is actually bought.
+ *
+ * ★ The return coordinator is armed only once the browser is genuinely
+ * opening. Arming it first and then failing closed would leave the store
+ * expecting a return that can never arrive, and the originating screen's
+ * AppState fallback would sit waiting on a checkout that never started.
  */
-export async function openExternalCheckout(checkoutUrl: string, flow: CheckoutFlow): Promise<void> {
+export async function openExternalCheckout(
+  checkoutUrl: string,
+  flow: CheckoutFlow
+): Promise<LinkOutOutcome> {
+  if (isPlayLinkOutSupported()) {
+    const result = await launchPlayLinkOut(checkoutUrl);
+    if (!result.ok) return { opened: false, reason: result.reason };
+    useExternalCheckoutStore.getState().begin(flow);
+    return { opened: true };
+  }
+
   useExternalCheckoutStore.getState().begin(flow);
   await Linking.openURL(checkoutUrl);
+  return { opened: true };
 }

@@ -17,6 +17,7 @@ import {
   EXTERNAL_CHECKOUT_HINT,
 } from '../../../src/components/subscription/ExternalCheckoutNotice';
 import { openExternalSubscriptionManagement } from '../../../src/utils/externalCheckout';
+import { PlayLinkOutFallbackDialog } from '../../../src/components/subscription/PlayLinkOutFallbackDialog';
 
 export default function SubscriptionScreen() {
   const router = useRouter();
@@ -70,6 +71,11 @@ export default function SubscriptionScreen() {
   const [downgradeConfirmVisible, setDowngradeConfirmVisible] = useState(false);
   const [downgrading, setDowngrading] = useState(false);
   const [keepingAnnual, setKeepingAnnual] = useState(false);
+  // ★ Android can refuse the link-out (Play external content links: we fail
+  // CLOSED rather than leave the app without a reporting token). Unlike the
+  // two checkout screens this one has no inline error surface, so the refusal
+  // gets a dialog — see PlayLinkOutFallbackDialog for why not a toast.
+  const [linkOutBlocked, setLinkOutBlocked] = useState(false);
 
   // Path B (ANNUAL_PURCHASABLE_RECON): in-place monthly→annual upgrade.
   // Offered only on a live monthly sub with no pending cancel — an annual
@@ -255,13 +261,18 @@ export default function SubscriptionScreen() {
         <ExternalCheckoutNotice />
         <Button
           title="Manage subscription in your browser"
-          onPress={() => void openExternalSubscriptionManagement()}
+          onPress={() => void handleManageSubscription()}
           variant="secondary"
           fullWidth
           accessibilityHint={EXTERNAL_CHECKOUT_HINT}
         />
       </View>
     );
+  };
+
+  const handleManageSubscription = async () => {
+    const outcome = await openExternalSubscriptionManagement();
+    if (!outcome.opened) setLinkOutBlocked(true);
   };
 
   // Plan-switch actions shared by the trial and active cards. Exactly one of
@@ -658,6 +669,10 @@ export default function SubscriptionScreen() {
         cancelLabel="Keep Annual"
         onConfirm={handleDowngradeConfirm}
         onCancel={() => setDowngradeConfirmVisible(false)}
+      />
+      <PlayLinkOutFallbackDialog
+        visible={linkOutBlocked}
+        onDismiss={() => setLinkOutBlocked(false)}
       />
     </SafeAreaView>
   );
