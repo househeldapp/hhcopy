@@ -167,6 +167,77 @@ serial-pytest step.
 wants an explanatory comment — it is a deliberate safety setting on a store
 upload — and there is nowhere legal to put one. If you change it, come here.
 
+## ★ Android link-out — built, merged, and NEVER RUN ON A DEVICE (2026-09-20)
+
+`#751` merged the Android client: `src/services/playLinkOut.ts`,
+`PlayLinkOutFallbackDialog`, the fallback copy, and the platform branch in
+`externalCheckout.ts`. 1261 tests, all green. **None of it has executed on an
+Android device, not one line.**
+
+★ **CORRECTION — there is NO approval step, and it IS testable today.** An
+earlier draft of this entry claimed the enrolment was awaiting Google approval
+and the happy path was therefore untestable. That was an inference and it was
+wrong. Google's own text: enrolment can be changed "through your Play Console
+settings. Any updates will be effective immediately." The approval/review that
+IS documented — "up to 7 days or longer" — applies to **registering external
+APPS for app-download links**, which we do not use. Two things misled the
+inference, and both are worth recognising next time: the panel's "**Once**
+external content links are enabled" is conditional phrasing about the steps
+that follow, not a pending state; and the "this app **isn't yet approved**"
+banner sits in the adjacent **external offers (EEA)** section, a different
+programme with its own approval concept. Enrolment is DONE: US is saved under
+Countries / regions.
+
+★ **How to actually device-gate it — no production binary required.** License
+testers can test on apps that are not yet published, provided the app has been
+uploaded to a test track at least once, and our **internal testing track has
+been live since 1.0.14**. `eas.json` is already `track: "internal"`. So:
+build → upload to internal testing → install via Play on a license-tester
+device (US account; the programme is US-only) → call
+`isBillingProgramAvailableAndroid('external-content-link')`. That single call is
+both the device gate AND the most direct read of our enrolment state — the
+Console shows the saved row but no live status, and `androidpublisher` v3
+exposes no billing-program status endpoint.
+
+★ Interpreting the result: `isAvailable: true` means the whole chain is live and
+the happy path can be walked. `isAvailable: false` means something is genuinely
+wrong (not "pending") — check the tester account's country, that the app was
+installed **from Play** rather than sideloaded, and Play Billing ≥ 8.2.1 in the
+build. ★ Do not read "the fallback dialog appeared" as a passing gate — that is
+the failure branch working correctly, which is a different test.
+
+★ **THE ONE UNVERIFIED CALL SHAPE — check this first when device-gating.**
+`launchExternalLinkAndroid` is called **without** `externalTransactionToken`.
+Reasoning: openiap 3.5.1 documents that field as "for a developer-rendered
+**Billing Choice** external-link flow", and under external content links the
+token's destination is our own backend (`POST /subscriptions/android-link-token/`),
+which reports it to Play's `externaltransactions` API server-side. The field is
+optional and the native wrapper passes it through as nullable, so including it
+would also "work" silently. **This is reasoning, not observation.** If
+attribution turns out to be missing after a real Android purchase, this is the
+first thing to suspect — not the backend gate, which is probe-verified.
+
+★ **Held until the device gate passes — NOT until "approval":** the `eas.json`
+switch from `track: "internal"` to `"production"`, and the production release
+notes (`whatsnew/whatsnew-en-US`, required for production but not for internal
+testing). Neither is needed to device-gate, since that runs on the internal
+track we already have. The reason to hold them is simply that a production
+release triggers the app's **first full Google review**, covering the app name —
+the internal-testing track has never had one — and there is no sense spending
+that review on a binary whose main new path has not been walked once.
+
+Other device-gate items, all untested: Play renders its own **Family Link**
+screen for supervised accounts on `launch-in-external-browser-or-app` and we are
+child-directed; and the **web-pay return loop** (setup draft is device-local,
+`docs/sweeps/ANDROID_CONSUMPTION_ONLY_SCOPE.md`) becomes the mainline Android
+path — traced in code, never reproduced.
+
+Not blocking Android: the **branded domain**. `app.househeld.app` is registered
+on the Vercel project but its GoDaddy CNAME is not in place, so the fallback
+copy still names `househeld-web.vercel.app`. The copy derives its host from
+`WEB_APP_SUBSCRIPTION_URL`, so the swap stays two constants plus an OTA, then
+`PAYMENT_WEBSITE_URL` on Heroku — **in that order; env first breaks payments.**
+
 ## ★ Play `externaltransactions` reporting — what is left after the HTTP client (2026-09-18)
 
 Phase 1 (models, endpoint, gate, routing, outbox, tests) and phase 2 (the HTTP
