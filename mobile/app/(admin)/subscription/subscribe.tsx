@@ -21,6 +21,7 @@ import {
 } from '../../../src/utils/checkoutGuard';
 import {
   openExternalCheckout,
+  shouldRequestCheckoutHandoff,
   buildBounceSuccessUrl,
   buildBounceCancelUrl,
 } from '../../../src/utils/externalCheckout';
@@ -234,9 +235,10 @@ export default function SubscribeScreen() {
     try {
       // No trialDays here: trial policy is server-owned (R1) — the backend
       // decides $1 + 7-day trial vs none from the household's history.
-      const { url } = await createCheckout(selectedPlan.id, {
+      const { url, handoffCode } = await createCheckout(selectedPlan.id, {
         successUrl,
         cancelUrl,
+        withHandoff: shouldRequestCheckoutHandoff(),
       });
 
       if (Platform.OS === 'web') {
@@ -254,7 +256,7 @@ export default function SubscribeScreen() {
       // fail-closed link-out is a checkout failure and reuses this screen's
       // persistent inline error, sharing one copy constant so the two surfaces
       // cannot drift.
-      const outcome = await openExternalCheckout(url, 'resubscribe');
+      const outcome = await openExternalCheckout(url, 'resubscribe', handoffCode);
       if (!outcome.opened) {
         setError(PLAY_LINK_OUT_FALLBACK_BODY);
         return;

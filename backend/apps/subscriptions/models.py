@@ -902,3 +902,83 @@ class AndroidLinkToken(models.Model):
     def __str__(self) -> str:
         state = "consumed" if self.consumed_at else "unconsumed"
         return f"AndroidLinkToken · {self.household_id} · {state}"
+
+
+class CheckoutHandoff(models.Model):
+    """A short-lived code standing in for one Stripe Checkout Session URL.
+
+    ★ Why this exists at all: under Play's external content links programme the
+    Android link-out passes a ``linkUri`` to Play, and **Play shows that URL to
+    the parent** on its user-choice screen — beside the warning that "the
+    developer will be responsible for all aspects of payments including
+    refunds". Handing Play a raw ``checkout.stripe.com/c/pay/cs_live_…`` puts an
+    opaque wall of characters, different every attempt so it can never become
+    familiar, on the most trust-sensitive screen in the funnel. This row lets
+    the ``linkUri`` be *our* host instead, forwarding to Stripe on arrival.
+
+    ★ It is NOT a security boundary bolted onto an insecure URL. The Stripe
+    Checkout URL is already a bearer capability, and so is this code. What the
+    indirection buys is that the bearer capability the parent can see, and that
+    lands in browser history and any link scanner in the path, now expires in
+    **30 minutes rather than Stripe's 24 hours** — and reads as ours.
+
+    **Lifetime, precisely** (the two windows are anchored differently on
+    purpose):
+
+    * ``expires_at`` = mint + 30 min, and bounds the FIRST redeem. It is sized
+      for what can interrupt between mint and redeem — and the long pole is not
+      a parent reading Play's screen slowly, it is Play's **Family Link consent
+      screen**, which HouseHeld gets because it is child-directed and which can
+      involve a second device and a second person. A tight TTL breaks precisely
+      the case we cannot afford to break.
+    * ``redeemed_at`` + 10 min bounds RETRIES of that first redeem, so worst
+      case a code is live for 40 minutes.
+
+    ★ **What "single use" means here**, because the two readings differ where it
+    matters: the code maps to exactly one session, permanently, and dies
+    promptly. It does NOT mean the second HTTP request fails. Redeem marks
+    ``redeemed_at`` on first read but keeps serving the *same* URL for the grace
+    window, because the failure that actually bites is *marked consumed, then
+    the response is lost in flight* — a closed tab, a dropped tunnel — which
+    under strict burn-once is a dead end for a parent who did nothing wrong.
+    Re-serving the identical URL to the identical code grants no capability the
+    first redeem did not already grant. What is never re-servable: a different
+    session, a later session, or anything past the grace window.
+    """
+
+    # Unambiguous alphabet: Crockford base32 less I/L/O/U, so nothing in a code
+    # can be misread off Play's screen. 16 chars × 5 bits = 80 bits of entropy,
+    # which is not brute-forceable inside a 30-minute window.
+    CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+    CODE_LENGTH = 16
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=32, unique=True)
+    household = models.ForeignKey(
+        "users.Household",
+        on_delete=models.CASCADE,
+        related_name="checkout_handoffs",
+    )
+    # The Stripe-hosted URL this code forwards to. Never client-supplied: it is
+    # captured server-side from the session we just created, which is what keeps
+    # this from being an open-redirect primitive signed by our own domain.
+    checkout_url = models.TextField()
+    stripe_session_id = models.CharField(max_length=255, blank=True, default="")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    redeemed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "checkout_handoffs"
+        ordering = ["-created_at"]
+        indexes = [
+            # The only read path: redeem by code.
+            models.Index(fields=["code"], name="handoff_code_idx"),
+            # Housekeeping sweep in drain_outbox.
+            models.Index(fields=["expires_at"], name="handoff_expires_idx"),
+        ]
+
+    def __str__(self) -> str:
+        state = "redeemed" if self.redeemed_at else "unredeemed"
+        return f"CheckoutHandoff · {self.household_id} · {state}"

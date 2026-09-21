@@ -17,7 +17,13 @@ EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 
 # Disable throttling in tests
 REST_FRAMEWORK["DEFAULT_THROTTLE_CLASSES"] = []
-REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {}
+# ★ Scopes still need a rate even when the default classes are cleared: a view
+# that sets `throttle_classes` explicitly (CheckoutHandoffRedeemView does, so
+# its scope is the ONLY limit rather than the stricter of it and the 100/hour
+# anon default) bypasses the empty list above and would raise KeyError here.
+# Rates are set high enough to never fire — this disables throttling, it does
+# not configure it.
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {"checkout_handoff": "10000/min"}
 
 # Disable Sentry in tests
 SENTRY_DSN = ""

@@ -68,6 +68,7 @@ import { SubscriptionLegalDisclosure } from '../../src/components/subscription/S
 import { goBackOrReplace } from '../../src/utils/backNav';
 import {
   openExternalCheckout,
+  shouldRequestCheckoutHandoff,
   buildBounceSuccessUrl,
   buildBounceCancelUrl,
 } from '../../src/utils/externalCheckout';
@@ -397,11 +398,12 @@ export default function SetupPayment() {
     const { successUrl, cancelUrl } = buildReturnUrls();
 
     try {
-      const { url } = await createCheckout(selectedPlan.id, {
+      const { url, handoffCode } = await createCheckout(selectedPlan.id, {
         successUrl,
         cancelUrl,
         trialDays: 7,
         withTrialFee: true,
+        withHandoff: shouldRequestCheckoutHandoff(),
       });
 
       if (Platform.OS === 'web') {
@@ -419,7 +421,7 @@ export default function SetupPayment() {
       // persistent inline error surface — not a toast, which would vanish
       // before a parent could read the hostname, and not a bespoke dialog,
       // which would duplicate a surface this screen already has.
-      const outcome = await openExternalCheckout(url, 'setup');
+      const outcome = await openExternalCheckout(url, 'setup', handoffCode);
       if (!outcome.opened) {
         setError(PLAY_LINK_OUT_FALLBACK_BODY);
         setStep('idle');

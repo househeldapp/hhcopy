@@ -115,6 +115,9 @@ describe('setup payment external checkout', () => {
       cancelUrl: 'https://househeld-web.vercel.app/payment-return?flow=setup&status=cancel',
       trialDays: 7,
       withTrialFee: true,
+      // False off Android: no handoff code is minted, so this platform keeps
+      // linking straight out to Stripe exactly as before.
+      withHandoff: false,
     });
     // The coordinator is armed for the return.
     expect(useExternalCheckoutStore.getState().phase).toBe('awaiting');

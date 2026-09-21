@@ -9,18 +9,21 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .apple import AppleSubscriptionAlreadyBoundError, ensure_account_token
 from .assn import AssnVerificationError, handle_signed_payload, sync_signed_transaction
+from .handoff import HandoffUnavailableError, mint_handoff, redeem_handoff
 from .models import AndroidLinkToken, HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
 from .reporting import prune_unconsumed_tokens
 from .serializers import (
     AndroidLinkTokenSerializer,
     AppleSyncRequestSerializer,
+    CheckoutHandoffRedeemSerializer,
     CheckoutRequestSerializer,
     HouseholdSubscriptionSerializer,
     SubscriptionEventSerializer,
@@ -176,7 +179,66 @@ class CheckoutSessionView(APIView):
             )
         except SubscriptionError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        # ★ Android link-out only (see CheckoutHandoff). The code is minted from
+        # the URL we just received from Stripe — never from anything the client
+        # sent — which is what keeps the redeem endpoint from being an open
+        # redirect wearing our own domain.
+        #
+        # ★ The client composes the URL, not us. `WEB_APP_SUBSCRIPTION_URL` and
+        # its siblings live in one mobile constant precisely so swapping the
+        # scruffy Vercel host for the branded domain stays one line plus an OTA.
+        # Building the URL here would drag a backend deploy into that swap.
+        if data.get("with_handoff"):
+            handoff = mint_handoff(
+                household=household,
+                checkout_url=result["url"],
+                stripe_session_id=result.get("session_id", ""),
+            )
+            result = {**result, "handoff_code": handoff.code}
+
         return Response(result)
+
+
+class CheckoutHandoffRedeemView(APIView):
+    """Exchange a handoff code for its Stripe Checkout URL.
+
+    ★ `AllowAny` BY DESIGN, and the design is the whole point: the caller is a
+    browser Play has just opened, which carries no session, no JWT and no
+    cookie. Authentication is the code itself — 80 bits, single-session,
+    dead in 30 minutes. Requiring a login here would mean asking a parent to
+    sign in again halfway through paying.
+
+    The three failure modes — unknown, expired, past grace — collapse to one
+    410 on purpose. They are indistinguishable to the parent and they have the
+    same fix, and keeping them apart would tell a prober which codes exist.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes: list = []
+    # Own scope rather than the default `anon` 100/hour. Redeem is once per
+    # checkout, but mobile carriers put many parents behind one NAT address —
+    # a rate tuned for credential stuffing would lock out real payers. Brute
+    # force is not the threat model at 80 bits of entropy.
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "checkout_handoff"
+
+    def post(self, request: Request) -> Response:
+        serializer = CheckoutHandoffRedeemSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            url = redeem_handoff(serializer.validated_data["code"])
+        except HandoffUnavailableError:
+            return Response(
+                {
+                    "detail": "This checkout link has expired.",
+                    "code": "handoff_unavailable",
+                },
+                status=status.HTTP_410_GONE,
+            )
+
+        return Response({"url": url})
 
 
 class AppleAccountTokenView(APIView):

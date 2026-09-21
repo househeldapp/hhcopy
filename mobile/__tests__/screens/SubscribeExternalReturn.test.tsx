@@ -91,6 +91,9 @@ describe('resubscribe external checkout', () => {
       successUrl:
         'https://househeld-web.vercel.app/payment-return?flow=resubscribe&status=success&session_id={CHECKOUT_SESSION_ID}',
       cancelUrl: 'https://househeld-web.vercel.app/payment-return?flow=resubscribe&status=cancel',
+      // False off Android: no handoff code is minted, so this platform keeps
+      // linking straight out to Stripe exactly as before.
+      withHandoff: false,
     });
     expect(useExternalCheckoutStore.getState().flow).toBe('resubscribe');
   });

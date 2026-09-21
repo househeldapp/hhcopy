@@ -8,6 +8,7 @@ from .views import (
     AppleSyncView,
     CancelPlanChangeView,
     CancelSubscriptionView,
+    CheckoutHandoffRedeemView,
     CheckoutSessionView,
     MySubscriptionView,
     PlanListView,
@@ -22,6 +23,13 @@ urlpatterns = [
     path("plans/", PlanListView.as_view(), name="subscription-plans"),
     path("me/", MySubscriptionView.as_view(), name="subscription-me"),
     path("checkout/", CheckoutSessionView.as_view(), name="subscription-checkout"),
+    # ★ Unauthenticated by design — the caller is a browser Play just opened,
+    # mid-payment, with no session to speak of. See the view docstring.
+    path(
+        "checkout-handoff/redeem/",
+        CheckoutHandoffRedeemView.as_view(),
+        name="subscription-checkout-handoff-redeem",
+    ),
     path(
         "android-link-token/",
         AndroidLinkTokenView.as_view(),
