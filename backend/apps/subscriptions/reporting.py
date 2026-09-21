@@ -48,6 +48,7 @@ from django.utils import timezone
 
 from apps.users.models import Household
 
+from .handoff import prune_expired_handoffs
 from .models import AndroidLinkToken, ExternalTransactionReport
 
 logger = logging.getLogger(__name__)
@@ -613,6 +614,11 @@ class DrainSummary:
     failed: int
     left_pending: int
     pruned: int
+    # Expired Android checkout-handoff rows swept on the same pass. Counted
+    # separately from `pruned`, not folded into it: they are unrelated records
+    # with unrelated lifetimes, and one number covering both would make either
+    # figure impossible to reason about when diagnosing.
+    handoffs_pruned: int
     at_ceiling: int
     failures: list[tuple[str, str]]
 
@@ -654,6 +660,7 @@ def drain_outbox(*, limit: int, max_attempts: int) -> DrainSummary:
             failed=0,
             left_pending=len(pending),
             pruned=prune_unconsumed_tokens(),
+            handoffs_pruned=prune_expired_handoffs(),
             at_ceiling=_at_ceiling(max_attempts),
             failures=[],
         )
@@ -674,6 +681,7 @@ def drain_outbox(*, limit: int, max_attempts: int) -> DrainSummary:
         failed=len(failures),
         left_pending=0,
         pruned=prune_unconsumed_tokens(),
+        handoffs_pruned=prune_expired_handoffs(),
         at_ceiling=_at_ceiling(max_attempts),
         failures=failures,
     )

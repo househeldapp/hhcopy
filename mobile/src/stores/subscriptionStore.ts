@@ -18,8 +18,14 @@ interface SubscriptionState {
   load: () => Promise<void>;
   createCheckout: (
     planId: string,
-    opts?: { successUrl?: string; cancelUrl?: string; trialDays?: number; withTrialFee?: boolean }
-  ) => Promise<{ url: string; sessionId: string }>;
+    opts?: {
+      successUrl?: string;
+      cancelUrl?: string;
+      trialDays?: number;
+      withTrialFee?: boolean;
+      withHandoff?: boolean;
+    }
+  ) => Promise<{ url: string; sessionId: string; handoffCode: string | null }>;
   cancelSubscription: () => Promise<void>;
   // Un-cancel a pending-cancel sub (cancel_at_period_end) via the existing
   // POST /subscriptions/resume/ — never a new checkout, so no second
@@ -35,8 +41,8 @@ interface SubscriptionState {
   resubscribe: (
     planId: string,
     billingCycle: BillingCycle,
-    opts?: { successUrl?: string; cancelUrl?: string }
-  ) => Promise<{ url: string; sessionId: string }>;
+    opts?: { successUrl?: string; cancelUrl?: string; withHandoff?: boolean }
+  ) => Promise<{ url: string; sessionId: string; handoffCode: string | null }>;
   getDaysRemaining: () => number;
   // Trial length in days, derived from the subscription's own dates
   // (startedAt → trialEndsAt) so the UI can never disagree with the
@@ -223,8 +229,13 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
       cancelUrl: opts?.cancelUrl,
       trialDays: opts?.trialDays,
       withTrialFee: opts?.withTrialFee,
+      withHandoff: opts?.withHandoff,
     });
-    return { url: result.url, sessionId: result.sessionId };
+    return {
+      url: result.url,
+      sessionId: result.sessionId,
+      handoffCode: result.handoffCode ?? null,
+    };
   },
 
   cancelSubscription: async () => {
@@ -252,8 +263,13 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
       planId,
       successUrl: opts?.successUrl,
       cancelUrl: opts?.cancelUrl,
+      withHandoff: opts?.withHandoff,
     });
-    return { url: result.url, sessionId: result.sessionId };
+    return {
+      url: result.url,
+      sessionId: result.sessionId,
+      handoffCode: result.handoffCode ?? null,
+    };
   },
 
   getDaysRemaining: () => {

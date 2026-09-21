@@ -94,12 +94,15 @@ class Command(BaseCommand):
                         "no attempts made. Set PLAY_REPORTING_SERVICE_ACCOUNT_JSON to enable reporting."
                     )
                 )
-                self.stdout.write(f"pruned {summary.pruned} unconsumed link token(s)")
+                self.stdout.write(
+                    f"pruned {summary.pruned} unconsumed link token(s), {summary.handoffs_pruned} expired handoff(s)"
+                )
                 return
 
             line = (
                 f"external transactions: {summary.reported} reported, {summary.failed} failed, "
-                f"{summary.pruned} token(s) pruned, {summary.at_ceiling} at attempt ceiling"
+                f"{summary.pruned} token(s) pruned, {summary.handoffs_pruned} handoff(s) pruned, "
+                f"{summary.at_ceiling} at attempt ceiling"
             )
             style = self.style.WARNING if (summary.failed or summary.at_ceiling) else self.style.SUCCESS
             self.stdout.write(style(line))

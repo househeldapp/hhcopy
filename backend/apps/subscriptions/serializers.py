@@ -145,11 +145,28 @@ class CheckoutRequestSerializer(serializers.Serializer):
     # single-line-item checkout for any existing callers (re-subscribe
     # flow, etc.).
     with_trial_fee = serializers.BooleanField(required=False, default=False)
+    # ★ Android only. When True the response carries a `handoff_code` standing
+    # in for the Stripe URL, so Play's user-choice screen can display OUR host
+    # instead of `checkout.stripe.com/c/pay/cs_live_…`. Default False leaves
+    # iOS and web on the raw Stripe URL, which is what Apple 3.1.1 wants and
+    # what every existing caller already gets.
+    with_handoff = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs):
         if not attrs.get("plan_id") and not attrs.get("stripe_price_id"):
             raise serializers.ValidationError("Provide either plan_id or stripe_price_id.")
         return attrs
+
+
+class CheckoutHandoffRedeemSerializer(serializers.Serializer):
+    """Redeem a checkout handoff code for its Stripe URL.
+
+    ★ The code travels in the BODY, not the path. An unauthenticated GET with
+    the code in the URL would write a live bearer capability into every access
+    log, proxy log and Sentry breadcrumb between the parent's browser and us.
+    """
+
+    code = serializers.CharField(max_length=32, trim_whitespace=True)
 
 
 class AndroidLinkTokenSerializer(serializers.Serializer):

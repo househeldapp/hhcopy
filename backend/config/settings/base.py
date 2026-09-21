@@ -210,6 +210,12 @@ REST_FRAMEWORK = {
         "auth_login": "10/min",
         "auth_register": "5/min",
         "auth_check_email": "30/min",
+        # Anonymous redeem of an Android checkout handoff code. Deliberately
+        # loose: the endpoint is reached once per checkout by a parent who is
+        # mid-payment, and mobile carriers put many of them behind one NAT
+        # address. An 80-bit code is not brute-forced at any rate we would
+        # tolerate for real users, so this bounds abuse rather than guessing.
+        "checkout_handoff": "60/min",
         "master_pin_recovery": "3/hour",
         "master_pin_confirm": "10/hour",
         # Account password reset (the Django web flow at /accounts/…). Rates

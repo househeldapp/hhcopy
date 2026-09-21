@@ -56,6 +56,35 @@ export const PAYMENT_RETURN_BOUNCE_BASE = 'https://househeld-web.vercel.app/paym
 export const WEB_APP_SUBSCRIPTION_URL = 'https://househeld-web.vercel.app/(admin)/subscription';
 
 /**
+ * ★ Where Android link-outs to CHECKOUT point, instead of at Stripe directly.
+ *
+ * Play's external content links programme shows the `linkUri` to the parent on
+ * its own user-choice screen, beside "the developer will be responsible for all
+ * aspects of payments including refunds". A raw
+ * `checkout.stripe.com/c/pay/cs_live_…` there is a wall of characters that
+ * differs every attempt, so it can never become familiar — on the most
+ * trust-sensitive screen in the funnel. This page is our host, forwarding to
+ * Stripe on arrival.
+ *
+ * ★ Same host constant as the bounce page above, and for the same reason: the
+ * branded-domain swap must stay one line here plus an OTA. The BACKEND
+ * deliberately does not build this URL — if it did, the swap would need a
+ * backend deploy too.
+ */
+export const CHECKOUT_HANDOFF_BASE = 'https://househeld-web.vercel.app/checkout';
+
+export function buildCheckoutHandoffUrl(code: string): string {
+  return `${CHECKOUT_HANDOFF_BASE}?c=${encodeURIComponent(code)}`;
+}
+
+/**
+ * Whether this platform needs a handoff code minted alongside the Checkout
+ * Session. Android only — iOS links out to Stripe directly under Apple 3.1.1
+ * and has no Play screen to reassure.
+ */
+export const shouldRequestCheckoutHandoff = (): boolean => isPlayLinkOutSupported();
+
+/**
  * Open the hosted subscription-management page in the real external browser.
  *
  * Unlike {@link openExternalCheckout} this arms no return coordinator: there
@@ -108,18 +137,39 @@ export function buildBounceCancelUrl(flow: CheckoutFlow): string {
  * opening. Arming it first and then failing closed would leave the store
  * expecting a return that can never arrive, and the originating screen's
  * AppState fallback would sit waiting on a checkout that never started.
+ *
+ * ★ `handoffCode` (Android only) redirects the link-out through our own
+ * `/checkout` page rather than at Stripe — see {@link CHECKOUT_HANDOFF_BASE}.
+ *
+ * ★★ A MISSING handoff code fails OPEN to the Stripe URL, and that deliberately
+ * inverts the fail-CLOSED rule everywhere else on this path. The asymmetry that
+ * decides it is not the same asymmetry: the Play reporting token is minted
+ * separately inside `launchPlayLinkOut`, so a missing handoff code costs us no
+ * compliance and no attribution — it costs a scruffy URL on Play's screen,
+ * which is exactly what shipped before this change and is a trust problem, not
+ * a breach. Failing closed here would block a real purchase to avoid an ugly
+ * hostname. That trade only ever runs one way.
+ *
+ * ★ Which makes this DEPLOY-BEFORE-OTA: a bundle that asks for `with_handoff`
+ * against a backend that does not yet know the field gets no code back, and
+ * degrades quietly to today's behaviour instead of breaking checkout.
  */
 export async function openExternalCheckout(
   checkoutUrl: string,
-  flow: CheckoutFlow
+  flow: CheckoutFlow,
+  handoffCode?: string | null
 ): Promise<LinkOutOutcome> {
   if (isPlayLinkOutSupported()) {
-    const result = await launchPlayLinkOut(checkoutUrl);
+    const linkUri = handoffCode ? buildCheckoutHandoffUrl(handoffCode) : checkoutUrl;
+    const result = await launchPlayLinkOut(linkUri);
     if (!result.ok) return { opened: false, reason: result.reason };
     useExternalCheckoutStore.getState().begin(flow);
     return { opened: true };
   }
 
+  // ★ iOS and web are untouched by the handoff entirely. Apple 3.1.1 wants a
+  // real external browser landing on the payment page; an interstitial of ours
+  // in between is unrequested risk on a path that is already approved.
   useExternalCheckoutStore.getState().begin(flow);
   await Linking.openURL(checkoutUrl);
   return { opened: true };

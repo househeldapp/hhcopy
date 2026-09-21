@@ -108,6 +108,12 @@ export interface ApiTransactionDetail {
 export interface CheckoutSession {
   sessionId: string;
   url: string;
+  /**
+   * Android link-out only: a short-lived code standing in for `url` so Play's
+   * user-choice screen can display our host. Null whenever it was not
+   * requested (iOS, web) or the backend predates the field.
+   */
+  handoffCode?: string | null;
 }
 
 // ---- Mappers ----
@@ -184,6 +190,11 @@ export async function createCheckout(opts: {
   // item alongside the recurring price. The Phase 3 setup-flow
   // payment screen sets this to true; legacy callers leave it false.
   withTrialFee?: boolean;
+  // ★ Android only. Asks the backend to mint a short-lived code standing in
+  // for the Stripe URL, so Play's user-choice screen can show OUR host. An
+  // older backend simply ignores the field and returns no code, which the
+  // caller degrades past — see openExternalCheckout.
+  withHandoff?: boolean;
 }): Promise<CheckoutSession> {
   const body: Record<string, unknown> = {};
   if (opts.planId) body.plan_id = opts.planId;
@@ -192,12 +203,17 @@ export async function createCheckout(opts: {
   if (opts.cancelUrl) body.cancel_url = opts.cancelUrl;
   if (opts.trialDays != null) body.trial_days = opts.trialDays;
   if (opts.withTrialFee) body.with_trial_fee = true;
+  if (opts.withHandoff) body.with_handoff = true;
 
-  const resp = await api.post<{ session_id: string; url: string }>(
+  const resp = await api.post<{ session_id: string; url: string; handoff_code?: string }>(
     '/subscriptions/checkout/',
     body
   );
-  return { sessionId: resp.data.session_id, url: resp.data.url };
+  return {
+    sessionId: resp.data.session_id,
+    url: resp.data.url,
+    handoffCode: resp.data.handoff_code ?? null,
+  };
 }
 
 export async function cancelSubscription(): Promise<ApiSubscriptionDetail> {
