@@ -10,9 +10,10 @@
  * in SecureStore, the admin-token store, the entitlement store and axios
  * interceptors; this one pulls in nothing that can fail to initialise.
  *
- * ★ `||`, not `??`. An empty-string env var is the realistic misconfiguration
- * (a CI variable set but blank), and `??` passes it straight through — which is
- * the same relative-url bug wearing a different hat.
+ * ★ Candidates are VALIDATED, not merely tested for truthiness — see
+ * `isAbsoluteHttpOrigin`. #756 used `||` on the reasoning that "an empty env var
+ * is the realistic misconfiguration"; the realistic misconfiguration turned out
+ * to be a non-empty one, which `||` happily accepts.
  *
  * ★ The last resort is the PRODUCTION host, not localhost. This module only
  * ever runs on our deployed web property, in a browser Play opened, mid
@@ -24,10 +25,42 @@ import Constants from 'expo-constants';
 
 const PRODUCTION_API_URL = 'https://househeld-prod-api-3cd56fa2dbf5.herokuapp.com';
 
-export const PUBLIC_API_URL: string =
-  process.env.EXPO_PUBLIC_API_URL ||
-  (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ||
-  PRODUCTION_API_URL;
+/**
+ * An absolute http(s) origin — the only shape that can produce a working
+ * cross-origin request from the web page.
+ *
+ * ★★ This check is the correction #756 needed and did not make. That release
+ * used `||`, which rejects only empty and undefined, and so trusted whatever
+ * `EXPO_PUBLIC_API_URL` contained. The Vercel web build sets that variable to a
+ * value that is NOT an absolute origin, so the chain short-circuited on it, the
+ * production fallback never ran, and the redeem url was still relative — same
+ * 503, same "We couldn't start checkout", one release later.
+ *
+ * **A truthiness check is not a validity check.** Anything that is not an
+ * absolute origin — a bare path, a host with no scheme, a placeholder —
+ * resolves RELATIVE to whatever page performs the fetch, silently retargeting
+ * the request at our own web host. That is invisible in every environment where
+ * the variable happens to be set correctly, which is why it survived twice.
+ */
+function isAbsoluteHttpOrigin(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/** A trailing slash would produce `//api/...`, which Django 404s. */
+const trimTrailingSlash = (value: string): string => value.replace(/\/+$/, '');
+
+export const PUBLIC_API_URL: string = trimTrailingSlash(
+  [
+    process.env.EXPO_PUBLIC_API_URL,
+    (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl,
+  ].find(isAbsoluteHttpOrigin) ?? PRODUCTION_API_URL
+);
 
 /**
  * ★ The `/api` prefix is part of the contract and is easy to lose: the axios

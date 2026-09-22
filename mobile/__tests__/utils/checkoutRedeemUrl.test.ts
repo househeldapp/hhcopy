@@ -13,15 +13,72 @@
  */
 const PROD_API = 'https://househeld-prod-api-3cd56fa2dbf5.herokuapp.com';
 
-describe('CHECKOUT_HANDOFF_REDEEM_URL', () => {
-  const load = () => {
-    let mod: typeof import('../../src/utils/publicApiUrl');
-    jest.isolateModules(() => {
-      mod = require('../../src/utils/publicApiUrl');
-    });
-    return mod!;
-  };
+const load = (envValue?: string) => {
+  const previous = process.env.EXPO_PUBLIC_API_URL;
+  if (envValue === undefined) delete process.env.EXPO_PUBLIC_API_URL;
+  else process.env.EXPO_PUBLIC_API_URL = envValue;
 
+  let mod: typeof import('../../src/utils/publicApiUrl');
+  jest.isolateModules(() => {
+    mod = require('../../src/utils/publicApiUrl');
+  });
+
+  if (previous === undefined) delete process.env.EXPO_PUBLIC_API_URL;
+  else process.env.EXPO_PUBLIC_API_URL = previous;
+  return mod!;
+};
+
+/**
+ * ★ THE GAP THAT LET THIS SHIP TWICE.
+ *
+ * The #756 suite asserted the resolved url and passed — because in the test
+ * environment `EXPO_PUBLIC_API_URL` is unset, so the fallback ran and the answer
+ * was right. It asserted the OUTPUT IN ONE ENVIRONMENT, never the BEHAVIOUR
+ * ACROSS environments. On Vercel the variable is set to a non-absolute value,
+ * `||` accepted it, and the same 503 shipped again.
+ *
+ * So every case below drives the resolver with a specific env value. A resolver
+ * is a function of its inputs; a test that never varies the inputs is testing
+ * the machine it runs on.
+ */
+describe('★ resolution across environments', () => {
+  it.each([
+    ['a bare path', '/api'],
+    ['a host with no scheme', 'househeld-prod-api.herokuapp.com'],
+    ['a blank string', ''],
+    ['whitespace', '   '],
+    ['a placeholder', 'undefined'],
+    ['a non-http scheme', 'exp://localhost:19000'],
+  ])('falls through to production when the env var is %s', (_label, value) => {
+    const { PUBLIC_API_URL, CHECKOUT_HANDOFF_REDEEM_URL } = load(value);
+
+    expect(PUBLIC_API_URL).toBe(PROD_API);
+    expect(CHECKOUT_HANDOFF_REDEEM_URL).toBe(
+      `${PROD_API}/api/subscriptions/checkout-handoff/redeem/`
+    );
+    // The property that actually matters: never relative.
+    expect(() => new URL(CHECKOUT_HANDOFF_REDEEM_URL)).not.toThrow();
+  });
+
+  it('honours a genuine absolute override (staging must still work)', () => {
+    const { CHECKOUT_HANDOFF_REDEEM_URL } = load('https://househeld-staging-api.herokuapp.com');
+
+    expect(CHECKOUT_HANDOFF_REDEEM_URL).toBe(
+      'https://househeld-staging-api.herokuapp.com/api/subscriptions/checkout-handoff/redeem/'
+    );
+  });
+
+  it('strips a trailing slash rather than emitting //api', () => {
+    const { CHECKOUT_HANDOFF_REDEEM_URL } = load('https://example.test/');
+
+    expect(CHECKOUT_HANDOFF_REDEEM_URL).toBe(
+      'https://example.test/api/subscriptions/checkout-handoff/redeem/'
+    );
+    expect(CHECKOUT_HANDOFF_REDEEM_URL).not.toContain('//api');
+  });
+});
+
+describe('CHECKOUT_HANDOFF_REDEEM_URL', () => {
   it('★ is exactly the absolute production endpoint, /api prefix included', () => {
     const { CHECKOUT_HANDOFF_REDEEM_URL } = load();
 
