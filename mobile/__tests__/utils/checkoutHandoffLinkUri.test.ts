@@ -23,6 +23,8 @@ import { Linking } from 'react-native';
 import { isPlayLinkOutSupported, launchPlayLinkOut } from '../../src/services/playLinkOut';
 import {
   CHECKOUT_HANDOFF_BASE,
+  PAYMENT_RETURN_BOUNCE_BASE,
+  WEB_APP_SUBSCRIPTION_URL,
   buildCheckoutHandoffUrl,
   openExternalCheckout,
   shouldRequestCheckoutHandoff,
@@ -57,10 +59,15 @@ describe('handoff URL construction', () => {
     expect(buildCheckoutHandoffUrl('a&b=c')).toBe(`${CHECKOUT_HANDOFF_BASE}?c=a%26b%3Dc`);
   });
 
-  it('shares the bounce page host, so the branded-domain swap stays one change', () => {
-    // If these ever diverge, swapping to app.househeld.app silently moves one
-    // surface and leaves the other on the Vercel host.
-    expect(CHECKOUT_HANDOFF_BASE).toContain('househeld-web.vercel.app');
+  it('★ is on the branded domain, while the iOS-visible hosts are not', () => {
+    // This divergence is DELIBERATE and is the point of the split, so it is
+    // pinned rather than left to drift. The handoff base is unreachable from
+    // iOS (see checkoutHandoffIosUnreachable.test.ts), so it could move ahead
+    // of the swap that is held for Apple; the other two are read by iOS and
+    // must not move until Apple responds on 1.0.23.
+    expect(CHECKOUT_HANDOFF_BASE).toBe('https://app.househeld.app/checkout');
+    expect(PAYMENT_RETURN_BOUNCE_BASE).toContain('househeld-web.vercel.app');
+    expect(WEB_APP_SUBSCRIPTION_URL).toContain('househeld-web.vercel.app');
   });
 });
 
