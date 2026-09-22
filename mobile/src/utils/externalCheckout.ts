@@ -66,12 +66,25 @@ export const WEB_APP_SUBSCRIPTION_URL = 'https://househeld-web.vercel.app/(admin
  * trust-sensitive screen in the funnel. This page is our host, forwarding to
  * Stripe on arrival.
  *
- * ★ Same host constant as the bounce page above, and for the same reason: the
- * branded-domain swap must stay one line here plus an OTA. The BACKEND
- * deliberately does not build this URL — if it did, the swap would need a
- * backend deploy too.
+ * ★ ON THE BRANDED DOMAIN, and it is the ONLY constant here that is. The
+ * branded-domain swap is otherwise held pending Apple's response on 1.0.23 —
+ * but this one is safe to move ahead of it because it is unreachable from iOS:
+ * `buildCheckoutHandoffUrl` has a single call site, inside the
+ * `isPlayLinkOutSupported()` branch below. That is verified, not assumed —
+ * see `__tests__/utils/checkoutHandoffIosUnreachable.test.ts`, which pins the
+ * gate and drives both checkout flows on iOS with a code present.
+ *
+ * ★ `PAYMENT_RETURN_BOUNCE_BASE` and `WEB_APP_SUBSCRIPTION_URL` above STAY on
+ * the Vercel host: both are read by iOS, and the latter also feeds the Play
+ * fallback copy's hostname. Moving them is the held swap; moving this one is
+ * not.
+ *
+ * ★ `app.househeld.app` serves the identical Vercel deployment (same entry
+ * bundle hash) and is in the backend's `CORS_ALLOWED_ORIGINS` — the redeem is a
+ * cross-origin POST from this page, so an unlisted host would fail the
+ * preflight and break checkout exactly as #754 did.
  */
-export const CHECKOUT_HANDOFF_BASE = 'https://househeld-web.vercel.app/checkout';
+export const CHECKOUT_HANDOFF_BASE = 'https://app.househeld.app/checkout';
 
 export function buildCheckoutHandoffUrl(code: string): string {
   return `${CHECKOUT_HANDOFF_BASE}?c=${encodeURIComponent(code)}`;

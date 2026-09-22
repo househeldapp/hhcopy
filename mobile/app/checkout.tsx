@@ -19,6 +19,12 @@
  * ★ Uses plain `fetch`, never `src/services/api`. That client carries token
  * refresh, an admin-PIN prompt and the entitlement store, all of which assume a
  * signed-in app. This page runs unauthenticated in a browser Play just opened.
+ *
+ * ★ And it takes its URL from `publicApiUrl`, NOT from that client's exported
+ * base. #754 used `API_BASE_URL` and shipped broken: on the web export it
+ * resolved to `undefined`, so the redeem went to a RELATIVE path on the Vercel
+ * origin, 503'd, and showed the error screen. See that module for why it is
+ * standalone.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
@@ -27,7 +33,7 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 
 import { Colors, Spacing } from '../src/constants';
 import { Button, Text } from '../src/components/ui';
-import { API_BASE_URL } from '../src/services/api';
+import { CHECKOUT_HANDOFF_REDEEM_URL } from '../src/utils/publicApiUrl';
 
 const isWeb = Platform.OS === 'web';
 
@@ -60,7 +66,7 @@ export default function CheckoutHandoff() {
 
     setPhase('resolving');
     try {
-      const response = await fetch(`${API_BASE_URL}/subscriptions/checkout-handoff/redeem/`, {
+      const response = await fetch(CHECKOUT_HANDOFF_REDEEM_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code }),

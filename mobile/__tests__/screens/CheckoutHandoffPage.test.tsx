@@ -35,6 +35,8 @@ afterAll(() => {
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const CheckoutHandoff = require('../../app/checkout').default;
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { CHECKOUT_HANDOFF_REDEEM_URL } = require('../../src/utils/publicApiUrl');
 
 const STRIPE_URL = 'https://checkout.stripe.com/c/pay/cs_live_a1b2c3';
 const CODE = 'R7K2M9PQ4XTV3WN8';
@@ -64,9 +66,27 @@ describe('resolving → forwarding', () => {
     await waitFor(() => expect(locationStub.replace).toHaveBeenCalledWith(STRIPE_URL));
 
     const [url, init] = mockFetch.mock.calls[0];
-    expect(url).toContain('/subscriptions/checkout-handoff/redeem/');
+    // ★ This asserts WIRING — that the page uses the shared constant — and is
+    // deliberately NOT the correctness check. Comparing against the constant is
+    // tautological: ablate the constant and this test still passes, because
+    // both sides move together. Correctness is pinned against a literal in
+    // __tests__/utils/checkoutRedeemUrl.test.ts, plus the independent
+    // absolute-url assertion below. Both survived the ablation; this did not.
+    expect(url).toBe(CHECKOUT_HANDOFF_REDEEM_URL);
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body)).toEqual({ code: CODE });
+  });
+
+  it('★ posts to an ABSOLUTE url on the API origin, never a relative one', async () => {
+    respond(200, { url: STRIPE_URL });
+    render(<CheckoutHandoff />);
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+
+    const url = String(mockFetch.mock.calls[0][0]);
+    expect(() => new URL(url)).not.toThrow();
+    expect(new URL(url).pathname).toBe('/api/subscriptions/checkout-handoff/redeem/');
+    expect(url).not.toContain('vercel.app');
   });
 
   it('shows the user-gesture button once forwarding, and it re-forwards', async () => {
