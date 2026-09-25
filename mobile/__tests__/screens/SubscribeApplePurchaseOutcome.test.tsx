@@ -37,7 +37,13 @@ jest.mock('expo-router', () => ({
   useGlobalSearchParams: () => ({}),
 }));
 
-const mockPurchase = jest.fn(() => Promise.resolve());
+// ★ Typed to the real contract: `originalTransactionId` is OPTIONAL, because
+// a refused attempt has none. Letting jest infer the type from the
+// happy-path value makes it required and rejects every refusal case.
+type Attempt = { transactionCreated: boolean; originalTransactionId?: string };
+const mockPurchase = jest.fn<Promise<Attempt>, []>(() =>
+  Promise.resolve({ transactionCreated: true, originalTransactionId: 'txn-this-attempt' })
+);
 const mockDrain = jest.fn();
 const mockRestore = jest.fn();
 // ★ `classifyPurchaseError` is kept REAL. It is the discriminator every branch
@@ -100,7 +106,12 @@ beforeEach(() => {
   useToastStore.setState({ message: '', visible: false });
   mockDrain.mockResolvedValue({ delivered: 0, failed: 0 });
   mockPoll.mockResolvedValue(false);
-  mockPurchase.mockResolvedValue(undefined);
+  // ★ Default: StoreKit created a transaction in THIS attempt. Cases that
+  // need the refusal shape override it explicitly.
+  mockPurchase.mockResolvedValue({
+    transactionCreated: true,
+    originalTransactionId: 'txn-this-attempt',
+  });
 });
 
 describe('subscribe — Apple purchase terminal states', () => {
@@ -118,17 +129,65 @@ describe('subscribe — Apple purchase terminal states', () => {
    * because `pollUntilEntitled()`'s `false` was discarded and `resultType`
    * still held its 'success' default.
    */
-  it('case 2: purchase succeeds, never entitles, drain finds nothing → NOT success', async () => {
+  /**
+   * ★ REWRITTEN for the Rule-1 contract. This case used to express "nothing
+   * happened" as *an empty drain*, which was itself the D20 inference in
+   * reverse — reading a queue count to decide whether this customer had just
+   * bought something. The queue belongs to the Apple ACCOUNT, so it can be
+   * empty after a real purchase and non-empty without one.
+   *
+   * "Nothing happened" is now stated by StoreKit, not inferred:
+   * `transactionCreated: false`. That is the Run B shape exactly — the
+   * already-subscribed alert, dismissed.
+   */
+  it('case 2: StoreKit created NO transaction → neutral terminal state, never success', async () => {
+    mockPurchase.mockResolvedValue({ transactionCreated: false });
+    mount();
+    await tapApple();
+
+    expect(await screen.findByText(/No Purchase Was Made/i)).toBeTruthy();
+    expect(screen.queryByText(/Payment Confirmed/i)).toBeNull();
+    expect(screen.queryByText(/Payment Received/i)).toBeNull();
+    expect(screen.queryByText(/your payment went through/i)).toBeNull();
+    // ★ D19: it must not enter the shared activating step at all — that step
+    // is where the Stripe copy lives.
+    expect(screen.queryByText(/Confirming your payment/i)).toBeNull();
+    // Nothing was drained, because nothing was bought.
+    expect(mockDrain).not.toHaveBeenCalled();
+  });
+
+  it('case 2b: a refused attempt offers Restore, not just a retry that will refuse again', async () => {
+    // The commonest cause is "you already own this" — Try Again alone would
+    // reproduce the same alert forever, which is the loop D21 complained of.
+    mockPurchase.mockResolvedValue({ transactionCreated: false });
+    mount();
+    await tapApple();
+
+    expect(await screen.findByText(/Restore Purchases/i)).toBeTruthy();
+    expect(screen.getByText(/Try Again/i)).toBeTruthy();
+  });
+
+  it('case 2c: a transaction WAS created but never entitled → confirming, not "no purchase"', async () => {
+    // A real transaction exists, so saying "no purchase was made" would be the
+    // opposite lie. This is the honest webhook-lag statement, and it is
+    // licensed by transactionCreated — not by a drain count.
     mockPoll.mockResolvedValue(false);
     mockDrain.mockResolvedValue({ delivered: 0, failed: 0 });
     mount();
     await tapApple();
 
     await waitFor(() => expect(mockDrain).toHaveBeenCalled());
-    // The lie this test exists to stop.
-    expect(screen.queryByText(/Payment Confirmed/i)).toBeNull();
-    expect(screen.queryByText(/Your subscription is active/i)).toBeNull();
-    expect(await screen.findByText(/you haven’t been charged/i)).toBeTruthy();
+    expect(await screen.findByText(/Payment Received/i)).toBeTruthy();
+    expect(screen.queryByText(/No Purchase Was Made/i)).toBeNull();
+  });
+
+  it('★ no Apple terminal state names Stripe', async () => {
+    mockPurchase.mockResolvedValue({ transactionCreated: false });
+    mount();
+    await tapApple();
+    await screen.findByText(/No Purchase Was Made/i);
+
+    expect(screen.queryByText(/Stripe/i)).toBeNull();
   });
 
   it('case 3: entitlement arrives only after the drain → success, not a premature failure', async () => {

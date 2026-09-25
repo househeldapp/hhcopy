@@ -333,3 +333,60 @@ class TestNotificationEnvironmentStamp:
         note = AppleNotification.objects.get(notification_uuid=decoded.notificationUUID)
         # Pre-fix this read "Production" — the setting, not the payload.
         assert note.environment == "Sandbox"
+
+
+# ---------------------------------------------------------------------------
+# D21a — resolved_period_end must not return None for an Apple row with no expiry
+# ---------------------------------------------------------------------------
+
+
+class TestResolvedPeriodEndFallback:
+    """★ Fixing the CLASS, not the instance.
+
+    `resolved_period_end` already had one fix recorded in its docstring: Stripe
+    columns are unwritten on an Apple row, so serialising `current_period_end`
+    raw sent null and dates rendered blank. That closed the instance.
+
+    The class came back. An Apple row whose `apple_expires_at` is NULL — every
+    household that has never completed an Apple purchase, the review demo
+    account included — still resolved to None, and the client rendered a
+    dangling "Access until " with nothing after it.
+    """
+
+    def test_apple_row_with_no_expiry_falls_back_to_the_stripe_column(self, household):
+        now = datetime.now(UTC)
+        sub, _ = HouseholdSubscription.objects.get_or_create(household=household)
+        sub.provider = HouseholdSubscription.Provider.APPLE
+        sub.apple_expires_at = None
+        sub.current_period_end = now + timedelta(days=9)
+        sub.save()
+
+        # Pre-fix this returned None and the screen rendered "Access until ".
+        assert sub.resolved_period_end == sub.current_period_end
+
+    def test_a_verified_apple_expiry_still_wins(self, household):
+        """The fallback must not override a real Apple expiry."""
+        now = datetime.now(UTC)
+        sub, _ = HouseholdSubscription.objects.get_or_create(household=household)
+        sub.provider = HouseholdSubscription.Provider.APPLE
+        sub.apple_expires_at = now + timedelta(days=30)
+        sub.current_period_end = now + timedelta(days=9)  # stale Stripe value
+        sub.save()
+
+        assert sub.resolved_period_end == sub.apple_expires_at
+
+    def test_no_date_anywhere_is_still_none_and_must_not_be_invented(self, household):
+        """★ The serializer cannot manufacture a date it does not have.
+
+        A household with no expiry on either side genuinely has none. The fix
+        here is to stop returning None *when a date exists elsewhere* — not to
+        fabricate one. Rendering that absence as words rather than as an empty
+        string is the client's half, covered in index.tsx's `accessLine`.
+        """
+        sub, _ = HouseholdSubscription.objects.get_or_create(household=household)
+        sub.provider = HouseholdSubscription.Provider.APPLE
+        sub.apple_expires_at = None
+        sub.current_period_end = None
+        sub.save()
+
+        assert sub.resolved_period_end is None
