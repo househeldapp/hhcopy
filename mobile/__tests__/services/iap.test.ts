@@ -652,3 +652,121 @@ describe('★ D19 — a resolved promise is not evidence of a purchase', () => {
     expect(useEntitlementStore.getState().isEntitled).toBeNull();
   });
 });
+
+/**
+ * ★ RECON §5 — the drain becomes measurable.
+ *
+ * The drain runs on every launch and reported NOWHERE: its only output was
+ * `captureException`, which is a no-op shim. So "the queue is empty" and "we
+ * could not read the queue" produced identical evidence — an absence — and
+ * state 2 cannot be built on a queue whose readability is unknown.
+ *
+ * These cases pin the three outcomes apart. The one that matters most is the
+ * fourth: a queue that HAD items but delivered none must not look like an empty
+ * one, because that is the exact conflation §5 is about.
+ */
+describe('★ RECON §5 — the drain reports which of the three things happened', () => {
+  // Reporting is fire-and-forget through a promise chain (storefront lookup →
+  // post), so it lands a microtask after the drain returns — by design.
+  const flushReport = () => new Promise(resolve => setImmediate(resolve));
+
+  it('an EMPTY queue is reported as drain-empty, with the count', async () => {
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([]);
+
+    await iap.syncPendingPurchases();
+    await flushReport();
+
+    expect(subs.reportAppleClientError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stage: 'drain-empty',
+        code: 'queue-empty',
+        message: 'queue=0 delivered=0 failed=0',
+      })
+    );
+  });
+
+  it('★ a queue we could NOT READ is reported as drain-threw, keeping the real code', async () => {
+    (IAP.getAvailablePurchases as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error('StoreKit unavailable'), { code: 'not-prepared' })
+    );
+
+    await iap.syncPendingPurchases();
+    await flushReport();
+
+    // ★ The real error's own code survives into the row. Collapsing it to a
+    // generic 'drain failed' would rebuild the blind spot one level up.
+    expect(subs.reportAppleClientError).toHaveBeenCalledWith(
+      expect.objectContaining({ stage: 'drain-threw', code: 'not-prepared' })
+    );
+  });
+
+  it('a queue WITH items is reported as drain-delivered, with the counts', async () => {
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([purchaseWithToken]);
+
+    await iap.syncPendingPurchases();
+    await flushReport();
+
+    expect(subs.reportAppleClientError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stage: 'drain-delivered',
+        message: 'queue=1 delivered=1 failed=0',
+      })
+    );
+  });
+
+  /**
+   * ★ THE CASE THE PR EXISTS FOR. `drain-delivered` names the queue having had
+   * items, NOT delivery succeeding — so a queue of 1 that delivered 0 must
+   * still be distinguishable from a queue of 0. If these two ever produce the
+   * same row, §5 is unanswerable again and the instrument is decorative.
+   */
+  it('★ items-but-none-delivered is NOT the same row as an empty queue', async () => {
+    (subs.syncAppleTransaction as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status code 409'), {
+        response: { data: { code: 'apple_subscription_already_bound', detail: 'Bound.' } },
+      })
+    );
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([purchaseWithToken]);
+
+    await iap.syncPendingPurchases();
+    await flushReport();
+
+    const [payload] = (subs.reportAppleClientError as jest.Mock).mock.calls.at(-1);
+    expect(payload.message).toBe('queue=1 delivered=0 failed=1');
+    // The distinguishing assertion, stated as the thing that must NOT happen.
+    expect(payload.message).not.toBe('queue=0 delivered=0 failed=0');
+    expect(payload.stage).not.toBe('drain-empty');
+  });
+
+  /**
+   * ★ D17's contract, re-proven on the new call sites. A guard that has never
+   * failed on purpose is not known to work — so make the reporter fail here,
+   * where it now runs on the LAUNCH path and a control-flow change would break
+   * every cold start rather than one purchase.
+   */
+  it('★ a reporter that throws synchronously does not change the drain result', async () => {
+    (subs.reportAppleClientError as jest.Mock).mockImplementationOnce(() => {
+      throw new TypeError('reportAppleClientError is not a function');
+    });
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([purchaseWithToken]);
+
+    await expect(iap.syncPendingPurchases()).resolves.toMatchObject({ delivered: 1, failed: 0 });
+  });
+
+  it('★ a reporter that rejects does not change it either', async () => {
+    (subs.reportAppleClientError as jest.Mock).mockRejectedValueOnce(new Error('network down'));
+    (IAP.getAvailablePurchases as jest.Mock).mockRejectedValueOnce(new Error('boom'));
+
+    // Still the drain-threw contract: failed:1, never silently 0.
+    await expect(iap.syncPendingPurchases()).resolves.toMatchObject({ delivered: 0, failed: 1 });
+  });
+
+  it('reports nothing at all on a platform without StoreKit', async () => {
+    Platform.OS = 'android';
+
+    await iap.syncPendingPurchases();
+    await flushReport();
+
+    expect(subs.reportAppleClientError).not.toHaveBeenCalled();
+  });
+});
