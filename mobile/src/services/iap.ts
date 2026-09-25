@@ -42,6 +42,10 @@
  */
 import { Platform } from 'react-native';
 import * as IAP from 'expo-iap';
+// ★ Already a dependency AND already in ios/Podfile.lock (EXConstants 18.0.13),
+// so this is OTA-safe and forces no binary cut. `expo-device` would NOT be —
+// it is a new native module and is deliberately not used here.
+import Constants from 'expo-constants';
 import { captureException } from './telemetry';
 import * as subscriptionsService from './subscriptions';
 import { useSubscriptionStore } from '../stores/subscriptionStore';
@@ -80,6 +84,198 @@ let errorSub: { remove: () => void } | undefined;
 
 /** iOS-only by construction: Android keeps the external-links flow. */
 export const isIapSupported = (): boolean => Platform.OS === 'ios';
+
+/**
+ * A server refusal, carried out of `deliverPurchase` instead of being discarded.
+ *
+ * ★ D3. The server writes real rescue copy for the already-bound case
+ * (`apple.py:99-104`) — "sign in to that account, you will not be charged
+ * twice" — and until now it reached nobody: the purchase path swallowed it in
+ * the listener and the restore path collapsed it to a generic "please try
+ * again". The one message written to save this customer was the one message
+ * they could never see.
+ */
+export interface SyncRejection {
+  /** The server's machine code, e.g. `apple_subscription_already_bound`. */
+  code?: string;
+  /** The server's own words. Rendered verbatim — never paraphrased here. */
+  message?: string;
+}
+
+function syncRejectionFrom(err: unknown): SyncRejection | undefined {
+  const data = (err as { response?: { data?: unknown } } | null | undefined)?.response?.data;
+  if (data && typeof data === 'object') {
+    const { detail, code } = data as { detail?: unknown; code?: unknown };
+    return {
+      code: typeof code === 'string' ? code : undefined,
+      // ★ `response.data.detail`, never `err.message` — AxiosError IS an Error
+      // and its `.message` is "Request failed with status code 409". Same trap
+      // ERROR_MESSAGE_SWEEP #3 fixed in checkoutGuard.
+      message: typeof detail === 'string' && detail.trim() !== '' ? detail : undefined,
+    };
+  }
+  return undefined;
+}
+
+/**
+ * Purchase-error classification, on `error.code` — never on message text.
+ *
+ * ★ D7. The old `/cancel/i` test against `error.message` worked only because
+ * openiap's current string happens to read "User cancelled the purchase flow".
+ * When the native error envelope is absent, `errorMapping.ts:280` substitutes
+ * the fallback `'Failed to request purchase'` and a plain cancel reads as a
+ * hard failure — a tautology that holds only until upstream rewords. Codes are
+ * the contract; the message check survives ONLY as a last resort for adapters
+ * that lose the envelope entirely.
+ */
+export type PurchaseFailureKind = 'cancelled' | 'deferred' | 'unavailable' | 'error';
+
+export function classifyPurchaseError(err: unknown): PurchaseFailureKind {
+  const code = (err as { code?: unknown } | null | undefined)?.code;
+  if (typeof code === 'string') {
+    if (code === 'user-cancelled') return 'cancelled';
+    if (code === 'deferred-payment') return 'deferred';
+    if (
+      code === 'sku-not-found' ||
+      code === 'not-prepared' ||
+      code === 'products-unavailable' ||
+      code === 'purchase-timeout'
+    ) {
+      return 'unavailable';
+    }
+    return 'error';
+  }
+  // Envelope lost. One last look at the text, and only for the cancel case —
+  // misreporting a cancel as a failure is the harm this fallback prevents.
+  return /cancel/i.test(String((err as Error)?.message ?? err)) ? 'cancelled' : 'error';
+}
+
+/** Thrown by `purchase()` when StoreKit has no products for our SKUs (D16). */
+export class AppleProductsUnavailableError extends Error {
+  code = 'products-unavailable';
+  constructor() {
+    super('The App Store did not return our subscription products.');
+  }
+}
+
+/** Thrown when the pre-sheet phase hangs (D18). */
+export class ApplePurchaseTimeoutError extends Error {
+  code = 'purchase-timeout';
+  constructor() {
+    super('Preparing the purchase took too long.');
+  }
+}
+
+/**
+ * ★ D18 / Gate 2. A bound on the PRE-SHEET phase only, and the limit is
+ * deliberate rather than a round number picked for comfort.
+ *
+ * What is bounded: the catalogue preflight and the account-token round-trip —
+ * two network calls that happen between the tap and StoreKit, and that have no
+ * legitimate reason to take 20 seconds. `api.ts`'s axios timeout is 60s, so
+ * before this a stalled token fetch could hold the button for a full minute
+ * with nothing on screen. That is the state in the reviewer's screenshot.
+ *
+ * ★ What is NOT bounded, on purpose: `requestPurchase` itself. A customer may
+ * legitimately spend minutes in Apple's sheet — reading it, authenticating,
+ * waiting on Ask-to-Buy — and a timeout firing there would reset the UI while a
+ * real purchase was still in flight, then contradict it when the transaction
+ * arrived. The sheet also cannot hang unboundedly: openiap settles every branch
+ * (`.userCancelled` and `.pending` both throw). Bounding the phase that CAN
+ * hang, and not the one that is merely slow, is the whole point.
+ */
+const PRE_SHEET_TIMEOUT_MS = 20_000;
+
+function withTimeout<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new ApplePurchaseTimeoutError()), PRE_SHEET_TIMEOUT_MS);
+    }),
+  ]).finally(() => clearTimeout(timer)) as Promise<T>;
+}
+
+/**
+ * Ship one client-side purchase failure to the server (D17).
+ *
+ * ★ Called at the StoreKit seam rather than in the screens, because that is
+ * where the information actually is and because two screens sharing one
+ * reporter cannot drift. Never awaited by callers: reporting must not sit in
+ * front of the user's next frame.
+ */
+function reportPurchaseFailure(err: unknown, stage: string, sku?: string): void {
+  // ★ The whole body is guarded, not just the network call. The contract is
+  // "never alters control flow", and an unguarded version broke it the first
+  // time it met an environment without the reporter: it threw SYNCHRONOUSLY and
+  // replaced the real StoreKit error with a TypeError — destroying the very
+  // diagnosis it exists to preserve. Reading `Constants.platform` can fail the
+  // same way. A reporter that can break the thing it reports on is worse than
+  // no reporter, so the guard wraps everything it touches.
+  try {
+    const e = (err ?? {}) as { code?: unknown; message?: unknown };
+    const ios = Constants.platform?.ios;
+    // ★ `.catch()`, NOT `void`. `void promise` discards the value without
+    // handling rejection, so a reporter that rejects becomes an unhandled
+    // rejection — which crashed a test worker outright and would be a redbox in
+    // dev. The try/catch above cannot see it either: it is asynchronous.
+    // Relying on `reportAppleClientError`'s own internal catch would make this
+    // correct only by construction, and the construction is one edit away from
+    // changing. Handle it here, where the contract is stated.
+    // ★ Storefront is resolved best-effort and NEVER gates the report: an
+    // unreachable storefront is itself a symptom, so a failure to read it must
+    // still produce a row. `getStorefront` throws on unsupported platforms and
+    // on builds without the native method, so it is caught to `null` rather
+    // than trusted.
+    // ★ Two failure shapes, and BOTH must land as `null`:
+    //   • a rejection (what expo-iap 5.6.0 does — it throws on an empty or
+    //     non-string value at `index.ts:896-901`), and
+    //   • a resolve to '' or whitespace.
+    //
+    // ★ The second is not reachable in 5.6.0, and is normalised here anyway on
+    // purpose. Depending on upstream to do it would make this correct only by
+    // construction — the same shape as classifying on message text, one
+    // version bump from silently changing. The Vega/Onside adapters in this
+    // package do not share that normalisation path.
+    //
+    // ★ And `|| null`, never `?? null`: `'' ?? null` is `''`. A row reading
+    // `storefront: ""` LOOKS populated and answers nothing, which is the
+    // selector-that-cannot-distinguish failure this project keeps paying for.
+    const storefront: Promise<string | null> = isIapSupported()
+      ? (IAP.getStorefront() as Promise<string>).then(
+          s => (typeof s === 'string' && s.trim() !== '' ? s.trim() : null),
+          () => null
+        )
+      : Promise.resolve(null);
+
+    storefront
+      .then(countryCode =>
+        subscriptionsService.reportAppleClientError({
+          code: typeof e.code === 'string' ? e.code : undefined,
+          message: typeof e.message === 'string' ? e.message.slice(0, 500) : undefined,
+          stage,
+          // ★ SKU + storefront together are what turn a log line into a
+          // diagnosis. If candidate (b) is real — `fetchProducts` returning
+          // empty — "which product, in which storefront" IS the whole story,
+          // and neither can be recovered after the fact.
+          sku: sku ?? null,
+          storefront: countryCode,
+          deviceModel: ios?.model ?? null,
+          osVersion: ios?.systemVersion ?? null,
+          // ★ The one field that would have told us in round seven whether compat
+          // mode was involved, which is candidate (a) in the submission gate.
+          interfaceIdiom:
+            Platform.OS === 'ios' ? String(Platform.constants?.interfaceIdiom ?? '') : null,
+        })
+      )
+      .catch(() => {
+        // Best-effort, always.
+      });
+  } catch {
+    // Synchronous failures (a missing reporter, an unreadable Constants) land
+    // here; asynchronous ones land in the .catch above. Both are non-events.
+  }
+}
 
 /**
  * Deliver one purchase: verify server-side, then — and only then — finish it.
@@ -151,13 +347,19 @@ export async function initIap(): Promise<void> {
   });
 
   errorSub = IAP.purchaseErrorListener(err => {
-    // A user cancelling is not an error worth reporting.
-    const message = String(err?.message ?? err);
-    if (/cancel/i.test(message)) return;
-    captureException(new Error(`StoreKit purchase error: ${message}`), {
+    // A user cancelling is not an error worth reporting. Classified on `code`
+    // (D7) so this stays correct when the native envelope flattens the message
+    // to 'Failed to request purchase'.
+    if (classifyPurchaseError(err) === 'cancelled') return;
+    captureException(new Error(`StoreKit purchase error: ${String(err?.message ?? err)}`), {
       level: 'warning',
       tags: { area: 'iap', step: 'purchase' },
     });
+    // ★ D17. The listener sees failures the promise never surfaces (a
+    // transaction that fails while backgrounded, an Ask-to-Buy denial), so it
+    // reports too. The server dedupes; missing an error costs more than a
+    // duplicate row.
+    reportPurchaseFailure(err, 'error-listener');
   });
 }
 
@@ -172,6 +374,16 @@ export function teardownIap(): void {
 export interface DrainResult {
   delivered: number;
   failed: number;
+  /**
+   * ★ D3. The LAST server refusal seen while draining, so a caller can render
+   * the server's own copy instead of a generic retry line.
+   *
+   * ★ Why the drain can see a 409 at all, given the listener usually gets there
+   * first: `deliverPurchase` finishes a transaction ONLY on success. A refused
+   * one therefore stays unfinished, stays in `getAvailablePurchases()`, and is
+   * re-presented here — where we can attribute it to a caller and a screen.
+   */
+  lastError?: SyncRejection;
 }
 
 /**
@@ -189,8 +401,11 @@ export interface DrainResult {
  */
 export type RestoreOutcome =
   | { status: 'restored'; count: number }
-  | { status: 'nothing-to-restore' }
-  | { status: 'failed' };
+  // ★ D3: `failed` now carries WHY, when the server said why. Without this the
+  // already-bound customer gets "please try again" forever — advice that cannot
+  // work, for a situation that has a real remedy.
+  | { status: 'failed'; code?: string; message?: string }
+  | { status: 'nothing-to-restore' };
 
 /**
  * Drain anything StoreKit is still holding. Safe to call repeatedly.
@@ -232,6 +447,7 @@ export async function syncPendingPurchases(): Promise<DrainResult> {
 
   let delivered = 0;
   let failed = 0;
+  let lastError: SyncRejection | undefined;
   for (const p of pending) {
     try {
       if (await deliverPurchase(p as RawPurchase)) delivered += 1;
@@ -239,10 +455,15 @@ export async function syncPendingPurchases(): Promise<DrainResult> {
     } catch (err) {
       // One bad transaction must not abort the rest of the queue.
       failed += 1;
+      // ★ Capture, do not re-throw. The loop's behaviour is unchanged; only its
+      // REPORTING improves. That distinction is the `restore()` lesson: honest
+      // reporting and not-stopping are independent properties, and conflating
+      // them once turned a recoverable hiccup into a hard failure.
+      lastError = syncRejectionFrom(err) ?? lastError;
       captureException(err, { level: 'warning', tags: { area: 'iap', step: 'drain-item' } });
     }
   }
-  return { delivered, failed };
+  return { delivered, failed, lastError };
 }
 
 export async function fetchProducts(): Promise<IapProduct[]> {
@@ -290,15 +511,55 @@ export async function purchase(plan: ApplePlanKey): Promise<void> {
   if (!isIapSupported()) throw new Error('In-app purchase is not available on this platform.');
   await initIap();
 
-  const { appAccountToken } = await subscriptionsService.fetchAppleAccountToken();
+  // ★ D16 / #744. `fetchProducts` had ZERO callers, and the App Review logs for
+  // rejection 7 are what made that matter: the reviewer tapped twice, 55s apart,
+  // `POST /apple/account-token/` returned 200 both times, and no transaction was
+  // ever created — `/apple/sync/` was never called and no notification ever
+  // arrived. Whatever StoreKit did, it produced nothing.
+  //
+  // `storeProduct` does self-heal an unfetched SKU (`OpenIapModule.swift:2056`),
+  // so this is NOT about making the purchase work. It is about being able to
+  // tell "the store has no products for us" apart from every other silent
+  // failure — one is a configuration fault we must report differently, and
+  // before this the two were indistinguishable from the device.
+  let products: IapProduct[] = [];
+  try {
+    products = await withTimeout(fetchProducts());
+  } catch (err) {
+    captureException(err, { level: 'warning', tags: { area: 'iap', step: 'preflight' } });
+    reportPurchaseFailure(err, 'preflight', APPLE_PRODUCT_IDS[plan]);
+    // A timeout is a distinct diagnosis from an empty catalogue — keep it.
+    if (err instanceof ApplePurchaseTimeoutError) throw err;
+    throw new AppleProductsUnavailableError();
+  }
+  if (!products.some(p => p.id === APPLE_PRODUCT_IDS[plan])) {
+    const unavailable = new AppleProductsUnavailableError();
+    reportPurchaseFailure(unavailable, 'preflight-missing-sku', APPLE_PRODUCT_IDS[plan]);
+    throw unavailable;
+  }
+
+  let appAccountToken: string;
+  try {
+    ({ appAccountToken } = await withTimeout(subscriptionsService.fetchAppleAccountToken()));
+  } catch (err) {
+    reportPurchaseFailure(err, 'account-token', APPLE_PRODUCT_IDS[plan]);
+    throw err;
+  }
   if (!appAccountToken) {
     throw new Error('Could not start the purchase. Please try again.');
   }
 
-  await IAP.requestPurchase({
-    request: { apple: { sku: APPLE_PRODUCT_IDS[plan], appAccountToken } },
-    type: 'subs',
-  } as never);
+  try {
+    await IAP.requestPurchase({
+      request: { apple: { sku: APPLE_PRODUCT_IDS[plan], appAccountToken } },
+      type: 'subs',
+    } as never);
+  } catch (err) {
+    // ★ The blind spot rejection 7 was lost in. Report, then rethrow unchanged —
+    // reporting must not alter what the caller sees.
+    reportPurchaseFailure(err, 'request-purchase', APPLE_PRODUCT_IDS[plan]);
+    throw err;
+  }
   // Nothing is returned on purpose: the transaction arrives via the listener,
   // and the SERVER's answer — not this call — is what grants entitlement.
 }
@@ -345,11 +606,14 @@ export async function restore(): Promise<RestoreOutcome> {
     captureException(err, { level: 'warning', tags: { area: 'iap', step: 'restore' } });
   }
 
-  const { delivered, failed } = await syncPendingPurchases();
+  const { delivered, failed, lastError } = await syncPendingPurchases();
   // ★ The drain is the authority. A sync that threw is irrelevant if the
   // entitlements came back anyway — which is the common sandbox case, and the
   // one that cost a device-gate slot.
   if (delivered > 0) return { status: 'restored', count: delivered };
+  if (failed > 0 && lastError?.message) {
+    return { status: 'failed', code: lastError.code, message: lastError.message };
+  }
   // ★ Order matters: a rejection outranks an empty queue. Only a drain that
   // found nothing AND refused nothing — AND was not preceded by a sync we know
   // failed — is genuinely "nothing to restore". `syncErrored` with an empty

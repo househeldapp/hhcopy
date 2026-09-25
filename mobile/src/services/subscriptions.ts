@@ -267,6 +267,47 @@ export async function fetchAppleAccountToken(): Promise<{ appAccountToken: strin
 }
 
 /**
+ * Report a client-side StoreKit failure to the server.
+ *
+ * ★ D17 / Submission Gate 2. `services/telemetry` is a NO-OP SHIM —
+ * `@sentry/react-native` was removed for the 3.1.1 / 1.3 resubmission, so
+ * `captureException` goes nowhere and there is no mobile crash visibility at
+ * all. Rejection 7 is what that costs: the reviewer's purchase failed twice and
+ * the only trace anywhere was two `account-token` 200s and an absence.
+ *
+ * So this is not "nice telemetry", it is the ONLY production diagnostic for the
+ * purchase path. Without it round eight is as blind as round seven.
+ *
+ * ★ Fire-and-forget by contract: it must never throw, never block a purchase,
+ * and never change control flow. A reporting call that can break the thing it
+ * reports on is worse than no reporting. It is also expected to 404 until the
+ * PR2 endpoint ships — which is exactly why the catch is unconditional.
+ *
+ * ★ No PII: a StoreKit error code/message, a device model and an OS version.
+ * No tokens, no emails, no child data. (COPPA — CLAUDE.md security.)
+ */
+export async function reportAppleClientError(payload: {
+  code?: string;
+  message?: string;
+  stage: string;
+  /** The product being purchased when it failed. Null where there is no plan
+   *  in scope (the error listener fires outside a specific request). */
+  sku?: string | null;
+  /** Apple storefront country code. With `sku`, this is what makes an empty
+   *  `fetchProducts` diagnosable instead of merely recorded. */
+  storefront?: string | null;
+  deviceModel?: string | null;
+  osVersion?: string | null;
+  interfaceIdiom?: string | null;
+}): Promise<void> {
+  try {
+    await api.post('/subscriptions/apple/client-error/', payload);
+  } catch {
+    // Deliberately swallowed — see the contract above.
+  }
+}
+
+/**
  * Hand a signed StoreKit transaction to the server for verification.
  *
  * ★ The signed JWS is the ONLY thing sent. Not a product id, not a boolean, not

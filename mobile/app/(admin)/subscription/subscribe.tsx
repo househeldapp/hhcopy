@@ -26,11 +26,14 @@ import {
   buildBounceCancelUrl,
 } from '../../../src/utils/externalCheckout';
 import { PLAY_LINK_OUT_FALLBACK_BODY } from '../../../src/constants/playLinkOutCopy';
-import { Button, ScreenHero, Text } from '../../../src/components/ui';
+import { Button, ScreenHero, ScrollFadeEdge, Text } from '../../../src/components/ui';
+import { useScrollEndFade } from '../../../src/hooks/useScrollEndFade';
 import {
+  classifyPurchaseError,
   isIapSupported,
   purchase as purchaseWithApple,
   restore as restoreApplePurchases,
+  syncPendingPurchases,
 } from '../../../src/services/iap';
 import { SubscriptionLegalDisclosure } from '../../../src/components/subscription/SubscriptionLegalDisclosure';
 import { PlanCard } from '../../../src/components/subscription/PlanCard';
@@ -80,10 +83,15 @@ export default function SubscribeScreen() {
   // refresh or come back later.
   const [activationTimedOut, setActivationTimedOut] = useState(false);
   const [returnNote, setReturnNote] = useState<string | null>(null);
+  // ★ D8. Ask-to-Buy is neither a failure nor a success, so it gets neither
+  // terminal screen — it is a note on the picker the customer is already on.
+  const [deferredNote, setDeferredNote] = useState<string | null>(null);
   // ★ Pre-tap hand-off screen (the other link-out site). No parental gate
   // here: this screen is behind the admin/master-PIN wall already, unlike
   // (setup)/payment which runs before any PIN exists.
   const [interstitialVisible, setInterstitialVisible] = useState(false);
+  // "More below" cue for the clipped-content case D5 addresses.
+  const scrollFade = useScrollEndFade();
 
   useEffect(() => {
     load();
@@ -161,23 +169,111 @@ export default function SubscribeScreen() {
   // group's divider keys off it too — one name so the three cannot drift.
   const applePathShown = isIapSupported() && Boolean(selectedPlan);
 
-  // ★ Step-two equivalent for the re-subscribe path. Same discipline as
-  // (setup)/payment.tsx: open Apple's sheet, then let the SERVER decide
-  // entitlement via the transaction listener. A dismissed sheet is not an
-  // error — it just leaves the screen as it was.
+  /**
+   * ★ D2, in one place. The single legal way for this screen to report an Apple
+   * failure. `setError` alone is NOT a surface: `error` is read only inside
+   * `renderResult()`'s failure branch, so setting it while the customer is on
+   * the plan picker displays nothing whatsoever — which is exactly the bug that
+   * made six review rounds unreadable. Routing through here means a message can
+   * never again be written to a screen that will not show it.
+   */
+  const failWith = (message: string) => {
+    setError(message);
+    setResultType('failure');
+    setActivationTimedOut(false);
+    setStep('result');
+  };
+
+  /**
+   * ★ Step-two equivalent for the re-subscribe path. Same discipline as
+   * (setup)/payment.tsx: open Apple's sheet, then let the SERVER decide
+   * entitlement via the transaction listener.
+   *
+   * ★ This handler is the one App Review used (rejection 7, 2.1(b)) and it had
+   * two critical defects, both now closed here:
+   *
+   *   D1 — `pollUntilEntitled()`'s boolean was discarded and `resultType` kept
+   *        its 'success' default, so a purchase that never entitled rendered
+   *        "Payment Confirmed! … Your subscription is active." The customer was
+   *        told they had a subscription they did not have.
+   *   D2 — the only failure surface was `setError`, and `error` is not read on
+   *        the select step (`renderSelect`). Every failure was SILENT. That is
+   *        why the review logs show two taps 55 seconds apart: the reviewer got
+   *        no response at all and simply tried again.
+   *
+   * ★ The naive fix for D1 is worse than the bug: failing on `!entitled` would
+   * strand a customer whose purchase merely lagged the 15s poll. So we drain
+   * explicitly — the poll is passive, and something must PUSH the transaction
+   * to the server. Draining both rescues the slow case and, by its return
+   * value, tells the two apart. Ported from `(setup)/payment.tsx:326-376`.
+   */
   const handleApplePurchase = async () => {
     if (!selectedPlan) return;
     setIapBusy(true);
     setError(null);
+    setDeferredNote(null);
     try {
       await purchaseWithApple(selectedBillingCycle === 'yearly' ? 'annual' : 'monthly');
       setStep('activating');
-      await pollUntilEntitled();
-      setStep('result');
+
+      if (await pollUntilEntitled()) {
+        setResultType('success');
+        setActivationTimedOut(false);
+        setStep('result');
+        return;
+      }
+
+      const { delivered, failed, lastError } = await syncPendingPurchases();
+      if (delivered > 0 && (await pollUntilEntitled({ timeoutMs: 5_000 }))) {
+        setResultType('success');
+        setActivationTimedOut(false);
+        setStep('result');
+        return;
+      }
+
+      // ★ The server refused something. Its copy is the only text that tells
+      // this customer what to actually DO, so it wins over our generic line.
+      if (lastError?.message) {
+        failWith(lastError.message);
+        return;
+      }
+
+      if (delivered > 0 || failed > 0) {
+        // A transaction exists but has not entitled this household yet. Someone
+        // who has paid must never be told they failed — this is the
+        // webhook-lag shape the 'Payment Received' state already exists for.
+        setResultType('success');
+        setActivationTimedOut(true);
+        setStep('result');
+        return;
+      }
+
+      // ★ Nothing in the queue at all: no purchase reached us. Do NOT claim a
+      // success we have no evidence for — that is precisely D1.
+      failWith(
+        'Your purchase didn’t complete, so you haven’t been charged. You can try again, or subscribe on the web.'
+      );
     } catch (err) {
-      const message = String((err as Error)?.message ?? err);
-      if (!/cancel/i.test(message)) {
-        setError('We couldn’t reach the App Store. Please try again.');
+      switch (classifyPurchaseError(err)) {
+        case 'cancelled':
+          // Not an error. Leave the customer exactly where they were.
+          break;
+        case 'deferred':
+          // ★ D8. Ask-to-Buy: neither failure nor success. The purchase is
+          // real and pending someone else's approval, and it will activate on
+          // its own — so stay on the picker and say so.
+          setDeferredNote(
+            'Your purchase is waiting for approval from the account holder. It will activate automatically once approved.'
+          );
+          break;
+        case 'unavailable':
+          // ★ D16. StoreKit has no products for our SKUs.
+          failWith(
+            'We couldn’t load subscriptions from the App Store. Please try again, or subscribe on the web.'
+          );
+          break;
+        default:
+          failWith('We couldn’t reach the App Store. Please try again.');
       }
     } finally {
       setIapBusy(false);
@@ -204,6 +300,13 @@ export default function SubscribeScreen() {
       }
       if (outcome.status === 'nothing-to-restore') {
         useToastStore.getState().show('No previous purchases found.', 'info');
+        return;
+      }
+      // ★ D3. When the server said WHY, say what it said. "Please try again" is
+      // advice that cannot work for a subscription bound to another account —
+      // the server's copy is the only text that tells them the actual remedy.
+      if (outcome.message) {
+        useToastStore.getState().show(outcome.message, 'error');
         return;
       }
       // ★ A rejection must NEVER render as "No previous purchases found". That
@@ -300,6 +403,13 @@ export default function SubscribeScreen() {
           {returnNote}
         </Text>
       ) : null}
+      {/* ★ D8. On the picker, not a terminal screen — the purchase is pending
+          approval, so there is nothing to conclude and nothing to retry. */}
+      {deferredNote ? (
+        <Text variant="caption" color={Colors.textSecondary} style={styles.returnNote}>
+          {deferredNote}
+        </Text>
+      ) : null}
       {plans.length === 0 ? (
         <View style={styles.emptyState}>
           <ActivityIndicator color={Colors.primary} />
@@ -343,8 +453,12 @@ export default function SubscribeScreen() {
              every parent would have seen first. */
           <View style={styles.applePathGroup}>
             <SubscriptionLegalDisclosure interval={selectedBillingCycle} />
+            {/* ★ D4. "Opening the App Store…" on a StoreKit button was both
+                false — the sheet is in-app — and, on an app rejected four times
+                under 3.1.1, the single worst thing an in-app purchase control
+                could claim to be doing. */}
             <Button
-              title={iapBusy ? 'Opening the App Store…' : 'Subscribe with Apple'}
+              title={iapBusy ? 'Confirming with Apple…' : 'Subscribe with Apple'}
               onPress={() => void handleApplePurchase()}
               fullWidth
               disabled={!selectedPlan || iapBusy}
@@ -513,9 +627,24 @@ export default function SubscribeScreen() {
       {step === 'select' && (
         <>
           <ScreenHero title="Choose a Plan" onBack={() => router.back()} />
-          <ScrollView contentContainerStyle={styles.scrollContent}>
-            {alreadySubscribed ? renderAlreadySubscribed() : renderSelect()}
-          </ScrollView>
+          {/* ★ D5. This was a bare <ScrollView> with no `style` and no `flex: 1`
+              wrapper, so on a short viewport it could not shrink and its content
+              clipped — which is what App Review saw on an iPad Air M3 running
+              the iPhone-only binary in compatibility mode. `(setup)/payment.tsx`
+              already carries exactly this hardening, added under a comment
+              naming that device class verbatim; it was never ported here.
+              The ScrollView and the fade are siblings inside the flex:1 wrapper
+              so the fade clips to the SCROLL REGION, never over the footer. */}
+          <View style={styles.scrollArea}>
+            <ScrollView
+              style={styles.scrollFlex}
+              contentContainerStyle={styles.scrollContent}
+              {...scrollFade.scrollProps}
+            >
+              {alreadySubscribed ? renderAlreadySubscribed() : renderSelect()}
+            </ScrollView>
+            <ScrollFadeEdge visible={scrollFade.visible} />
+          </View>
         </>
       )}
       {step === 'redirecting' && renderRedirecting()}
@@ -541,6 +670,14 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  // Positioning context for ScrollFadeEdge — the fade must clip to the scroll
+  // region, not to the screen.
+  scrollArea: {
+    flex: 1,
+  },
+  scrollFlex: {
+    flex: 1,
   },
   scrollContent: {
     padding: Spacing.md,
