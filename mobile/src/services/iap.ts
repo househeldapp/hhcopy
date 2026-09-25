@@ -150,6 +150,33 @@ export function classifyPurchaseError(err: unknown): PurchaseFailureKind {
   return /cancel/i.test(String((err as Error)?.message ?? err)) ? 'cancelled' : 'error';
 }
 
+/**
+ * What one purchase attempt actually produced.
+ *
+ * ★ RULE 1, at the seam. `requestPurchase` RESOLVES whether or not a
+ * transaction was created: when StoreKit declines to create one — the
+ * already-subscribed alert is the case we hit on device — the native layer
+ * returns `nil` (`ExpoIapModule.swift:96,103,108`) and the JS layer coerces
+ * that to a resolved `[]` for subs (`expo-iap/src/index.ts:1050`). So
+ * "nothing happened" and "purchase succeeded" are the SAME promise outcome.
+ *
+ * `purchase()` used to discard that value entirely, which made the two
+ * indistinguishable to every caller and is the whole of D19. This type is the
+ * fix: the caller is handed what occurred and cannot infer it.
+ *
+ * ★ `originalTransactionId` is the identity of a transaction created by THIS
+ * attempt. It is deliberately NOT sufficient for success on its own — the
+ * server still decides entitlement — but it IS necessary: without it, nothing
+ * downstream may render a payment-success surface. That is what stops D20's
+ * "something was in the drain, therefore they paid" inference from returning.
+ */
+export interface PurchaseAttempt {
+  /** True only when StoreKit created a transaction in this attempt. */
+  transactionCreated: boolean;
+  /** Identity of that transaction, when there is one. */
+  originalTransactionId?: string;
+}
+
 /** Thrown by `purchase()` when StoreKit has no products for our SKUs (D16). */
 export class AppleProductsUnavailableError extends Error {
   code = 'products-unavailable';
@@ -507,7 +534,7 @@ export async function fetchProducts(): Promise<IapProduct[]> {
  * ★ Note the platform key is `apple`, not `ios` — renamed in expo-iap 5.x, and
  * the 3.x shape fails validation at runtime rather than at compile time.
  */
-export async function purchase(plan: ApplePlanKey): Promise<void> {
+export async function purchase(plan: ApplePlanKey): Promise<PurchaseAttempt> {
   if (!isIapSupported()) throw new Error('In-app purchase is not available on this platform.');
   await initIap();
 
@@ -549,8 +576,9 @@ export async function purchase(plan: ApplePlanKey): Promise<void> {
     throw new Error('Could not start the purchase. Please try again.');
   }
 
+  let raw: unknown;
   try {
-    await IAP.requestPurchase({
+    raw = await IAP.requestPurchase({
       request: { apple: { sku: APPLE_PRODUCT_IDS[plan], appAccountToken } },
       type: 'subs',
     } as never);
@@ -560,8 +588,32 @@ export async function purchase(plan: ApplePlanKey): Promise<void> {
     reportPurchaseFailure(err, 'request-purchase', APPLE_PRODUCT_IDS[plan]);
     throw err;
   }
-  // Nothing is returned on purpose: the transaction arrives via the listener,
-  // and the SERVER's answer — not this call — is what grants entitlement.
+
+  // ★ D19. The return value is now READ rather than discarded. `subs` resolve
+  // as an array (possibly empty); a single purchase may arrive unwrapped.
+  const created = (Array.isArray(raw) ? raw : raw ? [raw] : []) as RawPurchase[];
+  const first = created[0];
+  if (!first) {
+    // StoreKit declined to create a transaction and told the customer why in
+    // its own alert (already-subscribed, ineligible, dismissed at the system
+    // level). This is NOT an error — nothing went wrong and nothing happened —
+    // so it must not throw. It is reported, because on device it is
+    // indistinguishable from a silent failure without a server-side record.
+    reportPurchaseFailure(
+      { code: 'no-transaction-created', message: 'requestPurchase resolved without a transaction' },
+      'request-purchase-empty',
+      APPLE_PRODUCT_IDS[plan]
+    );
+    return { transactionCreated: false };
+  }
+
+  // ★ Still no entitlement claim here, and that is RULE 1: a transaction
+  // existing is not the same as this household being entitled to anything. The
+  // transaction goes to the server (listener or drain) and the SERVER answers.
+  return {
+    transactionCreated: true,
+    originalTransactionId: first.transactionId ?? first.id,
+  };
 }
 
 /**

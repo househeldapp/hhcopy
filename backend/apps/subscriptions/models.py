@@ -454,8 +454,22 @@ class HouseholdSubscription(models.Model):
         `apple_expires_at`, which `apple_entitled` already treats as
         authoritative — this exposes the SAME value the entitlement decision
         uses, so the date on screen cannot disagree with the access granted.
+
+        ★ D21. That fix closed the INSTANCE and missed the CLASS, and the class
+        came back: an Apple-provider row whose `apple_expires_at` is NULL — every
+        household that has never completed an Apple purchase, including the
+        review demo account — still resolved to `None` here. On device that
+        rendered as a dangling **"Access until "** with nothing after it.
+
+        So the fallback is now explicit rather than implied. An Apple row with
+        no verified expiry falls back to the Stripe column, which is the right
+        answer for a household that was previously Stripe-billed and the same
+        `None` it already returned for one that was not. What this CANNOT do is
+        invent a date — a household with no expiry on either side genuinely has
+        none, and the client must render that absence as words rather than as an
+        empty string. That half is the caller's job and is fixed alongside this.
         """
-        if self.is_apple_billed:
+        if self.is_apple_billed and self.apple_expires_at is not None:
             return self.apple_expires_at
         return self.current_period_end
 

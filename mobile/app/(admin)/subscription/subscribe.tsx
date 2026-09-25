@@ -47,7 +47,15 @@ import { FailureAnimation } from '../../../src/components/subscription/FailureAn
 import type { BillingCycle } from '../../../src/types';
 
 type Step = 'select' | 'redirecting' | 'activating' | 'result';
-type ResultType = 'success' | 'failure';
+/**
+ * ★ RULE 2: "nothing happened" is a first-class outcome with its own home.
+ *
+ * It had none, so it leaked into whichever adjacent state looked closest —
+ * which is exactly how a refused StoreKit alert ended up rendering
+ * "Activating… Stripe is confirming the payment" followed by "Payment
+ * Received". Neither was true; both were simply the nearest state that existed.
+ */
+type ResultType = 'success' | 'failure' | 'nothing';
 
 // Path A (3.1.1 link-out): native returns via the bounce page →
 // househeld://payment-return (app/payment-return.tsx). This also retires the
@@ -213,9 +221,28 @@ export default function SubscribeScreen() {
     setError(null);
     setDeferredNote(null);
     try {
-      await purchaseWithApple(selectedBillingCycle === 'yearly' ? 'annual' : 'monthly');
+      const attempt = await purchaseWithApple(
+        selectedBillingCycle === 'yearly' ? 'annual' : 'monthly'
+      );
+
+      // ★ RULE 2, and the fix for D19. StoreKit resolved without creating a
+      // transaction — the already-subscribed alert, an ineligible offer, a
+      // system-level dismissal. Nothing happened, so this terminates HERE, in a
+      // state that says so. It must never reach `activating`: that step is
+      // shared with Stripe and its copy says "Stripe is confirming the
+      // payment", which is how a refused Apple alert came to render Stripe
+      // copy on a flow where no payment existed.
+      if (!attempt.transactionCreated) {
+        setResultType('nothing');
+        setActivationTimedOut(false);
+        setStep('result');
+        return;
+      }
+
       setStep('activating');
 
+      // ★ RULE 1. A transaction exists, but only the SERVER says whether this
+      // household is entitled by it. Every branch below asks, and none infers.
       if (await pollUntilEntitled()) {
         setResultType('success');
         setActivationTimedOut(false);
@@ -223,36 +250,34 @@ export default function SubscribeScreen() {
         return;
       }
 
-      const { delivered, failed, lastError } = await syncPendingPurchases();
-      if (delivered > 0 && (await pollUntilEntitled({ timeoutMs: 5_000 }))) {
+      const { lastError } = await syncPendingPurchases();
+      if (await pollUntilEntitled({ timeoutMs: 5_000 })) {
         setResultType('success');
         setActivationTimedOut(false);
         setStep('result');
         return;
       }
 
-      // ★ The server refused something. Its copy is the only text that tells
-      // this customer what to actually DO, so it wins over our generic line.
+      // ★ The server refused. Its copy is the only text that tells this
+      // customer what to actually DO, so it wins over our generic line.
       if (lastError?.message) {
         failWith(lastError.message);
         return;
       }
 
-      if (delivered > 0 || failed > 0) {
-        // A transaction exists but has not entitled this household yet. Someone
-        // who has paid must never be told they failed — this is the
-        // webhook-lag shape the 'Payment Received' state already exists for.
-        setResultType('success');
-        setActivationTimedOut(true);
-        setStep('result');
-        return;
-      }
-
-      // ★ Nothing in the queue at all: no purchase reached us. Do NOT claim a
-      // success we have no evidence for — that is precisely D1.
-      failWith(
-        'Your purchase didn’t complete, so you haven’t been charged. You can try again, or subscribe on the web.'
-      );
+      // ★ D20. This used to read `delivered > 0 || failed > 0 → success`, and
+      // the premise was false: the drain reads the APPLE ACCOUNT's queue, so a
+      // subscription bought months ago on another household delivers fine and
+      // counts here. That is how "Payment Received — your payment went
+      // through" rendered on a flow where no payment occurred.
+      //
+      // The count is gone as evidence. What licenses this branch instead is
+      // `attempt.transactionCreated` — a transaction made by THIS attempt,
+      // checked above — so "still confirming" is a true statement about a real
+      // transaction, not an inference from someone else's.
+      setResultType('success');
+      setActivationTimedOut(true);
+      setStep('result');
     } catch (err) {
       switch (classifyPurchaseError(err)) {
         case 'cancelled':
@@ -292,10 +317,32 @@ export default function SubscribeScreen() {
     try {
       const outcome = await restoreApplePurchases();
       if (outcome.status === 'restored') {
-        useToastStore.getState().show('Subscription restored.', 'success');
         setStep('activating');
-        await pollUntilEntitled();
-        setStep('result');
+        // ★ RULE 1, and a defect PR1 left behind: this discarded
+        // `pollUntilEntitled()`'s answer and fell into `result` with
+        // `resultType` still on its 'success' default — so a restore that
+        // delivered a transaction belonging to ANOTHER household rendered
+        // "Payment Confirmed! Your subscription is active." That is D1
+        // exactly, on the restore path, and PR1 fixed only the purchase path
+        // beside it. The toast moved below the check for the same reason:
+        // "Subscription restored." was being said before anyone had asked the
+        // server whether it had been.
+        if (await pollUntilEntitled()) {
+          useToastStore.getState().show('Subscription restored.', 'success');
+          setResultType('success');
+          setActivationTimedOut(false);
+          setStep('result');
+          return;
+        }
+        // ★ Delivered AND accepted by the server, yet this household is still
+        // not entitled — so the subscription exists but is expired, revoked, or
+        // bound elsewhere. (A server REFUSAL cannot reach here: that arrives as
+        // `failed` with the server's own copy, handled below.) Saying
+        // "restored" would be the restore-path version of D1, so say what is
+        // actually true instead.
+        failWith(
+          'We found a previous purchase, but it isn’t active on this account. It may have expired, or belong to a different HouseHeld account.'
+        );
         return;
       }
       if (outcome.status === 'nothing-to-restore') {
@@ -530,13 +577,63 @@ export default function SubscribeScreen() {
       <Text variant="h3" style={styles.centeredText}>
         Activating your subscription…
       </Text>
+      {/* ★ D19b. This said "Stripe is confirming the payment." The step is
+          SHARED with the Apple path, so a StoreKit purchase — and, before the
+          D19 fix, a StoreKit REFUSAL — rendered Stripe's name on a flow Stripe
+          was never part of. Provider-agnostic, so it cannot be wrong on either
+          path rather than being right on one. */}
       <Text variant="body" color={Colors.textSecondary} style={styles.centeredText}>
-        Stripe is confirming the payment. This usually takes a few seconds.
+        Confirming your payment. This usually takes a few seconds.
       </Text>
     </View>
   );
 
   const renderResult = () => {
+    /**
+     * ★ RULE 2's terminal state. Neither success nor failure, because neither
+     * is true: StoreKit declined to create a transaction and has already told
+     * the customer why in its own alert.
+     *
+     * ★ Restore is offered alongside Try Again deliberately. The commonest
+     * cause by far is "you already own this" — for that customer, retrying the
+     * purchase can only reproduce the same alert, and Restore is the action
+     * that actually resolves it. Offering only Try Again would be a loop with
+     * no exit, which is the D21 complaint one screen over.
+     */
+    if (resultType === 'nothing') {
+      return (
+        <View style={styles.confirmation}>
+          <Ionicons name="information-circle" size={40} color={Colors.textSecondary} />
+          <Text variant="h2" style={styles.confirmTitleSpacing}>
+            No Purchase Was Made
+          </Text>
+          <Text variant="body" color={Colors.textSecondary} style={styles.confirmSubtitleSpacing}>
+            The App Store didn&apos;t complete a purchase, so you haven&apos;t been charged. If you
+            already subscribed with this Apple ID, use Restore Purchases below.
+          </Text>
+          <View style={styles.continueWrapper}>
+            <Button title="Restore Purchases" onPress={handleRestore} fullWidth />
+          </View>
+          <View style={styles.restoreAction}>
+            <Button
+              title="Try Again"
+              onPress={() => setStep('select')}
+              variant="secondary"
+              fullWidth
+            />
+          </View>
+          <Pressable
+            onPress={() => router.replace('/(admin)/subscription' as Href)}
+            style={styles.returnLink}
+            accessibilityRole="button"
+          >
+            <Text variant="body" color={Colors.textTertiary}>
+              Return to App
+            </Text>
+          </Pressable>
+        </View>
+      );
+    }
     if (resultType === 'success') {
       // Webhook lag fell through the 15s poll window. Local mirror still
       // shows the pre-checkout state. Manual refresh attempt button +
@@ -550,9 +647,8 @@ export default function SubscribeScreen() {
               Payment Received
             </Text>
             <Text variant="body" color={Colors.textSecondary} style={styles.confirmSubtitleSpacing}>
-              Your payment went through but we&apos;re still waiting on Stripe to confirm
-              activation. Tap refresh in a moment, or come back later — your subscription will be
-              active soon.
+              Your payment went through but we&apos;re still waiting for confirmation. Tap refresh
+              in a moment, or come back later — your subscription will be active soon.
             </Text>
             <View style={styles.continueWrapper}>
               <Button

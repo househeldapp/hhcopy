@@ -562,3 +562,93 @@ describe('★ D17 — the report carries the SKU and the storefront', () => {
     );
   });
 });
+
+/**
+ * ★ D19 / RULE 1 — `purchase()` reports what StoreKit actually did.
+ *
+ * `requestPurchase` RESOLVES whether or not a transaction was created: the
+ * native layer returns `nil` when StoreKit declines (the already-subscribed
+ * alert), and the JS layer coerces that to a resolved `[]` for subs. The old
+ * `purchase()` discarded the value entirely, so "nothing happened" and
+ * "purchase succeeded" were the same outcome to every caller — and a refused
+ * Apple alert walked straight into a Stripe-worded activation screen.
+ */
+describe('★ D19 — a resolved promise is not evidence of a purchase', () => {
+  it('reports transactionCreated=false when StoreKit resolves with an empty array', async () => {
+    (IAP.requestPurchase as jest.Mock).mockResolvedValueOnce([]);
+
+    const attempt = await iap.purchase('monthly');
+
+    expect(attempt.transactionCreated).toBe(false);
+    expect(attempt.originalTransactionId).toBeUndefined();
+  });
+
+  it('reports transactionCreated=false when StoreKit resolves with null', async () => {
+    (IAP.requestPurchase as jest.Mock).mockResolvedValueOnce(null);
+
+    expect((await iap.purchase('monthly')).transactionCreated).toBe(false);
+  });
+
+  it('★ a refusal does NOT throw — nothing went wrong, nothing happened', async () => {
+    (IAP.requestPurchase as jest.Mock).mockResolvedValueOnce([]);
+
+    // Throwing would push it into the error branch, where it would be
+    // classified and surfaced as a failure. It is not a failure.
+    await expect(iap.purchase('monthly')).resolves.toEqual({ transactionCreated: false });
+  });
+
+  it('★ a refusal IS reported — on device it is indistinguishable from silence', async () => {
+    (IAP.requestPurchase as jest.Mock).mockResolvedValueOnce([]);
+
+    await iap.purchase('annual');
+    // ★ Reporting is fire-and-forget through a promise chain (storefront
+    // lookup → post), so it lands a microtask AFTER purchase() returns. That
+    // is the intended design — reporting must never sit in front of the
+    // user's next frame — so the test waits for it rather than the code
+    // awaiting it.
+    await new Promise(resolve => setImmediate(resolve));
+
+    expect(subs.reportAppleClientError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stage: 'request-purchase-empty',
+        code: 'no-transaction-created',
+        sku: 'com.benmore.househeld.sub.annual',
+      })
+    );
+  });
+
+  it('reports transactionCreated=true and the id when a transaction IS created', async () => {
+    (IAP.requestPurchase as jest.Mock).mockResolvedValueOnce([
+      { transactionId: '2000000123', purchaseToken: 'jws' },
+    ]);
+
+    const attempt = await iap.purchase('monthly');
+
+    expect(attempt.transactionCreated).toBe(true);
+    expect(attempt.originalTransactionId).toBe('2000000123');
+  });
+
+  it('handles a single unwrapped purchase as well as an array', async () => {
+    (IAP.requestPurchase as jest.Mock).mockResolvedValueOnce({
+      transactionId: '2000000456',
+      purchaseToken: 'jws',
+    });
+
+    expect(await iap.purchase('monthly')).toEqual({
+      transactionCreated: true,
+      originalTransactionId: '2000000456',
+    });
+  });
+
+  it('★ still never asserts entitlement — that remains the server’s answer', async () => {
+    (IAP.requestPurchase as jest.Mock).mockResolvedValueOnce([
+      { transactionId: '2000000789', purchaseToken: 'jws' },
+    ]);
+
+    await iap.purchase('monthly');
+
+    // A created transaction is necessary for success downstream, never
+    // sufficient. Nothing here touches the entitlement store.
+    expect(useEntitlementStore.getState().isEntitled).toBeNull();
+  });
+});
