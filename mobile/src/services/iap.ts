@@ -154,11 +154,25 @@ export function classifyPurchaseError(err: unknown): PurchaseFailureKind {
  * What one purchase attempt actually produced.
  *
  * ★ RULE 1, at the seam. `requestPurchase` RESOLVES whether or not a
- * transaction was created: when StoreKit declines to create one — the
- * already-subscribed alert is the case we hit on device — the native layer
- * returns `nil` (`ExpoIapModule.swift:96,103,108`) and the JS layer coerces
- * that to a resolved `[]` for subs (`expo-iap/src/index.ts:1050`). So
- * "nothing happened" and "purchase succeeded" are the SAME promise outcome.
+ * transaction was created: the native layer returns `nil`
+ * (`ExpoIapModule.swift:98,103,108`) and the JS layer coerces that to a
+ * resolved `[]` for subs (`expo-iap/src/index.ts:1050`). So "nothing happened"
+ * and "purchase succeeded" are the SAME promise outcome.
+ *
+ * ★ BUT NOT FOR THE ALREADY-SUBSCRIBED CASE, which is what this comment
+ * originally claimed and what production disproved. StoreKit reports its
+ * "You're currently subscribed to this" alert as `.userCancelled`, so
+ * `requestPurchase` THROWS and never reaches the nil return at all. The only
+ * two rows `apple_client_errors` has ever held are both
+ * `request-purchase` / `user-cancelled`; `request-purchase-empty` has never
+ * been written. So `transactionCreated: false` is unreachable on that path and
+ * the branch below is dead code for it — see
+ * `docs/sweeps/APPLE_STATE_2_RECON.md` §2.
+ *
+ * The type is still correct and still earns its place (a genuine no-transaction
+ * resolve is possible for other refusals). It simply is not the guard the
+ * already-subscribed customer needs, and treating it as one is how state 2 came
+ * to exit through `case 'cancelled': break`.
  *
  * `purchase()` used to discard that value entirely, which made the two
  * indistinguishable to every caller and is the whole of D19. This type is the
@@ -467,6 +481,13 @@ export async function syncPendingPurchases(): Promise<DrainResult> {
     pending = (await IAP.getAvailablePurchases()) as unknown[];
   } catch (err) {
     captureException(err, { level: 'warning', tags: { area: 'iap', step: 'drain' } });
+    // ★ RECON §5. This line is why the drain was unmeasurable: `captureException`
+    // is a NO-OP shim (see ./telemetry), so until now a drain that threw wrote
+    // nowhere at all. That made "the queue is empty" and "we could not read the
+    // queue" the same observation from the outside — and the whole of §5 is the
+    // cost of not being able to tell them apart. The error is passed through
+    // unwrapped so its real `code`/`message` survive into the row.
+    reportPurchaseFailure(err, 'drain-threw');
     // ★ `failed: 1`, not `0`. A drain that threw is NOT "nothing to restore" —
     // see the RestoreOutcome comment below for why conflating them cost a day.
     return { delivered: 0, failed: 1 };
@@ -490,6 +511,34 @@ export async function syncPendingPurchases(): Promise<DrainResult> {
       captureException(err, { level: 'warning', tags: { area: 'iap', step: 'drain-item' } });
     }
   }
+
+  // ★ RECON §5, the measurement this PR exists for. The drain runs on EVERY
+  // launch (`app/_layout.tsx:113`), so this is the only instrument that can
+  // answer the question state 2 is blocked on: does `getAvailablePurchases()`
+  // return anything at all for an Apple ID that StoreKit says is "currently
+  // subscribed"? Today the demo household has an empty
+  // `apple_original_transaction_id`, a ten-day-stale `updated_at` and zero
+  // binding conflicts, which is consistent with BOTH an empty queue and a
+  // silent read failure. One row per drain settles it.
+  //
+  // ★ Reported unconditionally — no once-per-process suppression, on purpose.
+  // A suppressor would make a MISSING row ambiguous, and an ambiguous absence
+  // is the exact disease this instrument is being built to cure. The cost is
+  // volume (~1–3 rows per session); iOS is pre-release so that is negligible
+  // today, and it is called out in the PR for revisit before public launch.
+  //
+  // ★ `drain-delivered` means "the queue had items", NOT "delivery succeeded" —
+  // the counts in `message` are what distinguish those. Do NOT filter on the
+  // stage name alone and read success into it; that is the
+  // selector-that-cannot-distinguish trap this table keeps paying for.
+  reportPurchaseFailure(
+    {
+      code: pending.length === 0 ? 'queue-empty' : 'queue-drained',
+      message: `queue=${pending.length} delivered=${delivered} failed=${failed}`,
+    },
+    pending.length === 0 ? 'drain-empty' : 'drain-delivered'
+  );
+
   return { delivered, failed, lastError };
 }
 
