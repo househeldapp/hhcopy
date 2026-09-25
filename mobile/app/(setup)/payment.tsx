@@ -327,9 +327,21 @@ export default function SetupPayment() {
     setError(null);
     setDeferredNote(null);
     try {
-      await purchaseWithApple(isAnnualPlan(selectedPlan) ? 'annual' : 'monthly');
+      const attempt = await purchaseWithApple(isAnnualPlan(selectedPlan) ? 'annual' : 'monthly');
       setSheetDismissed(false);
       setPurchaseNotReceived(false);
+
+      // ★ RULE 2 / D19, and on THIS screen it is the more dangerous of the two
+      // sites: the branches below complete onboarding. StoreKit resolved
+      // without creating a transaction (already-subscribed, ineligible,
+      // system-level dismissal), so nothing happened — terminate here rather
+      // than entering `activating` and letting the drain decide.
+      if (!attempt.transactionCreated) {
+        setPurchaseNotReceived(true);
+        setStep('consented');
+        return;
+      }
+
       setStep('activating');
       const entitled = await useSubscriptionStore.getState().pollUntilEntitled();
       if (entitled) {
@@ -347,41 +359,40 @@ export default function SetupPayment() {
       // turns "wait for a push that may never come" into "push whatever we
       // hold" — which both RESCUES the slow case and, by its return value, tells
       // the two failures apart.
-      const { delivered, failed } = await syncPendingPurchases();
-      if (delivered > 0) {
-        // Something was accepted. Re-check briefly: acceptance is not the same
-        // as THIS household being entitled — the queue belongs to the Apple
-        // Account, so a transaction already bound elsewhere delivers fine and
-        // entitles someone else.
-        const nowEntitled = await useSubscriptionStore
-          .getState()
-          .pollUntilEntitled({ timeoutMs: 5_000 });
-        if (nowEntitled) {
-          router.replace('/(setup)/complete' as Href);
-          return;
-        }
-      }
-
-      if (delivered > 0 || failed > 0) {
-        // A transaction exists but has not entitled this household yet. Someone
-        // who has paid must never be stranded, so setup still completes — but
-        // the copy must not claim a subscription we cannot see.
-        useToastStore
-          .getState()
-          .show(
-            'Your purchase is still confirming. Reopen the app in a few minutes if it hasn’t unlocked.',
-            'info'
-          );
+      // Push whatever StoreKit is holding, then ask the SERVER again. The poll
+      // is passive — something has to deliver the transaction for it to have
+      // anything to see.
+      const { lastError } = await syncPendingPurchases();
+      const nowEntitled = await useSubscriptionStore
+        .getState()
+        .pollUntilEntitled({ timeoutMs: 5_000 });
+      if (nowEntitled) {
         router.replace('/(setup)/complete' as Href);
         return;
       }
 
-      // ★ Nothing in the queue at all: no purchase reached us. Do NOT complete
-      // setup on a success we have no evidence for — that is the defect this
-      // block exists to remove. Back to `consented`, which is not a dead end:
-      // it offers the Apple purchase again and the web path beside it.
-      setPurchaseNotReceived(true);
-      setStep('consented');
+      // ★ D20, matching subscribe.tsx. This used to complete setup whenever
+      // `delivered > 0 || failed > 0` — a count taken from the APPLE ACCOUNT's
+      // queue, which includes subscriptions bought long ago on other
+      // households. A brand-new parent whose Apple ID already owned the
+      // product therefore finished onboarding UNENTITLED, holding a toast that
+      // said their purchase was "still confirming".
+      //
+      // The count is gone. What licenses this branch is
+      // `attempt.transactionCreated` — checked above — so the claim is about a
+      // transaction this attempt really made.
+      if (lastError?.message) {
+        setError(lastError.message);
+        setStep('consented');
+        return;
+      }
+      useToastStore
+        .getState()
+        .show(
+          'Your purchase is still confirming. Reopen the app in a few minutes if it hasn’t unlocked.',
+          'info'
+        );
+      router.replace('/(setup)/complete' as Href);
     } catch (err) {
       // ★ A dismissed sheet is NOT an error — consent is still recorded and the
       // only outstanding step is the subscription. Fall back to `consented`

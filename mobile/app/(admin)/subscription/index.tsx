@@ -199,6 +199,25 @@ export default function SubscriptionScreen() {
   };
 
   /**
+   * ★ D21. A label plus a date that may not exist.
+   *
+   * `formatDate` returns '' for a null or unparseable date, which is right for
+   * a date and wrong for a SENTENCE: "Access until" + '' rendered as a dangling
+   * **"Access until "** on every household with no verified expiry — which is
+   * every account that has never completed an Apple purchase, the review demo
+   * account included.
+   *
+   * The server half of this now falls back from `apple_expires_at` to the
+   * Stripe column, but it cannot invent a date that does not exist. So absence
+   * is stated in words here instead of concatenated into a half-sentence. The
+   * label is never rendered without something after it.
+   */
+  const accessLine = (label: string, iso: string | null) => {
+    const when = formatDate(iso);
+    return when ? `${label} ${when}` : 'No active billing period';
+  };
+
+  /**
    * ★ The single native affordance that replaces all four in-app billing
    * actions (Switch to Annual / Switch to Monthly / Resume / Keep Annual).
    *
@@ -470,8 +489,8 @@ export default function SubscriptionScreen() {
                   style={styles.statusSubtitleSpacing}
                 >
                   {subscription?.provider === 'apple'
-                    ? `Access through ${formatDate(subscription?.renewsAt ?? null)}`
-                    : `Renews ${formatDate(subscription?.renewsAt ?? null)}`}
+                    ? accessLine('Access through', subscription?.renewsAt ?? null)
+                    : accessLine('Renews', subscription?.renewsAt ?? null)}
                 </Text>
                 {renderPlanSwitchActions()}
                 {renderManageExternally()}
@@ -504,7 +523,7 @@ export default function SubscriptionScreen() {
               Cancelled
             </Text>
             <Text variant="body" color={Colors.textSecondary} style={styles.statusSubtitleSpacing}>
-              Access until {formatDate(subscription?.renewsAt ?? null)}
+              {accessLine('Access until', subscription?.renewsAt ?? null)}
             </Text>
             <View style={styles.statusAction}>
               <Button

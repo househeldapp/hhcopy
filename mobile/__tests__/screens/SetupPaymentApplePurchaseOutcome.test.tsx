@@ -36,7 +36,13 @@ jest.mock('expo-router', () => ({
   useGlobalSearchParams: () => ({}),
 }));
 
-const mockPurchase = jest.fn(() => Promise.resolve());
+// ★ Typed to the real contract: `originalTransactionId` is OPTIONAL, because
+// a refused attempt has none. Letting jest infer the type from the
+// happy-path value makes it required and rejects every refusal case.
+type Attempt = { transactionCreated: boolean; originalTransactionId?: string };
+const mockPurchase = jest.fn<Promise<Attempt>, []>(() =>
+  Promise.resolve({ transactionCreated: true, originalTransactionId: 'txn-this-attempt' })
+);
 const mockDrain = jest.fn();
 jest.mock('../../src/services/iap', () => ({
   purchase: (...a: unknown[]) => mockPurchase(...(a as [])),
@@ -90,23 +96,41 @@ beforeEach(() => {
   useToastStore.setState({ message: '', visible: false });
   mockDrain.mockResolvedValue({ delivered: 0, failed: 0 });
   mockPoll.mockResolvedValue(false);
+  // ★ Re-established per test on purpose. `jest.clearAllMocks()` clears CALLS
+  // but not IMPLEMENTATIONS, so a `mockResolvedValue` set inside one test
+  // leaks into every test after it — which silently turned the happy-path
+  // cases into refusal cases once the transactionCreated=false case was added.
+  mockPurchase.mockResolvedValue({
+    transactionCreated: true,
+    originalTransactionId: 'txn-this-attempt',
+  });
 });
 
 describe('★ a purchase that never reached us must not report success', () => {
-  it('does NOT complete setup when the queue is empty', async () => {
-    mockPoll.mockResolvedValue(false);
-    mockDrain.mockResolvedValue({ delivered: 0, failed: 0 });
+  /**
+   * ★ REWRITTEN for the Rule-1 contract, and this screen is the dangerous one:
+   * its branches COMPLETE ONBOARDING. Expressing "nothing happened" as an empty
+   * drain was the D20 inference — a brand-new parent whose Apple ID already
+   * owned the product finished setup unentitled, holding a toast that said
+   * their purchase was "still confirming".
+   */
+  it('does NOT complete setup when StoreKit created no transaction', async () => {
+    mockPurchase.mockResolvedValue({ transactionCreated: false });
     mount();
 
     await tapApple();
 
-    await waitFor(() => expect(mockDrain).toHaveBeenCalled());
+    await waitFor(() => expect(mockPurchase).toHaveBeenCalled());
     expect(mockReplace).not.toHaveBeenCalledWith('/(setup)/complete');
+    // Never even reaches the drain: there was nothing to drain.
+    expect(mockDrain).not.toHaveBeenCalled();
   });
 
   it('★ says so in words that are true whether or not they were charged', async () => {
-    mockPoll.mockResolvedValue(false);
-    mockDrain.mockResolvedValue({ delivered: 0, failed: 0 });
+    // ★ "Never reached us" is now stated by StoreKit (`transactionCreated:
+    // false`) rather than inferred from an empty drain — see the rewritten
+    // case above for why the queue count could never carry that meaning.
+    mockPurchase.mockResolvedValue({ transactionCreated: false });
     mount();
 
     await tapApple();
