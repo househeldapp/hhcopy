@@ -230,6 +230,11 @@ REST_FRAMEWORK = {
         "password_reset": "3/hour",
         "password_reset_confirm": "10/hour",
         "demo_reset": "1/hour",
+        # D17 client error reports. Authenticated write reachable on a loop from
+        # a device we do not control. Real use is a handful per failed purchase;
+        # this bounds abuse without ever throttling away the one report that
+        # matters during a review round.
+        "apple_client_error": "60/hour",
         # QA-7 PR-C: anonymous reward-image upload during setup. AllowAny +
         # session-UUID, so throttle per-IP to bound the abuse surface.
         "setup_image_upload": "30/hour",

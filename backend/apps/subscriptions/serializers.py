@@ -210,3 +210,36 @@ class AppleSyncRequestSerializer(serializers.Serializer):
     """
 
     signedTransaction = serializers.CharField(max_length=20000)  # noqa: N815 — Apple's field name
+
+
+class AppleClientErrorSerializer(serializers.Serializer):
+    """A client-reported StoreKit failure (D17).
+
+    ★ Every field is length-capped and every field but ``stage`` is optional.
+    This is untrusted client text landing in our database, so the caps are the
+    security control, not cosmetics: ``message`` in particular is free-form and
+    comes straight from a native error. Truncation happens here rather than at
+    the model so an over-long field is accepted-and-trimmed instead of 400'd —
+    a diagnostic endpoint that rejects the very report it exists to collect
+    would be worse than useless on the one day it matters.
+
+    ★ `allow_blank` throughout, deliberately. "The client asked and could not
+    answer" is a real, informative state (an unreadable storefront is itself a
+    symptom) and must be recordable. A required field would force the client to
+    invent a value.
+    """
+
+    stage = serializers.CharField(max_length=40)
+    code = serializers.CharField(max_length=64, required=False, allow_blank=True, allow_null=True)
+    message = serializers.CharField(max_length=2000, required=False, allow_blank=True, allow_null=True)
+    sku = serializers.CharField(max_length=128, required=False, allow_blank=True, allow_null=True)
+    storefront = serializers.CharField(max_length=16, required=False, allow_blank=True, allow_null=True)
+    deviceModel = serializers.CharField(  # noqa: N815 — client camelCase
+        max_length=64, required=False, allow_blank=True, allow_null=True
+    )
+    osVersion = serializers.CharField(  # noqa: N815 — client camelCase
+        max_length=32, required=False, allow_blank=True, allow_null=True
+    )
+    interfaceIdiom = serializers.CharField(  # noqa: N815 — client camelCase
+        max_length=16, required=False, allow_blank=True, allow_null=True
+    )

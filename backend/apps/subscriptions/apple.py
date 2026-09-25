@@ -120,7 +120,10 @@ class VerifiedAppleTransaction:
     environment: str
     app_account_token: uuid.UUID | None = None
     is_revoked: bool = False
-    auto_renew: bool = True
+    # ★ D12: tri-state. `None` = "this payload carries no renewal info" (every
+    # client-sync transaction), and must NOT be written over a value a
+    # notification already established. See `to_verified_transaction`.
+    auto_renew: bool | None = None
 
 
 def ensure_account_token(subscription: HouseholdSubscription) -> uuid.UUID:
@@ -288,25 +291,29 @@ def _bind_locked(
     sub.apple_expires_at = txn.expires_at
     sub.apple_environment = txn.environment
     sub.apple_is_revoked = txn.is_revoked
-    sub.apple_auto_renew = txn.auto_renew
+    # ★ D12. Only write what the payload actually told us. A bare JWSTransaction
+    # (the client-sync path) carries no renewal info, and stamping the old
+    # `True` default here is what silently reverted a customer who had genuinely
+    # cancelled back to "renewing".
+    fields = [
+        "provider",
+        "apple_original_transaction_id",
+        "apple_product_id",
+        "apple_expires_at",
+        "apple_environment",
+        "apple_is_revoked",
+        "apple_account_token",
+    ]
+    if txn.auto_renew is not None:
+        sub.apple_auto_renew = txn.auto_renew
+        fields.append("apple_auto_renew")
     if txn.app_account_token is not None and sub.apple_account_token is None:
         # Adopt the token the purchase actually carried, but never overwrite one
         # we already minted — that would orphan every earlier transaction.
         sub.apple_account_token = txn.app_account_token
 
     try:
-        sub.save(
-            update_fields=[
-                "provider",
-                "apple_original_transaction_id",
-                "apple_product_id",
-                "apple_expires_at",
-                "apple_environment",
-                "apple_is_revoked",
-                "apple_auto_renew",
-                "apple_account_token",
-            ]
-        )
+        sub.save(update_fields=fields)
     except IntegrityError:
         # The constraint caught a race the SELECT could not see (a concurrent
         # delivery bound the series between our lock and our write). Funnel it

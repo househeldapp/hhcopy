@@ -5,6 +5,7 @@ from django.urls import path
 from .views import (
     AndroidLinkTokenView,
     AppleAccountTokenView,
+    AppleClientErrorView,
     AppleSyncView,
     CancelPlanChangeView,
     CancelSubscriptionView,
@@ -46,6 +47,16 @@ urlpatterns = [
     # Client-triggered verification: restore-purchases, and the first-purchase
     # race the webhook cannot resolve on its own.
     path("apple/sync/", AppleSyncView.as_view(), name="subscription-apple-sync"),
+    # ★ D17. The ONLY production diagnostic the purchase path has — mobile
+    # telemetry is a no-op shim, so without this a repeat of rejection 7 is as
+    # unreadable as rejection 7 was. Path must stay exactly this: the client
+    # posts to `/api/subscriptions/apple/client-error/` from inside a shipped
+    # binary and cannot be corrected by an OTA if it 404s.
+    path(
+        "apple/client-error/",
+        AppleClientErrorView.as_view(),
+        name="subscription-apple-client-error",
+    ),
     path("cancel/", CancelSubscriptionView.as_view(), name="subscription-cancel"),
     path("resume/", ResumeSubscriptionView.as_view(), name="subscription-resume"),
     path("switch-plan/", SwitchPlanView.as_view(), name="subscription-switch-plan"),
