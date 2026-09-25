@@ -18,6 +18,7 @@ jest.mock('expo-iap', () => ({
   finishTransaction: jest.fn(() => Promise.resolve()),
   getAvailablePurchases: jest.fn(() => Promise.resolve([])),
   restorePurchases: jest.fn(() => Promise.resolve()),
+  getStorefront: jest.fn(() => Promise.resolve('USA')),
   deepLinkToSubscriptions: jest.fn(() => Promise.resolve()),
   purchaseUpdatedListener: jest.fn(() => ({ remove: jest.fn() })),
   purchaseErrorListener: jest.fn(() => ({ remove: jest.fn() })),
@@ -499,6 +500,38 @@ describe('★ D17 — client error reporting is best-effort and never masks the 
     await expect(iap.purchase('monthly')).rejects.toMatchObject({ code: 'sku-not-found' });
     expect(subs.reportAppleClientError).toHaveBeenCalledWith(
       expect.objectContaining({ stage: 'request-purchase', code: 'sku-not-found' })
+    );
+  });
+});
+
+/**
+ * ★ D17 — SKU and storefront. If candidate (b) is real (`fetchProducts`
+ * returning empty), "which product, in which storefront" IS the whole
+ * diagnosis, and neither is recoverable after the fact.
+ */
+describe('★ D17 — the report carries the SKU and the storefront', () => {
+  it('names the product that failed and the storefront it failed in', async () => {
+    (IAP.fetchProducts as jest.Mock).mockResolvedValueOnce([]);
+
+    await expect(iap.purchase('annual')).rejects.toMatchObject({ code: 'products-unavailable' });
+
+    expect(subs.reportAppleClientError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sku: 'com.benmore.househeld.sub.annual',
+        storefront: 'USA',
+        stage: 'preflight-missing-sku',
+      })
+    );
+  });
+
+  it('★ an unreadable storefront still produces a report — it is a symptom, not a gate', async () => {
+    (IAP.getStorefront as jest.Mock).mockRejectedValueOnce(new Error('no storefront'));
+    (IAP.fetchProducts as jest.Mock).mockResolvedValueOnce([]);
+
+    await expect(iap.purchase('monthly')).rejects.toMatchObject({ code: 'products-unavailable' });
+
+    expect(subs.reportAppleClientError).toHaveBeenCalledWith(
+      expect.objectContaining({ storefront: null, sku: 'com.benmore.househeld.sub.monthly' })
     );
   });
 });

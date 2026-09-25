@@ -290,6 +290,12 @@ export async function reportAppleClientError(payload: {
   code?: string;
   message?: string;
   stage: string;
+  /** The product being purchased when it failed. Null where there is no plan
+   *  in scope (the error listener fires outside a specific request). */
+  sku?: string | null;
+  /** Apple storefront country code. With `sku`, this is what makes an empty
+   *  `fetchProducts` diagnosable instead of merely recorded. */
+  storefront?: string | null;
   deviceModel?: string | null;
   osVersion?: string | null;
   interfaceIdiom?: string | null;

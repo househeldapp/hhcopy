@@ -204,7 +204,7 @@ function withTimeout<T>(work: Promise<T>): Promise<T> {
  * reporter cannot drift. Never awaited by callers: reporting must not sit in
  * front of the user's next frame.
  */
-function reportPurchaseFailure(err: unknown, stage: string): void {
+function reportPurchaseFailure(err: unknown, stage: string, sku?: string): void {
   // ★ The whole body is guarded, not just the network call. The contract is
   // "never alters control flow", and an unguarded version broke it the first
   // time it met an environment without the reporter: it threw SYNCHRONOUSLY and
@@ -222,18 +222,38 @@ function reportPurchaseFailure(err: unknown, stage: string): void {
     // Relying on `reportAppleClientError`'s own internal catch would make this
     // correct only by construction, and the construction is one edit away from
     // changing. Handle it here, where the contract is stated.
-    subscriptionsService
-      .reportAppleClientError({
-        code: typeof e.code === 'string' ? e.code : undefined,
-        message: typeof e.message === 'string' ? e.message.slice(0, 500) : undefined,
-        stage,
-        deviceModel: ios?.model ?? null,
-        osVersion: ios?.systemVersion ?? null,
-        // ★ The one field that would have told us in round seven whether compat
-        // mode was involved, which is candidate (a) in the submission gate.
-        interfaceIdiom:
-          Platform.OS === 'ios' ? String(Platform.constants?.interfaceIdiom ?? '') : null,
-      })
+    // ★ Storefront is resolved best-effort and NEVER gates the report: an
+    // unreachable storefront is itself a symptom, so a failure to read it must
+    // still produce a row. `getStorefront` throws on unsupported platforms and
+    // on builds without the native method, so it is caught to `null` rather
+    // than trusted.
+    const storefront: Promise<string | null> = isIapSupported()
+      ? (IAP.getStorefront() as Promise<string>).then(
+          s => s ?? null,
+          () => null
+        )
+      : Promise.resolve(null);
+
+    storefront
+      .then(countryCode =>
+        subscriptionsService.reportAppleClientError({
+          code: typeof e.code === 'string' ? e.code : undefined,
+          message: typeof e.message === 'string' ? e.message.slice(0, 500) : undefined,
+          stage,
+          // ★ SKU + storefront together are what turn a log line into a
+          // diagnosis. If candidate (b) is real — `fetchProducts` returning
+          // empty — "which product, in which storefront" IS the whole story,
+          // and neither can be recovered after the fact.
+          sku: sku ?? null,
+          storefront: countryCode,
+          deviceModel: ios?.model ?? null,
+          osVersion: ios?.systemVersion ?? null,
+          // ★ The one field that would have told us in round seven whether compat
+          // mode was involved, which is candidate (a) in the submission gate.
+          interfaceIdiom:
+            Platform.OS === 'ios' ? String(Platform.constants?.interfaceIdiom ?? '') : null,
+        })
+      )
       .catch(() => {
         // Best-effort, always.
       });
@@ -493,14 +513,14 @@ export async function purchase(plan: ApplePlanKey): Promise<void> {
     products = await withTimeout(fetchProducts());
   } catch (err) {
     captureException(err, { level: 'warning', tags: { area: 'iap', step: 'preflight' } });
-    reportPurchaseFailure(err, 'preflight');
+    reportPurchaseFailure(err, 'preflight', APPLE_PRODUCT_IDS[plan]);
     // A timeout is a distinct diagnosis from an empty catalogue — keep it.
     if (err instanceof ApplePurchaseTimeoutError) throw err;
     throw new AppleProductsUnavailableError();
   }
   if (!products.some(p => p.id === APPLE_PRODUCT_IDS[plan])) {
     const unavailable = new AppleProductsUnavailableError();
-    reportPurchaseFailure(unavailable, 'preflight-missing-sku');
+    reportPurchaseFailure(unavailable, 'preflight-missing-sku', APPLE_PRODUCT_IDS[plan]);
     throw unavailable;
   }
 
@@ -508,7 +528,7 @@ export async function purchase(plan: ApplePlanKey): Promise<void> {
   try {
     ({ appAccountToken } = await withTimeout(subscriptionsService.fetchAppleAccountToken()));
   } catch (err) {
-    reportPurchaseFailure(err, 'account-token');
+    reportPurchaseFailure(err, 'account-token', APPLE_PRODUCT_IDS[plan]);
     throw err;
   }
   if (!appAccountToken) {
@@ -523,7 +543,7 @@ export async function purchase(plan: ApplePlanKey): Promise<void> {
   } catch (err) {
     // ★ The blind spot rejection 7 was lost in. Report, then rethrow unchanged —
     // reporting must not alter what the caller sees.
-    reportPurchaseFailure(err, 'request-purchase');
+    reportPurchaseFailure(err, 'request-purchase', APPLE_PRODUCT_IDS[plan]);
     throw err;
   }
   // Nothing is returned on purpose: the transaction arrives via the listener,
