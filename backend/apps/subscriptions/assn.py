@@ -179,6 +179,25 @@ def _expected_environment() -> str:
     return getattr(settings, "APPLE_IAP_ENVIRONMENT", "Production")
 
 
+class _ForceSandbox:
+    """Sentinel: pin this ONE verifier to Sandbox, independent of allow-lists.
+
+    ★ Used only by the H4(a) fallback in ``verify_signed_transaction``, after a
+    Production attempt has already returned ``INVALID_ENVIRONMENT``. It widens
+    what we can DECODE, never what we ENTITLE — ``_environment_str`` still reads
+    the environment off the payload and ``apple_entitled`` still refuses a
+    Sandbox transaction for a household outside the allow-list and window.
+
+    ★ A distinct type rather than a magic string or ``True``, so it cannot be
+    produced by a household id that happens to stringify the same way.
+    """
+
+    __slots__ = ()
+
+
+_FORCE_SANDBOX = _ForceSandbox()
+
+
 def _use_sandbox_pin(household_id: object | None) -> bool:
     """Should the verifier accept a **Sandbox** transaction for THIS caller?
 
@@ -192,6 +211,10 @@ def _use_sandbox_pin(household_id: object | None) -> bool:
     household and keeps the Production pin unconditionally — a Sandbox
     notification aimed at the production webhook is refused exactly as before.
     """
+    if isinstance(household_id, _ForceSandbox):
+        # The H4(a) retry. Production has already refused this payload with
+        # INVALID_ENVIRONMENT, so there is nothing left to widen.
+        return True
     if _expected_environment() == "Sandbox":
         # Dev/staging opted the whole deployment in. Unchanged behaviour.
         return True
@@ -330,10 +353,25 @@ def to_verified_transaction(txn_info: Any, renewal_info: Any = None) -> Verified
     ``expiresDate`` — a refunded subscription keeps a future expiry, which is
     exactly why ``apple_entitled`` checks both.
     """
-    auto_renew = True
+    # ★ D12 / #739. This defaulted to **True**, and that default was the defect:
+    # `renewalInfo` only exists in a NOTIFICATION payload, while the client-sync
+    # path presents a bare `JWSTransaction` that carries none. So every client
+    # sync asserted "auto-renew is on" on zero evidence — and worse, OVERWROTE a
+    # correct `False` that a notification had previously established. The field
+    # was not merely stuck True; the sync path actively destroyed good data.
+    #
+    # `None` now means "this payload says nothing about renewal", and
+    # `_bind_locked` leaves the stored value untouched in that case. Absence of
+    # evidence stops being recorded as evidence of renewal.
+    #
+    # ★ This does NOT make the sync path learn auto-renew — it cannot; the data
+    # is not in the payload. That still needs either the client to send the
+    # renewal JWS or a Get-All-Subscription-Statuses poll, and #739 stays open
+    # for it. What this closes is the fabrication.
+    auto_renew: bool | None = None
     if renewal_info is not None:
         raw = getattr(renewal_info, "autoRenewStatus", None)
-        # Apple: 0 = off, 1 = on. Absent means "no opinion", so keep the default.
+        # Apple: 0 = off, 1 = on. Absent means "no opinion", so stay unknown.
         if raw is not None:
             auto_renew = bool(getattr(raw, "value", raw))
 
@@ -397,7 +435,14 @@ def apply_notification(decoded: Any) -> AssnOutcome:
                 notification_type=ntype,
                 subtype=subtype,
                 original_transaction_id=txn.original_transaction_id if txn else "",
-                environment=_expected_environment(),
+                # ★ D11. Was `_expected_environment()` — the deployment's
+                # EXPECTATION, stamped onto a record of what Apple actually
+                # sent. Audit-only, but it is the field triage reads first, and
+                # a column that always agrees with config cannot ever reveal a
+                # mismatch with reality. Same tautology `_environment_str` was
+                # written to close on the entitlement path; closing it here too
+                # so the two cannot disagree.
+                environment=txn.environment if txn else _expected_environment(),
                 result=AppleNotification.Result.RECORDED,
                 metadata=_summary(txn) if txn else {},
             )
@@ -477,9 +522,39 @@ def verify_signed_transaction(
         txn_info = verifier.verify_and_decode_signed_transaction(signed_transaction)
     except VerificationException as exc:
         status = getattr(getattr(exc, "status", None), "name", "") or str(exc)
-        raise AssnVerificationError(
-            f"Transaction verification failed: {status}", our_fault=False, status=status
-        ) from exc
+        # ★ H4(a) — the production→sandbox fallback.
+        #
+        # Verification used to be a SINGLE PINNED ATTEMPT, which made the
+        # environment an INPUT to verification rather than an output of it. When
+        # the pin was wrong the JWS failed to decode outright, and the caller
+        # could not tell "this is a sandbox transaction" from "this signature is
+        # bad" — so `APPLE_IAP_SANDBOX_HOUSEHOLD_IDS` and the
+        # `APPLE_IAP_SANDBOX_UNTIL` window became load-bearing for correctness
+        # instead of merely being a review convenience.
+        #
+        # Apple's documented shape is the opposite: try production, and on the
+        # documented not-found/invalid-environment fall back to sandbox. The
+        # environment is then whatever actually verified, and
+        # `_environment_str` still reads it from the PAYLOAD — so this widens
+        # what we can DECODE without widening what we ENTITLE. `apple_entitled`
+        # remains the independent second gate and still refuses a Sandbox
+        # transaction for a household outside the allow-list and window.
+        if status != "INVALID_ENVIRONMENT":
+            raise AssnVerificationError(
+                f"Transaction verification failed: {status}", our_fault=False, status=status
+            ) from exc
+
+        try:
+            fallback = build_verifier(sandbox_for_household=_FORCE_SANDBOX)
+            txn_info = fallback.verify_and_decode_signed_transaction(signed_transaction)
+        except VerificationException as retry_exc:
+            retry_status = getattr(getattr(retry_exc, "status", None), "name", "") or str(retry_exc)
+            raise AssnVerificationError(
+                f"Transaction verification failed: {retry_status}",
+                our_fault=False,
+                status=retry_status,
+            ) from retry_exc
+        logger.info("Transaction verified against Sandbox after a Production miss")
 
     return to_verified_transaction(txn_info)
 

@@ -982,3 +982,78 @@ class CheckoutHandoff(models.Model):
     def __str__(self) -> str:
         state = "redeemed" if self.redeemed_at else "unredeemed"
         return f"CheckoutHandoff · {self.household_id} · {state}"
+
+
+class AppleClientError(models.Model):
+    """One row per client-side StoreKit failure reported by the app.
+
+    ★ **This table is the only production diagnostic the purchase path has.**
+    ``@sentry/react-native`` was removed for the Apple 3.1.1 / 1.3 resubmission,
+    so the mobile ``captureException`` is a no-op shim that writes nowhere. That
+    is not an abstract gap: in rejection 7 the reviewer's purchase failed twice
+    and the entire trace available afterwards was two ``apple/account-token``
+    200s and an absence — no transaction, no ``/apple/sync/``, no notification.
+    We could prove only that StoreKit had produced nothing, never why.
+
+    ★ Deliberately NOT ``AppleNotification`` or ``AppleBindingConflict``. Those
+    record things the SERVER verified and acted on; every row in them is trusted
+    input. This records an unverified client claim about its own environment,
+    and mixing the two would put untrusted text in tables whose whole value is
+    that they are trustworthy. Same reasoning that kept the Play reporting
+    outbox out of ``SubscriptionEvent``.
+
+    ★ No PII, by construction rather than by review. The fields are a StoreKit
+    error code, its message, a product id, a storefront country, a device model
+    and an OS version. No email, no child data, no tokens, no signed payloads.
+    ``message`` is the only free-form field and is length-capped at the
+    serializer. (COPPA — CLAUDE.md security.)
+
+    ★ Append-only by convention. Nothing updates these; they are evidence.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+
+    # Who hit it. SET_NULL so deleting an account cannot erase the evidence that
+    # its purchases were failing — the same reasoning as AppleBindingConflict.
+    household = models.ForeignKey(
+        "users.Household",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="apple_client_errors",
+    )
+
+    # ★ Where in the flow it died. This is the field that separates candidate
+    # (a) from (b): 'preflight-missing-sku' means the catalogue came back
+    # without our product, 'request-purchase' means StoreKit refused the sheet.
+    stage = models.CharField(max_length=40, db_index=True)
+
+    # expo-iap's canonical ErrorCode ('sku-not-found', 'user-cancelled', …).
+    code = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    message = models.TextField(blank=True, default="")
+
+    # ★ SKU + storefront together are the diagnosis when the catalogue is empty.
+    # Blank means the client could not determine it, which is itself a signal —
+    # the client normalises an unreadable storefront to null rather than to "",
+    # so a blank here is "asked and could not answer", never "never asked".
+    sku = models.CharField(max_length=128, blank=True, default="")
+    storefront = models.CharField(max_length=16, blank=True, default="")
+
+    device_model = models.CharField(max_length=64, blank=True, default="")
+    os_version = models.CharField(max_length=32, blank=True, default="")
+    # 'phone' | 'pad' — the field that would have settled in round seven whether
+    # iPhone-compatibility-mode on iPad was involved at all.
+    interface_idiom = models.CharField(max_length=16, blank=True, default="")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "apple_client_errors"
+        ordering = ["-created_at"]
+        indexes = [
+            # The triage query: "what failed, in what way, most recently?"
+            models.Index(fields=["-created_at", "stage"], name="apple_cli_err_recent_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"AppleClientError · {self.stage} · {self.code or 'no-code'}"

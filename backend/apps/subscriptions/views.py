@@ -18,10 +18,17 @@ from rest_framework.views import APIView
 from .apple import AppleSubscriptionAlreadyBoundError, ensure_account_token
 from .assn import AssnVerificationError, handle_signed_payload, sync_signed_transaction
 from .handoff import HandoffUnavailableError, mint_handoff, redeem_handoff
-from .models import AndroidLinkToken, HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
+from .models import (
+    AndroidLinkToken,
+    AppleClientError,
+    HouseholdSubscription,
+    SubscriptionEvent,
+    SubscriptionPlan,
+)
 from .reporting import prune_unconsumed_tokens
 from .serializers import (
     AndroidLinkTokenSerializer,
+    AppleClientErrorSerializer,
     AppleSyncRequestSerializer,
     CheckoutHandoffRedeemSerializer,
     CheckoutRequestSerializer,
@@ -327,6 +334,79 @@ class AppleSyncView(APIView):
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response(HouseholdSubscriptionSerializer(sub).data)
+
+
+class AppleClientErrorView(APIView):
+    """Record a client-side StoreKit failure (D17).
+
+    ★ Why this endpoint exists at all: mobile telemetry is a NO-OP SHIM.
+    ``@sentry/react-native`` was removed for the 3.1.1 / 1.3 resubmission, so
+    the app's ``captureException`` writes nowhere. In rejection 7 a reviewer's
+    purchase failed twice and the only evidence afterwards was two
+    ``apple/account-token`` 200s and the absence of everything else. This is the
+    one production diagnostic that would have named the error.
+
+    ★ Fail-soft by design, and that is a deliberate inversion of the usual rule
+    for a write endpoint. A malformed report is still evidence that something
+    went wrong, so a validation error records what it can rather than 400-ing —
+    the alternative is an endpoint that goes silent in exactly the situation it
+    was built for. It never affects a purchase: the client fires and forgets.
+
+    ★ Household resolved SERVER-SIDE from the authenticated caller, never read
+    from the body — same discipline as every other endpoint in this module. A
+    client cannot file a report against someone else's household.
+
+    ★ Throttled. It is an authenticated write reachable on a loop from a device
+    we do not control, so ``apple_client_error`` bounds it. The cap is generous
+    relative to real use (a handful per failed purchase) and tight relative to
+    abuse.
+    """
+
+    permission_classes = [IsAuthenticated]
+    throttle_scope = "apple_client_error"
+
+    def post(self, request: Request) -> Response:
+        serializer = AppleClientErrorSerializer(data=request.data)
+        # ★ Not `raise_exception=True`. See the fail-soft note above: we would
+        # rather store a partial row than drop the only signal we get.
+        serializer.is_valid()
+        data = serializer.validated_data if serializer.validated_data else {}
+
+        try:
+            household = _household_for(request)
+        except SubscriptionError:
+            # A report from a user with no household is still worth keeping.
+            household = None
+
+        def _clean(key: str, limit: int) -> str:
+            raw = data.get(key) or request.data.get(key) or ""
+            return str(raw)[:limit] if raw else ""
+
+        entry = AppleClientError.objects.create(
+            household=household,
+            stage=_clean("stage", 40) or "unknown",
+            code=_clean("code", 64),
+            message=_clean("message", 2000),
+            sku=_clean("sku", 128),
+            storefront=_clean("storefront", 16),
+            device_model=_clean("deviceModel", 64),
+            os_version=_clean("osVersion", 32),
+            interface_idiom=_clean("interfaceIdiom", 16),
+        )
+
+        logger.warning(
+            "Apple client error reported: stage=%s code=%s sku=%s storefront=%s idiom=%s",
+            entry.stage,
+            entry.code or "-",
+            entry.sku or "-",
+            entry.storefront or "-",
+            entry.interface_idiom or "-",
+        )
+        # ★ Returns the id so a verification step can READ THE ROW BACK. A 2xx
+        # from a view that silently dropped the write is the exact shape that
+        # has cost rounds on this project; without an id the caller can only
+        # confirm that the route answered.
+        return Response({"id": str(entry.id)}, status=status.HTTP_201_CREATED)
 
 
 class AndroidLinkTokenView(APIView):
