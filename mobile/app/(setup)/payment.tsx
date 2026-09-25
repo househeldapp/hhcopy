@@ -63,7 +63,11 @@ import {
 } from '../../src/stores';
 import { getMySubscription } from '../../src/services/subscriptions';
 import { checkoutErrorMessage } from '../../src/utils/checkoutGuard';
-import { purchase as purchaseWithApple, syncPendingPurchases } from '../../src/services/iap';
+import {
+  classifyPurchaseError,
+  purchase as purchaseWithApple,
+  syncPendingPurchases,
+} from '../../src/services/iap';
 import { SubscriptionLegalDisclosure } from '../../src/components/subscription/SubscriptionLegalDisclosure';
 import { goBackOrReplace } from '../../src/utils/backNav';
 import {
@@ -140,6 +144,9 @@ export default function SetupPayment() {
   // Set only when Apple's sheet was dismissed without buying — adds one line to
   // the `consented` screen. Never an error state: consent IS recorded.
   const [sheetDismissed, setSheetDismissed] = useState(false);
+  // ★ D8. Ask-to-Buy: pending someone else's approval. Not a dismissal, not a
+  // failure — its own line on the `consented` screen.
+  const [deferredNote, setDeferredNote] = useState<string | null>(null);
   const [iapBusy, setIapBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [returnNote, setReturnNote] = useState<string | null>(null);
@@ -318,6 +325,7 @@ export default function SetupPayment() {
     if (!selectedPlan) return;
     setIapBusy(true);
     setError(null);
+    setDeferredNote(null);
     try {
       await purchaseWithApple(isAnnualPlan(selectedPlan) ? 'annual' : 'monthly');
       setSheetDismissed(false);
@@ -378,11 +386,30 @@ export default function SetupPayment() {
       // ★ A dismissed sheet is NOT an error — consent is still recorded and the
       // only outstanding step is the subscription. Fall back to `consented`
       // with one extra line, never to a failure screen.
-      const message = String((err as Error)?.message ?? err);
-      if (/cancel/i.test(message)) {
-        setSheetDismissed(true);
-      } else {
-        setError('We couldn’t reach the App Store. Please try again.');
+      //
+      // ★ D7: classified on `error.code`, not on message text. The old
+      // `/cancel/i` test held only because openiap's string happens to say
+      // "cancelled"; when the native envelope is lost, expo-iap substitutes
+      // 'Failed to request purchase' and a plain cancel read as a hard failure.
+      switch (classifyPurchaseError(err)) {
+        case 'cancelled':
+          setSheetDismissed(true);
+          break;
+        case 'deferred':
+          // ★ D8. Ask-to-Buy — the purchase is real and pending approval.
+          // Neither a dismissal nor a failure, so it says its own true thing.
+          setDeferredNote(
+            'Your purchase is waiting for approval from the account holder. It will activate automatically once approved.'
+          );
+          break;
+        case 'unavailable':
+          // ★ D16. StoreKit returned no products for our SKUs.
+          setError(
+            'We couldn’t load subscriptions from the App Store. Please try again, or use the web instead.'
+          );
+          break;
+        default:
+          setError('We couldn’t reach the App Store. Please try again.');
       }
       setStep('consented');
     } finally {
@@ -482,6 +509,12 @@ export default function SetupPayment() {
               {sheetDismissed ? (
                 <Text variant="body" color={Colors.textSecondary}>
                   You haven&apos;t started your subscription yet.
+                </Text>
+              ) : null}
+              {/* ★ D8. True in the one reading it has: something IS pending. */}
+              {deferredNote ? (
+                <Text variant="body" color={Colors.textSecondary}>
+                  {deferredNote}
                 </Text>
               ) : null}
               {/* ★ The sheet ran but no transaction reached us. Worded to be true
@@ -630,11 +663,15 @@ export default function SetupPayment() {
                 already happened. */}
             {step === 'idle' ? <ExternalCheckoutNotice /> : null}
             {step === 'consented' ? (
-              /* ★ "Continue to the App Store", not "Start your 7-day trial":
-                 Apple's sheet is what starts it, and we must not promise a
-                 price the sheet could contradict. */
+              /* ★ Not "Start your 7-day trial": Apple's sheet is what starts
+                 it, and we must not promise a price the sheet could
+                 contradict — that constraint is unchanged.
+                 ★ D4: but it must not say "App Store" either. StoreKit presents
+                 an IN-APP sheet; naming the App Store described a link-out that
+                 does not happen, on an app rejected four times under 3.1.1.
+                 Aligned with subscribe.tsx so the two cannot drift again. */
               <Button
-                title={iapBusy ? 'Opening the App Store…' : 'Continue to the App Store'}
+                title={iapBusy ? 'Confirming with Apple…' : 'Subscribe with Apple'}
                 fullWidth
                 disabled={!selectedPlan || iapBusy}
                 onPress={() => void handleApplePurchase()}

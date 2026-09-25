@@ -81,7 +81,7 @@ const mount = () => {
 
 /** Reach the Apple CTA, which lives on the `consented` step. */
 const tapApple = async () => {
-  const cta = await screen.findByText(/Continue to the App Store/i);
+  const cta = await screen.findByText(/Subscribe with Apple/i);
   fireEvent.press(cta);
 };
 

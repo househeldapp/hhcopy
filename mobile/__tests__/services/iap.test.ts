@@ -26,6 +26,7 @@ jest.mock('expo-iap', () => ({
 jest.mock('../../src/services/subscriptions', () => ({
   fetchAppleAccountToken: jest.fn(() => Promise.resolve({ appAccountToken: 'tok-uuid' })),
   syncAppleTransaction: jest.fn(() => Promise.resolve({ isEntitled: true, status: 'active' })),
+  reportAppleClientError: jest.fn(() => Promise.resolve()),
 }));
 
 jest.mock('../../src/services/telemetry', () => ({ captureException: jest.fn() }));
@@ -44,6 +45,13 @@ beforeEach(() => {
   // Module-level connection/listener state persists between tests, exactly as
   // it does between screens in the app. Tear down so each test starts clean.
   iap.teardownIap();
+  // ★ D16: `purchase()` now preflights the catalogue, so the happy path needs
+  // StoreKit to actually return our SKUs. Default to "the store is healthy";
+  // the D16 cases below override this to prove the refusal fires.
+  (IAP.fetchProducts as jest.Mock).mockResolvedValue([
+    { id: 'com.benmore.househeld.sub.monthly', displayPrice: '$7.99', title: 'Monthly' },
+    { id: 'com.benmore.househeld.sub.annual', displayPrice: '$39.99', title: 'Annual' },
+  ]);
 });
 
 describe('★ rule 1 — the server decides entitlement', () => {
@@ -355,5 +363,142 @@ describe('★ restore() must distinguish "nothing" from "refused"', () => {
 
     expect(outcome).toEqual({ status: 'nothing-to-restore' });
     expect(IAP.restorePurchases).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * ★ D16 / #744 — the catalogue preflight.
+ *
+ * `fetchProducts` had ZERO callers, and rejection 7's logs are what made that
+ * matter: the reviewer tapped twice 55s apart, `POST /apple/account-token/`
+ * returned 200 both times, and NO transaction was ever created — `/apple/sync/`
+ * was never called and no notification ever arrived.
+ *
+ * ★ This is not a fix for the purchase itself: openiap's `storeProduct`
+ * self-heals an unfetched SKU (`OpenIapModule.swift:2056`). It is a fix for
+ * DIAGNOSABILITY — "the store has no products for us" is a configuration fault
+ * that needs different copy and a different remedy from every other failure,
+ * and before this the two were indistinguishable from the device.
+ */
+describe('★ D16 — an empty catalogue is refused before any purchase is attempted', () => {
+  it('throws products-unavailable and never calls requestPurchase when the catalogue is empty', async () => {
+    (IAP.fetchProducts as jest.Mock).mockResolvedValueOnce([]);
+
+    await expect(iap.purchase('monthly')).rejects.toMatchObject({
+      code: 'products-unavailable',
+    });
+    expect(IAP.requestPurchase).not.toHaveBeenCalled();
+    // ★ And no token is minted for a purchase that cannot happen.
+    expect(subs.fetchAppleAccountToken).not.toHaveBeenCalled();
+  });
+
+  it('throws products-unavailable when the catalogue omits THIS plan', async () => {
+    // Annual present, monthly missing — a per-product ASC fault, not a total
+    // outage, and the one a catalogue-length check would sail straight past.
+    (IAP.fetchProducts as jest.Mock).mockResolvedValueOnce([
+      { id: 'com.benmore.househeld.sub.annual', displayPrice: '$39.99', title: 'Annual' },
+    ]);
+
+    await expect(iap.purchase('monthly')).rejects.toMatchObject({
+      code: 'products-unavailable',
+    });
+    expect(IAP.requestPurchase).not.toHaveBeenCalled();
+  });
+
+  it('throws products-unavailable when the fetch itself fails', async () => {
+    (IAP.fetchProducts as jest.Mock).mockRejectedValueOnce(new Error('StoreKit unavailable'));
+
+    await expect(iap.purchase('monthly')).rejects.toMatchObject({
+      code: 'products-unavailable',
+    });
+    expect(IAP.requestPurchase).not.toHaveBeenCalled();
+  });
+
+  it('proceeds normally when the catalogue contains the plan (the positive control)', async () => {
+    await iap.purchase('annual');
+
+    expect(IAP.requestPurchase).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * ★ D7 — classification is on `error.code`, never on message text.
+ *
+ * The old `/cancel/i` test against `message` held only because openiap's string
+ * happens to read "User cancelled the purchase flow". When the native envelope
+ * is lost, expo-iap substitutes the fallback `'Failed to request purchase'`
+ * (`errorMapping.ts:280`) and a plain cancel reads as a hard failure. Each case
+ * below carries that unhelpful fallback message deliberately, so a regression
+ * back to message-matching fails here.
+ */
+describe('★ D7 — purchase errors classify on code, not on message', () => {
+  const withCode = (code: string) =>
+    Object.assign(new Error('Failed to request purchase'), { code });
+
+  it.each([
+    ['user-cancelled', 'cancelled'],
+    ['deferred-payment', 'deferred'],
+    ['sku-not-found', 'unavailable'],
+    ['not-prepared', 'unavailable'],
+    ['network-error', 'error'],
+  ])('%s → %s, despite a message that says none of it', (code, expected) => {
+    expect(iap.classifyPurchaseError(withCode(code))).toBe(expected);
+  });
+
+  it('falls back to the message ONLY when no code survived the bridge', () => {
+    expect(iap.classifyPurchaseError(new Error('User cancelled the purchase flow'))).toBe(
+      'cancelled'
+    );
+    expect(iap.classifyPurchaseError(new Error('Failed to request purchase'))).toBe('error');
+  });
+});
+
+/**
+ * ★ D17 — the reporter's contract: it never alters control flow.
+ *
+ * This is not hypothetical. The first version of `reportPurchaseFailure` was
+ * unguarded, and the moment it met an environment without the reporter it threw
+ * SYNCHRONOUSLY and replaced the real StoreKit error with a TypeError —
+ * destroying exactly the diagnosis it was added to preserve. These cases make
+ * that failure happen ON PURPOSE, because a guard that has never failed on
+ * purpose is not known to work.
+ */
+describe('★ D17 — client error reporting is best-effort and never masks the real error', () => {
+  it('reports the failure with code, stage and device fields', async () => {
+    (IAP.fetchProducts as jest.Mock).mockResolvedValueOnce([]);
+
+    await expect(iap.purchase('monthly')).rejects.toMatchObject({ code: 'products-unavailable' });
+
+    expect(subs.reportAppleClientError).toHaveBeenCalledWith(
+      expect.objectContaining({ stage: 'preflight-missing-sku', code: 'products-unavailable' })
+    );
+  });
+
+  it('★ a reporter that REJECTS does not change the error the caller sees', async () => {
+    (subs.reportAppleClientError as jest.Mock).mockRejectedValueOnce(new Error('network down'));
+    (IAP.fetchProducts as jest.Mock).mockResolvedValueOnce([]);
+
+    await expect(iap.purchase('monthly')).rejects.toMatchObject({ code: 'products-unavailable' });
+  });
+
+  it('★ a reporter that THROWS SYNCHRONOUSLY does not change it either', async () => {
+    (subs.reportAppleClientError as jest.Mock).mockImplementationOnce(() => {
+      throw new TypeError('reportAppleClientError is not a function');
+    });
+    (IAP.fetchProducts as jest.Mock).mockResolvedValueOnce([]);
+
+    // Pre-hardening this surfaced the TypeError instead — the real regression.
+    await expect(iap.purchase('monthly')).rejects.toMatchObject({ code: 'products-unavailable' });
+  });
+
+  it('★ reports a requestPurchase rejection — the blind spot rejection 7 was lost in', async () => {
+    (IAP.requestPurchase as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error('Failed to request purchase'), { code: 'sku-not-found' })
+    );
+
+    await expect(iap.purchase('monthly')).rejects.toMatchObject({ code: 'sku-not-found' });
+    expect(subs.reportAppleClientError).toHaveBeenCalledWith(
+      expect.objectContaining({ stage: 'request-purchase', code: 'sku-not-found' })
+    );
   });
 });

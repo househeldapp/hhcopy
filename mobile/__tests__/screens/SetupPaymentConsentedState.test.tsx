@@ -95,7 +95,7 @@ describe('★ the $1 is never charged twice', () => {
     await screen.findByText('Parental consent confirmed');
 
     expect(screen.queryByText('Pay $1 to continue')).toBeNull();
-    expect(screen.getByText('Continue to the App Store')).toBeTruthy();
+    expect(screen.getByText('Subscribe with Apple')).toBeTruthy();
   });
 
   it('no consent recorded keeps the normal pay screen', async () => {
@@ -159,8 +159,29 @@ describe('the consented screen itself', () => {
     render(<SetupPayment />);
     await screen.findByText('Parental consent confirmed');
 
-    expect(screen.getByText('Continue to the App Store')).toBeTruthy();
+    expect(screen.getByText('Subscribe with Apple')).toBeTruthy();
     expect(screen.queryByText('Start your 7-day trial')).toBeNull();
+  });
+
+  /**
+   * ★ D4. The original invariant here was only "don't promise a price". This
+   * adds the second one the copy also has to satisfy: an in-app StoreKit button
+   * must never claim to be leaving for the App Store. It described a link-out
+   * that does not happen, on an app rejected four times under 3.1.1 — the worst
+   * available reading of an in-app purchase control.
+   */
+  it('★ and it never claims to be opening the App Store — this is an in-app sheet', async () => {
+    render(<SetupPayment />);
+    await screen.findByText('Parental consent confirmed');
+
+    // ★ Scoped to the CTA deliberately. The screen may — and must — still name
+    // the App Store in its disclosures ("Subscriptions are purchased through
+    // the App Store", "then the App Store charges $7.99/month"): those are
+    // accurate statements about where billing happens and Apple requires them.
+    // What must never say it is the BUTTON, because a button describes the
+    // action it takes, and this one presents an in-app sheet.
+    expect(screen.queryByRole('button', { name: /App Store/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /Subscribe with Apple/i })).toBeTruthy();
   });
 
   it('★ calls nothing free — the ban holds on the new state too', async () => {
