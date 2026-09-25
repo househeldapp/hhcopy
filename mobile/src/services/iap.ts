@@ -227,9 +227,23 @@ function reportPurchaseFailure(err: unknown, stage: string, sku?: string): void 
     // still produce a row. `getStorefront` throws on unsupported platforms and
     // on builds without the native method, so it is caught to `null` rather
     // than trusted.
+    // ★ Two failure shapes, and BOTH must land as `null`:
+    //   • a rejection (what expo-iap 5.6.0 does — it throws on an empty or
+    //     non-string value at `index.ts:896-901`), and
+    //   • a resolve to '' or whitespace.
+    //
+    // ★ The second is not reachable in 5.6.0, and is normalised here anyway on
+    // purpose. Depending on upstream to do it would make this correct only by
+    // construction — the same shape as classifying on message text, one
+    // version bump from silently changing. The Vega/Onside adapters in this
+    // package do not share that normalisation path.
+    //
+    // ★ And `|| null`, never `?? null`: `'' ?? null` is `''`. A row reading
+    // `storefront: ""` LOOKS populated and answers nothing, which is the
+    // selector-that-cannot-distinguish failure this project keeps paying for.
     const storefront: Promise<string | null> = isIapSupported()
       ? (IAP.getStorefront() as Promise<string>).then(
-          s => s ?? null,
+          s => (typeof s === 'string' && s.trim() !== '' ? s.trim() : null),
           () => null
         )
       : Promise.resolve(null);

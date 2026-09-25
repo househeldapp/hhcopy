@@ -524,6 +524,33 @@ describe('★ D17 — the report carries the SKU and the storefront', () => {
     );
   });
 
+  /**
+   * ★ The path candidate (b) actually lives on. expo-iap 5.6.0 throws on an
+   * empty storefront rather than resolving one (`index.ts:896-901`), so this
+   * case is not reachable through the current library — it is pinned anyway,
+   * because depending on upstream to normalise it would make us correct only
+   * by construction, and the Vega/Onside adapters in the same package do not
+   * share that path.
+   *
+   * ★ `''` must become `null`, not `""`. A row reading `storefront: ""` looks
+   * populated and tells us nothing.
+   */
+  it.each([
+    ['', 'empty string'],
+    ['   ', 'whitespace'],
+  ])('★ a storefront that RESOLVES %p (%s) lands as null, not a blank string', async raw => {
+    (IAP.getStorefront as jest.Mock).mockResolvedValueOnce(raw);
+    (IAP.fetchProducts as jest.Mock).mockResolvedValueOnce([]);
+
+    await expect(iap.purchase('monthly')).rejects.toMatchObject({
+      code: 'products-unavailable',
+    });
+
+    const [payload] = (subs.reportAppleClientError as jest.Mock).mock.calls.at(-1);
+    expect(payload.storefront).toBeNull();
+    expect(payload.storefront).not.toBe('');
+  });
+
   it('★ an unreadable storefront still produces a report — it is a symptom, not a gate', async () => {
     (IAP.getStorefront as jest.Mock).mockRejectedValueOnce(new Error('no storefront'));
     (IAP.fetchProducts as jest.Mock).mockResolvedValueOnce([]);
