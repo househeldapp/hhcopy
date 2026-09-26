@@ -20,6 +20,39 @@ shipped source at `8caa01cc`.
 
 ---
 
+> ## ⚠️ CORRECTION — 2026-09-26, after the device gate
+>
+> **§2 and §3 below are WRONG in a specific way, and §5's inference is wrong
+> outright. §1 and §4's method stand. Read this box before the body.**
+>
+> **§2 said** the already-subscribed case *always* throws `user-cancelled`, so
+> `transactionCreated: false` is unreachable and the exit is `case 'cancelled':
+> break`. **§3 predicted** that nothing happens on device.
+>
+> **On device the screen advances to "Activating your subscription…".** StoreKit
+> also **resolves with the customer's PRE-EXISTING transaction**, so
+> `transactionCreated` is `true` and `setStep('activating')` runs. Both
+> behaviours are real; the throw is one of two outcomes, not the only one.
+>
+> **Why the recon got it wrong:** `purchase()` had no success-path reporting. A
+> throw wrote a row, an empty resolve wrote a row, a resolve *with* a transaction
+> wrote nothing. Two `user-cancelled` rows and no others were read as "no other
+> path runs" — an absence produced by a missing instrument, not by StoreKit. See
+> `ABSENCE_AS_EVIDENCE.md`.
+>
+> **§5 is also answered and was wrong.** The drain instrument returned
+> `drain-delivered queue=1 delivered=1 failed=0` on every launch: the queue was
+> never empty and the read never failed.
+>
+> **What actually causes the "Payment Received" loop:** `assn.py:575-580` hands
+> `bind_transaction` the household the series is *already* bound to, so its
+> collision check compares a value against itself and the 409 can never fire.
+> The client reads 200 as delivery and calls `finishTransaction`. Filed as
+> **#773** — a money bug, not a UI bug.
+>
+> **D20a's premise is false.** `transactionCreated: true` means "a transaction
+> came back", not "a transaction was created by this attempt".
+
 ## Verdict
 
 | Q (the live question) | Answer | § |
