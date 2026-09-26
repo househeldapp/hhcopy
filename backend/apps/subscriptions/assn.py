@@ -62,6 +62,7 @@ from apps.users.models import Household
 from .apple import (
     AppleSubscriptionAlreadyBoundError,
     VerifiedAppleTransaction,
+    bind_client_sync,
     bind_transaction,
     resolve_household,
 )
@@ -565,19 +566,22 @@ def sync_signed_transaction(*, signed_transaction: str, household: Household) ->
     ★ ``household`` is the authenticated caller's, resolved server-side — it is
     the ``fallback`` in Gate A's resolution order, used only when the series and
     the token both fail to resolve. If the series is already bound elsewhere,
-    ``bind_transaction`` refuses and records; the caller never wins by asking.
+    ``bind_client_sync`` refuses and records; the caller never wins by asking.
 
-    ★ Deliberately NOT wrapped in an outer ``atomic``: ``bind_transaction``
-    writes its conflict row in whatever transaction is current, so a rollback
-    here would discard the refusal audit. Same placement rule as items 2–4.
+    ★ **#773.** That sentence was previously false, and the code beneath it was
+    what made it false: this function resolved the series to its EXISTING owner
+    and passed that household to ``bind_transaction``, whose collision check
+    then compared the incumbent against itself and passed. The refusal was
+    unreachable, the caller got 200, and the app finished the transaction with
+    Apple on the strength of it. The resolve-then-bind pair now lives in
+    ``bind_client_sync``, where the caller is the household under test.
+
+    ★ Deliberately NOT wrapped in an outer ``atomic``: the conflict row is
+    written in whatever transaction is current, so a rollback here would
+    discard the refusal audit. Same placement rule as items 2–4.
     """
     txn = verify_signed_transaction(signed_transaction, household=household)
-    resolved = resolve_household(txn, fallback=household)
-    bind_transaction(
-        txn=txn,
-        household=resolved or household,
-        source=AppleBindingConflict.Source.CLIENT_SYNC,
-    )
+    bind_client_sync(txn=txn, household=household)
     sub, _ = HouseholdSubscription.objects.get_or_create(household=household)
     sub.refresh_from_db()
     return sub
