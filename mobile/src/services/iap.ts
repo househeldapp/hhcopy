@@ -76,6 +76,16 @@ interface RawPurchase {
   productId?: string;
   purchaseToken?: string;
   transactionId?: string;
+  /**
+   * ★ The SERIES identity, and a different thing from `transactionId`.
+   *
+   * `transactionId` changes on every renewal; `originalTransactionIdentifierIOS`
+   * is stable for the life of the subscription and is what the server stores as
+   * `apple_original_transaction_id`. Comparing the wrong one against a server
+   * row silently never matches, which is why this field is read explicitly
+   * rather than approximated by `transactionId`.
+   */
+  originalTransactionIdentifierIOS?: string;
 }
 
 let connected = false;
@@ -656,12 +666,52 @@ export async function purchase(plan: ApplePlanKey): Promise<PurchaseAttempt> {
     return { transactionCreated: false };
   }
 
+  // ★ THE LAST BLIND SPOT IN THIS FUNCTION, and the reason it existed.
+  //
+  // Every other outcome of `requestPurchase` writes a row: a throw reports
+  // `request-purchase`, an empty resolve reports `request-purchase-empty`. A
+  // resolve WITH a transaction reported nothing at all — so the single most
+  // consequential outcome was the one with no evidence behind it.
+  //
+  // That absence was then read as "this path never runs", and it is how
+  // APPLE_STATE_2_RECON §2 concluded the already-subscribed case always throws
+  // and terminates at `case 'cancelled': break`. On device the screen advanced
+  // anyway, because StoreKit had resolved with a transaction and no row was
+  // written to say so. See docs/sweeps/ABSENCE_AS_EVIDENCE.md.
+  //
+  // ★ What this row is FOR: deciding whether the returned transaction was
+  // created by THIS attempt or is the customer's pre-existing subscription
+  // handed back. `transactionCreated: true` cannot tell those apart — it means
+  // "a transaction came back", which D20a mistook for "a transaction was made
+  // here". Only the identity can settle it, so the identity is what we record.
+  const originalTransactionId =
+    first.originalTransactionIdentifierIOS ?? first.transactionId ?? first.id;
+  reportPurchaseFailure(
+    {
+      code: 'transaction-returned',
+      // ★ Both ids, because they answer different questions and are routinely
+      // confused: `otid` is the SERIES (stable across renewals, comparable to
+      // the server's `apple_original_transaction_id`) and `txn` is THIS
+      // transaction. A pre-existing subscription handed back shows an `otid`
+      // that already exists server-side.
+      message: `otid=${originalTransactionId ?? 'none'} txn=${first.transactionId ?? first.id ?? 'none'}`,
+    },
+    'request-purchase-resolved',
+    APPLE_PRODUCT_IDS[plan]
+  );
+
   // ★ Still no entitlement claim here, and that is RULE 1: a transaction
   // existing is not the same as this household being entitled to anything. The
   // transaction goes to the server (listener or drain) and the SERVER answers.
+  //
+  // ★ `originalTransactionIdentifierIOS` FIRST, and the order is the fix rather
+  // than a preference: this field is named `originalTransactionId` and was
+  // being filled from `transactionId`, which is a different value on every
+  // renewal. Anything comparing it against the server's stored series id would
+  // have silently never matched.
   return {
     transactionCreated: true,
-    originalTransactionId: first.transactionId ?? first.id,
+    originalTransactionId,
   };
 }
 

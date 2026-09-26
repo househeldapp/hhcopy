@@ -770,3 +770,126 @@ describe('★ RECON §5 — the drain reports which of the three things happened
     expect(subs.reportAppleClientError).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * ★ The success path becomes visible.
+ *
+ * Every other outcome of `requestPurchase` wrote a row; a resolve WITH a
+ * transaction wrote nothing. That absence was read as "this path never runs",
+ * which is how the recon concluded the already-subscribed case always throws —
+ * while on device the screen was advancing because StoreKit had handed back the
+ * customer's pre-existing transaction. See docs/sweeps/ABSENCE_AS_EVIDENCE.md.
+ *
+ * The identity is the whole point: `transactionCreated: true` cannot tell a
+ * transaction made HERE from one that already existed. Only the id can.
+ */
+describe('★ the success path reports the transaction identity', () => {
+  const flushReport = () => new Promise(resolve => setImmediate(resolve));
+
+  it('reports request-purchase-resolved with both ids', async () => {
+    (IAP.requestPurchase as jest.Mock).mockResolvedValueOnce([
+      {
+        originalTransactionIdentifierIOS: '2000001236861649',
+        transactionId: '2000009999',
+        purchaseToken: 'jws',
+      },
+    ]);
+
+    await iap.purchase('monthly');
+    await flushReport();
+
+    expect(subs.reportAppleClientError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stage: 'request-purchase-resolved',
+        code: 'transaction-returned',
+        message: 'otid=2000001236861649 txn=2000009999',
+        sku: 'com.benmore.househeld.sub.monthly',
+      })
+    );
+  });
+
+  /**
+   * ★ THE CORRECTNESS CASE. `originalTransactionIdentifierIOS` is the SERIES id
+   * and is what the server stores; `transactionId` changes on every renewal.
+   * The field was previously filled from `transactionId`, so comparing it
+   * against the server's `apple_original_transaction_id` would silently never
+   * match — a check that cannot succeed for the reason it exists.
+   */
+  it('★ prefers the SERIES id over the per-renewal transaction id', async () => {
+    (IAP.requestPurchase as jest.Mock).mockResolvedValueOnce([
+      {
+        originalTransactionIdentifierIOS: '2000001236861649',
+        transactionId: '2000009999',
+        purchaseToken: 'jws',
+      },
+    ]);
+
+    const attempt = await iap.purchase('monthly');
+
+    expect(attempt.originalTransactionId).toBe('2000001236861649');
+    expect(attempt.originalTransactionId).not.toBe('2000009999');
+  });
+
+  it('falls back to transactionId when StoreKit sends no series id', async () => {
+    (IAP.requestPurchase as jest.Mock).mockResolvedValueOnce([
+      { transactionId: '2000000123', purchaseToken: 'jws' },
+    ]);
+
+    const attempt = await iap.purchase('monthly');
+
+    expect(attempt.originalTransactionId).toBe('2000000123');
+  });
+
+  /**
+   * ★ The three outcomes must stay distinguishable. If a throw or an empty
+   * resolve also emitted `request-purchase-resolved`, the new row would answer
+   * nothing — the same conflation the row exists to remove.
+   */
+  it('★ a THROW does not emit a resolved row', async () => {
+    (IAP.requestPurchase as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error('User cancelled the purchase flow'), { code: 'user-cancelled' })
+    );
+
+    await expect(iap.purchase('monthly')).rejects.toMatchObject({ code: 'user-cancelled' });
+    await flushReport();
+
+    const stages = (subs.reportAppleClientError as jest.Mock).mock.calls.map(([p]) => p.stage);
+    expect(stages).toContain('request-purchase');
+    expect(stages).not.toContain('request-purchase-resolved');
+  });
+
+  it('★ an EMPTY resolve does not emit a resolved row', async () => {
+    (IAP.requestPurchase as jest.Mock).mockResolvedValueOnce([]);
+
+    await iap.purchase('monthly');
+    await flushReport();
+
+    const stages = (subs.reportAppleClientError as jest.Mock).mock.calls.map(([p]) => p.stage);
+    expect(stages).toContain('request-purchase-empty');
+    expect(stages).not.toContain('request-purchase-resolved');
+  });
+
+  it('★ a reporter that throws synchronously does not change the attempt', async () => {
+    (subs.reportAppleClientError as jest.Mock).mockImplementationOnce(() => {
+      throw new TypeError('reportAppleClientError is not a function');
+    });
+    (IAP.requestPurchase as jest.Mock).mockResolvedValueOnce([
+      { originalTransactionIdentifierIOS: '2000001236861649', purchaseToken: 'jws' },
+    ]);
+
+    await expect(iap.purchase('monthly')).resolves.toEqual({
+      transactionCreated: true,
+      originalTransactionId: '2000001236861649',
+    });
+  });
+
+  it('★ still never asserts entitlement — the server remains the only answer', async () => {
+    (IAP.requestPurchase as jest.Mock).mockResolvedValueOnce([
+      { originalTransactionIdentifierIOS: '2000001236861649', purchaseToken: 'jws' },
+    ]);
+
+    await iap.purchase('monthly');
+
+    expect(useEntitlementStore.getState().isEntitled).toBeNull();
+  });
+});
