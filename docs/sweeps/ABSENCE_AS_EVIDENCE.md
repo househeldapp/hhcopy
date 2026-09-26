@@ -1,4 +1,4 @@
-# The absence-as-evidence failure — three times in one week
+# The absence-as-evidence failure — four times in one week
 
 **Status:** Standing note. Not a recon, not tied to one PR. Read before concluding
 anything from a query that came back empty.
@@ -12,13 +12,13 @@ anything from a query that came back empty.
 > It is evidence that nothing was recorded — which is a different claim, and
 > usually a claim about our instruments rather than about the world.**
 
-Three instances inside seven days, each costing real time, each in a different
+Four instances inside seven days, each costing real time, each in a different
 subsystem. The recurrence is the point: **the defect is in the reasoning, not in
-any of the three codebases.**
+any of the four cases.**
 
 ---
 
-## The three
+## The four
 
 ### 1. `READY_TO_SUBMIT` reads identically in two states
 
@@ -54,15 +54,39 @@ not StoreKit's.
 
 ---
 
+### 4. A test that patched the unit under test
+
+`test_a_series_bound_elsewhere_is_refused_with_409` patched
+`sync_signed_transaction` to raise the error, then asserted the view returned
+409. It proved the **error mapping** and nothing else — it never constructed a
+series bound elsewhere, so it never asked whether the refusal could be raised
+at all. It could not be (#773).
+
+**Green for two weeks while the behaviour it was named for did not exist.** Its
+own docstring warns, at length, about a *different* patching trap.
+
+This is the same failure pointed at a test suite. The absence here is an
+absence of *coverage*, and a green test is the most persuasive way there is to
+present one — it doesn't look like missing evidence, it looks like proof.
+
+> **A test that patches the unit under test can only assert the wiring around
+> it. Naming it after the behaviour it skips is how a missing guard looks
+> covered.**
+
+*Renamed to* `test_the_view_maps_the_bound_error_to_409` *— the mapping was
+worth pinning; the name was the defect.*
+
+---
+
 ## Why it keeps happening
 
-All three share a shape, and it is a seductive one:
+All four share a shape, and it is a seductive one:
 
 1. A real query is run against a real system. **The rigour feels complete** —
    this is not sloppiness, and that is exactly why it survives review.
-2. The result is empty, or a field is populated.
+2. The result is empty, or a field is populated, or a test is green.
 3. The result is interpreted as an answer to the question **we** were asking,
-   rather than the question the **field or instrument** actually answers.
+   rather than the question the **field, instrument or test** actually answers.
 
 Step 3 is invisible from inside. Nothing about an empty result announces which
 of "it did not happen" or "it was not recorded" produced it.
@@ -85,6 +109,9 @@ of "it did not happen" or "it was not recorded" produced it.
 - For a field rather than a query: ask what it is *for*, not what it looks like.
   `READY_TO_SUBMIT` is a lifecycle state, not a submission history.
   `merge_commit_sha` is a computed preview, not a record.
+- For a **test**: ask what it would still pass with. If deleting the implementation
+  leaves it green, it is testing the wiring, not the behaviour — and the name is
+  the part most likely to be lying.
 
 ### The positive control earns its keep
 
@@ -99,7 +126,8 @@ looked exactly like a careful one.
 
 *See also:* `feedback_check_must_start_from_nothing`,
 `feedback_selector_cannot_distinguish` — the same discipline pointed at guards
-and at selectors respectively. This note is the third face of it: **absences.**
+and at selectors respectively. This note is the third face of it: **absences** —
+including the absence of coverage wearing a green tick.
 
 ---
 

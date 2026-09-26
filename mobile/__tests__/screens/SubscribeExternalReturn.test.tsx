@@ -106,13 +106,78 @@ describe('resubscribe external checkout', () => {
     expect(screen.queryByText('Checkout Not Completed')).toBeNull();
   });
 
-  it('criterion 6 (webhook lag): pending return shows the Payment Received / Refresh UX', async () => {
+  /**
+   * ★ #770 — CHANGED. This used to assert "Payment Received", and the
+   * assertion was the bug written down.
+   *
+   * `pending` means the coordinator asked the server and the server said NO
+   * (`pollUntilEntitled()` returned false). The only thing claiming a payment
+   * occurred is `status=success` in the bounce URL — which this app builds
+   * itself and anyone can forge. We were telling someone their money had
+   * moved on the strength of our own string, at the moment the server
+   * declined to agree.
+   *
+   * The state stays (webhook lag is real and usually this customer DID pay);
+   * it just stops asserting the part we cannot know.
+   */
+  it('★ #770: a pending return does NOT claim the payment went through', async () => {
     mockParams = { externalReturn: 'pending' };
     render(<SubscribeScreen />);
 
-    await screen.findByText('Payment Received');
+    await screen.findByText('Still Confirming');
+    // Refresh must survive — it is the whole recovery path for webhook lag.
     expect(screen.getByText('Refresh')).toBeTruthy();
+    // The claims that must be gone — the ASSERTIVE forms specifically. The
+    // new copy still says "if a payment was taken", which is the conditional
+    // and is the honest thing to say; a looser matcher here would fail on our
+    // own correct wording.
+    expect(screen.queryByText('Payment Received')).toBeNull();
+    expect(screen.queryByText(/Your payment went through but/i)).toBeNull();
+    // ...without swinging to the opposite lie.
     expect(screen.queryByText('Checkout Not Completed')).toBeNull();
+    // And it must actually say the true thing, not merely omit the false one.
+    // ★ No apostrophe in the matcher: `&apos;` renders as a STRAIGHT quote and
+    // the source uses a curly one, so a matcher spanning it silently misses.
+    expect(screen.getByText(/been able to confirm your subscription/i)).toBeTruthy();
+  });
+
+  it('★ #770: Refresh upgrades to success only when the SERVER confirms', async () => {
+    mockParams = { externalReturn: 'pending' };
+    mockPoll.mockResolvedValue(true);
+    render(<SubscribeScreen />);
+
+    fireEvent.press(await screen.findByText('Refresh'));
+
+    await screen.findByText('Payment Confirmed!');
+  });
+
+  it('★ #770: Refresh that still cannot confirm stays honest rather than upgrading', async () => {
+    mockParams = { externalReturn: 'pending' };
+    mockPoll.mockResolvedValue(false);
+    render(<SubscribeScreen />);
+
+    fireEvent.press(await screen.findByText('Refresh'));
+
+    await screen.findByText('Still Confirming');
+    expect(screen.queryByText('Payment Confirmed!')).toBeNull();
+    expect(screen.queryByText('Payment Received')).toBeNull();
+  });
+
+  /**
+   * ★ The forgeable case stated as a test. The bounce URL is client-built, so
+   * a hand-made deep link reaches this screen with `status=success`. It must
+   * not be able to produce a payment claim.
+   */
+  it('★ #770: a forged success return cannot produce a payment claim', async () => {
+    // What a forged `househeld://payment-return?status=success` resolves to
+    // once the coordinator has asked the server and been told no.
+    mockParams = { externalReturn: 'pending' };
+    render(<SubscribeScreen />);
+
+    await screen.findByText('Still Confirming');
+    expect(screen.queryByText(/Your payment went through but/i)).toBeNull();
+    expect(screen.queryByText('Payment Confirmed!')).toBeNull();
+    expect(screen.queryByText('Payment Received')).toBeNull();
   });
 
   it('criterion 7: cancel return lands on the plan picker with the no-charge note', async () => {
