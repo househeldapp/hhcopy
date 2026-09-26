@@ -115,11 +115,20 @@ class TestSyncEndpoint:
         sub = HouseholdSubscription.objects.filter(household=household).first()
         assert sub is None or sub.apple_original_transaction_id == ""
 
-    def test_a_series_bound_elsewhere_is_refused_with_409(self):
-        """★ The caller never wins by asking. Gate A rule 3, over HTTP.
+    def test_the_view_maps_the_bound_error_to_409(self):
+        """★ RENAMED (#773). This tests the VIEW's error mapping and nothing else.
 
-        409 rather than 400 so the client can show the account-recovery copy
-        instead of a generic failure — the likeliest cause is a duplicate signup.
+        It used to be called ``test_a_series_bound_elsewhere_is_refused_with_409``
+        and it was green for two weeks while that behaviour did not exist: it
+        patches ``sync_signed_transaction`` to raise, so it never constructs a
+        series bound elsewhere and never asks whether the refusal is reachable.
+        It could not have been — see ``TestClientSyncRefusesAForeignSeries``.
+
+        The name was the defect. A test that patches the unit under test can
+        only ever assert the wiring around it, and naming it after the behaviour
+        it skips is how a missing guard looks covered. Kept, because the mapping
+        IS worth pinning — 409 rather than 400 is what lets the client show the
+        account-recovery copy — but named for what it actually does.
         """
         household = HouseholdFactory()
 
@@ -138,3 +147,140 @@ class TestSyncEndpoint:
         assert resp.status_code == 409
         assert resp.data["code"] == "apple_subscription_already_bound"
         assert "sign in" in resp.data["detail"].lower()
+
+
+class TestClientSyncRefusesAForeignSeries:
+    """★ #773 — the refusal must be REACHABLE, not merely translatable.
+
+    The test above patches ``sync_signed_transaction`` to raise, so it proves
+    the view maps the exception to 409 and nothing more. It never constructs a
+    series bound elsewhere, so it never asked whether that exception can be
+    raised at all — and it could not be. ``sync_signed_transaction`` resolved
+    the series to its EXISTING owner and handed that household to
+    ``bind_transaction``, whose collision check then compared a value against
+    itself and passed. The caller got 200, the client read that as delivery and
+    called ``finishTransaction``, and a paying customer was left entitled to
+    nothing with no replay.
+
+    Every case here builds the real condition and patches only the signature
+    verifier, which is the one thing a test cannot legitimately perform.
+    """
+
+    @staticmethod
+    def _txn(otid="2000001236861649", token=None):
+        return VerifiedAppleTransaction(
+            original_transaction_id=otid,
+            product_id="com.benmore.househeld.sub.monthly",
+            expires_at=None,
+            environment="Production",
+            app_account_token=token,
+        )
+
+    def test_a_series_owned_by_another_household_is_refused(self):
+        incumbent = HouseholdFactory()
+        HouseholdSubscription.objects.update_or_create(
+            household=incumbent,
+            defaults={
+                "provider": HouseholdSubscription.Provider.APPLE,
+                "apple_original_transaction_id": "2000001236861649",
+            },
+        )
+        claimant = HouseholdFactory()
+
+        with patch.object(assn, "verify_signed_transaction", return_value=self._txn()):
+            resp = _auth(claimant).post(SYNC_URL, {"signedTransaction": "jws"}, format="json")
+
+        assert resp.status_code == 409
+        assert resp.data["code"] == "apple_subscription_already_bound"
+
+    def test_the_claimant_is_not_bound_and_gains_nothing(self):
+        incumbent = HouseholdFactory()
+        HouseholdSubscription.objects.update_or_create(
+            household=incumbent,
+            defaults={
+                "provider": HouseholdSubscription.Provider.APPLE,
+                "apple_original_transaction_id": "2000001236861649",
+            },
+        )
+        claimant = HouseholdFactory()
+
+        with patch.object(assn, "verify_signed_transaction", return_value=self._txn()):
+            _auth(claimant).post(SYNC_URL, {"signedTransaction": "jws"}, format="json")
+
+        sub = HouseholdSubscription.objects.filter(household=claimant).first()
+        assert sub is None or sub.apple_original_transaction_id == ""
+        assert sub is None or sub.is_entitled is False
+
+    def test_the_refusal_is_recorded(self):
+        """★ The conflict row must SURVIVE the refusal — the rollback trap."""
+        from apps.subscriptions.models import AppleBindingConflict
+
+        incumbent = HouseholdFactory()
+        HouseholdSubscription.objects.update_or_create(
+            household=incumbent,
+            defaults={
+                "provider": HouseholdSubscription.Provider.APPLE,
+                "apple_original_transaction_id": "2000001236861649",
+            },
+        )
+        claimant = HouseholdFactory()
+
+        with patch.object(assn, "verify_signed_transaction", return_value=self._txn()):
+            _auth(claimant).post(SYNC_URL, {"signedTransaction": "jws"}, format="json")
+
+        conflict = AppleBindingConflict.objects.get(apple_original_transaction_id="2000001236861649")
+        assert conflict.incumbent_household_id == incumbent.pk
+        assert conflict.claimant_household_id == claimant.pk
+        assert conflict.source == AppleBindingConflict.Source.CLIENT_SYNC
+
+    def test_a_token_owned_by_another_household_is_also_refused(self):
+        """★ Resolution order is otid → token → caller. The token path is the
+        duplicate-signup case: a parent who forgot their password and made a
+        second account presents a transaction minted under the first one."""
+        token = uuid.uuid4()
+        incumbent = HouseholdFactory()
+        HouseholdSubscription.objects.update_or_create(
+            household=incumbent,
+            defaults={
+                "provider": HouseholdSubscription.Provider.APPLE,
+                "apple_account_token": token,
+            },
+        )
+        claimant = HouseholdFactory()
+
+        with patch.object(assn, "verify_signed_transaction", return_value=self._txn(otid="2000009999", token=token)):
+            resp = _auth(claimant).post(SYNC_URL, {"signedTransaction": "jws"}, format="json")
+
+        assert resp.status_code == 409
+
+    # ── The other side of the guard: what must STILL work ────────────────────
+
+    def test_the_owner_re_presenting_their_own_series_still_succeeds(self):
+        """★ The renewal / restore path. Refusing here would break the endpoint
+        for every legitimate caller — a guard that fires on everything is as
+        useless as one that never fires."""
+        owner = HouseholdFactory()
+        HouseholdSubscription.objects.update_or_create(
+            household=owner,
+            defaults={
+                "provider": HouseholdSubscription.Provider.APPLE,
+                "apple_original_transaction_id": "2000001236861649",
+            },
+        )
+
+        with patch.object(assn, "verify_signed_transaction", return_value=self._txn()):
+            resp = _auth(owner).post(SYNC_URL, {"signedTransaction": "jws"}, format="json")
+
+        assert resp.status_code == 200
+
+    def test_an_unbound_series_still_binds_to_the_caller(self):
+        """★ The webhook-race rescue this endpoint exists for: nothing resolves,
+        so the caller is the fallback and wins it."""
+        household = HouseholdFactory()
+
+        with patch.object(assn, "verify_signed_transaction", return_value=self._txn(otid="2000007777")):
+            resp = _auth(household).post(SYNC_URL, {"signedTransaction": "jws"}, format="json")
+
+        assert resp.status_code == 200
+        sub = HouseholdSubscription.objects.get(household=household)
+        assert sub.apple_original_transaction_id == "2000007777"

@@ -263,6 +263,69 @@ def bind_transaction(
         raise AppleSubscriptionAlreadyBoundError() from None
 
 
+def bind_client_sync(
+    *,
+    txn: VerifiedAppleTransaction,
+    household: Household,
+) -> HouseholdSubscription:
+    """Bind on the CLIENT-SYNC path, where the caller must own the series.
+
+    ★ **#773 — why this exists as a separate entry point.** The client-sync path
+    used to do::
+
+        resolved = resolve_household(txn, fallback=household)
+        bind_transaction(txn=txn, household=resolved or household, ...)
+
+    ``resolve_household`` returns the household the series is **already bound
+    to**, and that value was then handed to ``bind_transaction`` as the
+    household to bind to. Its collision check is ``incumbent.household_id !=
+    household.pk`` — so it was comparing the incumbent against itself and could
+    never fire. ``AppleSubscriptionAlreadyBoundError`` was unreachable on the
+    one path that needed it most.
+
+    The caller therefore got **200**. The app read 200 as delivery and called
+    ``finishTransaction``, which tells Apple to stop re-presenting the
+    transaction — permanently. A customer whose Apple ID was already attached to
+    another HouseHeld account could pay, receive nothing, and have no way back.
+
+    ★ The distinction this function draws: ``resolve_household`` answers *"whose
+    series is this?"*, which is the right question for a NOTIFICATION (nobody is
+    asking; we are attributing). It is the wrong question for a client sync,
+    where someone specific IS asking and the answer must be about **them**. Same
+    resolution, two different questions — conflating them is the whole defect.
+
+    ★ The refused claimant is **not** bound, and the incumbent is **not**
+    re-bound on their behalf. The rightful owner still gets there through their
+    own sync or the notification, and a caller cannot trigger writes to another
+    household's row by presenting a transaction.
+
+    ★ ``bind_transaction`` below is passed the **caller**, which is what makes
+    its own collision check meaningful here rather than tautological. It is
+    defence in depth against a race between the check above and the write: two
+    claimants arriving together both pass this check, and the row lock plus the
+    unique constraint stop the second one.
+    """
+    resolved = resolve_household(txn, fallback=household)
+    if resolved is not None and resolved.pk != household.pk:
+        # ★ Recorded BEFORE the raise and outside any atomic block we control —
+        # the same placement rule `bind_transaction` documents. A conflict row
+        # rolled back by the refusal it exists to record is an audit that is
+        # empty exactly when it matters.
+        _record_conflict(
+            txn=txn,
+            incumbent=resolved,
+            claimant=household,
+            source=AppleBindingConflict.Source.CLIENT_SYNC,
+        )
+        raise AppleSubscriptionAlreadyBoundError()
+
+    return bind_transaction(
+        txn=txn,
+        household=household,
+        source=AppleBindingConflict.Source.CLIENT_SYNC,
+    )
+
+
 @transaction.atomic
 def _bind_locked(
     *,
