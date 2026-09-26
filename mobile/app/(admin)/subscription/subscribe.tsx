@@ -55,7 +55,7 @@ type Step = 'select' | 'redirecting' | 'activating' | 'result';
  * "Activating… Stripe is confirming the payment" followed by "Payment
  * Received". Neither was true; both were simply the nearest state that existed.
  */
-type ResultType = 'success' | 'failure' | 'nothing';
+type ResultType = 'success' | 'failure' | 'nothing' | 'unconfirmed';
 
 // Path A (3.1.1 link-out): native returns via the bounce page →
 // househeld://payment-return (app/payment-return.tsx). This also retires the
@@ -110,9 +110,32 @@ export default function SubscribeScreen() {
   // param — fresh mount, cold-start safe). The entitlement poll already ran
   // in the coordinator, so no re-poll here.
   useEffect(() => {
-    if (externalReturn === 'success' || externalReturn === 'pending') {
+    if (externalReturn === 'success') {
+      // ★ Server-verified. `externalReturn=success` is only ever produced by
+      // payment-return.tsx after the coordinator's `pollUntilEntitled()`
+      // returned TRUE, so this claims a payment the SERVER confirmed.
       setResultType('success');
-      setActivationTimedOut(externalReturn === 'pending');
+      setActivationTimedOut(false);
+      setStep('result');
+    } else if (externalReturn === 'pending') {
+      // ★ #770. NOT server-verified, and this is the one that was lying.
+      //
+      // `pending` means the coordinator asked and the server said NO — the
+      // poll timed out without entitlement. The only thing asserting a payment
+      // happened is `status=success` in the bounce URL, which is CLIENT-built
+      // (`buildBounceSuccessUrl`) and therefore forgeable: a hand-made
+      // `househeld://payment-return?status=success` produced the same screen.
+      //
+      // It rendered "Payment Received — your payment went through". We were
+      // telling someone their money had moved on the strength of a string we
+      // wrote ourselves, at the exact moment the server declined to agree.
+      //
+      // Webhook lag is real and this is usually a customer who DID pay, so the
+      // state stays — it just stops asserting the part we cannot know. Same
+      // shape as the 'nothing' state PR3 added: give the outcome its own home
+      // instead of leaking it into the nearest one that already existed.
+      setResultType('unconfirmed');
+      setActivationTimedOut(false);
       setStep('result');
     } else if (externalReturn === 'cancel') {
       setStep('select');
@@ -142,9 +165,23 @@ export default function SubscribeScreen() {
   useEffect(() => {
     if (ecPhase !== 'done' || ecSource !== 'foreground' || ecFlow !== 'resubscribe') return;
     useExternalCheckoutStore.getState().reset();
-    if (ecOutcome === 'success' || ecOutcome === 'success_pending') {
+    if (ecOutcome === 'success') {
+      // ★ Server-verified: `handleForegroundReturn` sets 'success' only when
+      // `pollUntilEntitled()` returned true.
       setResultType('success');
-      setActivationTimedOut(ecOutcome === 'success_pending');
+      setActivationTimedOut(false);
+      setStep('result');
+    } else if (ecOutcome === 'success_pending') {
+      // ★ #770. Unreachable on this branch today — the effect above requires
+      // `ecSource === 'foreground'`, and `handleForegroundReturn` only ever
+      // settles 'success' or 'abandoned'; 'success_pending' comes exclusively
+      // from the DEEP-LINK path, which routes through the `externalReturn`
+      // param instead. Handled anyway, and handled the same way, so the two
+      // entry points cannot drift into disagreeing about what an unconfirmed
+      // return means — which is how the Apple and web paths ended up with
+      // opposite answers to that question in the first place.
+      setResultType('unconfirmed');
+      setActivationTimedOut(false);
       setStep('result');
     } else {
       setStep('select');
@@ -634,11 +671,65 @@ export default function SubscribeScreen() {
         </View>
       );
     }
+    /**
+     * ★ #770's terminal state. We came back from checkout and the server has
+     * NOT confirmed entitlement — so this says exactly that, and no more.
+     *
+     * The copy is the whole point. It must not assert that a payment happened
+     * (we do not know) and must not assert that one did not (it usually did —
+     * webhook lag is the common cause). Every sentence here is something we
+     * can actually stand behind, and the reassurance comes from "you have not
+     * been charged twice" and a working Refresh rather than from a claim.
+     */
+    if (resultType === 'unconfirmed') {
+      return (
+        <View style={styles.confirmation}>
+          <Ionicons name="time-outline" size={40} color={Colors.textSecondary} />
+          <Text variant="h2" style={styles.confirmTitleSpacing}>
+            Still Confirming
+          </Text>
+          <Text variant="body" color={Colors.textSecondary} style={styles.confirmSubtitleSpacing}>
+            We haven&apos;t been able to confirm your subscription yet. If a payment was taken, it
+            can take a minute to reach us — tap Refresh, or come back shortly. You won&apos;t be
+            charged twice for trying again.
+          </Text>
+          <View style={styles.continueWrapper}>
+            <Button
+              title="Refresh"
+              onPress={async () => {
+                setStep('activating');
+                const ok = await pollUntilEntitled();
+                // ★ Confirmed → the success screen, honestly earned. Still not
+                // confirmed → stay here rather than upgrading to a claim.
+                setResultType(ok ? 'success' : 'unconfirmed');
+                setActivationTimedOut(false);
+                setStep('result');
+              }}
+              fullWidth
+            />
+          </View>
+          <Pressable
+            onPress={() => router.replace('/(admin)/subscription' as Href)}
+            style={styles.returnLink}
+            accessibilityRole="button"
+          >
+            <Text variant="body" color={Colors.textTertiary}>
+              Return to App
+            </Text>
+          </Pressable>
+        </View>
+      );
+    }
     if (resultType === 'success') {
       // Webhook lag fell through the 15s poll window. Local mirror still
       // shows the pre-checkout state. Manual refresh attempt button +
       // a softer copy so the user knows payment went through but
       // activation is still in progress server-side.
+      //
+      // ★ #770. Reachable ONLY from the Apple path now (`handleApplePurchase`'s
+      // final branch), where `attempt.transactionCreated` licenses the claim —
+      // a transaction really was returned by StoreKit. The web return path no
+      // longer lands here: it had no such evidence, only a URL parameter.
       if (activationTimedOut) {
         return (
           <View style={styles.confirmation}>
