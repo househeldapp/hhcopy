@@ -354,7 +354,46 @@ async function deliverPurchase(purchase: RawPurchase): Promise<boolean> {
   // StoreKit read. See the store action's comment.
   useSubscriptionStore.getState().applyServerSubscription(serverSubscription);
 
-  // Server accepted and bound it. Safe to tell Apple we are done.
+  // ★ #773, client half. A 200 IS NOT A DELIVERY.
+  //
+  // `finishTransaction` is the irreversible step — it tells Apple "delivered,
+  // stop re-presenting this", and Apple never replays it. Rule 2 has always
+  // said not to finish before the server accepts. What it did not say, because
+  // nobody had thought to ask, is what "accepts" means: this code took HTTP 200
+  // as the answer.
+  //
+  // It wasn't. `sync_signed_transaction` resolved a series bound to another
+  // household to that household, bound it there, and returned **200** with the
+  // caller's own untouched row. The caller was entitled to nothing and we told
+  // Apple we had delivered. A customer whose Apple ID was already attached to
+  // another HouseHeld account could pay and be left with nothing, permanently.
+  //
+  // The server side of that is fixed (#776 — it now 409s, which throws here and
+  // never reaches this line). This check is the half that does not depend on
+  // the server being right: any future 200 that binds nothing to this household
+  // stops here instead of burning the transaction.
+  //
+  // ★ Gated on the SERVER's `isEntitled`, from the response we just received —
+  // not on a local StoreKit read, which would be Rule 1 inverted.
+  //
+  // ★ Failing CLOSED is the safe direction and is why this is a bare boolean
+  // rather than something cleverer. If this check is ever wrong, the cost is a
+  // transaction left in the queue and re-synced on the next launch — the drain
+  // is idempotent because the server's bind is. The cost of being wrong the
+  // other way is a customer who paid and has no way back.
+  if (!serverSubscription.isEntitled) {
+    reportPurchaseFailure(
+      {
+        code: 'sync-200-not-entitled',
+        message: 'server returned 200 but the household is not entitled — not finishing',
+      },
+      'deliver-not-entitled'
+    );
+    return false;
+  }
+
+  // Server accepted, bound it, and says this household is entitled by it. Safe
+  // to tell Apple we are done.
   await IAP.finishTransaction({ purchase: purchase as never, isConsumable: false });
   return true;
 }

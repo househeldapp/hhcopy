@@ -654,6 +654,74 @@ describe('★ D19 — a resolved promise is not evidence of a purchase', () => {
 });
 
 /**
+ * ★ #773, client half — a 200 is not a delivery.
+ *
+ * `finishTransaction` is irreversible: Apple stops re-presenting the
+ * transaction and never replays it. This code took HTTP 200 as "the server
+ * accepted", and the server was returning 200 while binding the series to a
+ * DIFFERENT household — so we told Apple we had delivered something the
+ * caller never received. The server side is fixed (#776); this is the half
+ * that does not depend on the server being right.
+ */
+describe('★ #773 — never finish a transaction the server did not entitle us by', () => {
+  const flushReport = () => new Promise(resolve => setImmediate(resolve));
+
+  it('★ does NOT finish when the server returns 200 without entitling', async () => {
+    (subs.syncAppleTransaction as jest.Mock).mockResolvedValueOnce({
+      isEntitled: false,
+      status: 'canceled',
+    });
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([purchaseWithToken]);
+
+    await iap.syncPendingPurchases();
+
+    // The irreversible call must NOT have happened. Apple keeps the
+    // transaction, the next launch retries it, and the customer keeps a way back.
+    expect(IAP.finishTransaction).not.toHaveBeenCalled();
+  });
+
+  it('counts it as failed, not delivered', async () => {
+    (subs.syncAppleTransaction as jest.Mock).mockResolvedValueOnce({
+      isEntitled: false,
+      status: 'canceled',
+    });
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([purchaseWithToken]);
+
+    await expect(iap.syncPendingPurchases()).resolves.toMatchObject({
+      delivered: 0,
+      failed: 1,
+    });
+  });
+
+  it('★ reports it — a 200 that binds nothing means a new path exists', async () => {
+    (subs.syncAppleTransaction as jest.Mock).mockResolvedValueOnce({
+      isEntitled: false,
+      status: 'canceled',
+    });
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([purchaseWithToken]);
+
+    await iap.syncPendingPurchases();
+    await flushReport();
+
+    const stages = (subs.reportAppleClientError as jest.Mock).mock.calls.map(([p]) => p.stage);
+    expect(stages).toContain('deliver-not-entitled');
+  });
+
+  it('★ STILL finishes when the server does entitle — the positive control', async () => {
+    // Without this the test above passes for a trivially broken implementation
+    // that never finishes anything.
+    (subs.syncAppleTransaction as jest.Mock).mockResolvedValueOnce({
+      isEntitled: true,
+      status: 'active',
+    });
+    (IAP.getAvailablePurchases as jest.Mock).mockResolvedValueOnce([purchaseWithToken]);
+
+    await expect(iap.syncPendingPurchases()).resolves.toMatchObject({ delivered: 1, failed: 0 });
+    expect(IAP.finishTransaction).toHaveBeenCalled();
+  });
+});
+
+/**
  * ★ RECON §5 — the drain becomes measurable.
  *
  * The drain runs on every launch and reported NOWHERE: its only output was
