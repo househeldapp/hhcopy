@@ -39,6 +39,23 @@
         "EXPO_PUBLIC_ENV": "staging"
       }
     },
+    "testflight": {
+      "extends": "production",
+      "autoIncrement": false
+    },
+    "gate": {
+      "channel": "production",
+      "environment": "production",
+      "autoIncrement": false,
+      "distribution": "internal",
+      "ios": {
+        "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://househeld-prod-api-3cd56fa2dbf5.herokuapp.com",
+        "EXPO_PUBLIC_ENV": "production"
+      }
+    },
     "simulator": {
       "channel": "production",
       "environment": "production",
