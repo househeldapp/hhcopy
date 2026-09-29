@@ -94,3 +94,10 @@ BENMORE_REFACTOR_IMPLEMENTATION_PLAN.md
 docs/PR_TEMPLATE.md
 .vercel
 .env*.local
+
+# ★ Contains the App Review demo-account password in plaintext. Verified NOT in
+# git history (git log -S across all 552 refs, plus dangling blobs and stashes,
+# with positive/negative controls). Ignored so `git add -A` cannot sweep it in —
+# gitleaks would block the commit anyway, but this stops it being attempted.
+# The live credential belongs in ASC, not the repo.
+docs/sweeps/APPLE_IAP_HANDOFF.md
