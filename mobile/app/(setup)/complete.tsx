@@ -204,8 +204,14 @@ export default function SetupComplete() {
         <Text variant="h2" style={styles.headline}>
           You&apos;re all set!
         </Text>
+        {/* ★ Not "your trial is active": this screen is shared by BOTH purchase
+            paths and only ONE of them has a trial. The Stripe $1 flow opens a
+            7-day trial; an Apple IAP has none — Run A landed here with
+            `trial_ends_at: null` and the copy claimed a trial that did not
+            exist. "Subscription is active" is true on both paths, since a
+            trialing subscription is an active one. */}
         <Text variant="body" color={Colors.textSecondary} style={styles.subhead}>
-          Welcome to HouseHeld. Your trial is active and your household is ready to go.
+          Welcome to HouseHeld. Your subscription is active and your household is ready to go.
         </Text>
       </View>
 
