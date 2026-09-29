@@ -151,6 +151,39 @@ That last row is the instrument added after face 3. It recorded its first
 success. The gap that hid rejection 7's behaviour is closed and demonstrated
 closed.
 
+### ★★ #773's guard fired on real traffic — the first conflict row ever written
+
+```
+2026-09-29 14:12:01.832257+00
+  series     2000001236861649
+  incumbent  1e4c919d-412f-46d3-8730-19d66cae5a32   (Run A's household)
+  claimant   926370e8-6ac2-4d9c-9b0a-91a4cfb512f7   (the Run D household)
+  source     client_sync
+```
+
+**This is the only live evidence outside a test that the fix works.**
+
+It happened by accident, which is what makes it worth something. Signing into
+`setupwalk@` for Run D's web-path walk fired that household's launch drain, which
+presented the `...649` transaction it found in the Apple account's queue. Run A's
+household legitimately holds that series, so the claim was **refused and
+recorded** rather than silently rebinding — a real client, real StoreKit
+transaction, real refusal.
+
+Before #776/#778 this exact sequence produced a **200** and a `finishTransaction`
+call: the caller entitled to nothing, told it had paid, and the transaction
+burned so Apple would never replay it. The comparison that made the refusal
+unreachable was `incumbent.household_id != household.pk` with the incumbent
+passed in as `household`.
+
+Note what the row also demonstrates: the conflict is written **outside** the
+rolled-back atomic block. `_record_conflict` runs before the raise, so the audit
+survives the refusal it exists to record. A conflict table that is empty exactly
+when it matters would have been worse than no table.
+
+Baseline for anyone reading later: `apple_binding_conflicts` held **zero rows
+ever** until this one.
+
 ### Run D — without spending a penny
 
 The web assertion (#770: the return screen must read "Still Confirming", never
