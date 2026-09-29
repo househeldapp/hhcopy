@@ -34,6 +34,7 @@ from .period_xp import (
     PeriodRatio,
     compute_ratio,
     instances_for_period,
+    period_bounds,
     period_start_for,
     previous_period_start,
 )
@@ -80,6 +81,37 @@ def _credit(profile_id, amount: int) -> None:
     Profile.objects.filter(pk=profile_id).update(total_xp=F("total_xp") + amount)
 
 
+def period_predates_profile(profile, period_start: date, zone) -> bool:
+    """True when the period had already CLOSED before the profile existed.
+
+    ★ Why the empty-denominator rule does NOT cover this. `PeriodRatio.award()`
+    pays an empty period IN FULL by settled spec — "a parent or kid with no
+    chores assigned that period levels anyway". That ruling is about a member
+    who was present and had nothing to do. It says nothing about a profile that
+    did not exist during the period at all, and the two are indistinguishable
+    from the ratio alone: both produce `denominator == 0`.
+
+    Without this guard every newly created profile was settled for the week
+    before it existed, and because `PERIOD_XP_AWARD == XP_PER_LEVEL` that is
+    exactly one level. A brand-new account read as **level 2 with no activity**
+    on the screen immediately after onboarding — the first thing an App Review
+    reviewer sees. Observed on household `1e4c919d` during Run A: profile
+    created 2026-09-29 11:48Z, awarded 100 XP at 12:00Z for the week of
+    2026-09-21, a week that closed before the profile was created.
+
+    Compared in the household's LOCAL date space: period boundaries are
+    household-local while `created_at` is stored in UTC, so a naive comparison
+    would be wrong by up to a day at the edges.
+
+    Deliberately `<` and not `<=`: a profile created ON the period's last day
+    did exist during that period, and the empty-denominator ruling applies to
+    it normally.
+    """
+    _, period_end = period_bounds(period_start)
+    created_local = profile.created_at.astimezone(zone).date()
+    return period_end < created_local
+
+
 def already_settled(profile, period_start: date) -> bool:
     return XPTransaction.objects.filter(
         profile=profile,
@@ -104,13 +136,27 @@ def awarded_so_far(profile, period_start: date) -> int:
     )
 
 
-def settle_period(profile, period_start: date) -> AwardResult:
+def settle_period(profile, period_start: date, zone=None) -> AwardResult:
     """Write the close-out award for a completed period.
 
     Idempotent: the unique constraint is the real guard, so a second concurrent
     run returns deduped=True rather than double-crediting.
+
+    ``zone`` is the household's tz. When supplied, an EMPTY period that closed
+    before the profile existed is skipped — see `period_predates_profile`. It is
+    optional so the many direct callers in the test-suite keep working; the
+    hourly command always passes it.
+
+    ★ The emptiness half of that condition is load-bearing and deliberate. A
+    bare "created after the period → skip" also suppresses a profile that has
+    REAL recorded work in the window, which is reachable (a chore instance
+    assigned to a newly added child with a due date in the closed week). Gating
+    on `ratio.is_empty` means this can only ever withhold a vacuous full award,
+    never a proportional one someone earned.
     """
     ratio = compute_ratio(profile, period_start)
+    if ratio.is_empty and zone is not None and period_predates_profile(profile, period_start, zone):
+        return AwardResult(written=False)
     amount = ratio.award()
 
     try:

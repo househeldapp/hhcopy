@@ -30,12 +30,13 @@ from django.core.management.base import BaseCommand
 from apps.gamification.period_award import (
     already_settled,
     apply_rollover,
+    period_predates_profile,
     rollover_candidates,
     settle_period,
 )
 from apps.gamification.period_xp import period_start_for, previous_period_start
 from apps.notifications.models import Notification
-from apps.notifications.scheduling import household_now
+from apps.notifications.scheduling import household_now, household_zone
 from apps.notifications.services import notify
 from apps.scheduling.observability import scheduled_job
 from apps.users.models import Household
@@ -60,6 +61,7 @@ class Command(BaseCommand):
 
             for household in Household.objects.prefetch_related("profiles"):
                 now = household_now(household)
+                zone = household_zone(household)
                 local_today = now.date()
                 open_period = period_start_for(local_today)
                 # The week that just closed is the one before the open week.
@@ -73,12 +75,18 @@ class Command(BaseCommand):
                         continue
 
                     if dry_run:
-                        if not already_settled(profile, closed_period):
+                        if not already_settled(profile, closed_period) and not period_predates_profile(
+                            profile, closed_period, zone
+                        ):
                             self.stdout.write(f"would settle {profile.name} for {closed_period}")
                         continue
 
                     # 1. Close out the period, if it hasn't been already.
-                    result = settle_period(profile, closed_period)
+                    #    `zone` lets settle_period skip an EMPTY period that
+                    #    closed before this profile existed — otherwise every
+                    #    new profile is handed a full award (== one whole level)
+                    #    on its first hourly tick. See `period_predates_profile`.
+                    result = settle_period(profile, closed_period, zone)
                     if result.written:
                         settled += 1
                         if result.level_up:

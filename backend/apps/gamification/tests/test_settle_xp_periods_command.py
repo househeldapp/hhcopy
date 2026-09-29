@@ -36,6 +36,30 @@ def xp(profile) -> int:
     return Profile.objects.get(pk=profile.pk).total_xp
 
 
+# Comfortably before every period any test in this file settles.
+EXISTED_SINCE = datetime(2026, 7, 1, 9, 0, tzinfo=ZoneInfo("UTC"))
+
+
+def aged_profile(**kw):
+    """A profile that already existed when the settled period ran.
+
+    ★ Needed because `Profile.created_at` is `auto_now_add`, so a bare
+    `ProfileFactory()` is stamped with whatever the clock says at creation —
+    the PATCHED instant inside a `patch` block, or the real wall clock outside
+    one. Either way it lands AFTER the historical week these tests settle, and
+    `settle_period` now (correctly) refuses to pay an empty period that closed
+    before the profile existed.
+
+    Using this helper keeps each test asserting the thing it is named for
+    (boundaries, dedupe, notifications) instead of incidentally depending on
+    retroactive settlement. Tests that are specifically ABOUT profile age set
+    `created_at` themselves — see `TestProfileCreatedAfterPeriod`.
+    """
+    profile = ProfileFactory(**kw)
+    Profile.objects.filter(pk=profile.pk).update(created_at=EXISTED_SINCE)
+    return profile
+
+
 # A Tuesday, so "last week" is unambiguous.
 TUESDAY = datetime(2026, 8, 18, 9, 0, tzinfo=ZoneInfo("UTC"))
 LAST_WEEK_MONDAY = date(2026, 8, 10)
@@ -78,7 +102,20 @@ class TestSettleCommand:
 
     @patch("django.utils.timezone.now", return_value=TUESDAY)
     def test_profile_with_nothing_assigned_still_levels(self, _now):
+        """The settled spec: an idle member levels anyway.
+
+        ★ `created_at` is backdated deliberately. `auto_now_add` reads the
+        PATCHED clock, so a bare `ProfileFactory()` here is created on TUESDAY —
+        i.e. AFTER the period being settled. That made this test, which exists
+        to assert the empty-denominator ruling for a member who was *present
+        and idle*, silently also assert that a profile gets paid for a week it
+        did not exist for. Those are different claims and only the first is the
+        spec. See `TestProfileCreatedAfterPeriod`.
+        """
         p = ProfileFactory()
+        Profile.objects.filter(pk=p.pk).update(
+            created_at=datetime(2026, 8, 3, 9, 0, tzinfo=ZoneInfo("UTC")),
+        )
         run()
         assert xp(p) == PERIOD_XP_AWARD
 
@@ -98,8 +135,8 @@ class TestHouseholdLocalBoundary:
 
         utc_hh = HouseholdFactory(timezone="UTC")
         ny_hh = HouseholdFactory(timezone="America/New_York")
-        utc_p = ProfileFactory(household=utc_hh)
-        ny_p = ProfileFactory(household=ny_hh)
+        utc_p = aged_profile(household=utc_hh)
+        ny_p = aged_profile(household=ny_hh)
 
         with patch("django.utils.timezone.now", return_value=instant):
             run()
@@ -120,8 +157,8 @@ class TestHouseholdLocalBoundary:
         """One bad stored tz must not take down every household."""
         bad = HouseholdFactory(timezone="Not/AZone")
         good = HouseholdFactory(timezone="UTC")
-        ProfileFactory(household=bad)
-        good_p = ProfileFactory(household=good)
+        aged_profile(household=bad)
+        good_p = aged_profile(household=good)
         with patch("django.utils.timezone.now", return_value=TUESDAY):
             run()
         assert xp(good_p) == PERIOD_XP_AWARD
@@ -193,3 +230,65 @@ class TestRolloverThroughTheCommand:
                 run()
         assert xp(p) == PERIOD_XP_AWARD
         assert XPTransaction.objects.filter(profile=p, source=XPTransaction.Source.PERIOD_ROLLOVER).count() == 1
+
+
+class TestProfileCreatedAfterPeriod:
+    """A period that CLOSED before the profile existed must not be settled.
+
+    ★ This is not the empty-denominator case wearing a different hat, even
+    though both produce `denominator == 0`. An empty denominator pays IN FULL
+    by settled spec, so without the guard a profile created today is handed a
+    whole `PERIOD_XP_AWARD` — which equals `XP_PER_LEVEL`, i.e. exactly one
+    level — for a week it was not present for.
+
+    Seen in production 2026-09-29: a profile created at 11:48Z was awarded 100
+    XP at 12:00Z for the week of 2026-09-21 and rendered as **level 2 with no
+    activity** on the screen immediately after onboarding.
+
+    All three cases are here on purpose. A guard that simply refused to settle
+    anything would satisfy the first test alone; the second and third are what
+    stop it passing for the wrong reason.
+    """
+
+    @patch("django.utils.timezone.now", return_value=TUESDAY)
+    def test_profile_created_after_the_period_closed_is_not_settled(self, _now):
+        profile = ProfileFactory(household=HouseholdFactory())
+        # `created_at` is auto_now_add, so it ignores assignment at create time.
+        Profile.objects.filter(pk=profile.pk).update(
+            created_at=datetime(2026, 8, 18, 8, 0, tzinfo=ZoneInfo("UTC")),
+        )
+
+        run()
+
+        assert not XPTransaction.objects.filter(profile=profile).exists()
+        assert xp(profile) == 0
+        assert Profile.objects.get(pk=profile.pk).current_level == 1
+
+    @patch("django.utils.timezone.now", return_value=TUESDAY)
+    def test_profile_present_for_the_period_still_settles(self, _now):
+        """The control — proves the guard blocks the right thing, not everything."""
+        profile = ProfileFactory(household=HouseholdFactory())
+        Profile.objects.filter(pk=profile.pk).update(
+            created_at=datetime(2026, 8, 3, 9, 0, tzinfo=ZoneInfo("UTC")),
+        )
+
+        run()
+
+        assert xp(profile) == PERIOD_XP_AWARD
+
+    @patch("django.utils.timezone.now", return_value=TUESDAY)
+    def test_profile_created_on_the_periods_last_day_still_settles(self, _now):
+        """Boundary: the comparison is `<`, not `<=`.
+
+        The closed period is 2026-08-10..2026-08-16. A profile created on the
+        16th WAS there for part of it, so the empty-denominator ruling applies
+        to it normally.
+        """
+        profile = ProfileFactory(household=HouseholdFactory())
+        Profile.objects.filter(pk=profile.pk).update(
+            created_at=datetime(2026, 8, 16, 12, 0, tzinfo=ZoneInfo("UTC")),
+        )
+
+        run()
+
+        assert xp(profile) == PERIOD_XP_AWARD
