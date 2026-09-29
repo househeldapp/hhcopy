@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, transaction
 from django.db.models import F, Sum
@@ -81,7 +82,7 @@ def _credit(profile_id, amount: int) -> None:
     Profile.objects.filter(pk=profile_id).update(total_xp=F("total_xp") + amount)
 
 
-def period_predates_profile(profile, period_start: date, zone) -> bool:
+def period_predates_profile(profile: Profile, period_start: date, zone: ZoneInfo) -> bool:
     """True when the period had already CLOSED before the profile existed.
 
     ★ Why the empty-denominator rule does NOT cover this. `PeriodRatio.award()`
@@ -136,7 +137,7 @@ def awarded_so_far(profile, period_start: date) -> int:
     )
 
 
-def settle_period(profile, period_start: date, zone=None) -> AwardResult:
+def settle_period(profile: Profile, period_start: date, zone: ZoneInfo | None = None) -> AwardResult:
     """Write the close-out award for a completed period.
 
     Idempotent: the unique constraint is the real guard, so a second concurrent
