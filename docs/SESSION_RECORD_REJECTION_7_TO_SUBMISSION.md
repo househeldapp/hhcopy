@@ -344,7 +344,7 @@ Production, household `f2a6f171`, rows from `OutstandingToken`
 (logins), `apple_client_errors` and `household_subscriptions`:
 
 ```
-2026-10-07 21:03:30Z  login                review@ (OutstandingToken; = owner.last_login)
+2026-10-07 21:03:30Z  login                review@ (password login: OutstandingToken + owner.last_login)
 2026-10-07 21:04:56Z  request-purchase     unknown "Unable to Complete Request"   sub.monthly  USA
 2026-10-07 21:04:56Z  error-listener       unknown "Unable to Complete Request"                USA
 2026-10-07 21:05:25Z  request-purchase-resolved  transaction-returned
@@ -419,8 +419,16 @@ app's purchase flow, after seven rejections.
 2026-09-29 15:27:22Z  preflight-missing-sku  products-unavailable  sub.monthly  USA
 ```
 
-By the confirmation above, this was also Apple: a `review@` session after
-submission. **Seven minutes after submission**, it got **an empty product
+This was also Apple. The 15:25:29 row is a **password login**, not a
+session that was already signed in. For an existing account, `LoginView` is the
+only thing that issues a fresh token: the PIN check doesn't, and signup only
+applies to new accounts. A token refresh also writes an `OutstandingToken`, but
+rotation blacklists the old token at the same instant. As a control, 42 of the
+59 blacklistings since 2026-09-01 pair with a new token within 2 s. This row has
+no such pair, and no `review@` token was blacklisted at all after 2026-09-28. So
+a simulator that was still signed in, the benign explanation in the master
+context, would have shown up as a refresh. Someone typed the password, and the
+team has confirmed it wasn't them. **Seven minutes after submission**, it got **an empty product
 list**: "The App Store did not return our subscription products." D16's
 preflight check was built to catch exactly this, and this is the first time it
 has fired on the review household.
