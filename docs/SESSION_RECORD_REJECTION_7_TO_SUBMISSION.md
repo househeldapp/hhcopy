@@ -2,7 +2,7 @@
 
 **Period:** 2026-09-28 to 2026-09-29
 **Outcome:** build 1.0.25 submitted, 2026-09-29T15:19:07.812Z
-**Submission:** `0b7f8248-52b0-43b0-8938-5fad08e18943` — `WAITING_FOR_REVIEW`
+**Submission:** `0b7f8248-52b0-43b0-8938-5fad08e18943` — `WAITING_FOR_REVIEW` at the time of writing; **APPROVED** 2026-10-07 (see §8)
 
 Written for whoever picks this up next, including us. The expensive parts are
 marked ★; skip to those if you are short of time.
@@ -326,3 +326,135 @@ was `SUBSCRIBED/RESUBSCRIBE` — a **returning subscriber, ineligible for the
 introductory offer**. The fix still stands (the screen cannot know whether a
 given buyer got a trial), but the stated reason needs amending in that commit
 message and in the UI backlog.
+
+---
+
+## 8. Addendum, 2026-10-12: what the review household recorded during review
+
+**Verdict:** approved. Version 1.0.0 (build 1.0.25), both subscriptions and all
+four items of submission `0b7f8248` read `APPROVED` from the API on 2026-10-07.
+
+Baseline from §5: at 2026-09-29T14:42:41Z, 37 minutes before submission,
+`f2a6f171` (Carter, the review demo household) had **no Apple binding**
+(`otid ''`, token `None`, not entitled). Everything below happened after that.
+
+### ★★ Apple's reviewer completed a purchase during review: confirmed
+
+Production, household `f2a6f171`, rows from `OutstandingToken`
+(logins), `apple_client_errors` and `household_subscriptions`:
+
+```
+2026-10-07 21:03:30Z  login                review@ (OutstandingToken; = owner.last_login)
+2026-10-07 21:04:56Z  request-purchase     unknown "Unable to Complete Request"   sub.monthly  USA
+2026-10-07 21:04:56Z  error-listener       unknown "Unable to Complete Request"                USA
+2026-10-07 21:05:25Z  request-purchase-resolved  transaction-returned
+                      otid=2000001247438171 txn=2000001247438171             sub.annual   USA
+
+household_subscriptions (now):
+  apple_original_transaction_id  2000001247438171
+  apple_product_id               com.benmore.househeld.sub.annual
+  apple_environment              Sandbox
+  apple_expires_at               2026-10-08 21:05:08Z
+  apple_account_token            set
+  apple_binding_conflicts        0 rows for this household
+```
+
+Staging, which is where the ASC **Sandbox** notification URL points (§6):
+
+```
+2026-10-07 21:05:15Z  SUBSCRIBED / INITIAL_BUY  Sandbox
+2026-10-08 21:07:44Z  DID_RENEW                 Sandbox
+2026-10-09 21:07:17Z  DID_RENEW                 Sandbox
+2026-10-10 21:08:08Z  DID_RENEW                 Sandbox
+2026-10-11 21:06:51Z  DID_RENEW                 Sandbox
+```
+
+What this establishes:
+
+- **The reviewer completed the full purchase path.** A product was
+  served and bought, StoreKit returned the transaction, and the server verified
+  it and bound it to the caller. The binding can only have come from a client
+  sync: production's notification endpoint pins Production and refuses Sandbox
+  payloads, and Sandbox notifications go to staging anyway.
+- **It was a new series, not a reused one.** `otid == txn`, which is the first
+  transaction of a series. This is not Run A's reuse case (§3).
+- ★ **The monthly purchase failed first.** At 21:04:56Z,
+  `com.benmore.househeld.sub.monthly` returned **"Unable to Complete Request"**
+  (`request-purchase` and `error-listener`, both code `unknown`). 29 s later the
+  **annual** purchase succeeded. The monthly failure is unexplained. It is
+  StoreKit's generic error, and nothing server-side was involved because no
+  transaction ever reached `/apple/sync/`. The reviewer recovered by switching
+  product. A reviewer who stopped at the first failure would have had a 2.1(b)
+  case. Watch this in 1.0.1's review.
+- **The annual renews daily** (four `DID_RENEW`s since). That is the review
+  sandbox's accelerated rate. Production still shows the first expiry because it
+  never receives Sandbox notifications and no client sync has happened since.
+
+The staging rows are linked by **timing only.** `AppleNotification.original_transaction_id`
+is never populated (#782), so all of them read `unmatched`. The match is 10 s
+between `INITIAL_BUY` and the client's resolved row, and every renewal lands at
+21:0x the following day.
+
+### ★ Who made it: Apple's reviewer (confirmed 2026-10-12)
+
+**Leke confirmed that nobody on the team has signed into `review@` since
+submission.** Every `review@` session after 2026-09-29T15:19:07Z is therefore
+Apple's. The rows alone could not show this: nothing in a sandbox transaction
+identifies App Review, and `device_model` and `os_version` are blank on **every**
+`apple_client_errors` row, ours included. The confirmation is what settles it.
+The rows agree with it: US storefront (every team purchase on record is NGA) at
+14:03 PDT on the day the approval arrived.
+
+**Recorded as fact:** the reviewer completed a purchase during review. It
+verified server-side and bound to the demo household `f2a6f171` with **zero
+binding conflicts**. This is the first evidence that a reviewer completed this
+app's purchase flow, after seven rejections.
+
+### ★★ The reviewer's first session got an empty product list
+
+```
+2026-09-29 15:19:07Z  submission 0b7f8248
+2026-09-29 15:25:29Z  login                review@
+2026-09-29 15:26:52Z  preflight-missing-sku  products-unavailable  sub.monthly  USA
+2026-09-29 15:27:22Z  preflight-missing-sku  products-unavailable  sub.monthly  USA
+```
+
+By the confirmation above, this was also Apple: a `review@` session after
+submission. **Seven minutes after submission**, it got **an empty product
+list**: "The App Store did not return our subscription products." D16's
+preflight check was built to catch exactly this, and this is the first time it
+has fired on the review household.
+
+The timing puts it **inside the first hour after submission**, while newly
+submitted products can still be propagating to the review sandbox. It had
+**cleared by 10-07**, when the same account bought successfully.
+
+**Rejection 7's reviewer may have hit the same window.** That is consistent with
+§1's leading hypothesis (an empty catalogue, zero `/apple/sync/` calls), but it
+is **not proven**. 1.0.23 had no preflight check, so rejection 7's session left no
+row either way. Do not let "rejection 7 was the propagation window" enter the
+record as established.
+
+The approval stands either way. What carries forward to 1.0.1's review is this:
+**an empty catalogue in the first minutes after submission is normal and is
+recorded.** Read `preflight-missing-sku` rows by date before treating them as a
+regression.
+
+### APPLE_IAP_SANDBOX_UNTIL closed (#729)
+
+`heroku config:unset` → **v440**, 2026-10-12 09:51Z, release phase `succeeded`.
+Before closing, no household lost access: production held 2 Sandbox rows, both
+test accounts and both already expired. An in-memory control confirmed the
+check could detect one that would. After closing, on a fresh dyno:
+
+```
+_sandbox_window_open()                    False
+build_verifier(random uuid)               PRODUCTION
+build_verifier(f2a6f171, allow-listed)    SANDBOX
+build_verifier(None, ASSN)                PRODUCTION
+```
+
+For the 1.0.1 review: the allow-list still covers the review household, so a
+reviewer who follows the notes is covered with the window closed. Only a
+reviewer who signs up on their own needs the window reopened, for the length of
+that review only.
