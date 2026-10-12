@@ -1,0 +1,28 @@
+{% load static %}
+{% comment %}
+Store badges. Official artwork only, unmodified:
+  - app-store-badge.svg — Apple's black "Download on the App Store" (US), from
+    developer.apple.com. Apple's guidelines: never alter it, keep clear space,
+    40px minimum height (rendered at 48px here).
+  - google-play-badge.png — Google's generic EN "Get it on Google Play", from
+    play.google.com/intl/en_us/badges. The PNG carries its own transparent
+    padding (41px of 250px tall), so it renders at 250/168 of the Apple height
+    with the padding pulled back by a negative margin — the two badges' visible
+    artwork then lines up at the same 48px height.
+
+The Play badge is OFF until GOOGLE_PLAY_URL is set (settings / Heroku config).
+Turning it on is one config var, no deploy: Android is not published yet, and
+a badge pointing at an unpublished listing 404s.
+{% endcomment %}
+<div class="flex flex-wrap items-center gap-4 {{ badge_align|default:'' }}" data-store-badges>
+  <a href="{{ app_store_url }}" target="_blank" rel="noopener" class="inline-block transition hover:opacity-80" data-badge="app-store">
+    <img src="{% static 'landing/app-store-badge.svg' %}" alt="Download on the App Store" style="height:48px;width:auto;" />
+  </a>
+  {% if google_play_url %}
+  <a href="{{ google_play_url }}" target="_blank" rel="noopener" class="inline-block transition hover:opacity-80" data-badge="google-play">
+    <img src="{% static 'landing/google-play-badge.png' %}" alt="Get it on Google Play" style="height:71px;width:auto;margin:-12px;" />
+  </a>
+  {% else %}
+  <span class="text-sm font-semibold text-gray-500" data-badge="google-play-soon">Android: coming soon to Google Play</span>
+  {% endif %}
+</div>

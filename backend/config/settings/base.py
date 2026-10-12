@@ -89,6 +89,12 @@ SUBSCRIPTION_MANAGE_URL = env("SUBSCRIPTION_MANAGE_URL", default="https://www.ho
 # the storefront path can be corrected without a deploy if the listing URL
 # differs from the id-based form once the app is public.
 APP_STORE_URL = env("APP_STORE_URL", default="https://apps.apple.com/app/id6769126579")
+# The Google Play listing, for the site's "Get it on Google Play" badge. EMPTY
+# BY DEFAULT ON PURPOSE: Android isn't published, and an unpublished listing
+# 404s. The badge renders only when this is set, so switching it on at launch
+# is `heroku config:set GOOGLE_PLAY_URL=https://play.google.com/store/apps/details?id=com.benmore.househeld`
+# — no deploy.
+GOOGLE_PLAY_URL = env("GOOGLE_PLAY_URL", default="")
 # Password-reset token validity. The reset email copy promises "valid for 24
 # hours" — pin the token TTL to match (Django's default is 3 days).
 PASSWORD_RESET_TIMEOUT = 86400  # 24 hours, in seconds

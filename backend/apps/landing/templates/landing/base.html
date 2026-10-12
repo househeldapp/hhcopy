@@ -78,8 +78,8 @@
   {% block announcement %}
   <div class="bg-butter text-bluedeep text-sm">
     <div class="max-w-7xl mx-auto px-4 py-2.5 flex items-center justify-center gap-4 text-center">
-      <span class="font-medium">Now accepting waitlist signups — coming soon to iOS &amp; Android.</span>
-      <a href="{% url 'landing:support' %}" class="bg-bluedeep text-white px-4 py-1 rounded-full text-xs font-semibold hover:bg-bluedeepdeep whitespace-nowrap">Join the waitlist →</a>
+      <span class="font-medium">HouseHeld is now on the App Store.</span>
+      <a href="{{ app_store_url }}" target="_blank" rel="noopener" class="bg-bluedeep text-white px-4 py-1 rounded-full text-xs font-semibold hover:bg-primary whitespace-nowrap">Download →</a>
     </div>
   </div>
   {% endblock %}
@@ -114,8 +114,8 @@
       </nav>
 
       <div class="hidden md:flex items-center">
-        <a href="#coming-soon" class="bg-butter text-bluedeep px-5 py-2.5 text-sm font-bold rounded-full hover:bg-yellow-300 transition">
-          Join the waitlist
+        <a href="/#download" class="bg-butter text-bluedeep px-5 py-2.5 text-sm font-bold rounded-full hover:bg-yellow-300 transition">
+          Download the app
         </a>
       </div>
 
