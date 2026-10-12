@@ -6,7 +6,8 @@
  * successUrl redirect), and the login resume branch routes here too
  * (entitled + 0 profiles). On mount it runs commit-setup with a consent-wait:
  *
- *   - committed / already_committed → wipe the local draft → celebrate →
+ *   - committed / already_committed → wipe the local draft → the SERVER
+ *     confirms entitlement (else → 'pending', never a celebration) → celebrate →
  *     nextRouteAfterAuth (Bryson #3: the SAME gate login uses — lands on
  *     /profile-select so activeProfile gets set and the #7 personal-PIN
  *     gate fires; also stamps onboarding_completed_at via the gate's
@@ -15,7 +16,8 @@
  *     commit-setup is idempotent + consent-gated, so the user can retry here or
  *     close the app and the resume branch finishes it next launch.
  *   - no buffered draft (lost on reinstall, or nothing to do) → wipe → the
- *     gate; with zero profiles it self-corrects to /(setup)/payment rather
+ *     same entitlement check → the gate; with zero profiles it self-corrects
+ *     to /(setup)/payment rather
  *     than a broken empty profile-select.
  */
 
@@ -36,6 +38,10 @@ import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
 const AUTO_REDIRECT_MS = 1800;
 const COMMIT_WAIT_MS = 30_000; // Q2: ~30s consent-confirm window
 const COMMIT_POLL_MS = 1_500; // reuse pollUntilEntitled cadence
+// ★ How long to wait for the SERVER to confirm entitlement before celebrating.
+// Same budget as subscribe.tsx's activation poll: long enough to ride out
+// normal webhook lag, short enough that a real failure isn't hidden for long.
+const ENTITLEMENT_WAIT_MS = 15_000;
 
 type Phase = 'working' | 'done' | 'pending';
 
@@ -118,11 +124,35 @@ export default function SetupComplete() {
     return false;
   }, [commitSetup]);
 
+  // ★ The #770 shape on the setup path (found by the sweep session). "You're
+  // all set! … Your subscription is active" used to render on ANY arrival with
+  // no draft — and payment-return.tsx sends every `flow=setup` success return
+  // here, including `success_pending` (the server said NO) and a hand-forged
+  // `househeld://payment-return?flow=setup&status=success`. Committing the
+  // household proves consent, not a subscription. So the celebration is now
+  // earned the same way subscribe.tsx earns "Payment Confirmed!": the server
+  // says entitled. Otherwise this lands on the honest 'pending' state, whose
+  // Try again re-asks and whose Go to app exits through the gate.
+  const confirmEntitled = useCallback(async (): Promise<boolean> => {
+    const deadline = Date.now() + ENTITLEMENT_WAIT_MS;
+    while (!cancelledRef.current) {
+      const entitled = await getMySubscription()
+        .then(sub => sub?.isEntitled === true)
+        .catch(() => false);
+      if (entitled) return true;
+      if (Date.now() + COMMIT_POLL_MS >= deadline) return false;
+      await new Promise(resolve => setTimeout(resolve, COMMIT_POLL_MS));
+    }
+    return false;
+  }, []);
+
   const finishToApp = useCallback(async () => {
     await clearLocal();
     if (cancelledRef.current) return;
-    setPhase('done');
-  }, [clearLocal]);
+    const entitled = await confirmEntitled();
+    if (cancelledRef.current) return;
+    setPhase(entitled ? 'done' : 'pending');
+  }, [clearLocal, confirmEntitled]);
 
   const runCommit = useCallback(async () => {
     setPhase('working');
