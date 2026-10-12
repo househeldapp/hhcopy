@@ -26,4 +26,8 @@ def landing_context() -> dict[str, Any]:
         "company_legal_name": getattr(settings, "COMPANY_LEGAL_NAME", "House Held LLC"),
         "company_address": getattr(settings, "COMPANY_ADDRESS", ""),
         "privacy_policy_version": getattr(settings, "PRIVACY_POLICY_VERSION", "1.0.0"),
+        # Store badges (landing/_store_badges.html). An empty Play URL hides
+        # that badge — see GOOGLE_PLAY_URL in settings.
+        "app_store_url": getattr(settings, "APP_STORE_URL", ""),
+        "google_play_url": getattr(settings, "GOOGLE_PLAY_URL", ""),
     }
