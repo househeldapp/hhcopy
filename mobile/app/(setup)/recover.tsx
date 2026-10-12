@@ -26,12 +26,14 @@
  */
 
 import { useCallback, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Href, useRouter } from 'expo-router';
 
 import { Colors, Spacing } from '../../src/constants';
+import { NameTagHero } from '../../src/components/setup/NameTagHero';
 import { Button, ScreenFooter, Text, TextInput } from '../../src/components/ui';
+import { useKeyboardHeight } from '../../src/hooks';
 import { useProfileStore, useSetupStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
 import { nextRouteAfterAuth } from '../../src/utils/onboardingGate';
@@ -49,6 +51,16 @@ export default function SetupRecover() {
   const [error, setError] = useState<string | null>(null);
 
   const canContinue = name.trim().length > 0 && !busy;
+
+  // ★ The field autofocuses, so the keyboard is up the moment this screen
+  // paints — and nothing lifted the footer, so Continue sat underneath it.
+  // iOS: KeyboardAvoidingView below. Android: edge-to-edge (targetSdk 36) makes
+  // that a no-op, so the column is padded by the keyboard's own height plus the
+  // nav-bar inset it excludes (see useKeyboardHeight). Same split as login.tsx.
+  const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
+  const androidKeyboardInset =
+    Platform.OS === 'android' && keyboardHeight > 0 ? keyboardHeight + insets.bottom : 0;
 
   const handleContinue = useCallback(async () => {
     if (!canContinue) return;
@@ -93,53 +105,76 @@ export default function SetupRecover() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.content}>
-        <Text variant="h2" style={styles.headline}>
-          Welcome back — what should we call you?
-        </Text>
-        {/*
+      <KeyboardAvoidingView
+        style={[styles.flex, { paddingBottom: androidKeyboardInset }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        {/* Scrolls only when it must: a short phone with the keyboard up can't
+            fit the illustration, the question and the field all at once. */}
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <NameTagHero name={name} testID="recover-hero" />
+          <View style={styles.copy}>
+            <Text variant="h2" style={styles.headline} accessibilityRole="header">
+              Welcome back — what should we call you?
+            </Text>
+            <Text variant="body" color={Colors.textSecondary} style={styles.subhead}>
+              This is how you&apos;ll appear to your family in HouseHeld.
+            </Text>
+          </View>
+          {/*
           ★ No `returnKeyType="done"` / `onSubmitEditing` here on purpose: the
           Done affordance on single-line fields is the attached accessory bar,
           not the return key (#470 revert). The shared TextInput mints its own
           accessory, so nothing extra is needed.
         */}
-        <TextInput
-          label="Your name"
-          placeholder="Your name"
-          value={name}
-          onChangeText={value => setName(value.slice(0, MAX_NAME))}
-          autoFocus
-          autoCapitalize="words"
-          maxLength={MAX_NAME}
-        />
-        {error ? (
-          <Text variant="body" color={Colors.error} style={styles.error}>
-            {error}
-          </Text>
-        ) : null}
-      </View>
+          <TextInput
+            label="Your name"
+            placeholder="Your name"
+            value={name}
+            onChangeText={value => setName(value.slice(0, MAX_NAME))}
+            autoFocus
+            autoCapitalize="words"
+            maxLength={MAX_NAME}
+          />
+          {error ? (
+            <Text variant="body" color={Colors.error} style={styles.error}>
+              {error}
+            </Text>
+          ) : null}
+        </ScrollView>
 
-      <ScreenFooter>
-        <Button
-          title="Continue"
-          fullWidth
-          disabled={!canContinue}
-          loading={busy}
-          onPress={() => void handleContinue()}
-        />
-      </ScreenFooter>
+        <ScreenFooter style={styles.footer}>
+          <Button
+            title="Continue"
+            fullWidth
+            disabled={!canContinue}
+            loading={busy}
+            onPress={() => void handleContinue()}
+          />
+        </ScreenFooter>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
+  flex: { flex: 1 },
   content: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
     justifyContent: 'center',
     gap: Spacing.md,
   },
+  copy: { gap: Spacing.xs },
   headline: { textAlign: 'center' },
+  subhead: { textAlign: 'center' },
   error: { textAlign: 'center' },
+  footer: { paddingHorizontal: Spacing.md },
 });

@@ -25,7 +25,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 
-import { BorderRadius, Colors, Spacing } from '../../src/constants';
+import { Colors, Spacing } from '../../src/constants';
+import { CelebrationHero } from '../../src/components/setup/CelebrationHero';
 import { Button, Text } from '../../src/components/ui';
 import { useProfileStore, useSetupStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
@@ -198,10 +199,9 @@ export default function SetupComplete() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.content}>
-        <View style={styles.circle}>
-          <Ionicons name="checkmark" size={56} color={Colors.white} />
-        </View>
-        <Text variant="h2" style={styles.headline}>
+        {/* Timed to land inside AUTO_REDIRECT_MS — see CelebrationHero. */}
+        <CelebrationHero testID="complete-hero" />
+        <Text variant="h1" style={styles.headline} accessibilityRole="header">
           You&apos;re all set!
         </Text>
         {/* ★ Not "your trial is active": this screen is shared by BOTH purchase
@@ -210,7 +210,7 @@ export default function SetupComplete() {
             `trial_ends_at: null` and the copy claimed a trial that did not
             exist. "Subscription is active" is true on both paths, since a
             trialing subscription is an active one. */}
-        <Text variant="body" color={Colors.textSecondary} style={styles.subhead}>
+        <Text variant="bodyLarge" color={Colors.textSecondary} style={styles.subhead}>
           Welcome to HouseHeld. Your subscription is active and your household is ready to go.
         </Text>
       </View>
@@ -230,15 +230,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.md,
-  },
-  circle: {
-    width: 96,
-    height: 96,
-    borderRadius: BorderRadius.circle,
-    backgroundColor: Colors.success,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.sm,
   },
   headline: {
     textAlign: 'center',

@@ -174,3 +174,23 @@ describe('SetupComplete — gate routing (Bryson #3)', () => {
     expect(mockReplace).not.toHaveBeenCalledWith('/(app)');
   });
 });
+
+/**
+ * UI polish + the folded-in fix/onboarding-copy-trial-string (1403b74).
+ * This screen is shared by BOTH purchase paths and only the Stripe $1 path has
+ * a trial — Run A (Apple) landed here with `trial_ends_at: null` while the copy
+ * said "Your trial is active". The fix had no test; this is it.
+ */
+describe('SetupComplete — celebration + copy that is true on both paths', () => {
+  it('celebrates with the hero and says "subscription", never "trial"', async () => {
+    const { toJSON } = render(<SetupComplete />);
+    await waitFor(() => expect(screen.getByText("You're all set!")).toBeTruthy());
+
+    expect(screen.getByTestId('complete-hero', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText(/Your subscription is active/)).toBeTruthy();
+    const rendered = JSON.stringify(toJSON()).toLowerCase();
+    expect(rendered).not.toContain('trial');
+    // Positive control: the string really holds the screen's copy.
+    expect(rendered).toContain('household is ready to go');
+  });
+});

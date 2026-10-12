@@ -4,7 +4,7 @@ import { Redirect, Href } from 'expo-router';
 import { useAuthStore, useProfileStore } from '../src/stores';
 import { Button, Text } from '../src/components/ui';
 import { Colors, Spacing } from '../src/constants';
-import { useOfflineHydrationRecovery } from '../src/hooks';
+import { useFirstSessionUpdate, useOfflineHydrationRecovery } from '../src/hooks';
 import { nextRouteAfterAuth } from '../src/utils/onboardingGate';
 
 // PERF-COLDSTART — the launch screen is the seam between the native splash and
@@ -54,6 +54,15 @@ import { nextRouteAfterAuth } from '../src/utils/onboardingGate';
 const SPINNER_DELAY_MS = 700;
 const REASSURANCE_DELAY_MS = 9_000;
 
+// OPTION C — the fourth outcome. With no account, `/` holds this same frame
+// while useFirstSessionUpdate checks for, downloads and applies a published
+// OTA, so a brand-new user's first session runs the latest bundle rather than
+// the one compiled into the binary (src/services/firstSessionUpdate.ts has the
+// why and the invariants). Same progressive disclosure as hydration: logo
+// only, then the spinner, then one calm line. The hold is bounded by
+// FIRST_SESSION_UPDATE_DEADLINE_MS, so it always ends at the welcome screen.
+const UPDATE_LINE_DELAY_MS = 2_500;
+
 // Matches the native splash imageView: 100pt, centred, aspect-fit.
 const SPLASH_LOGO_SIZE = 100;
 
@@ -68,6 +77,11 @@ export default function Index() {
   // Backoff + re-foreground recovery, so the hold resolves in place instead of
   // parking the user until they relaunch. Inert unless hydrationOffline is set.
   const { retrying, exhausted, retryNow } = useOfflineHydrationRecovery();
+  // ★ Eligible only once hydration has FINISHED and found no account, and never
+  // during the offline hold — a stored credential means an account exists.
+  const updatePending = useFirstSessionUpdate(!loading && !isAuthenticated && !hydrationOffline);
+  const [showUpdateSpinner, setShowUpdateSpinner] = useState(false);
+  const [showUpdateLine, setShowUpdateLine] = useState(false);
 
   // coalesce: the root layout hydrates on mount as well, and on a cold start
   // both mount in the same commit — this used to mean two concurrent
@@ -99,10 +113,26 @@ export default function Index() {
     };
   }, [loading, hydrationStartedAt]);
 
+  useEffect(() => {
+    setShowUpdateSpinner(false);
+    setShowUpdateLine(false);
+    if (!updatePending) return;
+    const spinnerTimer = setTimeout(() => setShowUpdateSpinner(true), SPINNER_DELAY_MS);
+    const lineTimer = setTimeout(() => setShowUpdateLine(true), UPDATE_LINE_DELAY_MS);
+    return () => {
+      clearTimeout(spinnerTimer);
+      clearTimeout(lineTimer);
+    };
+  }, [updatePending]);
+
   // The logo is absolutely centred and the status area is anchored below it,
   // so nothing shifts when the spinner or the line appears.
-  const renderLoader = () => (
-    <View style={styles.container} testID="launch-loader">
+  const renderLoader = (
+    spinner: boolean = showSpinner,
+    line: string | null = showReassurance ? 'Signing you in…' : null,
+    testID: string = 'launch-loader'
+  ) => (
+    <View style={styles.container} testID={testID}>
       <Image
         source={require('../assets/images/househeld-logo-white.png')}
         style={styles.logo}
@@ -115,15 +145,15 @@ export default function Index() {
             flight, and hiding it made a live launch look stalled. Tinted
             splashForeground: Colors.primary IS the splash background, so the
             old tint rendered a 1.00:1 invisible spinner on the blue frame. */}
-        {showSpinner && <ActivityIndicator size="large" color={Colors.splashForeground} />}
-        {showReassurance && (
+        {spinner && <ActivityIndicator size="large" color={Colors.splashForeground} />}
+        {line && (
           <Text
             variant="caption"
             color={Colors.splashForeground}
             style={styles.reassuranceText}
             accessibilityLiveRegion="polite"
           >
-            Signing you in…
+            {line}
           </Text>
         )}
       </View>
@@ -201,6 +231,14 @@ export default function Index() {
     // simply re-evaluates on next entry — no data loss.
     const gate = nextRouteAfterAuth(household, profiles);
     return <Redirect href={gate.href as Href} />;
+  }
+
+  if (updatePending) {
+    return renderLoader(
+      showUpdateSpinner,
+      showUpdateLine ? 'Getting the latest version…' : null,
+      'launch-update-check'
+    );
   }
 
   // Phase 3 default: new visitors land on the setup-first welcome
