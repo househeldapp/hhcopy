@@ -412,7 +412,8 @@ cron.
 
 The time-based notifications (Daily Check-In / Chore Overdue / Missed Yesterday
 / Reward Due) run as separate management commands. Add each as a Heroku
-Scheduler job at **hourly** frequency, Standard-1X:
+Scheduler job at **hourly** frequency, **Basic** dyno (`househeld-prod-api` is on
+the Basic tier; the dashboard only offers Basic, and Standard-1X is rejected):
 
 - **Command**: `python manage.py send_daily_checkin` — **hourly**
 - **Command**: `python manage.py sweep_overdue_chores` — **hourly**
@@ -431,6 +432,23 @@ Notes:
   that day. The other two act on any local time once the deadline / scheduled
   moment has passed.
 - These do **not** touch `generate_chore_instances` (still daily 00:00 UTC).
+
+### Allowance auto-payout (add one HOURLY job) — sweep D-2
+
+- **Command**: `python manage.py run_allowance_payouts` — **hourly**, Basic dyno.
+- Pays each auto-payout household's scheduled allowance (points only, through
+  the same credit path as Pay Now) on the household-local scheduled day.
+- **Idempotent** at the database: one payout per kid per scheduled date
+  (`unique_scheduled_allowance_payment_per_profile_date`). Re-runs and missed
+  ticks are safe; the next tick catches up (bounded to 31 dates).
+- Never pays a date before auto-payout was switched on (`auto_payout_since`)
+  or before the kid's profile existed.
+- **Confirm it runs:** the newest `AllowancePayoutRun` row (`finished_at`,
+  `households_checked`, `payments_created`, `households_failed`):
+  `heroku run --no-tty "python manage.py shell -c \"from apps.allowance.models import AllowancePayoutRun as R; print(R.objects.values().first())\""`.
+  Optional heartbeat: `HEALTHCHECK_URL_ALLOWANCE_PAYOUTS`.
+- Add it **before** the client release that drops the "aren't sent
+  automatically yet" banner, or that banner's replacement is untrue.
 
 #### ★ `sweep_missed_yesterday` — required, or 23:59 chores go unreported
 

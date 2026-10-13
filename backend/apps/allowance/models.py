@@ -50,9 +50,31 @@ class AllowanceConfig(models.Model):
     # skip_next=true; WEEKLY/MONTHLY/DAILY only (CUSTOM has no clean period
     # boundary and is gated out).
     skip_next_until = models.DateField(null=True, blank=True)
+    # Sweep D-2: the household-local date auto-payout was switched on. The
+    # scheduled payout job pays only scheduled dates on or after it, so turning
+    # auto-payout on never pays retroactively for periods before it was on.
+    # Set when auto_payout goes true, cleared when it goes false.
+    auto_payout_since = models.DateField(null=True, blank=True)
 
     class Meta:
         db_table = "allowance_configs"
+
+    def save(self, *args, **kwargs):
+        # Sweep D-2: every writer (settings PATCH, onboarding, seed) goes
+        # through here, so the start date can't be forgotten by one of them.
+        # Switching auto-payout on starts it from the household's today;
+        # switching it off forgets the start, so a later re-enable never pays
+        # for the time it was off.
+        if self.auto_payout and self.auto_payout_since is None:
+            from apps.notifications.scheduling import household_now
+
+            self.auto_payout_since = household_now(self.household).date()
+        elif not self.auto_payout:
+            self.auto_payout_since = None
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "auto_payout" in update_fields:
+            kwargs["update_fields"] = {*update_fields, "auto_payout_since"}
+        super().save(*args, **kwargs)
 
 
 class AllowancePayment(models.Model):
@@ -85,6 +107,11 @@ class AllowancePayment(models.Model):
     # normal scheduled distribution. Surfaced as "(early)" in the last-payment
     # text. Additive, defaults False — existing rows read as not-early.
     is_early = models.BooleanField(default=False)
+    # Sweep D-2: the scheduled payout date this payment is FOR (null on
+    # parent-initiated payments). One scheduled payout per kid per date,
+    # enforced by the database — the payout job can run, re-run or race
+    # itself and still never pay a kid twice for the same date.
+    scheduled_for = models.DateField(null=True, blank=True)
 
     class Meta:
         db_table = "allowance_payments"
@@ -95,7 +122,32 @@ class AllowancePayment(models.Model):
                 condition=models.Q(idempotency_key__gt=""),
                 name="unique_allowance_payment_idempotency_key",
             ),
+            models.UniqueConstraint(
+                fields=["profile", "scheduled_for"],
+                condition=models.Q(scheduled_for__isnull=False),
+                name="unique_scheduled_allowance_payment_per_profile_date",
+            ),
         ]
+
+
+class AllowancePayoutRun(models.Model):
+    """One row per run of the scheduled auto-payout job (sweep D-2).
+
+    The last-run record: Heroku Scheduler has no alerting and the heartbeat
+    URLs are unset in production, so this is how anyone can confirm the job
+    ran — the newest row's ``finished_at``, and what it did.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    started_at = models.DateTimeField()
+    finished_at = models.DateTimeField()
+    households_checked = models.PositiveIntegerField(default=0)
+    payments_created = models.PositiveIntegerField(default=0)
+    households_failed = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = "allowance_payout_runs"
+        ordering = ["-finished_at"]
 
 
 class PointAdjustment(models.Model):
