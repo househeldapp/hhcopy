@@ -49,6 +49,7 @@ from rest_framework.test import APIClient
 
 from apps.subscriptions.models import HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
 from apps.subscriptions.services import handle_webhook_event
+from apps.users.admin_token import issue_admin_token
 from factories import SubscriptionPlanFactory
 
 pytestmark = pytest.mark.django_db
@@ -64,7 +65,10 @@ PERIOD_END = 1_831_536_000
 
 @pytest.fixture()
 def owner_client(api_client: APIClient, household) -> APIClient:
+    # Billing actions are parent-only (member-authz hotfix): the app always
+    # sends the parent's admin token on the Subscription screen.
     api_client.force_authenticate(user=household.owner)
+    api_client.credentials(HTTP_X_ADMIN_TOKEN=issue_admin_token(household)[0])
     return api_client
 
 

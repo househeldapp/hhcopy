@@ -24,7 +24,7 @@ from apps.chores.photo_storage import validate_image_signature
 
 from .avatar_storage import build_avatar_key
 from .models import Household, Profile
-from .permissions import IsAdminProfile
+from .permissions import IsAdminProfile, IsFreshAdminProfile, require_fresh_admin
 from .serializers import (
     HouseholdSerializer,
     ProfileSerializer,
@@ -167,6 +167,15 @@ class HouseholdView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    def get_permissions(self):
+        # Every household edit is a parent action (rename, time zone, check-in
+        # hour, master PIN). Before this, PATCH needed only the shared login —
+        # anything holding it could set a new master PIN without knowing the
+        # old one, and got a freshly minted admin token back.
+        if self.request.method == "PATCH":
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+        return super().get_permissions()
+
     def get(self, request: Request) -> Response:
         household = get_object_or_404(Household, owner=request.user)
         return Response(HouseholdSerializer(household).data)
@@ -179,6 +188,11 @@ class HouseholdView(APIView):
         household = get_object_or_404(Household, owner=request.user)
         name = request.data.get("name")
         master_pin = request.data.get("master_pin")
+        if master_pin is not None:
+            # Setting the master PIN is a step-up action: a parent just proved
+            # a PIN (Change Master PIN verifies the current one first; recovery
+            # mints a fresh token from its emailed code).
+            require_fresh_admin(request)
         pin_changed = False
         if name is not None:
             household.name = name
@@ -477,9 +491,22 @@ class ProfileViewSet(viewsets.ModelViewSet):
     _ADMIN_ACTIONS = {"create", "update", "partial_update", "destroy"}
 
     def get_permissions(self):
+        # Deleting a profile needs a FRESH parent proof (sweep S-10: a kid
+        # deleted itself under a parent's cached 24 h token).
+        if self.action == "destroy":
+            return [permission() for permission in (IsAuthenticated, IsFreshAdminProfile)]
         if self.action in self._ADMIN_ACTIONS:
             return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
         return super().get_permissions()
+
+    def perform_update(self, serializer):
+        # Sweep S-06: changing ANY profile's role needs a fresh parent proof.
+        # The edit screen re-sends the current role on every save, so only an
+        # actual change triggers the step-up.
+        new_role = serializer.validated_data.get("role")
+        if new_role is not None and new_role != serializer.instance.role:
+            require_fresh_admin(self.request)
+        serializer.save()
 
     def get_serializer_context(self):
         # Scope avatar_key writes to the caller's household —
@@ -500,6 +527,9 @@ class ProfileViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         household = get_object_or_404(Household, owner=self.request.user)
+        # Creating a PARENT profile is a role grant — same step-up as S-06.
+        if serializer.validated_data.get("role") == Profile.Role.ADMIN:
+            require_fresh_admin(self.request)
         profile = serializer.save(household=household)
         # If the household already completed VPC, new under-13 profiles inherit
         # consent automatically — one verifying action authorizes all children

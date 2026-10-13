@@ -34,6 +34,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from apps.subscriptions.models import HouseholdSubscription, SubscriptionEvent, SubscriptionPlan
+from apps.users.admin_token import issue_admin_token
 from factories import SubscriptionPlanFactory
 
 pytestmark = pytest.mark.django_db
@@ -43,7 +44,10 @@ SWITCH_URL = "/api/subscriptions/switch-plan/"
 
 @pytest.fixture()
 def owner_client(api_client: APIClient, household) -> APIClient:
+    # Billing actions are parent-only (member-authz hotfix): the app always
+    # sends the parent's admin token on the Subscription screen.
     api_client.force_authenticate(user=household.owner)
+    api_client.credentials(HTTP_X_ADMIN_TOKEN=issue_admin_token(household)[0])
     return api_client
 
 
@@ -326,14 +330,15 @@ class TestSwitchAuth:
         resp = api_client.post(SWITCH_URL, {"stripe_price_id": "price_x"}, format="json")
         assert resp.status_code == 401
 
-    def test_criterion_4_user_without_household_gets_400(self, api_client):
+    def test_criterion_4_user_without_household_is_refused(self, api_client):
         from factories import UserFactory
 
         api_client.force_authenticate(user=UserFactory())
         resp = api_client.post(SWITCH_URL, {"stripe_price_id": "price_x"}, format="json")
-        assert resp.status_code in {400, 404}
+        # Was 400/404 from the view; since the member-authz hotfix the parent
+        # gate refuses first (no household → no parent proof possible).
+        assert resp.status_code == 403
 
-    def test_missing_target_plan_is_a_validation_error(self, api_client, household):
-        api_client.force_authenticate(user=household.owner)
-        resp = api_client.post(SWITCH_URL, {}, format="json")
+    def test_missing_target_plan_is_a_validation_error(self, owner_client):
+        resp = owner_client.post(SWITCH_URL, {}, format="json")
         assert resp.status_code == 400

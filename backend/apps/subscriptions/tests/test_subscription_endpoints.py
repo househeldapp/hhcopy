@@ -14,6 +14,7 @@ import stripe
 from rest_framework.test import APIClient
 
 from apps.subscriptions.models import HouseholdSubscription, SubscriptionEvent
+from apps.users.admin_token import issue_admin_token
 from factories import SubscriptionPlanFactory
 
 pytestmark = pytest.mark.django_db
@@ -21,8 +22,11 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture()
 def owner_client(api_client: APIClient, household) -> APIClient:
-    """Authenticated as the household owner (so _household_for resolves)."""
+    """Authenticated as the household owner (so _household_for resolves), with
+    the parent admin token the app sends on billing screens (member-authz
+    hotfix: cancel/resume/switch are parent-only)."""
     api_client.force_authenticate(user=household.owner)
+    api_client.credentials(HTTP_X_ADMIN_TOKEN=issue_admin_token(household)[0])
     return api_client
 
 

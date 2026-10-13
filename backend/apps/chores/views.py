@@ -26,7 +26,7 @@ from apps.notifications.scheduling import household_zone
 from apps.notifications.services import notify, notify_admins, send_expo_push_bulk
 from apps.subscriptions.permissions import IsHouseholdEntitled
 from apps.users.models import Household, Profile
-from apps.users.permissions import IsAdminProfile
+from apps.users.permissions import IsAdminProfile, acting_member_for_user
 
 from .models import Chore, ChoreInstance
 from .photo_storage import build_photo_key, validate_image_signature
@@ -426,6 +426,7 @@ class ChoreViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         profile_id = serializer.validated_data["profile_id"]
         profile = get_object_or_404(Profile, pk=profile_id, household=chore.household)
+        _require_acting_is(request, profile)
         # Audit hardening (PR α-1 A4): refuse to file requests on behalf
         # of admin profiles. Until per-profile PIN-context tokens land in
         # a follow-up, this caps spoofing damage to kid↔kid impersonation
@@ -553,6 +554,28 @@ class GenerateInstancesView(APIView):
         )
 
 
+def _require_own_instances(request, instances) -> None:
+    """Sweep S-21: a member may only act on its OWN instances.
+
+    Applies when the client names the acting profile (X-Acting-Profile) and it
+    is a member. The installed app sends no acting profile, so the server
+    cannot tell which kid is tapping and this is a no-op for it until the
+    batch OTA — see acting_member().
+    """
+    acting = acting_member_for_user(request)
+    if acting is None:
+        return
+    if any(str(i.assigned_to_id) != str(acting.id) for i in instances):
+        raise PermissionDenied("You can only complete your own chores.")
+
+
+def _require_acting_is(request, profile) -> None:
+    """A member acting may only file/cancel requests as ITSELF (S-21 class)."""
+    acting = acting_member_for_user(request)
+    if acting is not None and str(acting.id) != str(profile.id):
+        raise PermissionDenied("You can only do this for your own profile.")
+
+
 class ChoreInstanceViewSet(viewsets.ModelViewSet):
     serializer_class = ChoreInstanceSerializer
     permission_classes = [IsAuthenticated]
@@ -586,6 +609,9 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         # required, exactly like approve(). (bulk_submit is deliberately NOT
         # here: it's the kid-facing batch and never credits.)
         "bulk_approve",
+        # Member-authz hotfix audit: the app never creates instances directly
+        # and this was login-only.
+        "create",
     }
 
     def get_permissions(self):
@@ -629,6 +655,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         # guard below rejects it. get_object() first for authz scoping.
         instance = self.get_object()
         instance = ChoreInstance.objects.select_for_update().get(pk=instance.pk)
+        _require_own_instances(request, [instance])
         # PR-GUARD: the credit pipeline has no idempotency (unconditional
         # transaction creates + F() balance increments), so re-entering
         # complete() on an already-completed instance double-credits.
@@ -819,6 +846,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         )
         if len(instances) != len(set(ids)):
             raise ValidationError("One or more instances were not found in your household.")
+        _require_own_instances(request, instances)
         completable = (
             ChoreInstance.Status.UPCOMING,
             ChoreInstance.Status.INCOMPLETE,
@@ -1260,6 +1288,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         profile_id = serializer.validated_data["profile_id"]
         profile = get_object_or_404(Profile, pk=profile_id, household=instance.chore.household)
+        _require_acting_is(request, profile)
         if str(instance.assigned_to_id) != str(profile.id):
             raise PermissionDenied("You can only cancel your own requests.")
         if instance.status != ChoreInstance.Status.PENDING_REQUEST:

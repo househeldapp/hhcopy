@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.users.models import Profile
-from apps.users.permissions import IsAdminProfile
+from apps.users.permissions import IsAdminProfile, IsFreshAdminProfile
 
 from .models import ConsentAuditEntry
 from .serializers import (
@@ -56,7 +56,8 @@ def _profile_in_household(request, profile_id) -> Profile:
 
 
 class ProfileDataExportView(APIView):
-    permission_classes = [IsAuthenticated]
+    # Parent action (COPPA export of a child's data) — was login-only.
+    permission_classes = [IsAuthenticated, IsAdminProfile]
 
     def post(self, request: Request, profile_id) -> Response:
         profile = _profile_in_household(request, profile_id)
@@ -73,7 +74,9 @@ class ProfileDataExportView(APIView):
 
 
 class ProfileDeletionView(APIView):
-    permission_classes = [IsAuthenticated]
+    # Sweep S-10: deleting a profile needs a FRESH parent proof — was
+    # login-only, so any session (a kid's included) could delete a child.
+    permission_classes = [IsAuthenticated, IsFreshAdminProfile]
 
     def post(self, request: Request, profile_id) -> Response:
         profile = _profile_in_household(request, profile_id)
@@ -111,7 +114,8 @@ class ConsentWithdrawalView(APIView):
     parent, no fresh VPC required.
     """
 
-    permission_classes = [IsAuthenticated]
+    # Withdrawal IS deletion (see above) — same step-up as ProfileDeletionView.
+    permission_classes = [IsAuthenticated, IsFreshAdminProfile]
 
     def post(self, request: Request, profile_id) -> Response:
         from django.db import transaction
@@ -156,7 +160,8 @@ class AccountDeletionView(APIView):
     right-to-erasure at the account tier.
     """
 
-    permission_classes = [IsAuthenticated, IsAdminProfile]
+    # Fresh parent proof, not just a cached 24 h token (sweep S-06/S-10 class).
+    permission_classes = [IsAuthenticated, IsFreshAdminProfile]
 
     def post(self, request: Request) -> Response:
         try:
@@ -173,7 +178,8 @@ class AccountDeletionView(APIView):
 class ThirdPartyDisclosureConsentView(APIView):
     """Toggle the separate third-party disclosure consent (2025 COPPA amendment)."""
 
-    permission_classes = [IsAuthenticated]
+    # Parent consent decision — was login-only.
+    permission_classes = [IsAuthenticated, IsAdminProfile]
 
     def post(self, request: Request, profile_id) -> Response:
         profile = _profile_in_household(request, profile_id)

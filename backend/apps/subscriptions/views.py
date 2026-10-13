@@ -15,6 +15,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from apps.users.permissions import IsAdminProfile
+
 from .apple import AppleSubscriptionAlreadyBoundError, ensure_account_token
 from .assn import AssnVerificationError, handle_signed_payload, sync_signed_transaction
 from .handoff import HandoffUnavailableError, mint_handoff, redeem_handoff
@@ -461,7 +463,8 @@ class AndroidLinkTokenView(APIView):
 
 
 class CancelSubscriptionView(APIView):
-    permission_classes = [IsAuthenticated]
+    # Parent-only billing action — was login-only (member-authz hotfix audit).
+    permission_classes = [IsAuthenticated, IsAdminProfile]
 
     def post(self, request: Request) -> Response:
         try:
@@ -473,7 +476,8 @@ class CancelSubscriptionView(APIView):
 
 
 class ResumeSubscriptionView(APIView):
-    permission_classes = [IsAuthenticated]
+    # Parent-only billing action — was login-only (member-authz hotfix audit).
+    permission_classes = [IsAuthenticated, IsAdminProfile]
 
     def post(self, request: Request) -> Response:
         try:
@@ -497,7 +501,8 @@ class SwitchPlanView(APIView):
     so the PAYMENTS_SWEEP #1 no-stacking invariant holds by construction.
     """
 
-    permission_classes = [IsAuthenticated]
+    # Parent-only billing action — was login-only (member-authz hotfix audit).
+    permission_classes = [IsAuthenticated, IsAdminProfile]
 
     def post(self, request: Request) -> Response:
         serializer = SwitchPlanRequestSerializer(data=request.data)
@@ -529,7 +534,8 @@ class CancelPlanChangeView(APIView):
     date). Same auth discipline as cancel/resume.
     """
 
-    permission_classes = [IsAuthenticated]
+    # Parent-only billing action — was login-only (member-authz hotfix audit).
+    permission_classes = [IsAuthenticated, IsAdminProfile]
 
     def post(self, request: Request) -> Response:
         try:

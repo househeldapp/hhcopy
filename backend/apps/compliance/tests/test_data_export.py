@@ -137,16 +137,16 @@ class TestDataExportEndpoint:
         resp = api_client.post(_export_url(profile))
         assert resp.status_code in (401, 403)
 
-    def test_returns_completed_export(self, auth_client, household):
+    def test_returns_completed_export(self, parent_client, household):
         profile = ProfileFactory(household=household)
-        resp = auth_client.post(_export_url(profile))
+        resp = parent_client.post(_export_url(profile))
         assert resp.status_code == 200
         assert resp.data["status"] == DataExportRequest.Status.COMPLETED
         assert resp.data["payload"]["profile"]["id"] == str(profile.id)
 
-    def test_cross_household_rejected(self, auth_client):
+    def test_cross_household_rejected(self, parent_client):
         other = ProfileFactory(household=HouseholdFactory(owner=UserFactory()))
-        resp = auth_client.post(_export_url(other))
+        resp = parent_client.post(_export_url(other))
         assert resp.status_code in (400, 403, 404)
 
 
@@ -155,18 +155,18 @@ class TestDataExportEndpoint:
 # ---------------------------------------------------------------------------
 @pytest.mark.django_db
 class TestThirdPartyDisclosureEndpoint:
-    def test_grant_sets_flag_and_logs(self, auth_client, household):
+    def test_grant_sets_flag_and_logs(self, parent_client, household):
         profile = ProfileFactory(household=household)
-        resp = auth_client.post(_third_party_url(profile), {"consent": True}, format="json")
+        resp = parent_client.post(_third_party_url(profile), {"consent": True}, format="json")
         assert resp.status_code == 200
         assert resp.data["consent_third_party_disclosure"] is True
         profile.refresh_from_db()
         assert profile.consent_third_party_disclosure is True
         assert _audit(ConsentAuditEntry.Action.THIRD_PARTY_DISCLOSURE_CONSENT, profile).exists()
 
-    def test_revoke_clears_flag_and_logs(self, auth_client, household):
+    def test_revoke_clears_flag_and_logs(self, parent_client, household):
         profile = ProfileFactory(household=household, consent_third_party_disclosure=True)
-        resp = auth_client.post(_third_party_url(profile), {"consent": False}, format="json")
+        resp = parent_client.post(_third_party_url(profile), {"consent": False}, format="json")
         assert resp.status_code == 200
         assert resp.data["consent_third_party_disclosure"] is False
         profile.refresh_from_db()
@@ -184,7 +184,7 @@ class TestAuditLogViewSet:
     def test_requires_auth(self, api_client):
         assert api_client.get(self.URL).status_code in (401, 403)
 
-    def test_lists_own_household_entries_only(self, auth_client, household, user):
+    def test_lists_own_household_entries_only(self, parent_client, household, user):
         mine = ProfileFactory(household=household)
         ConsentAuditEntry.objects.create(
             action=ConsentAuditEntry.Action.CONSENT_GRANTED, actor=user, subject_profile=mine
@@ -193,21 +193,21 @@ class TestAuditLogViewSet:
         ConsentAuditEntry.objects.create(
             action=ConsentAuditEntry.Action.CONSENT_GRANTED, actor=other.household.owner, subject_profile=other
         )
-        resp = auth_client.get(self.URL)
+        resp = parent_client.get(self.URL)
         assert resp.status_code == 200
         rows = resp.data["results"] if isinstance(resp.data, dict) and "results" in resp.data else resp.data
         subject_ids = {str(r["subject_profile"]) for r in rows}
         assert str(mine.id) in subject_ids
         assert str(other.id) not in subject_ids
 
-    def test_profile_query_param_filters(self, auth_client, household, user):
+    def test_profile_query_param_filters(self, parent_client, household, user):
         a = ProfileFactory(household=household)
         b = ProfileFactory(household=household)
         for p in (a, b):
             ConsentAuditEntry.objects.create(
                 action=ConsentAuditEntry.Action.CONSENT_GRANTED, actor=user, subject_profile=p
             )
-        resp = auth_client.get(self.URL, {"profile": str(a.id)})
+        resp = parent_client.get(self.URL, {"profile": str(a.id)})
         assert resp.status_code == 200
         rows = resp.data["results"] if isinstance(resp.data, dict) and "results" in resp.data else resp.data
         subject_ids = {str(r["subject_profile"]) for r in rows}
