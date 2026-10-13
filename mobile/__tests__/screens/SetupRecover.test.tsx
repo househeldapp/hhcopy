@@ -139,3 +139,20 @@ describe('(setup)/recover', () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 });
+
+describe('SetupRecover — UI polish', () => {
+  it('the name tag illustration fills in as the parent types', () => {
+    render(<SetupRecover />);
+    const hidden = { includeHiddenElements: true } as const;
+    expect(screen.getByTestId('recover-hero', hidden)).toBeTruthy();
+    expect(screen.getByTestId('name-tag-blank', hidden)).toBeTruthy();
+
+    fireEvent.changeText(screen.getByPlaceholderText('Your name'), 'Ada');
+
+    expect(screen.getByTestId('name-tag-name', hidden).props.children).toBe('Ada');
+    // The heading is still the one interactive question on the screen.
+    expect(
+      screen.getByRole('header', { name: 'Welcome back — what should we call you?' })
+    ).toBeTruthy();
+  });
+});
