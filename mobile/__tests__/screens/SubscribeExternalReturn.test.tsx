@@ -18,6 +18,8 @@ import { AppState, Linking } from 'react-native';
 const mockReplace = jest.fn();
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({
+  // subscribe.tsx's S-28 focus guard; inert here.
+  useFocusEffect: jest.fn(),
   useRouter: () => ({ replace: mockReplace, push: jest.fn(), back: jest.fn() }),
   useLocalSearchParams: () => mockParams,
 }));

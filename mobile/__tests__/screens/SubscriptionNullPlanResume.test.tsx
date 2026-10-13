@@ -18,6 +18,8 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({
+  // subscribe.tsx's S-28 focus guard; inert here.
+  useFocusEffect: jest.fn(),
   useRouter: () => ({ push: mockPush, back: jest.fn(), replace: mockReplace }),
   useLocalSearchParams: () => ({}),
 }));

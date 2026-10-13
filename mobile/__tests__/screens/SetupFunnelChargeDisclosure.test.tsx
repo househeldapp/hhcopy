@@ -101,7 +101,7 @@ describe('$1 disclosed as non-refundable', () => {
 
     expect(
       await screen.findByText(
-        'We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then the App Store charges $7.99/month — manage your subscription in Settings.'
+        "We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then you're billed $7.99/month through the HouseHeld website — manage your subscription in HouseHeld."
       )
     ).toBeTruthy();
   });
@@ -179,7 +179,7 @@ describe('annual variant — same two invariants, different recurring price', ()
 
     expect(
       await screen.findByText(
-        'We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then the App Store charges $7.99/month — manage your subscription in Settings.'
+        "We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then you're billed $7.99/month through the HouseHeld website — manage your subscription in HouseHeld."
       )
     ).toBeTruthy();
     expect(screen.getByText('$7.99 / month')).toBeTruthy();
@@ -192,7 +192,7 @@ describe('annual variant — same two invariants, different recurring price', ()
 
     expect(
       screen.getByText(
-        'We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then the App Store charges $39.99/year — manage your subscription in Settings.'
+        "We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then you're billed $39.99/year through the HouseHeld website — manage your subscription in HouseHeld."
       )
     ).toBeTruthy();
   });
@@ -243,14 +243,14 @@ describe('App Store subscription disclosure', () => {
   it('monthly states price and auto-renew', () => {
     expect(MONTHLY_TITLE).toBe('HouseHeld Family — Monthly');
     expect(MONTHLY_DISCLOSURE).toBe(
-      '7-day trial, then $7.99 per month. Renews automatically until cancelled.'
+      '7-day trial if eligible, then $7.99 per month. Renews automatically until cancelled.'
     );
   });
 
   it('★ annual states price AND price-per-unit, because they differ', () => {
     expect(ANNUAL_TITLE).toBe('HouseHeld Family — Annual');
     expect(ANNUAL_DISCLOSURE).toBe(
-      '7-day trial, then $39.99 per year ($3.33 per month). Renews automatically until cancelled.'
+      '7-day trial if eligible, then $39.99 per year ($3.33 per month). Renews automatically until cancelled.'
     );
   });
 
@@ -274,5 +274,35 @@ describe('App Store subscription disclosure', () => {
 
     expect(screen.getByLabelText('Privacy Policy')).toBeTruthy();
     expect(screen.getByLabelText('Terms of Use')).toBeTruthy();
+  });
+});
+
+/**
+ * S-01 (app sweep, 2026-10-13). The hero paragraph introduces the WEBSITE $1
+ * checkout, which creates a Stripe subscription managed in HouseHeld. It used to
+ * say the App Store bills it and that it's managed in Settings: true of neither.
+ */
+describe('S-01 — the website checkout names the billing system it actually uses', () => {
+  it('names the website and HouseHeld, never the App Store or Settings', async () => {
+    render(<SetupPayment />);
+    const hero = await screen.findByText(/It does not pay for your subscription\./);
+    const copy = String(hero.props.children);
+    expect(copy).toContain('through the HouseHeld website');
+    expect(copy).toContain('manage your subscription in HouseHeld');
+    expect(copy).not.toMatch(/App Store/);
+    expect(copy).not.toMatch(/Settings/);
+  });
+});
+
+/**
+ * D-6 (app sweep). The Apple disclosure is also shown to RETURNING households,
+ * and Apple decides who gets the introductory trial. It must not promise one.
+ */
+describe('D-6 — the Apple disclosure conditions the trial on eligibility', () => {
+  it.each([
+    ['monthly', MONTHLY_DISCLOSURE],
+    ['annual', ANNUAL_DISCLOSURE],
+  ])('%s says "if eligible"', (_label, copy) => {
+    expect(copy).toMatch(/^7-day trial if eligible, then /);
   });
 });

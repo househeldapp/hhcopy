@@ -126,8 +126,16 @@ function afterTrialLabel(plan: SubscriptionPlan): string {
 // Not exported: expo-router treats a route module's named exports as router
 // config, so the disclosure tests assert the literal strings instead (which is
 // what a legal-copy pin should do anyway).
+// ★ S-01 (app sweep, 2026-10-13). This used to end "…then the App Store charges
+// $7.99/month — manage your subscription in Settings", on every platform. The
+// checkout this paragraph introduces is the WEBSITE one: it creates a Stripe
+// subscription (staging `sub_1UQ7X55…`, provider `stripe`), and the bottom of
+// this same screen already says it is managed in HouseHeld. The Apple purchase
+// lives on the `consented` step, where this hero is hidden and
+// SubscriptionLegalDisclosure carries Apple's own wording. Leke's decision:
+// copy only — billed through the website, managed in HouseHeld.
 function heroDisclosure(plan: SubscriptionPlan): string {
-  return `We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then the App Store charges ${renewalLabel(plan)} — manage your subscription in Settings.`;
+  return `We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then you're billed ${renewalLabel(plan)} through the HouseHeld website — manage your subscription in HouseHeld.`;
 }
 
 export default function SetupPayment() {
