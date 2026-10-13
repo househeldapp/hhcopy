@@ -35,6 +35,8 @@ import {
 } from '../src/components/ui';
 import * as auth from '../src/services/auth';
 import { getRefreshToken } from '../src/services/api';
+import { setActingProfile } from '../src/services/actingProfile';
+import { clearAdminToken } from '../src/services/adminToken';
 import { shouldShowNotificationPrompt } from '../src/services/push';
 import type { Profile } from '../src/types';
 import { sortProfilesParentsFirst } from '../src/utils/sortProfiles';
@@ -187,6 +189,14 @@ export default function ProfileSelect() {
   const [signOutVisible, setSignOutVisible] = useState(false);
   const pinErrorCounter = useRef(0);
 
+  // Nobody is acting on the picker (sweep S-06): drop the last session's
+  // acting profile so Add User / Household Settings aren't refused because
+  // the previous profile was a kid. Declared first so it runs before the
+  // loads below.
+  useEffect(() => {
+    setActingProfile(null);
+  }, []);
+
   useEffect(() => {
     // If we came in authenticated, load all domain data from the backend.
     // Notifications are loaded per-profile downstream once an active profile
@@ -216,6 +226,12 @@ export default function ProfileSelect() {
       // proof standing from an earlier parental gate must not survive into
       // it (Apple 1.3).
       clearParentalGateProof();
+      // Sweep S-06/S-10: a kid's session must not carry a parent's cached
+      // admin token, and its requests name the kid so the server can refuse
+      // admin actions and other kids' chores.
+      const isMember = profile.role === 'member';
+      setActingProfile({ id: profile.id, isMember });
+      if (isMember) void clearAdminToken();
       useProfileStore.getState().setActiveProfile(profile);
       setSelectedProfile(profile);
       setShowPinModal(false);

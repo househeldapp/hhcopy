@@ -382,6 +382,11 @@ def _delete_household_photos(household) -> dict[str, Any]:
     return {"step": "s3_photo_cleanup", "deleted": deleted, "failed": failed}
 
 
+class AccountBillingError(VPCError):
+    """Account deletion was stopped because the Stripe subscription could not
+    be cancelled first (sweep S-31). Nothing was deleted; the parent retries."""
+
+
 @transaction.atomic
 def delete_account_data(*, actor, ip: str | None = None, user_agent: str = "") -> DataDeletionRequest:
     """Parent-initiated full deletion of the entire account (User + Household +
@@ -408,6 +413,17 @@ def delete_account_data(*, actor, ip: str | None = None, user_agent: str = "") -
     household = actor.household if hasattr(actor, "household") else None
     if household is None:
         raise VPCError("No household to delete for this account.")
+
+    # Sweep S-31: cancel Stripe billing BEFORE anything is deleted. The cascade
+    # below removes our only record of the subscription, and Stripe would keep
+    # renewing it. If Stripe refuses, nothing has been written yet and the
+    # whole deletion stops so the parent can retry.
+    from apps.subscriptions.services import SubscriptionError, cancel_billing_for_deletion
+
+    try:
+        billing_step = cancel_billing_for_deletion(household)
+    except SubscriptionError as e:
+        raise AccountBillingError(str(e)) from e
 
     request = DataDeletionRequest.objects.create(
         actor=actor,
@@ -463,6 +479,7 @@ def delete_account_data(*, actor, ip: str | None = None, user_agent: str = "") -
             "household_id": str(household_id),
             "user_id": str(user_id),
         },
+        billing_step,
         photo_cleanup,
     ]
     request.status = DataDeletionRequest.Status.COMPLETED

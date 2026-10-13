@@ -17,6 +17,7 @@ from .serializers import (
     DataExportRequestSerializer,
 )
 from .services import (
+    AccountBillingError,
     VPCError,
     delete_account_data,
     delete_profile_data,
@@ -170,6 +171,9 @@ class AccountDeletionView(APIView):
                 ip=_ip(request),
                 user_agent=_ua(request),
             )
+        except AccountBillingError as e:
+            # Stripe couldn't cancel the subscription, so nothing was deleted.
+            return Response({"detail": str(e)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         except VPCError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(DataDeletionRequestSerializer(req).data)

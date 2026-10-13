@@ -264,8 +264,11 @@ export function CalendarWeekView() {
                             isAwaiting && styles.completionCircleAwaiting,
                           ]}
                           onPress={() => {
-                            if (!isComplete) handleQuickComplete(ci.id);
+                            // Sweep S-21: a kid may only complete their own.
+                            if (!isComplete && (isAdmin || ci.assignedTo === activeProfile?.id))
+                              handleQuickComplete(ci.id);
                           }}
+                          disabled={!isAdmin && ci.assignedTo !== activeProfile?.id}
                           accessibilityRole="checkbox"
                           accessibilityLabel={
                             isApproved

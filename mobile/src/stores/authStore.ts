@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { addBreadcrumb, captureException } from '../services/telemetry';
 import * as auth from '../services/auth';
 import { ensureFreshAccessToken, isTransientNetworkError } from '../services/api';
+import { setActingProfile } from '../services/actingProfile';
 import * as subscriptions from '../services/subscriptions';
 import type { ApiUser } from '../services/auth';
 import { useProfileStore } from './profileStore';
@@ -145,6 +146,7 @@ export const useAuthStore = create<AuthState>(set => ({
   logout: async () => {
     await auth.logout();
     useProfileStore.getState().clearActiveProfile();
+    setActingProfile(null);
     // ★ The entitlement flag is a module singleton that nothing else cleared,
     // so a 402 from the household we are leaving would otherwise follow us
     // into the next one and render the lapsed banner over a perfectly
