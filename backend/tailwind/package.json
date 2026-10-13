@@ -1,0 +1,11 @@
+{
+  "name": "househeld-landing-css",
+  "private": true,
+  "description": "Build-time Tailwind for the Django landing site (apps/landing). Output: static/landing/site.css. Run `make css` from backend/.",
+  "scripts": {
+    "build": "tailwindcss -c tailwind.config.js -i input.css -o ../static/landing/site.css"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}

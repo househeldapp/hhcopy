@@ -7,35 +7,6 @@
   <title>{% block title %}HouseHeld — Family Chore Management{% endblock %}</title>
   <meta name="description" content="{% block description %}Gamified family chore management with XP, badges, and parent-defined rewards.{% endblock %}" />
   <link rel="icon" type="image/png" href="{% static 'landing/logo.png' %}" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          // From the brand kit: monochromatic blue primary + tetradic accents.
-          colors: {
-            bluedeep: '#0e3b9c',     // deepest blue (headlines, strong CTAs)
-            primary: '#2563EB',       // brand primary
-            primarylight: '#6b95f1',  // mid blue
-            bluesky: '#becceb',       // lightest blue (pastel backgrounds)
-            accent: '#eb2563',        // pink (tetradic)
-            secondary: '#ebad25',     // gold (tetradic)
-            lime: '#25eb4a',          // green (tetradic)
-            magenta: '#eb25c6',       // magenta (tetradic)
-            cream: '#FFF7E6',         // approachable warm background
-            butter: '#FFE88A',        // soft yellow accent
-          },
-          fontFamily: {
-            sans: ['Inter', 'ui-sans-serif', 'system-ui'],
-            display: ['Inter', 'ui-sans-serif', 'system-ui'],
-          },
-          letterSpacing: {
-            tightest: '-0.04em',
-          },
-        },
-      },
-    };
-  </script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" rel="stylesheet" />
   <style>
     /* Plus Jakarta Sans — modern rounded geometric, Greenlight-adjacent vibe.
@@ -73,6 +44,15 @@
       66% { border-radius: 52% 48% 58% 42% / 45% 50% 50% 55%; }
     }
   </style>
+  {% comment %}
+  Tailwind, compiled at build time (backend/tailwind → `make css`) and served
+  as a static file. It used to be the Play CDN (cdn.tailwindcss.com), which
+  compiled in the browser, so nothing painted until that third-party script
+  loaded. Linked AFTER the <style> above on purpose: the CDN injected its
+  stylesheet after it, and preflight resets (e.g. heading font-weight) must keep
+  winning exactly as they did, or the page renders differently.
+  {% endcomment %}
+  <link rel="stylesheet" href="{% static 'landing/site.css' %}" />
 </head>
 <body class="bg-white text-gray-900 antialiased">
   {% block announcement %}
