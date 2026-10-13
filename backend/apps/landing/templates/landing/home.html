@@ -36,16 +36,6 @@
 
         <div class="text-sm text-gray-500 mb-3 font-semibold">Get the app — parents set up the family in minutes</div>
         {% include "landing/_store_badges.html" %}
-
-        <div class="flex items-center gap-4 mt-10 text-sm text-gray-600">
-          <div class="flex -space-x-2">
-            <div class="w-8 h-8 rounded-full bg-accent border-2 border-white flex items-center justify-center text-white font-bold text-xs">M</div>
-            <div class="w-8 h-8 rounded-full bg-primary border-2 border-white flex items-center justify-center text-white font-bold text-xs">D</div>
-            <div class="w-8 h-8 rounded-full bg-secondary border-2 border-white flex items-center justify-center text-white font-bold text-xs">E</div>
-            <div class="w-8 h-8 rounded-full bg-primarylight border-2 border-white flex items-center justify-center text-white font-bold text-xs">J</div>
-          </div>
-          <div><span class="font-bold text-bluedeep">1,247 families</span> on the waitlist</div>
-        </div>
       </div>
 
       <!-- RIGHT: phone + floating cards (one on each side, light edge overlap) -->
@@ -97,20 +87,24 @@
 
 <!-- ==================== STATS STRIP ==================== -->
 <section class="bg-bluesky/40">
-  <div class="max-w-7xl mx-auto px-4 py-14 grid grid-cols-2 md:grid-cols-4 gap-8 text-center md:text-left">
+  <div class="max-w-7xl mx-auto px-4 py-14 grid grid-cols-2 md:grid-cols-3 gap-8 text-center md:text-left">
     <div>
       <div class="text-4xl md:text-5xl font-black text-bluedeep mb-1 tracking-tight">8</div>
       <div class="text-sm text-gray-700 font-medium">Badge tiers per chore<br/><span class="text-gray-500">Common → Ultimate</span></div>
     </div>
-    <div>
-      <div class="text-4xl md:text-5xl font-black text-accent mb-1 tracking-tight">$0.50</div>
-      <div class="text-sm text-gray-700 font-medium">Refunded parental consent<br/><span class="text-gray-500">FTC-approved via Stripe</span></div>
-    </div>
+    {% comment %}
+    PLACEHOLDER — parental-consent stat tile, copy pending from Richard.
+    The previous tile ("$0.50 / Refunded parental consent / FTC-approved via
+    Stripe") was removed: it contradicted the actual $1 non-refundable consent
+    charge. When the copy arrives, restore a tile here in the same markup as
+    its siblings and set the grid back to md:grid-cols-4 (and drop the
+    col-span-2 on the last tile).
+    {% endcomment %}
     <div>
       <div class="text-4xl md:text-5xl font-black text-secondary mb-1 tracking-tight">0</div>
       <div class="text-sm text-gray-700 font-medium">Ads. Trackers. Data sales.<br/><span class="text-gray-500">Ever. COPPA-safe.</span></div>
     </div>
-    <div>
+    <div class="col-span-2 md:col-span-1">
       <div class="text-4xl md:text-5xl font-black text-lime mb-1 tracking-tight">1-tap</div>
       <div class="text-sm text-gray-700 font-medium">Parent export &amp; delete<br/><span class="text-gray-500">You stay in control</span></div>
     </div>
