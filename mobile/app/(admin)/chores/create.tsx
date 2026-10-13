@@ -296,7 +296,10 @@ export default function CreateChoreScreen() {
     // nothing to fan out to and silently produces zero ChoreInstance rows.
     // selectedAssignees is the state that drives the local `assignments`
     // array built later in this function.
-    if (selectedAssignees.length === 0) {
+    // Sweep S-12: recurring only. An on-request chore is assigned later from
+    // Requests (the screen says so and shows no picker), so demanding an
+    // assignee here meant a new household could never create one.
+    if (scheduleType === 'recurring' && selectedAssignees.length === 0) {
       setToastMessage('Please assign this chore to at least one person.');
       setToastType('error');
       setToastVisible(true);

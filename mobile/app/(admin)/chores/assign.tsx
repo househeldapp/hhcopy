@@ -263,10 +263,8 @@ export default function AssignChoresScreen() {
     if (changedChoreIds.length === 0) return;
     const idsAtTap = changedChoreIds.slice();
     const snapshotSaved: Record<string, string[]> = {};
-    const snapshotPending: Record<string, string[]> = {};
     for (const id of idsAtTap) {
       snapshotSaved[id] = (savedMap[id] ?? []).slice();
-      snapshotPending[id] = (pendingMap[id] ?? []).slice();
     }
     const payloads = idsAtTap.map(id => ({
       choreId: id,
@@ -310,14 +308,18 @@ export default function AssignChoresScreen() {
         for (const id of failedIds) next[id] = snapshotSaved[id] ?? [];
         return next;
       });
+      // Sweep S-20: back to the SAVED baseline — reverting to the pre-Apply
+      // pending map left the cell showing "To Add" after a "Reverted" toast.
       setPendingMap(prev => {
         const next = { ...prev };
-        for (const id of failedIds) next[id] = snapshotPending[id] ?? [];
+        for (const id of failedIds) next[id] = (snapshotSaved[id] ?? []).slice();
         return next;
       });
       const failedNames = failedIds.map(id => chores.find(c => c.id === id)?.name ?? id).join(', ');
       const uniqueReasons = Array.from(new Set(failureReasons));
-      const reasonSuffix = uniqueReasons.length === 1 ? ` — ${uniqueReasons[0]}` : '';
+      // Server details end in a period; don't print "blank.. Reverted".
+      const reasonSuffix =
+        uniqueReasons.length === 1 ? ` — ${uniqueReasons[0].replace(/\.+$/, '')}` : '';
       setToastMessage(`Failed to save: ${failedNames}${reasonSuffix}. Reverted.`);
       setToastType('error');
       setToastVisible(true);

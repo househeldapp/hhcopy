@@ -57,8 +57,11 @@ export default function CreateReward() {
   const [limitType, setLimitType] = useState<LimitType>('per_user');
   const [limitPeriod, setLimitPeriod] = useState<LimitPeriod>('weekly');
   const [limitCount, setLimitCount] = useState(1);
+  // Sweep S-17: scheduling on means approval on (the toggle below locks it),
+  // so the defaults must agree — they started as scheduling ON + approval OFF,
+  // which the server fulfils instantly with no date and no parent.
   const [requiresScheduling, setRequiresScheduling] = useState(true);
-  const [requiresApproval, setRequiresApproval] = useState(false);
+  const [requiresApproval, setRequiresApproval] = useState(true);
   const [imageUri, setImageUri] = useState<string | null>(null);
 
   // Per-user pricing state

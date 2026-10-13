@@ -9,6 +9,7 @@ import { useRewardStore } from '../../../src/stores';
 import { getRewardPrice } from '../../../src/stores/rewardStore';
 import { ConfirmDialog, EmptyState, ScreenHero, SearchBar, Text } from '../../../src/components/ui';
 import { RewardVisual } from '../../../src/components/rewards/RewardVisual';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { Reward } from '../../../src/mocks/rewards';
 
 export default function ManageRewards() {
@@ -128,7 +129,15 @@ export default function ManageRewards() {
                 />
                 <Pressable
                   style={styles.actionButton}
-                  onPress={() => toggleRewardActive(reward.id)}
+                  onPress={() =>
+                    // Sweep S-33: surface a failed pause instead of swallowing it.
+                    toggleRewardActive(reward.id).catch(err =>
+                      apiErrorAlert(
+                        err,
+                        reward.isActive ? 'Could not pause reward' : 'Could not activate reward'
+                      )
+                    )
+                  }
                   accessibilityRole="button"
                   accessibilityLabel={reward.isActive ? 'Pause reward' : 'Activate reward'}
                 >

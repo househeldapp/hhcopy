@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date
-
 import factory
+from django.utils import timezone
 
 from apps.chores.models import Chore, ChoreInstance
 
@@ -32,4 +31,7 @@ class ChoreInstanceFactory(factory.django.DjangoModelFactory):
         ProfileFactory,
         household=factory.SelfAttribute("..chore.household"),
     )
-    due_date = factory.LazyFunction(date.today)
+    # The household's today (Household.timezone defaults to UTC), not the test
+    # machine's: completion refuses a due date after the household's today
+    # (D-5), so a machine-local date would flake east of UTC after midnight.
+    due_date = factory.LazyFunction(lambda: timezone.now().date())
