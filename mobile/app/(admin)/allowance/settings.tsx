@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
-import { addDays, addMonths, parseISO } from 'date-fns';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
-import { useUnsavedChangesGuard } from '../../../src/hooks';
+import { useAllowanceScheduleDates, useUnsavedChangesGuard } from '../../../src/hooks';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import { pointsToDollars } from '../../../src/utils/conversions';
 import {
@@ -19,10 +18,7 @@ import {
 } from '../../../src/components/ui';
 import { AllowanceCustomRules } from '../../../src/components/allowance/AllowanceCustomRules';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
-import {
-  AllowancePeriod,
-  AllowanceConfig as AllowanceConfigType,
-} from '../../../src/mocks/allowance';
+import { AllowancePeriod } from '../../../src/mocks/allowance';
 import type { MonthlyRule } from '../../../src/types';
 
 const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
@@ -47,28 +43,12 @@ const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   day: 'numeric',
 };
 
-function computeNextPaymentDate(lastDate: Date, period: AllowancePeriod): Date {
-  switch (period) {
-    case 'daily':
-      return addDays(lastDate, 1);
-    case 'weekly':
-      return addDays(lastDate, 7);
-    case 'monthly':
-      return addMonths(lastDate, 1);
-    default:
-      return lastDate;
-  }
-}
-
-function PaymentSchedule({
-  period,
-  config,
-}: {
-  period: AllowancePeriod;
-  config: AllowanceConfigType;
-}) {
-  const lastPayment = config.lastPaymentDate ? parseISO(config.lastPaymentDate) : null;
-  const nextPayment = lastPayment ? computeNextPaymentDate(lastPayment, period) : null;
+// Sweep S-19: the dates come from the same hook as Points & Allowance. This
+// screen used to compute "last + one period" from config.lastPaymentDate,
+// which disagreed with the server's schedule and read "None yet" while a
+// payout existed.
+function PaymentSchedule() {
+  const { lastPayment, nextPayment } = useAllowanceScheduleDates();
 
   return (
     <View style={scheduleStyles.container}>
@@ -280,19 +260,25 @@ export default function AllowanceSettingsScreen() {
         {period === 'weekly' && (
           <>
             <Text style={styles.label}>Distribute on:</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dayRow}>
+            {/* Sweep S-19: all seven fit — the horizontal scroll hid Sunday
+                off the right edge with no hint it was there. idx is the
+                server's Python Mon=0 day_of_week. */}
+            <View style={styles.dayRow}>
               {DAYS_OF_WEEK.map((day, idx) => (
                 <Pressable
                   key={day}
                   style={[styles.dayPill, dayOfWeek === idx && styles.dayPillActive]}
                   onPress={() => setDayOfWeek(idx)}
+                  accessibilityRole="button"
+                  accessibilityLabel={day}
+                  accessibilityState={{ selected: dayOfWeek === idx }}
                 >
                   <Text style={[styles.dayPillText, dayOfWeek === idx && styles.dayPillTextActive]}>
                     {day.slice(0, 3)}
                   </Text>
                 </Pressable>
               ))}
-            </ScrollView>
+            </View>
           </>
         )}
 
@@ -357,7 +343,7 @@ export default function AllowanceSettingsScreen() {
                 <Text style={styles.toggleHelper}>
                   {autoPayout
                     ? 'Automatic — points distributed automatically on schedule'
-                    : "Manual — you'll be notified to approve each distribution"}
+                    : 'Manual — pay each allowance yourself from Points & Allowance'}
                 </Text>
               </View>
               <ToggleSwitch value={autoPayout} onValueChange={setAutoPayout} />
@@ -412,7 +398,7 @@ export default function AllowanceSettingsScreen() {
         )}
 
         {/* Payment Schedule */}
-        {period !== 'disabled' && <PaymentSchedule period={period} config={config} />}
+        {period !== 'disabled' && <PaymentSchedule />}
 
         {/* Nav links */}
         <View style={styles.navLinks}>
@@ -495,16 +481,16 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     marginBottom: 4,
   },
-  dayRow: { flexDirection: 'row', marginVertical: Spacing.xs },
+  dayRow: { flexDirection: 'row', gap: Spacing.xs, marginVertical: Spacing.xs },
   dayPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    flex: 1,
+    paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.full,
     backgroundColor: Colors.surfaceSecondary,
     borderWidth: 1,
     borderColor: 'transparent',
-    marginRight: 8,
     minHeight: 44,
+    alignItems: 'center',
     justifyContent: 'center',
   },
   dayPillActive: {

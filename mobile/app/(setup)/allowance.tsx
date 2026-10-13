@@ -389,7 +389,7 @@ export default function SetupAllowanceScreen() {
                       <Text variant="caption" color={Colors.textSecondary}>
                         {autoPayout
                           ? 'Automatic — points distributed automatically on schedule'
-                          : "Manual — you'll be notified to approve each distribution"}
+                          : 'Manual — pay each allowance yourself from Points & Allowance'}
                       </Text>
                     </View>
                     <ToggleSwitch value={autoPayout} onValueChange={setAutoPayout} />
