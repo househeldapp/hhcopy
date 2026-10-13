@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { addBreadcrumb } from './telemetry';
 import { clearAdminToken, getAdminToken } from './adminToken';
+import { getActingProfile } from './actingProfile';
 import { useAdminPinPromptStore } from '../stores/adminPinPromptStore';
 import { useEntitlementStore } from '../stores/entitlementStore';
 import { markAdminPinCancelled } from '../utils/adminPinCancelled';
@@ -321,6 +322,10 @@ function urlPath(url: string | undefined): string {
   }
 }
 
+// Set on the admin re-prompt retry: a parent has just typed the master PIN,
+// so that one request is the parent's even on a kid's screen.
+type ParentStepInConfig = InternalAxiosRequestConfig & { _parentStepIn?: boolean };
+
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   // ensureFreshAccessToken (not the raw storage read) so an already-expired
   // token is rotated before it's sent instead of costing a 401 round trip.
@@ -331,11 +336,24 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   if (token && config.headers) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  // Sweep S-06/S-21: name the acting profile so the server can refuse admin
+  // actions, and other kids' records, while a kid is using the device.
+  // Skipped on a parent step-in retry (see the admin re-prompt interceptor).
+  const acting = getActingProfile();
+  const stepIn = (config as ParentStepInConfig)._parentStepIn === true;
+  if (acting && !stepIn && config.headers) {
+    config.headers['X-Acting-Profile'] = acting.id;
+  }
   // Attach the admin context token if one is stored. Backend admin
   // endpoints require it; non-admin endpoints ignore it. Pre-emptively
   // returns null if the stored token's expiry has passed, so we don't
   // attach a guaranteed-403 header.
-  const adminToken = await getAdminToken();
+  //
+  // Never from storage in a kid's session: a parent token left over from an
+  // earlier parent session must not ride along on a kid's requests. A parent
+  // acting on a kid's screen goes through the master-PIN prompt instead, and
+  // that retry carries its own fresh token.
+  const adminToken = acting?.isMember ? null : await getAdminToken();
   if (adminToken && config.headers) {
     config.headers['X-Admin-Token'] = adminToken;
   }
@@ -433,7 +451,14 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
     original._adminRetry = true;
-    if (original.headers) original.headers['X-Admin-Token'] = newToken;
+    // The master PIN was just entered, so a parent is acting for this one
+    // retry — even on a kid's screen (a parent stepping in to set the kid's
+    // PIN, say). Drop the acting header so the server doesn't refuse it.
+    (original as ParentStepInConfig)._parentStepIn = true;
+    if (original.headers) {
+      delete original.headers['X-Acting-Profile'];
+      original.headers['X-Admin-Token'] = newToken;
+    }
     return api.request(original);
   }
 );

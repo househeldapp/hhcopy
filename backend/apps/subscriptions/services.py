@@ -291,6 +291,55 @@ def _mark_subscription_gone(sub: HouseholdSubscription) -> None:
     )
 
 
+def cancel_billing_for_deletion(household: Household) -> dict[str, Any]:
+    """Stop Stripe billing NOW because the account is being deleted (sweep S-31).
+
+    Account deletion cascades the HouseholdSubscription row away, so after it
+    nothing on our side remembers the Stripe subscription — and Stripe keeps
+    renewing it against a family with no account left to cancel from. This
+    runs BEFORE the cascade and cancels immediately (not at period end: there
+    is no account left to use the rest of the period).
+
+    Raises ``SubscriptionError`` when Stripe refuses for any reason other than
+    "no such subscription", so the deletion aborts (the caller is atomic) and
+    the parent can retry. Deleting the account while the subscription keeps
+    billing is the one outcome this must never produce.
+
+    Apple-billed households are untouched: Apple owns that subscription and
+    only the parent can cancel it (the client says so before they confirm).
+    Returns a ``deletion_log`` step describing what happened.
+    """
+    step: dict[str, Any] = {"step": "stripe_cancel"}
+    sub = HouseholdSubscription.objects.filter(household=household).first()
+    if sub is None or not sub.stripe_subscription_id:
+        step["result"] = "no_stripe_subscription"
+        return step
+    step["subscription_id"] = sub.stripe_subscription_id
+    if _stripe_key_is_placeholder():
+        raise SubscriptionError("Stripe is not configured on the server.")
+
+    if sub.stripe_schedule_id:
+        _release_schedule_quietly(sub.stripe_schedule_id)
+    try:
+        # Retrieve first: cancelling an already-canceled subscription is an
+        # error at Stripe, and a subscription the local mirror still thinks is
+        # live may already be gone — neither should block the deletion.
+        remote = stripe.Subscription.retrieve(sub.stripe_subscription_id)
+        if remote.get("status") in {"canceled", "incomplete_expired"}:
+            step["result"] = "already_canceled"
+            return step
+        stripe.Subscription.cancel(sub.stripe_subscription_id)
+    except stripe.StripeError as e:
+        if _is_missing_at_stripe(e):
+            step["result"] = "missing_at_stripe"
+            return step
+        raise SubscriptionError(
+            _stripe_error_message(e, action="cancel your subscription before deleting the account")
+        ) from e
+    step["result"] = "canceled"
+    return step
+
+
 def cancel_at_period_end(household: Household) -> HouseholdSubscription:
     sub = _get_or_create_subscription(household)
     if not sub.stripe_subscription_id:

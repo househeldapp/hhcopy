@@ -71,6 +71,7 @@ import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY } from '../../src/services/api';
 import { useAdminPinPromptStore } from '../../src/stores/adminPinPromptStore';
 import { useEntitlementStore } from '../../src/stores/entitlementStore';
 import { isAdminPinCancelled } from '../../src/utils/adminPinCancelled';
+import { setActingProfile } from '../../src/services/actingProfile';
 
 const getItem = SecureStore.getItemAsync as jest.Mock;
 const deleteItem = SecureStore.deleteItemAsync as jest.Mock;
@@ -351,5 +352,61 @@ describe('402 interceptor — subscription_lapsed entitlement flag', () => {
 
     await expect(reject402()(error)).rejects.toBe(error);
     expect(setLapsed).not.toHaveBeenCalled();
+  });
+});
+
+// Sweep S-06 / S-10 / S-21 (client half of the member-authz hotfix). The
+// installed client sent a parent's cached 24 h admin token on every request,
+// kid sessions included, and never said who was acting — so a kid could make
+// itself a parent, delete itself, or complete a sibling's chore.
+describe('acting profile — X-Acting-Profile and kid sessions', () => {
+  afterEach(() => setActingProfile(null));
+
+  it("names a kid's session on every request", async () => {
+    setActingProfile({ id: 'kid-1', isMember: true });
+    const config = await requestInterceptor()({ headers: {} });
+    expect(config.headers['X-Acting-Profile']).toBe('kid-1');
+  });
+
+  it("never attaches a stored parent token to a kid's request", async () => {
+    mockGetAdminToken.mockResolvedValue('cached-parent-tok');
+    setActingProfile({ id: 'kid-1', isMember: true });
+    const config = await requestInterceptor()({ headers: {} });
+    expect(config.headers['X-Admin-Token']).toBeUndefined();
+  });
+
+  it("names a parent's session and still attaches the parent's token", async () => {
+    mockGetAdminToken.mockResolvedValue('parent-tok');
+    setActingProfile({ id: 'parent-1', isMember: false });
+    const config = await requestInterceptor()({ headers: {} });
+    expect(config.headers['X-Acting-Profile']).toBe('parent-1');
+    expect(config.headers['X-Admin-Token']).toBe('parent-tok');
+  });
+
+  it('sends no acting header when no profile session is open (the picker)', async () => {
+    mockGetAdminToken.mockResolvedValue('parent-tok');
+    const config = await requestInterceptor()({ headers: {} });
+    expect(config.headers['X-Acting-Profile']).toBeUndefined();
+    expect(config.headers['X-Admin-Token']).toBe('parent-tok');
+  });
+
+  it("lets a parent step in on a kid's screen: the PIN retry drops the acting header", async () => {
+    setActingProfile({ id: 'kid-1', isMember: true });
+    useAdminPinPromptStore.setState({ prompt: jest.fn(() => Promise.resolve('fresh-tok')) });
+    const config = { headers: { 'X-Acting-Profile': 'kid-1' } as Record<string, string> };
+    const error = axiosErr({
+      response: { status: 403, data: { code: 'admin_token_required' } },
+      config,
+    });
+
+    await reject403()(error);
+
+    expect(config.headers['X-Acting-Profile']).toBeUndefined();
+    expect(config.headers['X-Admin-Token']).toBe('fresh-tok');
+    // The retry runs back through the request interceptor; it must not put
+    // the kid back on the request, nor swap out the fresh token.
+    const retried = await requestInterceptor()(config);
+    expect(retried.headers['X-Acting-Profile']).toBeUndefined();
+    expect(retried.headers['X-Admin-Token']).toBe('fresh-tok');
   });
 });

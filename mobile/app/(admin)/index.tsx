@@ -25,6 +25,8 @@ import {
 } from '../../src/components/ui';
 import * as auth from '../../src/services/auth';
 import { deleteAccount } from '../../src/services/compliance';
+import { getMySubscription } from '../../src/services/subscriptions';
+import { accountDeletionBillingNote } from '../../src/utils/accountDeletionBillingNote';
 import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
 import { PinLockoutError, formatLockoutMessage } from '../../src/utils/pinLockout';
 
@@ -71,6 +73,8 @@ export default function AdminHome() {
   // this irreversible action) → 'confirm' dialog → delete + sign out.
   const [deleteStep, setDeleteStep] = useState<'idle' | 'pin' | 'confirm'>('idle');
   const [deletePinError, setDeletePinError] = useState<string | undefined>(undefined);
+  // Sweep S-31: what deletion does to billing, shown before the parent confirms.
+  const [deleteBillingNote, setDeleteBillingNote] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   // Bryson QA #5: rename the household from the dashboard header. Reuses the
   // existing PATCH /household/ (name has always been a writable field there);
@@ -352,7 +356,12 @@ export default function AdminHome() {
                 }
                 if (ok) {
                   setDeletePinError(undefined);
+                  setDeleteBillingNote(null);
                   setDeleteStep('confirm');
+                  // Best-effort: with no answer the dialog just omits the line.
+                  getMySubscription()
+                    .then(sub => setDeleteBillingNote(accountDeletionBillingNote(sub)))
+                    .catch(() => undefined);
                 } else {
                   setDeletePinError('Incorrect PIN');
                 }
@@ -387,7 +396,8 @@ export default function AdminHome() {
         title="Delete account?"
         message={
           `This permanently deletes ${household?.name ?? 'your household'}, every profile, ` +
-          'and all chores, rewards, points, photos, and history. This cannot be undone.'
+          'and all chores, rewards, points, photos, and history. This cannot be undone.' +
+          (deleteBillingNote ? `\n\n${deleteBillingNote}` : '')
         }
         confirmLabel={deleting ? 'Deleting…' : 'Delete Everything'}
         cancelLabel="Keep Account"
