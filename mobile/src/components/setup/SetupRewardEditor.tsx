@@ -154,7 +154,11 @@ export function SetupRewardEditor({
       setRequiresScheduling(
         typeof initial.requires_scheduling === 'boolean' ? initial.requires_scheduling : true
       );
-      setRequiresApproval(Boolean(initial.requires_approval));
+      // Sweep S-17: scheduling on means approval on (the toggle locks it).
+      setRequiresApproval(
+        Boolean(initial.requires_approval) ||
+          (typeof initial.requires_scheduling === 'boolean' ? initial.requires_scheduling : true)
+      );
 
       const assigned = initial.assigned_users ?? [];
       if (assigned.length > 0) {
@@ -179,7 +183,9 @@ export function SetupRewardEditor({
       setLimitPeriod('weekly');
       setLimitCount(1);
       setRequiresScheduling(true);
-      setRequiresApproval(false);
+      // Sweep S-17: was false — scheduling on with approval off is fulfilled
+      // instantly, with no date, despite "Scheduled rewards always require approval".
+      setRequiresApproval(true);
       setAllUsers(true);
       setSelectedUserNames([]);
       setPerUserPrices({});

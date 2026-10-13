@@ -1,7 +1,8 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { View, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { format } from 'date-fns';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../src/stores';
@@ -30,7 +31,6 @@ export default function RewardDetail() {
 
   const [step, setStep] = useState<Step>('details');
   const [scheduledDate, setScheduledDate] = useState('');
-  const [scheduledTime, setScheduledTime] = useState('');
   // Bryson QA-B #2: optional note for the parent (special requests /
   // extra info), shown on the approval card. Capped to match the
   // backend's 500-char serializer limit.
@@ -42,7 +42,25 @@ export default function RewardDetail() {
   // (#15): pre-populated date forced a redundant reselect.
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedTime, setSelectedTime] = useState<Date>(new Date());
+  // Sweep S-18: derived from the wheel, never a separate string. The server
+  // takes "HH:mm" (it rejected the old "4:38 PM" with a silent 400), and an
+  // untouched wheel still sends the time it shows (iOS stored NULL instead).
+  const scheduledTime = format(selectedTime, 'HH:mm');
+  const scheduledTimeLabel = format(selectedTime, 'h:mm a');
   const isRedeeming = useRef(false);
+
+  // Sweep S-15: expo-router keeps this screen mounted and hands it the next
+  // reward's id, so the last redemption's "Redeemed!" / "Sent for approval!"
+  // step showed on rewards nobody redeemed. Every reward starts at its details.
+  const resetFlow = () => {
+    setStep('details');
+    setScheduledDate('');
+    setSelectedDate(null);
+    setSelectedTime(new Date());
+    setComment('');
+    isRedeeming.current = false;
+  };
+  useEffect(resetFlow, [id]);
 
   if (!reward) {
     // D4 (recon B2): this early-return used to render bare text with no
@@ -101,7 +119,7 @@ export default function RewardDetail() {
         reward.id,
         activeProfile?.id ?? '',
         scheduledDate || undefined,
-        scheduledTime || undefined,
+        scheduledDate ? scheduledTime : undefined,
         comment.trim() || undefined
       );
       // Only advance to the success screen after the backend actually
@@ -117,7 +135,11 @@ export default function RewardDetail() {
 
   // Deliberate forward CTA on the done step ("Back to Rewards" button) —
   // NOT a back affordance; the hero back retraces history via the default.
-  const goToRewards = () => router.navigate('/(app)/rewards' as Href);
+  // Reset first: reopening the same reward later must not land on "done".
+  const goToRewards = () => {
+    resetFlow();
+    router.navigate('/(app)/rewards' as Href);
+  };
 
   const renderDetails = () => (
     <>
@@ -215,26 +237,15 @@ export default function RewardDetail() {
         value={selectedDate}
         onChange={date => {
           setSelectedDate(date);
-          setScheduledDate(date.toISOString().split('T')[0]);
+          // Local calendar day — toISOString() is UTC and slips a day east of UTC.
+          setScheduledDate(format(date, 'yyyy-MM-dd'));
         }}
         label="Date"
         placeholder="Select Date"
         minimumDate={today}
       />
 
-      <DateWheelPicker
-        value={selectedTime}
-        onChange={date => {
-          setSelectedTime(date);
-          const h = date.getHours();
-          const m = date.getMinutes().toString().padStart(2, '0');
-          const ampm = h >= 12 ? 'PM' : 'AM';
-          const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
-          setScheduledTime(`${h12}:${m} ${ampm}`);
-        }}
-        mode="time"
-        label="Time"
-      />
+      <DateWheelPicker value={selectedTime} onChange={setSelectedTime} mode="time" label="Time" />
 
       <Button title="Continue" onPress={handleProceed} disabled={!scheduledDate} fullWidth />
     </View>
@@ -268,7 +279,7 @@ export default function RewardDetail() {
             </Text>
             <Text variant="body" weight="semiBold">
               {formatScheduledDate(scheduledDate)}
-              {scheduledTime ? ` • ${scheduledTime}` : ''}
+              {` • ${scheduledTimeLabel}`}
             </Text>
           </>
         )}

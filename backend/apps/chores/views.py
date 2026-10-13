@@ -22,7 +22,7 @@ from apps.allowance.models import PointTransaction
 from apps.gamification.models import tier_name
 from apps.gamification.services import award_for_chore_completion
 from apps.notifications.models import Notification
-from apps.notifications.scheduling import household_zone
+from apps.notifications.scheduling import household_now, household_zone
 from apps.notifications.services import notify, notify_admins, send_expo_push_bulk
 from apps.subscriptions.permissions import IsHouseholdEntitled
 from apps.users.models import Household, Profile
@@ -140,7 +140,7 @@ def _log_chore_reward(profile, chore, instance, amount) -> None:
     )
 
 
-def _credit_completion(instance, now) -> None:
+def _credit_completion(instance, now) -> dict:
     """Direct-credit path (no-approval chores): approve the instance and
     award points/XP/streak. Shared by complete() and bulk_complete().
 
@@ -192,6 +192,33 @@ def _credit_completion(instance, now) -> None:
     instance.current_streak = summary["current_streak"]
     instance.save(update_fields=["current_streak"])
     _log_chore_reward(profile, instance.chore, instance, points)
+    return summary
+
+
+def _notify_progress(profile, chore, summary: dict) -> None:
+    """Tell the kid about a badge tier or level reached by one credited chore.
+
+    Sweep S-13: only the approval paths did this, so a kid completing a
+    no-approval chore earned the BadgeAward silently. The bulk catch-ups are
+    deliberately left alone: their contract is ONE summary per kid
+    (test_bulk_complete / test_bulk_submit), not a fan-out.
+    """
+    if summary.get("tier_reached"):
+        notify(
+            profile,
+            type=Notification.Type.BADGE_EARNED,
+            title="New Badge",
+            body=f"You have earned a {tier_name(summary['tier_reached'])} badge for ‘{chore.name}.’",
+            data={"chore_id": str(chore.id), "tier": summary["tier_reached"]},
+        )
+    if summary.get("level_up"):
+        notify(
+            profile,
+            type=Notification.Type.LEVEL_UP,
+            title="Level Up",
+            body=f"You have reached level {summary['new_level']}.",
+            data={"level": summary["new_level"]},
+        )
 
 
 # APPROVER_XP_BONUS (flat +5 XP per approval) was REMOVED by the XP engine.
@@ -554,6 +581,24 @@ class GenerateInstancesView(APIView):
         )
 
 
+def _require_due(instances) -> None:
+    """D-5 / sweep S-30: a chore can't be completed before its day.
+
+    The Chore Chart let a parent tap a dot four days ahead: the instance was
+    auto-approved and the points credited now, irreversibly (approved is
+    final). Every completion path refuses a due date after the household's
+    local today; overdue and today's chores are unaffected. On-request
+    chores are exempt: their due date is a deadline set by a parent ("by
+    Friday"), and finishing early is the point.
+    """
+    if not instances:
+        return
+    today = household_now(instances[0].chore.household).date()
+    early = [i for i in instances if i.due_date > today and i.chore.schedule_type != Chore.ScheduleType.ON_REQUEST]
+    if early:
+        raise ValidationError(f"Not due yet: {_chore_names(early)}. It can be completed on its day.")
+
+
 def _require_own_instances(request, instances) -> None:
     """Sweep S-21: a member may only act on its OWN instances.
 
@@ -656,6 +701,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         instance = ChoreInstance.objects.select_for_update().get(pk=instance.pk)
         _require_own_instances(request, [instance])
+        _require_due([instance])
         # PR-GUARD: the credit pipeline has no idempotency (unconditional
         # transaction creates + F() balance increments), so re-entering
         # complete() on an already-completed instance double-credits.
@@ -707,9 +753,10 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
             # future re-entry path.
             try:
                 with transaction.atomic():
-                    _credit_completion(instance, now)
+                    summary = _credit_completion(instance, now)
             except IntegrityError:
                 raise ValidationError("This chore has already been credited.") from None
+            _notify_progress(instance.assigned_to, instance.chore, summary)
         return Response(ChoreInstanceSerializer(instance).data)
 
     @action(detail=False, methods=["post"], url_path="bulk-complete")
@@ -743,6 +790,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         )
         if len(instances) != len(set(ids)):
             raise ValidationError("One or more instances were not found in your household.")
+        _require_due(instances)
         completable = (
             ChoreInstance.Status.UPCOMING,
             ChoreInstance.Status.INCOMPLETE,
@@ -847,6 +895,7 @@ class ChoreInstanceViewSet(viewsets.ModelViewSet):
         if len(instances) != len(set(ids)):
             raise ValidationError("One or more instances were not found in your household.")
         _require_own_instances(request, instances)
+        _require_due(instances)
         completable = (
             ChoreInstance.Status.UPCOMING,
             ChoreInstance.Status.INCOMPLETE,
