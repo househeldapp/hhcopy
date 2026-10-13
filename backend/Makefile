@@ -1,7 +1,7 @@
 # HouseHeld Backend Makefile
 # Benmore standard commands
 
-.PHONY: help install dev test test-cov check-all lint format type-check clean migrate migrations shell createsuperuser
+.PHONY: help css install dev test test-cov check-all lint format type-check clean migrate migrations shell createsuperuser
 
 # Colors for output
 RED := \033[0;31m
@@ -86,6 +86,9 @@ type-check: ## Run type checker
 secrets-scan: ## Scan for secrets
 	@echo "$(GREEN)Scanning for secrets...$(NC)"
 	gitleaks detect --source . --verbose
+
+css: ## Compile the landing site's Tailwind CSS (static/landing/site.css)
+	cd tailwind && npm ci --no-audit --no-fund && npm run build
 
 migrate: ## Run database migrations
 	@echo "$(GREEN)Running migrations...$(NC)"
