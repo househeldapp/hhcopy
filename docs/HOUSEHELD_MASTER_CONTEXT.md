@@ -139,6 +139,20 @@ launch-time check, download and reload, gated on "no account yet") must itself
 ship in a binary. 1.0.25 was a **local** build: it isn't in `eas build:list`,
 and the archives are in `~/Library/Developer/Xcode/Archives/2026-09-2{8,9}/`.
 
+**Android is the same** (verified 2026-10-12 from the vc7 AAB's compiled
+manifest, not from config): `EXPO_UPDATES_LAUNCH_WAIT_MS = 0`,
+`EXPO_UPDATES_CHECK_ON_LAUNCH = ALWAYS`, channel `production`.
+
+★ **Once option C ships (PR #792; first binaries: iOS 1.0.1 and the next
+Android versionCode), any production OTA reaches App Review's FIRST session.**
+A reviewer's fresh install has no account, so option C checks, downloads and
+applies the latest production OTA before onboarding. Before option C, an OTA
+published mid-review reached the reviewer only on a later cold launch. After
+it, the reviewer reviews the OTA from the first screen. **So the no-OTA-
+during-review rule becomes stricter, not looser:** treat every `eas update`
+to `production` while a submission is in review as changing what the
+reviewer sees immediately.
+
 **Reward economy.** "Approved-is-final" is the only model where the DB-level
 unique constraints hold — any clawback path breaks it. Use `Promise.allSettled`,
 not `Promise.all`, for partial-failure tolerance in bulk operations.
@@ -367,6 +381,10 @@ any time; it exits non-zero on failure.
   hides the paywall from the next reviewer. Release that binding as part of
   Gate 4a.
 - The other rules above (phone, Gate 4a) apply again for the 1.0.1 review.
+- ★ **Option C tightens the no-OTA-in-review rule.** From the first binary
+  carrying option C (#792), a production OTA lands in a reviewer's first
+  session, not on a later cold launch (§4). No `eas update` to `production`
+  while any submission is in review, with no exceptions for "small" changes.
 
 ### Credentials and IDs
 
