@@ -202,9 +202,9 @@ class TestPointAdjustment:
 class TestAllowancePaymentCreateScoping:
     """SECURITY_SWEEP #2 — payment creation must be household-scoped."""
 
-    def test_cannot_create_payment_for_another_household(self, owner_client):
+    def test_cannot_create_payment_for_another_household(self, admin_client):
         other_kid = ProfileFactory()  # different household + owner via SubFactory
-        resp = owner_client.post(
+        resp = admin_client.post(
             PAYMENTS_URL,
             {"profile": str(other_kid.id), "amount": 999, "period_label": "x"},
             format="json",
@@ -212,9 +212,9 @@ class TestAllowancePaymentCreateScoping:
         assert resp.status_code == 400
         assert not AllowancePayment.objects.filter(profile=other_kid).exists()
 
-    def test_can_create_payment_for_own_household(self, owner_client, household):
+    def test_can_create_payment_for_own_household(self, admin_client, household):
         kid = ProfileFactory(household=household)
-        resp = owner_client.post(
+        resp = admin_client.post(
             PAYMENTS_URL,
             {"profile": str(kid.id), "amount": 50, "period_label": "Week 1"},
             format="json",

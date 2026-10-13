@@ -32,6 +32,17 @@ class NotificationViewSet(viewsets.ModelViewSet):
             qs = qs.filter(is_read=False)
         return qs
 
+    # Generic create/update/destroy are unused by the app and were login-only
+    # (a kid session could forge or delete household notifications). Reading,
+    # mark-read and mark-all-read stay open to every profile; send() carries
+    # its own admin gate.
+    _ADMIN_ACTIONS = {"create", "update", "partial_update", "destroy"}
+
+    def get_permissions(self):
+        if self.action in self._ADMIN_ACTIONS:
+            return [permission() for permission in (IsAuthenticated, IsAdminProfile)]
+        return super().get_permissions()
+
     def perform_create(self, serializer):
         profile = serializer.validated_data["profile"]
         if profile.household.owner_id != self.request.user.id:

@@ -116,7 +116,10 @@ class AllowancePaymentViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "head", "options"]
 
-    _ADMIN_ACTIONS = {"pay", "decline", "pay_now"}
+    # create/update/partial_update/destroy: the app never calls them, and they
+    # were login-only — a kid session could rewrite a payment (member-authz
+    # hotfix audit). Parent-only like the rest.
+    _ADMIN_ACTIONS = {"pay", "decline", "pay_now", "create", "update", "partial_update", "destroy"}
 
     def get_permissions(self):
         if self.action in self._ADMIN_ACTIONS:
@@ -338,7 +341,8 @@ class PointAdjustmentViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "head", "options"]
 
     # Admin-only: granting/revoking points is a destructive admin action.
-    _ADMIN_ACTIONS = {"create"}
+    # update/partial_update/destroy were login-only (member-authz hotfix audit).
+    _ADMIN_ACTIONS = {"create", "update", "partial_update", "destroy"}
 
     def get_permissions(self):
         if self.action in self._ADMIN_ACTIONS:

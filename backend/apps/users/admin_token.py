@@ -41,6 +41,15 @@ from django.utils import timezone
 # indefinitely by triggering activity.
 ADMIN_TOKEN_TTL = timedelta(hours=24)
 
+# Step-up window for privilege-changing and destructive actions: role changes,
+# profile/account deletion, setting the master PIN. The 24 h token above is
+# household-wide, and the installed app keeps sending it after a KID's profile
+# is entered (sweep S-06: a kid promoted itself with a parent's cached token).
+# For these actions only a token minted in the last few minutes counts — a
+# parent just typed a PIN. An older token gets 403 admin_token_required, which
+# the installed client already turns into the master-PIN prompt and a retry.
+ADMIN_STEP_UP_MAX_AGE = timedelta(minutes=5)
+
 ADMIN_TOKEN_SCOPE = "admin"  # noqa: S105 — token scope label, not a credential
 
 

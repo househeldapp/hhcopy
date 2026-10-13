@@ -18,14 +18,20 @@ from __future__ import annotations
 from rest_framework.views import exception_handler as drf_default_handler
 
 from apps.subscriptions.permissions import SubscriptionLapsed
-from apps.users.permissions import AdminTokenRequired
+from apps.users.permissions import AdminTokenRequired, ParentProfileRequired
 
 
 def exception_handler(exc, context):
     response = drf_default_handler(exc, context)
     if response is None:
         return None
-    if isinstance(exc, AdminTokenRequired):
+    if isinstance(exc, ParentProfileRequired):
+        # A member profile is acting: re-entering a PIN would not help, so
+        # this must NOT carry admin_token_required (that would loop the
+        # client's PIN prompt).
+        if isinstance(response.data, dict):
+            response.data["code"] = "parent_profile_required"
+    elif isinstance(exc, AdminTokenRequired):
         # Merge the structured code into the response body so the
         # frontend interceptor can pattern-match on it. DRF's default
         # output is `{detail: "..."}` only.

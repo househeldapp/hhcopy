@@ -51,3 +51,14 @@ def auth_client(api_client: APIClient, user) -> APIClient:
     """DRF API client authenticated as `user` (the account owner)."""
     api_client.force_authenticate(user=user)
     return api_client
+
+
+@pytest.fixture()
+def parent_client(auth_client: APIClient, household) -> APIClient:
+    """`auth_client` + a FRESH parent admin token — what the app sends right
+    after a parent enters a PIN. Use for parent-only endpoints (member-authz
+    hotfix: household edits, compliance actions, billing)."""
+    from apps.users.admin_token import issue_admin_token
+
+    auth_client.credentials(HTTP_X_ADMIN_TOKEN=issue_admin_token(household)[0])
+    return auth_client
