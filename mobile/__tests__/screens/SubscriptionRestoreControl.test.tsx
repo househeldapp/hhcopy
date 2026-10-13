@@ -19,6 +19,8 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 
 jest.mock('expo-router', () => ({
+  // subscribe.tsx's S-28 focus guard; inert here.
+  useFocusEffect: jest.fn(),
   useRouter: () => ({
     replace: jest.fn(),
     push: jest.fn(),

@@ -142,7 +142,9 @@ describe('the consented screen itself', () => {
 
     expect(screen.getByText('HouseHeld Family — Monthly')).toBeTruthy();
     expect(
-      screen.getByText('7-day trial, then $7.99 per month. Renews automatically until cancelled.')
+      screen.getByText(
+        '7-day trial if eligible, then $7.99 per month. Renews automatically until cancelled.'
+      )
     ).toBeTruthy();
     expect(screen.getByLabelText('Privacy Policy')).toBeTruthy();
     expect(screen.getByLabelText('Terms of Use')).toBeTruthy();
@@ -176,8 +178,10 @@ describe('the consented screen itself', () => {
 
     // ★ Scoped to the CTA deliberately. The screen may — and must — still name
     // the App Store in its disclosures ("Subscriptions are purchased through
-    // the App Store", "then the App Store charges $7.99/month"): those are
-    // accurate statements about where billing happens and Apple requires them.
+    // the App Store" and the Apple disclosure block): those are accurate
+    // statements about where billing happens and Apple requires them. (The hero
+    // paragraph used to say "then the App Store charges…" too; S-01 corrected
+    // it, because that paragraph introduces the WEBSITE checkout.)
     // What must never say it is the BUTTON, because a button describes the
     // action it takes, and this one presents an in-app sheet.
     expect(screen.queryByRole('button', { name: /App Store/i })).toBeNull();

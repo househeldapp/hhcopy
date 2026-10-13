@@ -21,6 +21,8 @@ import React from 'react';
 import { render, screen } from '@testing-library/react-native';
 
 jest.mock('expo-router', () => ({
+  // subscribe.tsx's S-28 focus guard; inert here.
+  useFocusEffect: jest.fn(),
   useRouter: () => ({
     replace: jest.fn(),
     push: jest.fn(),
@@ -161,7 +163,7 @@ describe('negative parity — the approved $1 copy is untouched', () => {
 
     expect(
       await screen.findByText(
-        'We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then the App Store charges $7.99/month — manage your subscription in Settings.'
+        "We charge a non-refundable $1 today to verify your card and confirm parental consent. It does not pay for your subscription. Your 7-day trial costs nothing more, then you're billed $7.99/month through the HouseHeld website — manage your subscription in HouseHeld."
       )
     ).toBeTruthy();
   });

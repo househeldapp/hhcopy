@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Pressable,
@@ -9,7 +9,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams, Href } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { BorderRadius, Colors, Spacing } from '../../../src/constants';
@@ -156,6 +156,34 @@ export default function SubscribeScreen() {
     });
     return () => sub.remove();
   }, [step]);
+
+  // ★ S-28 (app sweep, 2026-10-13): the dead end after a successful web
+  // resubscribe. A deep-link return doesn't come back to THIS instance: the
+  // payment-return route pushes a NEW subscribe screen (with `externalReturn`)
+  // on top of it. This one was left on 'redirecting', "Opening secure
+  // checkout…", which has no back affordance and only listens for FOREGROUND
+  // outcomes. Back from the new instance (Android hardware back, or the old
+  // Return to App → ‹ Back) landed here, frozen until the app was killed.
+  //
+  // On FOCUS (never on a step change: that runs during the checkout's own
+  // network call, before the store is 'awaiting', and would cancel a live
+  // checkout), a 'redirecting' screen with no checkout in flight has nothing
+  // left to wait for, so it goes back to the plan picker.
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useFocusEffect(
+    useCallback(() => {
+      if (stepRef.current !== 'redirecting') return;
+      if (useExternalCheckoutStore.getState().phase !== 'idle') return;
+      setStep('select');
+    }, [])
+  );
+
+  // ★ S-28, the other half: every result state's "Return to App" POPS back to
+  // the existing subscription screen instead of replacing just this one, so the
+  // stale instance underneath goes with it. `dismissTo` falls back to a replace
+  // when the subscription screen isn't in the stack (a cold-start deep link).
+  const exitToSubscription = () => router.dismissTo('/(admin)/subscription' as Href);
 
   // Consume FOREGROUND outcomes (deep-link outcomes arrive as the
   // externalReturn param instead — never both, so no double-handling).
@@ -661,7 +689,7 @@ export default function SubscribeScreen() {
             />
           </View>
           <Pressable
-            onPress={() => router.replace('/(admin)/subscription' as Href)}
+            onPress={exitToSubscription}
             style={styles.returnLink}
             accessibilityRole="button"
           >
@@ -727,7 +755,7 @@ export default function SubscribeScreen() {
             />
           </View>
           <Pressable
-            onPress={() => router.replace('/(admin)/subscription' as Href)}
+            onPress={exitToSubscription}
             style={styles.returnLink}
             accessibilityRole="button"
           >
@@ -772,7 +800,7 @@ export default function SubscribeScreen() {
               />
             </View>
             <Pressable
-              onPress={() => router.replace('/(admin)/subscription' as Href)}
+              onPress={exitToSubscription}
               style={styles.returnLink}
               accessibilityRole="button"
             >
@@ -793,11 +821,7 @@ export default function SubscribeScreen() {
             Welcome to {selectedPlan?.name ?? 'HouseHeld'}! Your subscription is active.
           </Text>
           <View style={styles.continueWrapper}>
-            <Button
-              title="Return to App"
-              onPress={() => router.replace('/(admin)/subscription' as Href)}
-              fullWidth
-            />
+            <Button title="Return to App" onPress={exitToSubscription} fullWidth />
           </View>
         </View>
       );
@@ -815,7 +839,7 @@ export default function SubscribeScreen() {
           <Button title="Try Again" onPress={() => setStep('select')} fullWidth />
         </View>
         <Pressable
-          onPress={() => router.replace('/(admin)/subscription' as Href)}
+          onPress={exitToSubscription}
           style={styles.returnLink}
           accessibilityRole="button"
         >
