@@ -17,29 +17,29 @@ class TestHouseholdGet:
 
 
 class TestHouseholdPatch:
-    def test_rename_household(self, auth_client, household):
-        resp = auth_client.patch("/api/household/", {"name": "Renamed Fam"}, format="json")
+    def test_rename_household(self, parent_client, household):
+        resp = parent_client.patch("/api/household/", {"name": "Renamed Fam"}, format="json")
         assert resp.status_code == 200
         household.refresh_from_db()
         assert household.name == "Renamed Fam"
 
-    def test_change_master_pin_returns_fresh_admin_token(self, auth_client, household):
+    def test_change_master_pin_returns_fresh_admin_token(self, parent_client, household):
         old_version = household.admin_token_version
-        resp = auth_client.patch("/api/household/", {"master_pin": "4321"}, format="json")
+        resp = parent_client.patch("/api/household/", {"master_pin": "4321"}, format="json")
         assert resp.status_code == 200
         assert "admin_token" in resp.json()
         household.refresh_from_db()
         assert household.check_master_pin("4321")
         assert household.admin_token_version == old_version + 1  # bumped → old tokens invalid
 
-    def test_invalid_master_pin_rejected(self, auth_client, household):
-        resp = auth_client.patch("/api/household/", {"master_pin": "99"}, format="json")
+    def test_invalid_master_pin_rejected(self, parent_client, household):
+        resp = parent_client.patch("/api/household/", {"master_pin": "99"}, format="json")
         assert resp.status_code == 400
 
     # ---- UR #3: manual timezone + daily check-in hour --------------------
 
-    def test_patch_timezone_flips_manually_set(self, auth_client, household):
-        resp = auth_client.patch("/api/household/", {"timezone": "Europe/London"}, format="json")
+    def test_patch_timezone_flips_manually_set(self, parent_client, household):
+        resp = parent_client.patch("/api/household/", {"timezone": "Europe/London"}, format="json")
         assert resp.status_code == 200
         household.refresh_from_db()
         assert household.timezone == "Europe/London"
@@ -48,8 +48,8 @@ class TestHouseholdPatch:
         assert body["timezone"] == "Europe/London"
         assert body["timezone_manually_set"] is True
 
-    def test_patch_daily_checkin_hour(self, auth_client, household):
-        resp = auth_client.patch("/api/household/", {"daily_checkin_hour": 6}, format="json")
+    def test_patch_daily_checkin_hour(self, parent_client, household):
+        resp = parent_client.patch("/api/household/", {"daily_checkin_hour": 6}, format="json")
         assert resp.status_code == 200
         household.refresh_from_db()
         assert household.daily_checkin_hour == 6
@@ -57,15 +57,15 @@ class TestHouseholdPatch:
         assert household.timezone_manually_set is False
         assert resp.json()["daily_checkin_hour"] == 6
 
-    def test_patch_invalid_timezone_rejected(self, auth_client, household):
-        resp = auth_client.patch("/api/household/", {"timezone": "Mars/Olympus"}, format="json")
+    def test_patch_invalid_timezone_rejected(self, parent_client, household):
+        resp = parent_client.patch("/api/household/", {"timezone": "Mars/Olympus"}, format="json")
         assert resp.status_code == 400
         household.refresh_from_db()
         assert household.timezone_manually_set is False
 
     @pytest.mark.parametrize("bad", [24, -1, "8", 7.5, True])
-    def test_patch_invalid_checkin_hour_rejected(self, auth_client, household, bad):
-        resp = auth_client.patch("/api/household/", {"daily_checkin_hour": bad}, format="json")
+    def test_patch_invalid_checkin_hour_rejected(self, parent_client, household, bad):
+        resp = parent_client.patch("/api/household/", {"daily_checkin_hour": bad}, format="json")
         assert resp.status_code == 400
         household.refresh_from_db()
         assert household.daily_checkin_hour == 8  # unchanged default

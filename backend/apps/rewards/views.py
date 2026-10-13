@@ -22,7 +22,7 @@ from apps.notifications.models import Notification
 from apps.notifications.services import notify, notify_admins
 from apps.subscriptions.permissions import IsHouseholdEntitled
 from apps.users.models import Household, Profile
-from apps.users.permissions import IsAdminProfile
+from apps.users.permissions import IsAdminProfile, acting_member_for_user
 
 from .image_storage import build_reward_image_key
 from .models import Redemption, Reward
@@ -271,7 +271,9 @@ class RedemptionViewSet(viewsets.ModelViewSet):
     # Bryson QA-B #1: fulfill (mark delivered) joins the admin set — it was
     # previously reachable with a bare JWT even though the mobile app never
     # called it; delivery tracking is a parent action, same gate as approve.
-    _ADMIN_ACTIONS = {"approve", "deny", "fulfill", "destroy"}
+    # update/partial_update were login-only — a kid session could PATCH a
+    # redemption's status (member-authz hotfix audit). The app never calls them.
+    _ADMIN_ACTIONS = {"approve", "deny", "fulfill", "destroy", "update", "partial_update"}
 
     def get_permissions(self):
         if self.action in self._ADMIN_ACTIONS:
@@ -323,6 +325,10 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         # select_for_update the second purchase blocks, then re-reads the post-
         # decrement balance below and returns the clean "Insufficient points" 400.
         profile = get_object_or_404(Profile.objects.select_for_update(), id=data["profile_id"], household=household)
+        # S-21 class: a member acting may only spend ITS OWN points.
+        acting = acting_member_for_user(request)
+        if acting is not None and acting.id != profile.id:
+            raise PermissionDenied("You can only redeem rewards for your own profile.")
 
         # Check eligibility
         if reward.assigned_users and str(profile.id) not in reward.assigned_users:
