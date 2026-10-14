@@ -25,7 +25,6 @@
  */
 import { useEffect } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -39,126 +38,8 @@ import Animated, {
 
 import { BorderRadius, Colors } from '../../constants';
 import { useReducedMotion } from '../../hooks';
-
-// Springy pop used for both the house and the badge entrances — low damping
-// gives a cartoon overshoot before settling at 1.
-const POP_SPRING = { damping: 9, stiffness: 150, mass: 0.6 } as const;
-
-/**
- * A soft background circle that drifts continuously. Color comes from a token;
- * the wash is achieved with the `opacity` style (no new tint hexes).
- */
-function DriftBlob({
-  base,
-  driftX,
-  driftY,
-  duration,
-  reduced,
-}: {
-  base: ViewStyle;
-  driftX: number;
-  driftY: number;
-  duration: number;
-  reduced: boolean;
-}) {
-  const t = useSharedValue(0);
-
-  useEffect(() => {
-    if (reduced) {
-      cancelAnimation(t);
-      t.value = 0;
-      return;
-    }
-    t.value = withRepeat(withTiming(1, { duration, easing: Easing.inOut(Easing.sin) }), -1, true);
-    return () => cancelAnimation(t);
-  }, [reduced, duration, t]);
-
-  const style = useAnimatedStyle(() => ({
-    transform: [{ translateX: t.value * driftX }, { translateY: t.value * driftY }],
-  }));
-
-  return <Animated.View pointerEvents="none" style={[styles.blob, base, style]} />;
-}
-
-type BadgeIcon =
-  | { set: 'ion'; name: keyof typeof Ionicons.glyphMap }
-  | { set: 'mci'; name: keyof typeof MaterialCommunityIcons.glyphMap };
-
-/**
- * A circular icon badge that pops in (scale + fade), then idle-floats. The
- * star variant additionally twinkles (scale + opacity) once it has settled.
- */
-function FloatingBadge({
-  icon,
-  color,
-  position,
-  delay,
-  twinkle = false,
-  reduced,
-}: {
-  icon: BadgeIcon;
-  color: string;
-  position: ViewStyle;
-  delay: number;
-  twinkle?: boolean;
-  reduced: boolean;
-}) {
-  const pop = useSharedValue(0); // entrance scale 0 -> 1
-  const opacity = useSharedValue(0); // entrance fade
-  const float = useSharedValue(0); // idle vertical drift
-  const tw = useSharedValue(1); // twinkle scale multiplier (star only)
-
-  useEffect(() => {
-    if (reduced) {
-      cancelAnimation(pop);
-      cancelAnimation(opacity);
-      cancelAnimation(float);
-      cancelAnimation(tw);
-      pop.value = 1;
-      opacity.value = 1;
-      float.value = 0;
-      tw.value = 1;
-      return;
-    }
-    pop.value = withDelay(delay, withSpring(1, POP_SPRING));
-    opacity.value = withDelay(delay, withTiming(1, { duration: 360 }));
-    // Idle float starts after the badge has popped in.
-    float.value = withDelay(
-      delay + 320,
-      withRepeat(withTiming(-9, { duration: 1700, easing: Easing.inOut(Easing.sin) }), -1, true)
-    );
-    if (twinkle) {
-      tw.value = withDelay(
-        delay + 360,
-        withRepeat(withTiming(1.2, { duration: 900, easing: Easing.inOut(Easing.sin) }), -1, true)
-      );
-    }
-    return () => {
-      cancelAnimation(pop);
-      cancelAnimation(opacity);
-      cancelAnimation(float);
-      cancelAnimation(tw);
-    };
-  }, [reduced, delay, twinkle, pop, opacity, float, tw]);
-
-  const style = useAnimatedStyle(() => ({
-    opacity: twinkle ? opacity.value * (0.7 + 0.3 * tw.value) : opacity.value,
-    transform: [{ translateY: float.value }, { scale: pop.value * tw.value }],
-  }));
-
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={[styles.badge, { backgroundColor: color }, position, style]}
-    >
-      {icon.set === 'ion' ? (
-        <Ionicons name={icon.name} size={24} color={Colors.white} />
-      ) : (
-        <MaterialCommunityIcons name={icon.name} size={24} color={Colors.white} />
-      )}
-    </Animated.View>
-  );
-}
+import { DriftBlob } from '../illustration/DriftBlob';
+import { FloatingBadge, POP_SPRING } from '../illustration/FloatingBadge';
 
 /**
  * A one-shot sparkle: a small dot that bursts outward (scale 0.2 -> 1.7)
@@ -371,7 +252,6 @@ export function WelcomeHero({ testID }: { testID?: string }) {
 
 const HOUSE_WIDTH = 124;
 const ROOF_HALF = 64; // roof overhangs the body slightly on each side
-const BADGE_SIZE = 48;
 
 const styles = StyleSheet.create({
   container: {
@@ -382,10 +262,6 @@ const styles = StyleSheet.create({
   },
 
   // --- Blobs (token colors washed via opacity — no new hexes) ---
-  blob: {
-    position: 'absolute',
-    borderRadius: BorderRadius.circle,
-  },
   blobTopRight: {
     top: 4,
     right: 18,
@@ -502,14 +378,6 @@ const styles = StyleSheet.create({
   },
 
   // --- Badges (positions are the concept approximation; on-device tuned) ---
-  badge: {
-    position: 'absolute',
-    width: BADGE_SIZE,
-    height: BADGE_SIZE,
-    borderRadius: BorderRadius.circle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   badgeCoin: {
     top: 36,
     left: '20%',

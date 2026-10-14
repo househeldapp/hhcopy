@@ -203,8 +203,20 @@ export async function createReward(reward: Reward): Promise<Reward> {
   return mapReward(resp.data);
 }
 
+/**
+ * Sweep S-33: Manage Rewards' Pause sent `{isActive}` through toPayload,
+ * which fills an absent name with '' — the server rejected the blank name, so
+ * a reward could never be paused or re-activated. A PATCH sends the name only
+ * when the caller passed one; every other absent field is already `undefined`
+ * and drops out of the JSON body.
+ */
+export function rewardToPatch(updates: Partial<Reward>): Partial<RewardPayload> {
+  const { name, ...rest } = toPayload(updates);
+  return 'name' in updates ? { name, ...rest } : rest;
+}
+
 export async function updateReward(id: string, updates: Partial<Reward>): Promise<Reward> {
-  const resp = await api.patch<ApiReward>(`/rewards/${id}/`, toPayload(updates));
+  const resp = await api.patch<ApiReward>(`/rewards/${id}/`, rewardToPatch(updates));
   return mapReward(resp.data);
 }
 

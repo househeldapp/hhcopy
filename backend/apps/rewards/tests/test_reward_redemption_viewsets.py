@@ -129,11 +129,18 @@ class TestRedemptionPurchase:
         )
         assert PointTransaction.objects.filter(profile=kid).count() == 1
 
-    def test_scheduled_no_approval_reward_still_auto_fulfills(self, owner_client, household):
-        """Decision 3: scheduling is a delivery-step concept; on a no-approval
-        reward it's moot — the reward fulfils instantly at purchase."""
+    def test_scheduled_no_approval_reward_waits_for_a_parent(self, owner_client, household):
+        """★ CHANGED for sweep S-17. This was `..._still_auto_fulfills` and pinned
+        "Decision 3": on a no-approval reward, scheduling is moot and it fulfils
+        at purchase. That is the behaviour S-17 reported ("redeemed instantly,
+        no date, no parent"), and #801 already made the editors store approval ON
+        for any scheduled reward. A stored scheduling-on / approval-off row (pre-
+        #801, onboarding, model defaults) now needs a parent: PENDING, dated,
+        never fulfilled at purchase. See test_scheduled_purchase_rule.py."""
         kid = ProfileFactory(household=household, points_balance=100)
-        reward = RewardFactory(household=household, user_pricing={"__all__": 30}, requires_approval=False)
+        reward = RewardFactory(
+            household=household, user_pricing={"__all__": 30}, requires_scheduling=True, requires_approval=False
+        )
         resp = owner_client.post(
             REDEMPTIONS_URL,
             {
@@ -145,8 +152,8 @@ class TestRedemptionPurchase:
             format="json",
         )
         assert resp.status_code == 201
-        assert resp.data["status"] == Redemption.Status.FULFILLED
-        assert resp.data["delivered_at"] is not None
+        assert resp.data["status"] == Redemption.Status.PENDING
+        assert resp.data["delivered_at"] is None
 
     def test_purchase_requiring_approval_is_pending_and_notifies_admins(self, owner_client, household):
         admin = ProfileFactory(household=household, admin=True)

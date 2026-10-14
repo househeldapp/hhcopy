@@ -44,6 +44,10 @@ export default function EditProfile() {
   const { profiles, updateProfile, deleteProfile } = useProfileStore();
 
   const profile = profiles.find(p => p.id === id);
+  // Sweep S-06/S-10: a kid's session never offers role changes or profile
+  // deletion. The server refuses both anyway; this keeps the controls out of
+  // reach instead of ending in a refusal.
+  const kidSession = useProfileStore(s => s.activeProfile?.role === 'member');
 
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('admin');
@@ -85,7 +89,12 @@ export default function EditProfile() {
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
         <StatusBar barStyle="dark-content" />
         <View style={styles.header}>
-          <Pressable onPress={goBack} style={styles.backButton}>
+          <Pressable
+            onPress={goBack}
+            style={styles.backButton}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+          >
             <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
           </Pressable>
           <Text style={styles.headerTitle}>Edit Profile</Text>
@@ -191,8 +200,16 @@ export default function EditProfile() {
       // photo sweep, audited cascade). Throws on rejection — e.g. the
       // backend's last-admin guard — so we never locally remove a profile
       // the server still has.
+      const wasActive = useProfileStore.getState().activeProfile?.id === profile.id;
       await deleteProfile(profile.id);
-      goBack();
+      // Sweep S-11: deleting the profile in use left the app running as a
+      // ghost ("Hi, there", the deleted avatar, its actions). Nobody is using
+      // the app any more — back to choosing a profile.
+      if (wasActive) {
+        router.replace('/profile-select' as Href);
+      } else {
+        goBack();
+      }
       // Symmetric refresh: re-sync household profiles from the server so
       // profile-select and parent surfaces reflect the confirmed deletion.
       void refreshProfilesFromServer();
@@ -229,7 +246,12 @@ export default function EditProfile() {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <StatusBar barStyle="dark-content" />
       <View style={styles.header}>
-        <Pressable onPress={goBack} style={styles.backButton}>
+        <Pressable
+          onPress={goBack}
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </Pressable>
         <Text style={styles.headerTitle}>Edit Profile</Text>
@@ -324,58 +346,60 @@ export default function EditProfile() {
           </View>
 
           {/* Role selector */}
-          <View style={styles.sectionGap}>
-            <Text style={styles.fieldLabel}>Role</Text>
-            <View style={styles.roleRow}>
-              <Pressable
-                onPress={() => setRole('admin')}
-                style={[
-                  styles.roleButton,
-                  role === 'admin' ? styles.roleButtonSelected : styles.roleButtonUnselected,
-                ]}
-              >
-                <Text
+          {!kidSession && (
+            <View style={styles.sectionGap}>
+              <Text style={styles.fieldLabel}>Role</Text>
+              <View style={styles.roleRow}>
+                <Pressable
+                  onPress={() => setRole('admin')}
                   style={[
-                    styles.roleText,
-                    role === 'admin' ? styles.roleTextSelected : styles.roleTextUnselected,
+                    styles.roleButton,
+                    role === 'admin' ? styles.roleButtonSelected : styles.roleButtonUnselected,
                   ]}
                 >
-                  Parent
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  // Last-admin guard: surface immediately on tap, don't flip the toggle.
-                  if (profile.role === 'admin') {
-                    const remainingAdmins = profiles.filter(
-                      p => p.role === 'admin' && p.id !== profile.id
-                    );
-                    if (remainingAdmins.length === 0) {
-                      showAlert(
-                        'Cannot change role',
-                        'There must be at least one parent in your household.'
+                  <Text
+                    style={[
+                      styles.roleText,
+                      role === 'admin' ? styles.roleTextSelected : styles.roleTextUnselected,
+                    ]}
+                  >
+                    Parent
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    // Last-admin guard: surface immediately on tap, don't flip the toggle.
+                    if (profile.role === 'admin') {
+                      const remainingAdmins = profiles.filter(
+                        p => p.role === 'admin' && p.id !== profile.id
                       );
-                      return;
+                      if (remainingAdmins.length === 0) {
+                        showAlert(
+                          'Cannot change role',
+                          'There must be at least one parent in your household.'
+                        );
+                        return;
+                      }
                     }
-                  }
-                  setRole('member');
-                }}
-                style={[
-                  styles.roleButton,
-                  role === 'member' ? styles.roleButtonSelected : styles.roleButtonUnselected,
-                ]}
-              >
-                <Text
+                    setRole('member');
+                  }}
                   style={[
-                    styles.roleText,
-                    role === 'member' ? styles.roleTextSelected : styles.roleTextUnselected,
+                    styles.roleButton,
+                    role === 'member' ? styles.roleButtonSelected : styles.roleButtonUnselected,
                   ]}
                 >
-                  Child
-                </Text>
-              </Pressable>
+                  <Text
+                    style={[
+                      styles.roleText,
+                      role === 'member' ? styles.roleTextSelected : styles.roleTextUnselected,
+                    ]}
+                  >
+                    Child
+                  </Text>
+                </Pressable>
+              </View>
             </View>
-          </View>
+          )}
 
           {/* Date of Birth (read-only) */}
           <View style={styles.sectionGap}>
@@ -540,18 +564,20 @@ export default function EditProfile() {
           </View>
 
           {/* Delete button */}
-          <View style={styles.deleteWrapper}>
-            <Pressable
-              onPress={handleDelete}
-              style={styles.deleteButton}
-              disabled={deleting}
-              accessibilityLabel="Delete Profile"
-              accessibilityState={{ disabled: deleting }}
-            >
-              <Ionicons name="trash-outline" size={18} color={Colors.error} />
-              <Text style={styles.deleteText}>{deleting ? 'Deleting…' : 'Delete Profile'}</Text>
-            </Pressable>
-          </View>
+          {!kidSession && (
+            <View style={styles.deleteWrapper}>
+              <Pressable
+                onPress={handleDelete}
+                style={styles.deleteButton}
+                disabled={deleting}
+                accessibilityLabel="Delete Profile"
+                accessibilityState={{ disabled: deleting }}
+              >
+                <Ionicons name="trash-outline" size={18} color={Colors.error} />
+                <Text style={styles.deleteText}>{deleting ? 'Deleting…' : 'Delete Profile'}</Text>
+              </Pressable>
+            </View>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
       <Toast

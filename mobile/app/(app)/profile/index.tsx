@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { View, StyleSheet, ScrollView, Pressable, Linking } from 'react-native';
-import { useRouter, Href } from 'expo-router';
+import { useFocusEffect, useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -15,6 +15,7 @@ import {
 import { useProfileStore, useGamificationStore, useToastStore } from '../../../src/stores';
 import * as auth from '../../../src/services/auth';
 import { PinLockoutError, formatLockoutMessage } from '../../../src/utils/pinLockout';
+import { extractApiErrorMessage } from '../../../src/utils/apiErrorAlert';
 import {
   Avatar,
   Button,
@@ -27,6 +28,7 @@ import {
 } from '../../../src/components/ui';
 import { LevelProgress } from '../../../src/components/gamification/LevelProgress';
 import { PeriodProgressCard } from '../../../src/components/gamification/PeriodProgressCard';
+import { refreshProfilesFromServer } from '../../../src/stores/profileRefresh';
 import { StatsCard } from '../../../src/components/gamification/StatsCard';
 import { PointsBalanceBar } from '../../../src/components/rewards/PointsBalanceBar';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
@@ -72,6 +74,18 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+// D-4: the server refuses a parent PIN equal to the master PIN with a 400 that
+// says so. Only a request that never got a response is a connection problem.
+function changePinErrorMessage(err: unknown): string {
+  const status = (err as { response?: { status?: number } } | null)?.response?.status;
+  if (status === 400) {
+    return extractApiErrorMessage(err, "That PIN can't be used. Choose a different one.");
+  }
+  return typeof status === 'number'
+    ? 'Could not save the new PIN. Please try again.'
+    : 'Could not save the new PIN. Check your connection and try again.';
+}
+
 export default function ProfileTab() {
   const router = useRouter();
   const activeProfile = useProfileStore(s => s.activeProfile);
@@ -85,6 +99,17 @@ export default function ProfileTab() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Sweep S-07: "This week" (and the points balance) come from the profile
+  // row, which completing a chore deliberately doesn't refetch (Phase 3
+  // hotfix 11: that refetch raced the completion and un-ticked the chore). So
+  // the card sat at 0% until an unrelated save. Refetch when this tab is
+  // opened instead — long after any completion has settled.
+  useFocusEffect(
+    useCallback(() => {
+      void refreshProfilesFromServer();
+    }, [])
+  );
 
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinStep, setPinStep] = useState<'current' | 'new' | 'confirm'>('current');
@@ -153,9 +178,9 @@ export default function ProfileTab() {
           // rolled back silently after "PIN updated" had already shown.
           try {
             await useProfileStore.getState().setProfilePin(activeProfile.id, pin);
-          } catch {
+          } catch (err) {
             setPinAttempt(prev => prev + 1);
-            setPinError('Could not save the new PIN. Check your connection and try again.');
+            setPinError(changePinErrorMessage(err));
             setPinStep('new');
             setNewPinVal('');
             return;

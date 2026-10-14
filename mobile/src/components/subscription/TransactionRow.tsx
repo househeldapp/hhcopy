@@ -8,16 +8,21 @@ interface TransactionRowProps {
   transaction: Transaction;
 }
 
-const STATUS_COLORS: Record<TransactionStatus, string> = {
+// 'info' rows are account events, not payments: no amount, no status badge.
+type PaymentStatus = Exclude<TransactionStatus, 'info'>;
+
+const STATUS_COLORS: Record<PaymentStatus, string> = {
   paid: Colors.successLight,
   refunded: Colors.warningLight,
   failed: Colors.errorLight,
+  pending: Colors.warningLight,
 };
 
-const STATUS_TEXT_COLORS: Record<TransactionStatus, string> = {
+const STATUS_TEXT_COLORS: Record<PaymentStatus, string> = {
   paid: Colors.success,
   refunded: Colors.warning,
   failed: Colors.error,
+  pending: Colors.warning,
 };
 
 export const TransactionRow: React.FC<TransactionRowProps> = ({ transaction }) => {
@@ -35,14 +40,18 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({ transaction }) =
         <Text style={styles.description}>{transaction.description}</Text>
         <Text style={styles.date}>{dateLabel}</Text>
       </View>
-      <View style={styles.right}>
-        <Text style={styles.amount}>${transaction.amount.toFixed(2)}</Text>
-        <View style={[styles.statusBadge, { backgroundColor: STATUS_COLORS[transaction.status] }]}>
-          <Text style={[styles.statusText, { color: STATUS_TEXT_COLORS[transaction.status] }]}>
-            {transaction.status.charAt(0).toUpperCase() + transaction.status.slice(1)}
-          </Text>
+      {transaction.status !== 'info' && (
+        <View style={styles.right}>
+          <Text style={styles.amount}>${transaction.amount.toFixed(2)}</Text>
+          <View
+            style={[styles.statusBadge, { backgroundColor: STATUS_COLORS[transaction.status] }]}
+          >
+            <Text style={[styles.statusText, { color: STATUS_TEXT_COLORS[transaction.status] }]}>
+              {transaction.status.charAt(0).toUpperCase() + transaction.status.slice(1)}
+            </Text>
+          </View>
         </View>
-      </View>
+      )}
     </View>
   );
 };

@@ -123,6 +123,27 @@ describe('forced personal-PIN creation — confirm step', () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
+  // D-4: the server refuses a parent PIN equal to the master PIN (400, with
+  // the reason on `pin`). The parent must see that reason, not "try again".
+  it('shows the server reason when the PIN is refused (same as the master PIN)', async () => {
+    mockSetProfilePin.mockRejectedValue({
+      response: {
+        status: 400,
+        data: {
+          pin: ["Your personal PIN can't be the same as the master PIN. Choose a different one."],
+        },
+      },
+    });
+    await driveToConfirmStep();
+
+    enterPin(['1', '2', '3', '4']);
+
+    await screen.findByText(
+      "Your personal PIN can't be the same as the master PIN. Choose a different one."
+    );
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
   it('still rejects mismatched PINs locally without calling the API', async () => {
     await driveToConfirmStep();
 

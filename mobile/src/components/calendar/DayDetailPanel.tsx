@@ -98,6 +98,7 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
   const markIncomplete = useChoreStore(s => s.markIncomplete);
   const selectedProfileIds = useCalendarStore(s => s.selectedProfileIds);
   const profiles = useProfileStore(s => s.profiles);
+  const activeProfile = useProfileStore(s => s.activeProfile);
   const allInstances = getInstancesForDate(dateString);
   const instances =
     selectedProfileIds.length > 0
@@ -147,7 +148,15 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
   );
 
   const displayStatus = actionSheetInstance ? getDisplayStatus(actionSheetInstance) : 'incomplete';
-  const actionOptions = actionSheetInstance ? getActionsForStatus(displayStatus) : [];
+  // Sweep S-21: a kid sees siblings' chores here but may only act on their
+  // own. The server refuses the rest; this keeps it to "View Chore Details".
+  const isOthersAsKid =
+    !!actionSheetInstance &&
+    activeProfile?.role === 'member' &&
+    actionSheetInstance.assignedTo !== activeProfile.id;
+  const actionOptions = actionSheetInstance
+    ? getActionsForStatus(displayStatus).filter(o => !isOthersAsKid || o.action === 'view')
+    : [];
   const actionSheetTitle = actionSheetInstance
     ? `${actionSheetInstance.icon ? `${actionSheetInstance.icon} ` : ''}${actionSheetInstance.choreName}`
     : undefined;

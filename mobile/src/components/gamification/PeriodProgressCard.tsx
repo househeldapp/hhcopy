@@ -45,10 +45,13 @@ export function PeriodProgressCard({ progress, compact = false }: Props) {
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
-        <Text variant="bodySmall" color={Colors.textSecondary}>
+        {/* The label takes the row's free width. Sized to its own text in a
+            space-between row, Android measured it a hair narrow and wrapped
+            "week" onto a line that never showed, leaving just "This". */}
+        <Text variant="bodySmall" color={Colors.textSecondary} style={styles.label}>
           This week
         </Text>
-        <Text variant="bodySmall" weight="semiBold" color={Colors.primary}>
+        <Text variant="bodySmall" weight="semiBold" color={Colors.primary} style={styles.value}>
           {nothingAssigned ? 'All clear' : `${pct}%`}
         </Text>
       </View>
@@ -92,6 +95,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: Spacing.xs,
+  },
+  label: {
+    flex: 1,
+    marginRight: Spacing.sm,
+  },
+  value: {
+    flexShrink: 0,
   },
   barTrack: {
     height: 8,

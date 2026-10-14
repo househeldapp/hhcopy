@@ -16,6 +16,11 @@
  * thing — nothing exists to manage yet. Cancellation guidance belongs on the
  * management screen, which already carries it.
  *
+ * ★ D-6 (app sweep): "if eligible". This block is shown to RETURNING households
+ * on the resubscribe screen too, and whether an Apple ID gets the introductory
+ * trial is Apple's call (one per subscription group), not ours. Promising a
+ * trial unconditionally was promising something we don't control.
+ *
  * ★ The strings are pinned byte-exact in
  * `__tests__/screens/SetupFunnelChargeDisclosure.test.tsx`, the same way the
  * four approved $1 literals are. They are legal copy: a refactor must not be
@@ -30,11 +35,11 @@ export type DisclosureInterval = 'monthly' | 'yearly';
 
 /** Monthly: price and price-per-unit coincide, so it is stated once. */
 export const MONTHLY_DISCLOSURE =
-  '7-day trial, then $7.99 per month. Renews automatically until cancelled.';
+  '7-day trial if eligible, then $7.99 per month. Renews automatically until cancelled.';
 
 /** ★ Annual: price AND price-per-unit, because they differ. */
 export const ANNUAL_DISCLOSURE =
-  '7-day trial, then $39.99 per year ($3.33 per month). Renews automatically until cancelled.';
+  '7-day trial if eligible, then $39.99 per year ($3.33 per month). Renews automatically until cancelled.';
 
 export const MONTHLY_TITLE = 'HouseHeld Family — Monthly';
 export const ANNUAL_TITLE = 'HouseHeld Family — Annual';

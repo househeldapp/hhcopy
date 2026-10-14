@@ -18,6 +18,8 @@ import { AppState, Linking } from 'react-native';
 const mockReplace = jest.fn();
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({
+  // subscribe.tsx's S-28 focus guard; inert here.
+  useFocusEffect: jest.fn(),
   useRouter: () => ({ replace: mockReplace, push: jest.fn(), back: jest.fn() }),
   useLocalSearchParams: () => mockParams,
 }));
@@ -206,5 +208,59 @@ describe('resubscribe external checkout', () => {
       'It looks like the payment wasn’t finished. Complete it in your browser, or try again.'
     );
     expect(screen.getByText('Subscribe on the web')).toBeTruthy(); // picker usable again
+  });
+});
+
+/**
+ * UI polish — the "Still Confirming" redesign. Only the layout and the
+ * illustration changed; every sentence of the #770 copy must survive word for
+ * word, and the new layout must not smuggle a payment claim in anywhere — not
+ * in a heading, a badge, or a reassurance row.
+ */
+describe('UI polish: Still Confirming keeps #770 intact', () => {
+  // The assertive forms, anywhere in the rendered tree (hidden nodes included).
+  const PAYMENT_CLAIM =
+    /payment (received|confirmed|went through|succeeded|successful)|you(?:'|’)ve been charged|subscription is active/i;
+
+  function renderedText(json: unknown): string {
+    return JSON.stringify(json);
+  }
+
+  it('renders the illustration and all three #770 sentences verbatim', async () => {
+    mockParams = { externalReturn: 'pending' };
+    render(<SubscribeScreen />);
+
+    await screen.findByText('Still Confirming');
+    expect(
+      screen.getByTestId('still-confirming-hero', { includeHiddenElements: true })
+    ).toBeTruthy();
+    // No apostrophes in the matchers (see the #770 test above for why).
+    expect(
+      screen.getByText(
+        /been able to confirm your subscription yet\. If a payment was taken, it can take a minute to reach us — tap Refresh, or come back shortly\.$/
+      )
+    ).toBeTruthy();
+    expect(screen.getByText(/be charged twice for trying again\.$/)).toBeTruthy();
+    expect(screen.getByText('Refresh')).toBeTruthy();
+    expect(screen.getByText('Return to App')).toBeTruthy();
+  });
+
+  it('★ no payment claim anywhere in the pending render', async () => {
+    mockParams = { externalReturn: 'pending' };
+    const { toJSON } = render(<SubscribeScreen />);
+
+    await screen.findByText('Still Confirming');
+    const text = renderedText(toJSON());
+    expect(text).not.toMatch(PAYMENT_CLAIM);
+    // The scan really read the screen: its own copy is in the string.
+    expect(text).toContain('Still Confirming');
+  });
+
+  it('positive control: the same scan DOES catch the confirmed-success screen', async () => {
+    mockParams = { externalReturn: 'success' };
+    const { toJSON } = render(<SubscribeScreen />);
+
+    await screen.findByText('Payment Confirmed!');
+    expect(renderedText(toJSON())).toMatch(PAYMENT_CLAIM);
   });
 });

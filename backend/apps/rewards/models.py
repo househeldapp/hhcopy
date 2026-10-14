@@ -54,6 +54,20 @@ class Reward(models.Model):
     def __str__(self) -> str:
         return f"{self.name} ({self.household.name})"
 
+    @property
+    def needs_approval(self) -> bool:
+        """Effective approval: a scheduled reward ALWAYS needs a parent.
+
+        Sweep S-17. Scheduling is a delivery-step concept (Decision 3): a
+        reward with no approval is fulfilled at purchase, so it never reaches a
+        step where a date means anything. The stored flags can't be trusted to
+        agree: the field defaults above ARE the bad pair (scheduling on,
+        approval off), rewards created before #801 carry it, and onboarding
+        creates rewards without going through RewardSerializer.validate. Read
+        this, not `requires_approval`, wherever approval decides behaviour.
+        """
+        return self.requires_approval or self.requires_scheduling
+
     def price_for(self, profile_id: str) -> int | None:
         """Resolve price for a profile. Returns None if not purchasable."""
         pricing = self.user_pricing or {}

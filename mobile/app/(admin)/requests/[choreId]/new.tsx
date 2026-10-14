@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
+import { defaultRequestDue } from '../../../../src/utils/defaultRequestDue';
 
 import { Colors, Spacing, BorderRadius } from '../../../../src/constants';
 import {
@@ -40,12 +41,10 @@ export default function NewRequestScreen() {
 
   const chore = useMemo(() => chores.find(c => c.id === choreId), [chores, choreId]);
 
-  const [dueDate, setDueDate] = useState<Date>(new Date());
-  const [dueTime, setDueTime] = useState<Date>(() => {
-    const d = new Date();
-    d.setHours(17, 0, 0, 0);
-    return d;
-  });
+  // Sweep S-36: never a moment that has already passed (or is about to).
+  const [initialDue] = useState(defaultRequestDue);
+  const [dueDate, setDueDate] = useState<Date>(initialDue);
+  const [dueTime, setDueTime] = useState<Date>(initialDue);
   const [rewardPoints, setRewardPoints] = useState<string>('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [submitting, setSubmitting] = useState(false);

@@ -37,6 +37,7 @@ import { goBackOrReplace } from '../../src/utils/backNav';
 import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
 import { PresetCardGrid } from '../../src/components/setup/PresetCardGrid';
 import { SetupTitleArea } from '../../src/components/setup/SetupTitleArea';
+import { useSetupContinue } from '../../src/hooks';
 
 function templateToDraft(template: ChoreTemplate): SetupChoreDraft {
   const isOnRequest = template.defaultScheduleType === 'on_request';
@@ -173,9 +174,7 @@ export default function SetupChores() {
     patch({ chores: next });
   }, [chores, confirmDeleteIdx, patch]);
 
-  const handleContinue = useCallback(() => {
-    router.push('/(setup)/rewards' as Href);
-  }, [router]);
+  const handleContinue = useSetupContinue('/(setup)/rewards' as Href);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>

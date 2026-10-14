@@ -43,6 +43,7 @@ import type { SetupAllowance } from '../../src/services/setup';
 import type { MonthlyRule } from '../../src/types';
 import { useSetupStore } from '../../src/stores';
 import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
+import { useSetupContinue } from '../../src/hooks';
 
 type Period = NonNullable<SetupAllowance['period']>;
 
@@ -151,10 +152,13 @@ export default function SetupAllowanceScreen() {
     setAmounts(prev => ({ ...prev, [kidName]: digits }));
   }, []);
 
+  // Sweep S-03: from Review, pop back to it instead of stacking a second one.
+  const goToReview = useSetupContinue('/(setup)/review' as Href);
+
   const handleContinue = useCallback(() => {
     if (period === 'disabled') {
       patch({ allowance: { period: 'disabled', auto_payout: false, per_user_amounts: {} } });
-      router.push('/(setup)/review' as Href);
+      goToReview();
       return;
     }
     // QA-9 #15: Custom requires at least one rule — prompt rather than proceed
@@ -180,8 +184,8 @@ export default function SetupAllowanceScreen() {
         custom_rules: period === 'custom' ? customRules : [],
       },
     });
-    router.push('/(setup)/review' as Href);
-  }, [period, amounts, autoPayout, dayOfWeek, monthlyDays, customRules, patch, router]);
+    goToReview();
+  }, [period, amounts, autoPayout, dayOfWeek, monthlyDays, customRules, patch, goToReview]);
 
   // Phase 3 hotfix 9 Item 5: explicit "Set up later" skip button per
   // Bryson's spec. Routes forward the same as Continue-with-toggle-off
@@ -190,8 +194,8 @@ export default function SetupAllowanceScreen() {
   // Continue" path.
   const handleSkip = useCallback(() => {
     patch({ allowance: { period: 'disabled', auto_payout: false, per_user_amounts: {} } });
-    router.push('/(setup)/review' as Href);
-  }, [patch, router]);
+    goToReview();
+  }, [patch, goToReview]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -389,7 +393,7 @@ export default function SetupAllowanceScreen() {
                       <Text variant="caption" color={Colors.textSecondary}>
                         {autoPayout
                           ? 'Automatic — points distributed automatically on schedule'
-                          : "Manual — you'll be notified to approve each distribution"}
+                          : 'Manual — pay each allowance yourself from Points & Allowance'}
                       </Text>
                     </View>
                     <ToggleSwitch value={autoPayout} onValueChange={setAutoPayout} />

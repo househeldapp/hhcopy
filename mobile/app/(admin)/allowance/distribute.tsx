@@ -72,8 +72,8 @@ export default function AllowanceDistribution() {
       {config.autoPayout ? (
         <View style={[styles.banner, { backgroundColor: Colors.infoLight }]}>
           <Text variant="bodySmall" style={styles.bannerText}>
-            Auto-payout is set, but scheduled payouts aren&apos;t sent automatically yet — review
-            and pay below, or use Pay Now.
+            Auto-payout is on — each kid&apos;s allowance is added automatically on the scheduled
+            day. Use Pay Now to pay early.
           </Text>
         </View>
       ) : hasPending ? (

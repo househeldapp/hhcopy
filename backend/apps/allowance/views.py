@@ -29,61 +29,11 @@ from .serializers import (
     PointTransactionSerializer,
 )
 from .services import compute_next_payment_date, skip_period_end
-
-# Bryson copy overhaul: maps the household allowance cadence to the phrase
-# used in the "Allowance Paid" notification body.
-_ALLOWANCE_PERIOD_WORD: dict[str, str] = {
-    AllowanceConfig.Period.DAILY: "today",
-    AllowanceConfig.Period.WEEKLY: "this week",
-    AllowanceConfig.Period.MONTHLY: "this month",
-}
+from .services import credit_allowance_payment as _credit_allowance_payment
 
 
 def _household(request):
     return get_object_or_404(Household, owner=request.user)
-
-
-def _credit_allowance_payment(payment: AllowancePayment, idempotency_key: str) -> None:
-    """Credit a PAID AllowancePayment: balance + ledger entry + notification.
-
-    Shared by the per-id ``pay`` action and the multi-user ``pay_now`` action so
-    the money path is identical — one credit implementation, one set of
-    integrity guards (atomic F() balance update + the unique idempotency_key on
-    PointTransaction). The caller owns the row/idempotency guard and must have
-    set the payment to PAID (and saved it) before calling.
-    """
-    profile = payment.profile
-    # Atomic credit so concurrent allowance pays for the same profile don't lose
-    # increments.
-    Profile.objects.filter(pk=profile.pk).update(points_balance=F("points_balance") + payment.amount)
-    PointTransaction.objects.create(
-        profile=profile,
-        type=PointTransaction.Type.ALLOWANCE_PAID,
-        description=payment.period_label or "Allowance payout",
-        amount=payment.amount,
-        reference_id=payment.id,
-        idempotency_key=idempotency_key,
-    )
-    # Bryson copy overhaul: period phrasing keyed off the household's allowance
-    # cadence (daily -> today, weekly -> this week, monthly -> this month).
-    # Custom/disabled/missing config falls back to no period clause.
-    config = AllowanceConfig.objects.filter(household=profile.household).first()
-    period_word = _ALLOWANCE_PERIOD_WORD.get(config.period if config else "", "")
-    if period_word:
-        paid_body = f"You received {payment.amount} pts for allowance {period_word}."
-    else:
-        paid_body = f"You received {payment.amount} pts for allowance."
-    notify(
-        profile,
-        type=Notification.Type.ALLOWANCE_PAID,
-        title="Allowance Paid",
-        body=paid_body,
-        data={
-            "payment_id": str(payment.id),
-            "amount_points": payment.amount,
-        },
-        dedupe_key=f"allowance_payment:{payment.id}:paid",
-    )
 
 
 class AllowanceConfigView(APIView):
@@ -399,13 +349,15 @@ class PointAdjustmentViewSet(viewsets.ModelViewSet):
             reference_id=adjustment.id,
             idempotency_key=idempotency_key,
         )
-        # Bryson #8: tell the adjusted profile. Copy is verbatim Bryson —
-        # "For: ..." is omitted entirely when the parent gave no reason.
+        # Bryson #8: tell the adjusted profile. "For: ..." is omitted entirely
+        # when the parent gave no reason. Sweep S-14 (wording approved by Leke,
+        # 2026-10-14): points are added TO the profile, removed FROM it. The
+        # verbatim Bryson copy read "added from your profile".
         # notify() owns the push + disabled-notifications gate; the dedupe key
         # keeps replays to one push per adjustment
         # (mirrors ALLOWANCE_PAID).
-        verb = "added" if amount >= 0 else "removed"
-        body = f"{abs(amount)} pts have been {verb} from your profile."
+        change = "added to" if amount >= 0 else "removed from"
+        body = f"{abs(amount)} pts have been {change} your profile."
         if adjustment.reason:
             body += f" For: {adjustment.reason}"
         notify(

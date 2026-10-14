@@ -333,6 +333,12 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         # Check eligibility
         if reward.assigned_users and str(profile.id) not in reward.assigned_users:
             raise ValidationError("This reward is not available to this profile.")
+        # Sweep S-17: a scheduled reward is never fulfilled without a scheduled
+        # date. Rejected here, before any points move, rather than trusting the
+        # client to have run its schedule step: installed apps read the stored
+        # flags and skipped it for scheduling-on / approval-off rewards.
+        if reward.requires_scheduling and not data.get("scheduled_date"):
+            raise ValidationError({"scheduled_date": ["Choose a day for this reward."]})
         # Smoke #2: enforce the redemption limit server-side — the mobile
         # "limit reached" state was display-only, so a stale/second device
         # could redeem past it. Runs before any points move.
@@ -357,7 +363,9 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         # approve → (awaiting delivery) → fulfill. Point deduction above is
         # unchanged either way, and no points move here.
         now = datetime.now(UTC)
-        auto_fulfilled = not reward.requires_approval
+        # S-17: `needs_approval`, never the stored flag. A scheduled reward
+        # always starts PENDING, whatever `requires_approval` says.
+        auto_fulfilled = not reward.needs_approval
         redemption = Redemption.objects.create(
             reward=reward,
             profile=profile,
@@ -381,7 +389,7 @@ class RedemptionViewSet(viewsets.ModelViewSet):
         # apps/chores/views.py:complete(). Only fires when the redemption
         # actually needs approval (auto-approved redemptions skip this
         # path because the kid already has the reward).
-        if reward.requires_approval:
+        if reward.needs_approval:
             notify_admins(
                 household,
                 type=Notification.Type.REWARD_PENDING_APPROVAL,

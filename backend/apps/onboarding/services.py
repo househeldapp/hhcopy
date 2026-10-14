@@ -118,7 +118,14 @@ def commit_setup(
                 profile.consent_third_party_disclosure = True
         pin = spec.get("pin")
         if pin:
-            profile.set_pin(pin)
+            try:
+                profile.set_pin(pin)
+            except ValueError:
+                # Commit runs AFTER the $1 payment and must not fail on a PIN.
+                # A parent PIN equal to the master (D-4) or malformed is left
+                # unset; the forced personal-PIN step on first entry asks for
+                # one and enforces the rule.
+                profile.pin = ""
         profile.save()
         profiles_by_name[name] = profile
 

@@ -8,12 +8,12 @@ import { format, parseISO } from 'date-fns';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
 import { useAllowanceStore, useProfileStore } from '../../../src/stores';
 import { Avatar, Chip, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
+import { useAllowanceScheduleDates } from '../../../src/hooks';
 
 export default function AllowanceLandingScreen() {
   const router = useRouter();
   const profiles = useProfileStore(s => s.profiles);
-  const { config, pendingPayments, paymentHistory, load, payUser, declineUser } =
-    useAllowanceStore();
+  const { config, pendingPayments, load, payUser, declineUser } = useAllowanceStore();
   const loading = useAllowanceStore(s => s.loading);
   const loaded = useAllowanceStore(s => s.loaded);
   const loadError = useAllowanceStore(s => s.error);
@@ -25,19 +25,8 @@ export default function AllowanceLandingScreen() {
 
   const members = profiles.filter(p => p.role === 'member');
 
-  // Derive the "Last payment" row from the most recent paid entry in
-  // paymentHistory instead of config.lastPaymentDate. payUser() updates
-  // paymentHistory locally on each distribution; config.lastPaymentDate
-  // only refreshes on a full reload of the config, which left the
-  // header rows stale until next focus. paymentHistory is sorted newest-
-  // first by allowanceStore.payUser/declineUser via [paid, ...history].
-  const latestPaid = paymentHistory.find(p => p.status === 'paid');
-  const lastPayment = latestPaid?.createdAt ? parseISO(latestPaid.createdAt) : null;
-  const lastPaymentEarly = latestPaid?.isEarly ?? false;
-  // next_payment_date is computed server-side from the cadence (honors
-  // day_of_week / monthly_days / custom_rules), so the displayed weekday is
-  // correct — no longer a naive "+1 period" off the last payment.
-  const nextPayment = config.nextPaymentDate ? parseISO(config.nextPaymentDate) : null;
+  // Shared with Allowance Settings so the two screens can't disagree (S-19).
+  const { lastPayment, lastPaymentEarly, nextPayment } = useAllowanceScheduleDates();
 
   const periodLabel =
     config.period === 'disabled'

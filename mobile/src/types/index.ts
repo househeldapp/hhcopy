@@ -213,7 +213,8 @@ export type TutorialId =
 
 export type SubscriptionStatus = 'none' | 'trial' | 'active' | 'cancelled' | 'expired';
 export type BillingCycle = 'monthly' | 'yearly';
-export type TransactionStatus = 'paid' | 'refunded' | 'failed';
+// 'info' = an account event (trial started, cancel scheduled), not a payment.
+export type TransactionStatus = 'paid' | 'refunded' | 'failed' | 'pending' | 'info';
 
 export interface SubscriptionPlan {
   id: string;

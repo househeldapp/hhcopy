@@ -22,6 +22,11 @@ PIN_LOCKOUT_BASE_SECONDS = 30
 PIN_LOCKOUT_MAX_SECONDS = 900
 
 
+# D-4: a parent's personal PIN can never equal the master PIN.
+PERSONAL_PIN_SAME_AS_MASTER = "Your personal PIN can't be the same as the master PIN. Choose a different one."
+MASTER_PIN_SAME_AS_PERSONAL = "The master PIN can't be the same as a parent's personal PIN. Choose a different one."
+
+
 class UserManager(BaseUserManager["User"]):
     use_in_migrations = True
 
@@ -148,6 +153,11 @@ class Household(models.Model):
     def set_master_pin(self, raw_pin: str) -> None:
         if not (4 <= len(raw_pin) <= 6) or not raw_pin.isdigit():
             raise ValueError("Master PIN must be 4-6 digits.")
+        # D-4: the master PIN and a parent's personal PIN must differ — a
+        # personal PIN is the parent's own key; equal to the master it would
+        # be a second copy of it. Checked both ways (see Profile.set_pin).
+        if self.pk and any(p.check_pin(raw_pin) for p in self.profiles.filter(role=Profile.Role.ADMIN).exclude(pin="")):
+            raise ValueError(MASTER_PIN_SAME_AS_PERSONAL)
         self.master_pin = make_password(raw_pin)
 
     def check_master_pin(self, raw_pin: str) -> bool:
@@ -292,6 +302,8 @@ class Profile(models.Model):
             return
         if len(raw_pin) != 4 or not raw_pin.isdigit():
             raise ValueError("Profile PIN must be 4 digits.")
+        if self.role == Profile.Role.ADMIN and self.household_id and self.household.check_master_pin(raw_pin):
+            raise ValueError(PERSONAL_PIN_SAME_AS_MASTER)  # D-4
         self.pin = make_password(raw_pin)
 
     def check_pin(self, raw_pin: str) -> bool:

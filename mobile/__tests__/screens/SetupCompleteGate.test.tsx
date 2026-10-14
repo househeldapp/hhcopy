@@ -22,7 +22,9 @@ jest.mock('../../src/services/auth', () => ({
   me: jest.fn(() => Promise.reject(new Error('offline'))),
 }));
 jest.mock('../../src/services/subscriptions', () => ({
-  getMySubscription: jest.fn(() => Promise.resolve({ isEntitled: false })),
+  // A committed signup is an entitled one; tests that need the server to say
+  // NO say so explicitly (complete.tsx now refuses to celebrate without it).
+  getMySubscription: jest.fn(() => Promise.resolve({ isEntitled: true })),
 }));
 
 import SetupComplete from '../../app/(setup)/complete';
@@ -52,6 +54,9 @@ const mkHousehold = (over: Partial<Household> = {}): Household =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // clearAllMocks keeps implementations (#767): tests below set persistent
+  // entitlement answers, so put the default back explicitly every time.
+  mockedGetSub.mockImplementation(() => Promise.resolve({ isEntitled: true }));
   // Committed state by default: household + the admin profile exist.
   useProfileStore.setState({
     profiles: [parent],
@@ -106,13 +111,30 @@ describe('SetupComplete — gate routing (Bryson #3)', () => {
   // individually correct, which is why a single-hop assertion stayed green. The
   // ring itself is covered by SetupRedirectRing.test.tsx; these two pin the
   // branch that distinguishes the cases.
-  it('criterion 4a: zero-profile + NOT entitled still routes to payment (genuine resume)', async () => {
+  /**
+   * ★ CHANGED with the sweep session's #770-on-setup finding. This used to
+   * wait for "You're all set!" — i.e. it asserted that a household the server
+   * says is NOT entitled gets told its subscription is active. That was the
+   * defect written down. It now lands on the honest pending state, and
+   * Go to app still resumes at payment.
+   */
+  it('criterion 4a: zero-profile + NOT entitled routes to payment — via pending, never a celebration', async () => {
+    jest.useFakeTimers();
     useProfileStore.setState({ profiles: [], household: mkHousehold() });
     useSetupStore.setState({ hasDraft: () => false } as never);
-    mockedGetSub.mockResolvedValueOnce({ isEntitled: false } as never);
+    mockedGetSub.mockResolvedValue({ isEntitled: false } as never);
 
     render(<SetupComplete />);
-    await waitFor(() => expect(screen.getByText("You're all set!")).toBeTruthy());
+    await waitFor(
+      () => {
+        jest.advanceTimersByTime(2_000);
+        expect(screen.getByText('Still processing')).toBeTruthy();
+      },
+      { timeout: 10_000 }
+    );
+    jest.useRealTimers();
+    expect(screen.queryByText("You're all set!")).toBeNull();
+    expect(screen.queryByText(/subscription is active/i)).toBeNull();
 
     fireEvent.press(screen.getByText('Go to app'));
 
@@ -124,7 +146,7 @@ describe('SetupComplete — gate routing (Bryson #3)', () => {
   it('criterion 4b: zero-profile + ENTITLED routes to recovery, never back to payment', async () => {
     useProfileStore.setState({ profiles: [], household: mkHousehold() });
     useSetupStore.setState({ hasDraft: () => false } as never);
-    mockedGetSub.mockResolvedValueOnce({ isEntitled: true } as never);
+    mockedGetSub.mockResolvedValue({ isEntitled: true } as never);
 
     render(<SetupComplete />);
     await waitFor(() => expect(screen.getByText("You're all set!")).toBeTruthy());
@@ -172,5 +194,82 @@ describe('SetupComplete — gate routing (Bryson #3)', () => {
     fireEvent.press(screen.getByText('Go to app'));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/profile-select'));
     expect(mockReplace).not.toHaveBeenCalledWith('/(app)');
+  });
+});
+
+/**
+ * UI polish + the folded-in fix/onboarding-copy-trial-string (1403b74).
+ * This screen is shared by BOTH purchase paths and only the Stripe $1 path has
+ * a trial — Run A (Apple) landed here with `trial_ends_at: null` while the copy
+ * said "Your trial is active". The fix had no test; this is it.
+ */
+describe('SetupComplete — celebration + copy that is true on both paths', () => {
+  it('celebrates with the hero and says "subscription", never "trial"', async () => {
+    const { toJSON } = render(<SetupComplete />);
+    await waitFor(() => expect(screen.getByText("You're all set!")).toBeTruthy());
+
+    expect(screen.getByTestId('complete-hero', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText(/Your subscription is active/)).toBeTruthy();
+    const rendered = JSON.stringify(toJSON()).toLowerCase();
+    expect(rendered).not.toContain('trial');
+    // Positive control: the string really holds the screen's copy.
+    expect(rendered).toContain('household is ready to go');
+  });
+});
+
+/**
+ * ★ The sweep session's finding: payment-return.tsx routes every `flow=setup`
+ * success return here — `success_pending` and hand-forged links included — and
+ * with no local draft this screen celebrated without asking the server. These
+ * pin that the celebration is earned from the server, and only from it.
+ */
+describe('SetupComplete — celebration requires SERVER entitlement (#770 on setup)', () => {
+  it('a forged/unconfirmed setup return with no draft never claims an active subscription', async () => {
+    jest.useFakeTimers();
+    useSetupStore.setState({ hasDraft: () => false } as never);
+    mockedGetSub.mockResolvedValue({ isEntitled: false } as never);
+
+    render(<SetupComplete />);
+    await waitFor(
+      () => {
+        jest.advanceTimersByTime(2_000);
+        expect(screen.getByText('Still processing')).toBeTruthy();
+      },
+      { timeout: 10_000 }
+    );
+    jest.useRealTimers();
+    expect(screen.queryByText("You're all set!")).toBeNull();
+    expect(screen.queryByText(/subscription is active/i)).toBeNull();
+    // It asked, repeatedly, rather than once and giving up.
+    expect(mockedGetSub.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('webhook lag: entitlement that lands on a later poll still celebrates', async () => {
+    useSetupStore.setState({ hasDraft: () => false } as never);
+    mockedGetSub
+      .mockResolvedValueOnce({ isEntitled: false } as never)
+      .mockResolvedValue({ isEntitled: true } as never);
+
+    render(<SetupComplete />);
+    await waitFor(() => expect(screen.getByText("You're all set!")).toBeTruthy(), {
+      timeout: 5_000,
+    });
+  });
+
+  it('a network failure on the check is not taken as a yes', async () => {
+    jest.useFakeTimers();
+    useSetupStore.setState({ hasDraft: () => false } as never);
+    mockedGetSub.mockRejectedValue(new Error('offline'));
+
+    render(<SetupComplete />);
+    await waitFor(
+      () => {
+        jest.advanceTimersByTime(2_000);
+        expect(screen.getByText('Still processing')).toBeTruthy();
+      },
+      { timeout: 10_000 }
+    );
+    jest.useRealTimers();
+    expect(screen.queryByText("You're all set!")).toBeNull();
   });
 });

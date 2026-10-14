@@ -16,10 +16,16 @@ export function LeaderboardRow({ entry, rank, metricKey, metricLabel, isActive }
   return (
     <View style={[styles.container, isActive && styles.activeContainer]}>
       <Text style={[styles.rank, isActive && styles.activeText]}>{rank}</Text>
-      <Avatar name={entry.profileName} imageUrl={entry.avatarUrl} size="sm" />
+      <Avatar
+        name={entry.profileName}
+        imageUrl={entry.avatarUrl}
+        size="sm"
+        backgroundColor={entry.avatarColor || undefined}
+      />
       <View style={styles.info}>
         <Text style={[styles.name, isActive && styles.activeText]}>{entry.profileName}</Text>
-        <Text style={styles.role}>{entry.role}</Text>
+        {/* Sweep S-22: "Parent"/"Child" as everywhere else, not admin/member. */}
+        <Text style={styles.role}>{entry.role === 'admin' ? 'Parent' : 'Child'}</Text>
       </View>
       <Text style={[styles.metric, isActive && styles.activeText]}>
         {entry[metricKey]} {metricLabel}

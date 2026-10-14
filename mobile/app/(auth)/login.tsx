@@ -10,9 +10,11 @@ import {
   Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, Href } from 'expo-router';
+import { useNavigation, useRouter, Href } from 'expo-router';
+import { CommonActions } from '@react-navigation/native';
 
-import { Colors, Spacing, PASSWORD_RESET_URL } from '../../src/constants';
+import { Colors, Spacing } from '../../src/constants';
+import { PASSWORD_RESET_URL_FOR_BUILD } from '../../src/utils/passwordResetUrl';
 import { Button, Text, TextInput } from '../../src/components/ui';
 import { useAuthStore, useProfileStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
@@ -22,6 +24,7 @@ import { useKeyboardHeight } from '../../src/hooks';
 
 export default function Login() {
   const router = useRouter();
+  const navigation = useNavigation();
   const login = useAuthStore(s => s.login);
 
   const [email, setEmail] = useState('');
@@ -101,7 +104,18 @@ export default function Login() {
           // failed. Do not block navigation.
         });
       }
-      router.replace(gate.href);
+      const rootNavigator = navigation.getParent();
+      if (gate.href === '/profile-select' && rootNavigator) {
+        // Sweep S-32 (Android): replace() swaps only this screen, leaving the
+        // logged-out Welcome underneath — hardware Back then showed "Get
+        // Started / Log in" to a signed-in user, and Get Started opened the
+        // new-household wizard. Make the picker the root's only screen.
+        rootNavigator.dispatch(
+          CommonActions.reset({ index: 0, routes: [{ name: 'profile-select' }] })
+        );
+      } else {
+        router.replace(gate.href);
+      }
     } catch {
       // Authenticated, but we could not work out where to send them. Say so
       // rather than blaming the credentials that just succeeded.
@@ -175,7 +189,7 @@ export default function Login() {
               is reachable from inside a kid's session. */}
           <View style={styles.forgotRow}>
             <Pressable
-              onPress={() => Linking.openURL(PASSWORD_RESET_URL)}
+              onPress={() => Linking.openURL(PASSWORD_RESET_URL_FOR_BUILD)}
               hitSlop={8}
               accessibilityRole="link"
             >

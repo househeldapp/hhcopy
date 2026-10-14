@@ -47,6 +47,7 @@ export default function BadgeCollection() {
   const [selectedBadge, setSelectedBadge] = useState<BadgeAward | null>(null);
   const [isLockedModal, setIsLockedModal] = useState(false);
   const [selectedChoreProgress, setSelectedChoreProgress] = useState<ChoreProgress | null>(null);
+  const [lockedTier, setLockedTier] = useState<number | null>(null);
 
   const handleBadgeTap = (choreProg: ChoreProgress, tier: number) => {
     const badge = badges.find(b => b.choreId === choreProg.choreId && b.tier === tier);
@@ -57,6 +58,7 @@ export default function BadgeCollection() {
     } else {
       setSelectedBadge(null);
       setSelectedChoreProgress(choreProg);
+      setLockedTier(tier);
       setIsLockedModal(true);
     }
   };
@@ -179,6 +181,7 @@ export default function BadgeCollection() {
         badge={selectedBadge}
         isLocked={isLockedModal}
         completionCount={selectedChoreProgress?.completionCount}
+        lockedTier={lockedTier ?? undefined}
         onClose={() => {
           setSelectedBadge(null);
           setIsLockedModal(false);

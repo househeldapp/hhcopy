@@ -25,7 +25,9 @@ import {
 } from '../../src/components/ui';
 import * as auth from '../../src/services/auth';
 import { deleteAccount } from '../../src/services/compliance';
-import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
+import { getMySubscription } from '../../src/services/subscriptions';
+import { accountDeletionBillingNote } from '../../src/utils/accountDeletionBillingNote';
+import { apiErrorAlert, extractApiErrorMessage } from '../../src/utils/apiErrorAlert';
 import { PinLockoutError, formatLockoutMessage } from '../../src/utils/pinLockout';
 
 import type { Href } from 'expo-router';
@@ -57,6 +59,16 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { title: 'Privacy', icon: 'shield-checkmark', sprint: 'M4' },
 ];
 
+function masterPinChangeErrorMessage(err: unknown): string {
+  const status = (err as { response?: { status?: number } } | null)?.response?.status;
+  if (status === 400) {
+    return extractApiErrorMessage(err, "That PIN can't be used. Choose a different one.");
+  }
+  return typeof status === 'number'
+    ? 'Could not change the master PIN. Please try again.'
+    : 'Could not change the master PIN. Check your connection and try again.';
+}
+
 export default function AdminHome() {
   const router = useRouter();
   const { household, setHousehold, changeMasterPin, validateMasterPin } = useProfileStore();
@@ -71,6 +83,8 @@ export default function AdminHome() {
   // this irreversible action) → 'confirm' dialog → delete + sign out.
   const [deleteStep, setDeleteStep] = useState<'idle' | 'pin' | 'confirm'>('idle');
   const [deletePinError, setDeletePinError] = useState<string | undefined>(undefined);
+  // Sweep S-31: what deletion does to billing, shown before the parent confirms.
+  const [deleteBillingNote, setDeleteBillingNote] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   // Bryson QA #5: rename the household from the dashboard header. Reuses the
   // existing PATCH /household/ (name has always been a writable field there);
@@ -284,7 +298,17 @@ export default function AdminHome() {
                   setChangePinStep('confirm');
                 } else if (changePinStep === 'confirm') {
                   if (pin === newPin) {
-                    await changeMasterPin(pin);
+                    try {
+                      await changeMasterPin(pin);
+                    } catch (err) {
+                      // D-4: a master PIN equal to a parent's personal PIN is
+                      // refused (400) with a reason. This used to be an
+                      // unhandled rejection that left the step silent.
+                      setPinError(masterPinChangeErrorMessage(err));
+                      setNewPin('');
+                      setChangePinStep('new');
+                      return;
+                    }
                     setChangePinStep('idle');
                     setNewPin('');
                     setPinError(undefined);
@@ -352,7 +376,12 @@ export default function AdminHome() {
                 }
                 if (ok) {
                   setDeletePinError(undefined);
+                  setDeleteBillingNote(null);
                   setDeleteStep('confirm');
+                  // Best-effort: with no answer the dialog just omits the line.
+                  getMySubscription()
+                    .then(sub => setDeleteBillingNote(accountDeletionBillingNote(sub)))
+                    .catch(() => undefined);
                 } else {
                   setDeletePinError('Incorrect PIN');
                 }
@@ -387,7 +416,8 @@ export default function AdminHome() {
         title="Delete account?"
         message={
           `This permanently deletes ${household?.name ?? 'your household'}, every profile, ` +
-          'and all chores, rewards, points, photos, and history. This cannot be undone.'
+          'and all chores, rewards, points, photos, and history. This cannot be undone.' +
+          (deleteBillingNote ? `\n\n${deleteBillingNote}` : '')
         }
         confirmLabel={deleting ? 'Deleting…' : 'Delete Everything'}
         cancelLabel="Keep Account"

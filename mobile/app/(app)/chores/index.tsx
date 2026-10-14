@@ -479,6 +479,7 @@ export default function MyChoresScreen() {
               size={40}
               color={Colors.primary}
               onPress={() => router.push('/(app)/chores/request' as Href)}
+              accessibilityLabel="Request a chore"
             />
           )}
         </View>

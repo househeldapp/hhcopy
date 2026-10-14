@@ -21,6 +21,7 @@ import {
   Text,
 } from '../../../src/components/ui';
 import { choreTemplates, type ChoreTemplate } from '../../../src/mocks/choreTemplates';
+import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
 import type { Chore, ScheduleType } from '../../../src/types';
 import type { Href } from 'expo-router';
 
@@ -203,8 +204,13 @@ export default function ManageChoresScreen() {
       } as unknown as Href),
     [router]
   );
+  // Sweep S-33: a failed pause used to be an unhandled rejection — nothing
+  // on screen, and the chore just stayed as it was.
   const handleTogglePause = useCallback(
-    (chore: Chore) => updateChore(chore.id, { isActive: !chore.isActive }),
+    (chore: Chore) =>
+      updateChore(chore.id, { isActive: !chore.isActive }).catch(err =>
+        apiErrorAlert(err, chore.isActive ? 'Could not pause chore' : 'Could not resume chore')
+      ),
     [updateChore]
   );
 

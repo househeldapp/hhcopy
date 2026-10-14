@@ -16,6 +16,11 @@ class RewardFactory(factory.django.DjangoModelFactory):
     household = factory.SubFactory(HouseholdFactory)
     name = factory.Sequence(lambda n: f"Reward {n}")
     icon = "🎁"
+    # Sweep S-17: the MODEL defaults are scheduling ON + approval OFF, which is
+    # the shape S-17 is about (a scheduled reward now needs a date and a parent).
+    # Tests that don't care about scheduling mean an instant reward, so say so;
+    # scheduling tests opt in with requires_scheduling=True.
+    requires_scheduling = False
 
 
 class RedemptionFactory(factory.django.DjangoModelFactory):

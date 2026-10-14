@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   ActivityIndicator,
   View,
@@ -15,7 +15,7 @@ import { useRouter, Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, ADMIN_MASTER_PIN_RECOVERY_HREF } from '../src/constants';
 import { CachedImage } from '../src/components/ui';
-import { showAlert } from '../src/utils/apiErrorAlert';
+import { extractApiErrorMessage, showAlert } from '../src/utils/apiErrorAlert';
 import {
   useAuthStore,
   useProfileStore,
@@ -35,6 +35,8 @@ import {
 } from '../src/components/ui';
 import * as auth from '../src/services/auth';
 import { getRefreshToken } from '../src/services/api';
+import { setActingProfile } from '../src/services/actingProfile';
+import { clearAdminToken } from '../src/services/adminToken';
 import { shouldShowNotificationPrompt } from '../src/services/push';
 import type { Profile } from '../src/types';
 import { sortProfilesParentsFirst } from '../src/utils/sortProfiles';
@@ -185,7 +187,20 @@ export default function ProfileSelect() {
   // Apple 1.3 GAP-1: the pending under-13 profile whose consent flow is
   // waiting on the parental gate.
   const [signOutVisible, setSignOutVisible] = useState(false);
-  const pinErrorCounter = useRef(0);
+  // Sweep S-29: STATE, not a ref. A wrong PIN sets the same "Incorrect PIN"
+  // string again, which React treats as no change — with the counter in a
+  // ref nothing re-rendered, PinInput never saw a new errorNonce, and the pad
+  // stayed full with every further digit ignored until Backspace ×4.
+  const [pinErrorCount, setPinErrorCount] = useState(0);
+  const bumpPinError = useCallback(() => setPinErrorCount(c => c + 1), []);
+
+  // Nobody is acting on the picker (sweep S-06): drop the last session's
+  // acting profile so Add User / Household Settings aren't refused because
+  // the previous profile was a kid. Declared first so it runs before the
+  // loads below.
+  useEffect(() => {
+    setActingProfile(null);
+  }, []);
 
   useEffect(() => {
     // If we came in authenticated, load all domain data from the backend.
@@ -216,6 +231,12 @@ export default function ProfileSelect() {
       // proof standing from an earlier parental gate must not survive into
       // it (Apple 1.3).
       clearParentalGateProof();
+      // Sweep S-06/S-10: a kid's session must not carry a parent's cached
+      // admin token, and its requests name the kid so the server can refuse
+      // admin actions and other kids' chores.
+      const isMember = profile.role === 'member';
+      setActingProfile({ id: profile.id, isMember });
+      if (isMember) void clearAdminToken();
       useProfileStore.getState().setActiveProfile(profile);
       setSelectedProfile(profile);
       setShowPinModal(false);
@@ -283,7 +304,7 @@ export default function ProfileSelect() {
         valid = await auth.verifyProfilePin(pinProfile.id, pin);
       } catch (e) {
         if (e instanceof PinLockoutError) {
-          pinErrorCounter.current += 1;
+          bumpPinError();
           setPinError(formatLockoutMessage(e.retryAfterSeconds));
           return;
         }
@@ -305,7 +326,7 @@ export default function ProfileSelect() {
           adminOk = await auth.verifyProfilePin(active.id, pin);
         } catch (e) {
           if (e instanceof PinLockoutError) {
-            pinErrorCounter.current += 1;
+            bumpPinError();
             setPinError(formatLockoutMessage(e.retryAfterSeconds));
             return;
           }
@@ -316,10 +337,10 @@ export default function ProfileSelect() {
           return;
         }
       }
-      pinErrorCounter.current += 1;
+      bumpPinError();
       setPinError('Incorrect PIN');
     },
-    [pinProfile, enterProfile]
+    [pinProfile, enterProfile, bumpPinError]
   );
 
   const handleForgotPin = useCallback(() => {
@@ -337,7 +358,7 @@ export default function ProfileSelect() {
       } catch (e) {
         // 429 lockout must not fall back to local validation (S1b).
         if (e instanceof PinLockoutError) {
-          pinErrorCounter.current += 1;
+          bumpPinError();
           setPinError(formatLockoutMessage(e.retryAfterSeconds));
           return;
         }
@@ -351,11 +372,11 @@ export default function ProfileSelect() {
         setConfirmPinError(undefined);
         setPinError(undefined);
       } else {
-        pinErrorCounter.current += 1;
+        bumpPinError();
         setPinError('Incorrect master PIN');
       }
     },
-    [pinProfile]
+    [pinProfile, bumpPinError]
   );
 
   const handleNewPinComplete = useCallback((pin: string) => {
@@ -448,12 +469,16 @@ export default function ProfileSelect() {
           // validation) is not a connectivity problem — "check your
           // connection" only when the request never got a response.
           // Duck-typed on error.response (jest mocks isAxiosError → false).
-          pinErrorCounter.current += 1;
+          bumpPinError();
           const serverRejected = Boolean((err as { response?: unknown } | null)?.response);
           setConfirmPinError(
-            serverRejected
-              ? 'Could not save the new PIN. Please try again, or sign out and back in.'
-              : 'Could not save the new PIN. Check your connection and try again.'
+            // D-4: a 400 says what's wrong with the PIN (e.g. the same as the
+            // master PIN) — show the server's own words for it.
+            status === 400
+              ? extractApiErrorMessage(err, "That PIN can't be used. Choose a different one.")
+              : serverRejected
+                ? 'Could not save the new PIN. Please try again, or sign out and back in.'
+                : 'Could not save the new PIN. Check your connection and try again.'
           );
           setShowConfirmNewPin(false);
           setNewPinValue('');
@@ -467,13 +492,13 @@ export default function ProfileSelect() {
         setShowConfirmNewPin(false);
         enterProfile(updated);
       } else {
-        pinErrorCounter.current += 1;
+        bumpPinError();
         setConfirmPinError('PINs do not match');
         setShowConfirmNewPin(false);
         setNewPinValue('');
       }
     },
-    [pinProfile, newPinValue, enterProfile, handleMandatorySignOut]
+    [pinProfile, newPinValue, enterProfile, handleMandatorySignOut, bumpPinError]
   );
 
   const handleEnableNotifications = useCallback(() => {
@@ -673,20 +698,20 @@ export default function ProfileSelect() {
                 />
               ) : (
                 <PinInput
-                  key={`newpin-${pinErrorCounter.current}-${showConfirmNewPin ? 'confirm' : 'set'}`}
+                  key={`newpin-${pinErrorCount}-${showConfirmNewPin ? 'confirm' : 'set'}`}
                   onComplete={
                     showConfirmNewPin ? handleConfirmNewPinComplete : handleNewPinComplete
                   }
                   error={confirmPinError}
-                  errorNonce={pinErrorCounter.current}
+                  errorNonce={pinErrorCount}
                 />
               )
             ) : (
               <PinInput
-                key={`pin-${pinErrorCounter.current}-${showForgotPin ? 'master' : 'profile'}`}
+                key={`pin-${pinErrorCount}-${showForgotPin ? 'master' : 'profile'}`}
                 onComplete={showForgotPin ? handleMasterPinComplete : handlePinComplete}
                 error={pinError}
-                errorNonce={pinErrorCounter.current}
+                errorNonce={pinErrorCount}
               />
             )}
             <View style={styles.pinLinks}>

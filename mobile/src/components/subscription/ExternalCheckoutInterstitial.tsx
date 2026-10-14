@@ -15,8 +15,8 @@
  * "you are leaving HouseHeld" step before the browser opens. Cheaper than a
  * fourth rejection, and better UX on every device.
  *
- * ★ COPY IS IMPORTED, NOT RESTATED. EXTERNAL_CHECKOUT_NOTICE and
- * EXTERNAL_CHECKOUT_HINT are the approved strings, pinned by
+ * ★ COPY IS IMPORTED, NOT RESTATED. externalCheckoutNotice() (one approved
+ * string per platform: S-37/D-8) and EXTERNAL_CHECKOUT_HINT are pinned by
  * ExternalCheckoutNotice.test.tsx. This component adds only the destination
  * naming and the Continue / back affordance around them, so the disclosure
  * can never drift between the caption and this screen. Do not fork the text
@@ -36,7 +36,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { BorderRadius, Colors, Spacing } from '../../constants';
 import { Button, Text } from '../ui';
-import { EXTERNAL_CHECKOUT_HINT, EXTERNAL_CHECKOUT_NOTICE } from './ExternalCheckoutNotice';
+import { EXTERNAL_CHECKOUT_HINT, externalCheckoutNotice } from './ExternalCheckoutNotice';
 
 /**
  * Names the destination without naming a host. "our website" matches the
@@ -97,11 +97,11 @@ export function ExternalCheckoutInterstitial({
             {INTERSTITIAL_DESTINATION}
           </Text>
 
-          {/* The approved disclosure, imported verbatim — this is the sentence
-              that states Apple does not process the payment. */}
+          {/* The approved disclosure, imported verbatim — on iOS this is the
+              sentence that states Apple does not process the payment. */}
           <View style={styles.noticeCard}>
             <Text variant="bodySmall" color={Colors.textSecondary}>
-              {EXTERNAL_CHECKOUT_NOTICE}
+              {externalCheckoutNotice()}
             </Text>
           </View>
         </View>

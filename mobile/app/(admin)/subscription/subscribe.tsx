@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Pressable,
@@ -9,10 +9,10 @@ import {
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams, Href } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
-import { Colors, Spacing } from '../../../src/constants';
+import { BorderRadius, Colors, Spacing } from '../../../src/constants';
 import { useSubscriptionStore, useExternalCheckoutStore, useToastStore } from '../../../src/stores';
 import {
   checkoutErrorMessage,
@@ -44,6 +44,7 @@ import {
 import { ExternalCheckoutInterstitial } from '../../../src/components/subscription/ExternalCheckoutInterstitial';
 import { CheckmarkAnimation } from '../../../src/components/subscription/CheckmarkAnimation';
 import { FailureAnimation } from '../../../src/components/subscription/FailureAnimation';
+import { PendingConfirmationHero } from '../../../src/components/subscription/PendingConfirmationHero';
 import type { BillingCycle } from '../../../src/types';
 
 type Step = 'select' | 'redirecting' | 'activating' | 'result';
@@ -155,6 +156,34 @@ export default function SubscribeScreen() {
     });
     return () => sub.remove();
   }, [step]);
+
+  // ★ S-28 (app sweep, 2026-10-13): the dead end after a successful web
+  // resubscribe. A deep-link return doesn't come back to THIS instance: the
+  // payment-return route pushes a NEW subscribe screen (with `externalReturn`)
+  // on top of it. This one was left on 'redirecting', "Opening secure
+  // checkout…", which has no back affordance and only listens for FOREGROUND
+  // outcomes. Back from the new instance (Android hardware back, or the old
+  // Return to App → ‹ Back) landed here, frozen until the app was killed.
+  //
+  // On FOCUS (never on a step change: that runs during the checkout's own
+  // network call, before the store is 'awaiting', and would cancel a live
+  // checkout), a 'redirecting' screen with no checkout in flight has nothing
+  // left to wait for, so it goes back to the plan picker.
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useFocusEffect(
+    useCallback(() => {
+      if (stepRef.current !== 'redirecting') return;
+      if (useExternalCheckoutStore.getState().phase !== 'idle') return;
+      setStep('select');
+    }, [])
+  );
+
+  // ★ S-28, the other half: every result state's "Return to App" POPS back to
+  // the existing subscription screen instead of replacing just this one, so the
+  // stale instance underneath goes with it. `dismissTo` falls back to a replace
+  // when the subscription screen isn't in the stack (a cold-start deep link).
+  const exitToSubscription = () => router.dismissTo('/(admin)/subscription' as Href);
 
   // Consume FOREGROUND outcomes (deep-link outcomes arrive as the
   // externalReturn param instead — never both, so no double-handling).
@@ -441,11 +470,17 @@ export default function SubscribeScreen() {
       //
       // ★ Android can refuse — see the same branch in (setup)/payment.tsx. A
       // fail-closed link-out is a checkout failure and reuses this screen's
-      // persistent inline error, sharing one copy constant so the two surfaces
-      // cannot drift.
+      // failure state, sharing one copy constant so the two surfaces cannot
+      // drift.
+      //
+      // ★ S-40: it must LEAVE 'redirecting'. `error` renders only in the
+      // 'result' step, so setting it alone kept "Opening secure checkout…" up
+      // for good, even on an instant refusal.
       const outcome = await openExternalCheckout(url, 'resubscribe', handoffCode);
       if (!outcome.opened) {
         setError(PLAY_LINK_OUT_FALLBACK_BODY);
+        setResultType('failure');
+        setStep('result');
         return;
       }
     } catch (e: unknown) {
@@ -660,7 +695,7 @@ export default function SubscribeScreen() {
             />
           </View>
           <Pressable
-            onPress={() => router.replace('/(admin)/subscription' as Href)}
+            onPress={exitToSubscription}
             style={styles.returnLink}
             accessibilityRole="button"
           >
@@ -680,19 +715,36 @@ export default function SubscribeScreen() {
      * webhook lag is the common cause). Every sentence here is something we
      * can actually stand behind, and the reassurance comes from "you have not
      * been charged twice" and a working Refresh rather than from a claim.
+     *
+     * ★ UI polish: the copy below is the #770 copy WORD FOR WORD. Only the
+     * layout changed — the last sentence moved into its own reassurance row so
+     * it is the thing an anxious reader finds, rather than the tail of a
+     * five-line paragraph. The illustration is brand blue only (no success
+     * green, no error red) so the art asserts nothing the copy doesn't.
      */
     if (resultType === 'unconfirmed') {
       return (
         <View style={styles.confirmation}>
-          <Ionicons name="time-outline" size={40} color={Colors.textSecondary} />
-          <Text variant="h2" style={styles.confirmTitleSpacing}>
+          <PendingConfirmationHero testID="still-confirming-hero" />
+          <Text variant="h2" style={styles.confirmTitleSpacing} accessibilityRole="header">
             Still Confirming
           </Text>
           <Text variant="body" color={Colors.textSecondary} style={styles.confirmSubtitleSpacing}>
             We haven&apos;t been able to confirm your subscription yet. If a payment was taken, it
-            can take a minute to reach us — tap Refresh, or come back shortly. You won&apos;t be
-            charged twice for trying again.
+            can take a minute to reach us — tap Refresh, or come back shortly.
           </Text>
+          <View style={styles.reassuranceRow}>
+            <Ionicons
+              name="shield-checkmark-outline"
+              size={22}
+              color={Colors.primary}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            />
+            <Text variant="body" weight="semiBold" style={styles.reassuranceText}>
+              You won&apos;t be charged twice for trying again.
+            </Text>
+          </View>
           <View style={styles.continueWrapper}>
             <Button
               title="Refresh"
@@ -709,7 +761,7 @@ export default function SubscribeScreen() {
             />
           </View>
           <Pressable
-            onPress={() => router.replace('/(admin)/subscription' as Href)}
+            onPress={exitToSubscription}
             style={styles.returnLink}
             accessibilityRole="button"
           >
@@ -754,7 +806,7 @@ export default function SubscribeScreen() {
               />
             </View>
             <Pressable
-              onPress={() => router.replace('/(admin)/subscription' as Href)}
+              onPress={exitToSubscription}
               style={styles.returnLink}
               accessibilityRole="button"
             >
@@ -775,11 +827,7 @@ export default function SubscribeScreen() {
             Welcome to {selectedPlan?.name ?? 'HouseHeld'}! Your subscription is active.
           </Text>
           <View style={styles.continueWrapper}>
-            <Button
-              title="Return to App"
-              onPress={() => router.replace('/(admin)/subscription' as Href)}
-              fullWidth
-            />
+            <Button title="Return to App" onPress={exitToSubscription} fullWidth />
           </View>
         </View>
       );
@@ -797,7 +845,7 @@ export default function SubscribeScreen() {
           <Button title="Try Again" onPress={() => setStep('select')} fullWidth />
         </View>
         <Pressable
-          onPress={() => router.replace('/(admin)/subscription' as Href)}
+          onPress={exitToSubscription}
           style={styles.returnLink}
           accessibilityRole="button"
         >
@@ -931,6 +979,20 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
     textAlign: 'center',
     paddingHorizontal: Spacing.md,
+  },
+  reassuranceRow: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginTop: Spacing.md,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.smPlus,
+    borderRadius: BorderRadius.md,
+    backgroundColor: Colors.infoLight,
+  },
+  reassuranceText: {
+    flex: 1,
   },
   returnLink: {
     marginTop: Spacing.md,

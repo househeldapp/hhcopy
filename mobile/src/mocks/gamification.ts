@@ -56,6 +56,9 @@ export interface LeaderboardEntry {
   profileId: string;
   profileName: string;
   avatarUrl: string | null;
+  // Sweep S-22: the profile's chosen colour (the API sends it). Without it the
+  // Avatar fell back to a name-hash colour — Leo pink here, orange everywhere else.
+  avatarColor?: string;
   role: string;
   totalXp: number;
   currentLevel: number;

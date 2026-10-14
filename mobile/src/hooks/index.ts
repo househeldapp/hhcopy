@@ -8,4 +8,7 @@ export { useKeyboardVisible } from './useKeyboardVisible';
 export { useKeyboardHeight } from './useKeyboardHeight';
 export { useParentCatchUpPrompt } from './useParentCatchUpPrompt';
 export { useOfflineHydrationRecovery } from './useOfflineHydrationRecovery';
+export { useFirstSessionUpdate } from './useFirstSessionUpdate';
 export type { OfflineHydrationRecovery } from './useOfflineHydrationRecovery';
+export { useAllowanceScheduleDates } from './useAllowanceScheduleDates';
+export { useSetupContinue } from './useSetupContinue';

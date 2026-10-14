@@ -258,8 +258,58 @@ export async function createChore(chore: Chore): Promise<Chore> {
   return mapApiChoreToChore(resp.data);
 }
 
+// Chore field → API field for a PATCH.
+const CHORE_PATCH_FIELDS = {
+  name: 'name',
+  description: 'description',
+  icon: 'icon',
+  effortLevel: 'effort_level',
+  rewardPoints: 'reward_points',
+  defaultRequestPoints: 'default_request_points',
+  requiresPhoto: 'requires_photo',
+  requiresApproval: 'requires_approval',
+  scheduleType: 'schedule_type',
+  recurrencePattern: 'recurrence_pattern',
+  recurrenceDays: 'recurrence_days',
+  monthlyDays: 'monthly_days',
+  monthlyRules: 'monthly_rules',
+  recurrenceInterval: 'recurrence_interval',
+  startDate: 'start_date',
+  neverRecur: 'never_recur',
+  completeByTime: 'complete_by_time',
+  oneTimeDate: 'one_time_date',
+  reminderInterval: 'reminder_interval',
+  room: 'room',
+  category: 'category',
+  checklist: 'checklist',
+  assignments: 'assignments',
+  isActive: 'is_active',
+} as const satisfies Partial<Record<keyof Chore, string>>;
+
+/**
+ * Only the fields the caller passed (sweep S-33 / S-20). PATCH used to go
+ * through choreToPayload, which fills every absent field with a default:
+ * Pause sent `{name: '', recurrence_pattern: '', ...}` and no `is_active` at
+ * all, the Assign grid did the same around `assignments`, and the server
+ * rejected the blank name — so neither could ever save. It also never mapped
+ * start_date / never_recur / is_active, so Edit Chore's start date was dropped.
+ */
+export function choreToPatch(updates: Partial<Chore>): Record<string, unknown> {
+  const mapped: Record<string, unknown> = {
+    ...choreToPayload(updates),
+    start_date: updates.startDate,
+    never_recur: updates.neverRecur,
+    is_active: updates.isActive,
+  };
+  const patch: Record<string, unknown> = {};
+  for (const [field, apiField] of Object.entries(CHORE_PATCH_FIELDS)) {
+    if (field in updates) patch[apiField] = mapped[apiField];
+  }
+  return patch;
+}
+
 export async function updateChore(id: string, updates: Partial<Chore>): Promise<Chore> {
-  const resp = await api.patch<ApiChore>(`/chores/${id}/`, choreToPayload(updates));
+  const resp = await api.patch<ApiChore>(`/chores/${id}/`, choreToPatch(updates));
   return mapApiChoreToChore(resp.data);
 }
 

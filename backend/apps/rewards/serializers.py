@@ -46,6 +46,38 @@ class RewardSerializer(serializers.ModelSerializer):
         """Sign the stored S3 key on read (empty ⇒ null)."""
         return signed_photo_url(obj.image_url) if obj.image_url else None
 
+    def validate(self, attrs):
+        """Sweep S-17: a scheduled reward always needs a parent's approval.
+
+        Every editor locks "Require approval" on while "Require scheduling" is
+        on and says so, but the create defaults were scheduling ON + approval
+        OFF — and a no-approval reward is fulfilled at purchase (Decision 3),
+        so the kid got it instantly with no date and no parent. Coerce rather
+        than reject: installed apps still send the old default.
+        """
+        attrs = super().validate(attrs)
+        scheduling = attrs.get("requires_scheduling", getattr(self.instance, "requires_scheduling", False))
+        approval = attrs.get("requires_approval", getattr(self.instance, "requires_approval", False))
+        if scheduling and not approval:
+            attrs["requires_approval"] = True
+        return attrs
+
+    def to_representation(self, instance):
+        """Sweep S-17: report the EFFECTIVE approval flag.
+
+        The installed app decides whether to show its schedule step from
+        `requiresApproval && requiresScheduling`, so a stored scheduling-on /
+        approval-off reward (pre-#801 rows, onboarding-created rows, the model
+        defaults) skipped the step and was fulfilled instantly. Reporting
+        `needs_approval` sends every installed client down the schedule-and-
+        approve path with no data migration. The purchase view enforces the
+        same rule server-side regardless of what any client sends.
+        """
+        data = super().to_representation(instance)
+        if "requires_approval" in data:
+            data["requires_approval"] = instance.needs_approval
+        return data
+
     def validate_image_key(self, value):
         """Reject a reward-image key that isn't under THIS household's segment.
 
@@ -137,7 +169,12 @@ class PurchaseSerializer(serializers.Serializer):
     reward_id = serializers.UUIDField()
     profile_id = serializers.UUIDField()
     scheduled_date = serializers.DateField(required=False, allow_null=True)
-    scheduled_time = serializers.TimeField(required=False, allow_null=True)
+    # Sweep S-18: the app sends the time it shows ("4:38 PM"); ISO-only parsing
+    # rejected it (400), so a kid who picked a time could never redeem a
+    # scheduled reward. Accept both; the fixed client sends "16:38".
+    scheduled_time = serializers.TimeField(
+        required=False, allow_null=True, input_formats=["iso-8601", "%I:%M %p", "%I:%M%p"]
+    )
     # Bryson QA-B #2: optional kid note, displayed on the approval card.
     kid_comment = serializers.CharField(required=False, allow_blank=True, default="", max_length=500)
 

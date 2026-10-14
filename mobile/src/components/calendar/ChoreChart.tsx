@@ -8,6 +8,7 @@ import {
   eachDayOfInterval,
   isToday,
   isBefore,
+  isAfter,
   startOfDay,
 } from 'date-fns';
 import { Colors, BorderRadius, Shadows } from '../../constants';
@@ -18,6 +19,7 @@ import { ChoreStatusDot, type ChoreStatusDotStatus } from './ChoreStatusDot';
 import { ChartSectionHeader, CHART_SECTION_HEADER_HEIGHT } from './ChartSectionHeader';
 import { ChartSubRow, CHART_SUB_ROW_HEIGHT } from './ChartSubRow';
 import type { ChoreInstance } from '../../types';
+import { apiErrorAlert, showAlert } from '../../utils/apiErrorAlert';
 import type { Href } from 'expo-router';
 
 const ROW_HEIGHT = CHART_SUB_ROW_HEIGHT;
@@ -37,6 +39,9 @@ interface DotCellProps {
   instance: ChoreInstance | undefined;
   cellWidth: number;
   isPast: boolean;
+  // D-5 / sweep S-30: a future day's dot isn't tappable (completing ahead of
+  // the day credits points now and can't be undone).
+  isFuture: boolean;
   onPress?: (instance: ChoreInstance) => void;
 }
 
@@ -44,9 +49,9 @@ interface DotCellProps {
 // so react-native-web reliably attaches the click handler to the dot
 // element itself rather than a nested ScrollView descendant whose
 // pointer events were getting swallowed.
-function DotCell({ instance, cellWidth, isPast, onPress }: DotCellProps) {
+function DotCell({ instance, cellWidth, isPast, isFuture, onPress }: DotCellProps) {
   const status = instanceToStatus(instance);
-  const handlePress = instance && onPress ? () => onPress(instance) : undefined;
+  const handlePress = instance && onPress && !isFuture ? () => onPress(instance) : undefined;
 
   return (
     <View style={[dotStyles.cell, { width: cellWidth }, isPast && dotStyles.cellPast]}>
@@ -73,7 +78,6 @@ export function ChoreChart() {
   const choreInstances = useChoreStore(s => s.choreInstances);
   const profiles = useProfileStore(s => s.profiles);
   const completeChore = useChoreStore(s => s.completeChore);
-  const markIncomplete = useChoreStore(s => s.markIncomplete);
 
   // Measure the chart container's actual width via onLayout. On web with
   // the iPhone-mockup frame, useWindowDimensions returns the full browser
@@ -109,17 +113,23 @@ export function ChoreChart() {
   // since admin is acting on behalf of the assignee), tap an approved
   // circle to revert to incomplete. awaiting_approval is a no-op — the
   // grown-up has to use the proper approvals flow to confirm or reject.
+  // Sweep S-30: both branches used to fail silently. An approved chore is
+  // final on the server (mark-incomplete always 400s), so say so instead of
+  // sending a request that can't succeed; a refused completion shows why.
   const handleDotPress = useCallback(
     (instance: ChoreInstance) => {
       if (instance.status === 'approved') {
-        markIncomplete(instance.id);
+        showAlert(
+          'Already approved',
+          'Approved chores are final. Use Adjust Points to correct a mistake.'
+        );
       } else if (instance.status === 'incomplete' || !instance.status) {
         completeChore(instance.id, instance.checklistCompleted, instance.photos, {
           autoApprove: true,
-        });
+        }).catch(err => apiErrorAlert(err, 'Could not complete chore'));
       }
     },
-    [completeChore, markIncomplete]
+    [completeChore]
   );
 
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -146,6 +156,9 @@ export function ChoreChart() {
   // that always clipped the leftmost visible column.
   const initialScrollDone = useRef(false);
   useEffect(() => {
+    // Sweep S-30: wait for the real width. Scrolling with the pre-measure
+    // fallback cell width opened the chart days past today.
+    if (containerWidth === 0) return;
     if (!initialScrollDone.current) {
       const todayOffset = DAYS_BEFORE * cellWidth;
       setTimeout(() => {
@@ -154,7 +167,7 @@ export function ChoreChart() {
       }, 100);
       initialScrollDone.current = true;
     }
-  }, [cellWidth]);
+  }, [cellWidth, containerWidth]);
 
   const instanceMap = useMemo(() => {
     const map: Record<string, Record<string, Record<string, ChoreInstance>>> = {};
@@ -389,6 +402,7 @@ export function ChoreChart() {
                         instance={findInstance(day, row.profileId, row.choreId)}
                         cellWidth={cellWidth}
                         isPast={isBefore(day, today) && !isToday(day)}
+                        isFuture={isAfter(day, today) && !isToday(day)}
                         onPress={handleDotPress}
                       />
                     ))}

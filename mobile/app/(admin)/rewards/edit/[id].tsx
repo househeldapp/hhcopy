@@ -78,7 +78,9 @@ export default function EditReward() {
       setLimitPeriod(reward.limitPeriod);
       setLimitCount(reward.limitCount);
       setRequiresScheduling(reward.requiresScheduling);
-      setRequiresApproval(reward.requiresApproval);
+      // Sweep S-17: a reward saved under the old default (scheduling on,
+      // approval off) shows — and saves — what the locked toggle promises.
+      setRequiresApproval(reward.requiresApproval || reward.requiresScheduling);
       setImageUri(reward.imageUrl ?? null);
 
       if (reward.assignedUsers.length === 0) {

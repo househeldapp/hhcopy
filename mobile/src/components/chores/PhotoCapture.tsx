@@ -7,6 +7,13 @@ import { Text } from '../ui';
 import { showAlert } from '../../utils/apiErrorAlert';
 import { uploadPhoto } from '../../services/photos';
 
+// Sweep S-38: S3 key -> local preview URI, shared by every PhotoCapture this
+// session. The chore screen renders one PhotoCapture on the page and another
+// in the "Complete:" sheet; the sheet's instance never saw the upload, and a
+// bare key isn't displayable, so it showed a grey placeholder for the photo
+// the kid had just taken. In memory only — gone on restart, like the state.
+const sharedPreviews = new Map<string, string>();
+
 interface PhotoCaptureProps {
   // Values are S3 keys (freshly added this session) or signed URLs (loaded
   // from a saved instance — the serializer signs keys on read).
@@ -56,6 +63,7 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
     setPendingUri(localUri);
     try {
       const key = await uploadPhoto(localUri);
+      sharedPreviews.set(key, localUri);
       setPreviews(prev => ({ ...prev, [key]: localUri }));
       onAddPhoto(key);
       setPendingUri(null);
@@ -95,7 +103,7 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
   // Resolve a displayable URI for a stored value (preview for fresh keys,
   // the signed URL itself for loaded photos).
   const displayUriFor = (value: string): string | undefined =>
-    previews[value] ?? (value.startsWith('http') ? value : undefined);
+    previews[value] ?? sharedPreviews.get(value) ?? (value.startsWith('http') ? value : undefined);
 
   const renderUploadStatus = () => {
     if (uploading) {

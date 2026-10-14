@@ -21,6 +21,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react-nativ
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
+  // subscribe.tsx's S-28 focus guard; inert here.
+  useFocusEffect: jest.fn(),
   useRouter: () => ({ push: mockPush, back: jest.fn(), replace: jest.fn() }),
   useLocalSearchParams: () => ({}),
 }));
