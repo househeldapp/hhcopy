@@ -21,17 +21,34 @@
  *      Entitlement sheet wording. We do not hold that entitlement and argue we
  *      need none on the US storefront (3.1.1(a)); near-template text would read
  *      as operating under one. These are our own words, same substance.
+ *
+ * ★ S-37 / Leke's decision D-8 (2026-10-14): ANDROID never mentions Apple or the
+ * App Store. A Google Play user was told "this is not an App Store purchase.
+ * Apple doesn't process it". Android gets its own sentence; the iOS string
+ * above is unchanged, character for character. Both rules above apply to it.
  */
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Colors, Spacing } from '../../constants';
 import { Text } from '../ui';
 
-/** Visible caption. Pinned by ExternalCheckoutNotice.test.tsx. */
+/** Visible caption on iOS (and web). Pinned by ExternalCheckoutNotice.test.tsx. */
 export const EXTERNAL_CHECKOUT_NOTICE =
   'Opens your web browser to complete payment on our website — this is not an App Store purchase. Apple doesn’t process it, and you’ll manage or cancel the subscription in HouseHeld.';
+
+/** Visible caption on Android: no Apple, no App Store (D-8). Pinned by the same test. */
+export const EXTERNAL_CHECKOUT_NOTICE_ANDROID =
+  'Opens your web browser to complete payment on our website — this is not a Google Play purchase. You’ll manage or cancel the subscription in HouseHeld.';
+
+/**
+ * The caption for this platform. Read at render, not at import, so the one
+ * component serves both platforms (and a test can switch `Platform.OS`).
+ */
+export function externalCheckoutNotice(): string {
+  return Platform.OS === 'android' ? EXTERNAL_CHECKOUT_NOTICE_ANDROID : EXTERNAL_CHECKOUT_NOTICE;
+}
 
 /**
  * Screen-reader equivalent, passed to the CTA's accessibilityHint. A hint
@@ -53,7 +70,7 @@ export function ExternalCheckoutNotice() {
         style={styles.icon}
       />
       <Text variant="caption" color={Colors.textSecondary} style={styles.text}>
-        {EXTERNAL_CHECKOUT_NOTICE}
+        {externalCheckoutNotice()}
       </Text>
     </View>
   );

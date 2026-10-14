@@ -470,11 +470,17 @@ export default function SubscribeScreen() {
       //
       // ★ Android can refuse — see the same branch in (setup)/payment.tsx. A
       // fail-closed link-out is a checkout failure and reuses this screen's
-      // persistent inline error, sharing one copy constant so the two surfaces
-      // cannot drift.
+      // failure state, sharing one copy constant so the two surfaces cannot
+      // drift.
+      //
+      // ★ S-40: it must LEAVE 'redirecting'. `error` renders only in the
+      // 'result' step, so setting it alone kept "Opening secure checkout…" up
+      // for good, even on an instant refusal.
       const outcome = await openExternalCheckout(url, 'resubscribe', handoffCode);
       if (!outcome.opened) {
         setError(PLAY_LINK_OUT_FALLBACK_BODY);
+        setResultType('failure');
+        setStep('result');
         return;
       }
     } catch (e: unknown) {
