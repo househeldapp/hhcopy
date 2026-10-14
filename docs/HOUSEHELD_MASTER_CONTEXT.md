@@ -363,11 +363,15 @@ any time; it exits non-zero on failure.
 
 ### Standing rules
 
-- ★ **NO `eas update` to the production branch until 1.0.0 is released**
-  (`READY_FOR_SALE`, not just approved). 1.0.25 carries
-  `expo-channel-name: production`. **This rule ends once 1.0.0 is released.**
-  After that, the trial-string fix and the UI polish ship by OTA. It comes back
-  for any future review window, because an OTA reaches the reviewer's device.
+- ★ **No-production-OTA rule: LIFTED 2026-10-12.** 1.0.0 is `READY_FOR_SALE`.
+  The ASC API read it at 10:56:33Z, and the US storefront's
+  `currentVersionReleaseDate` is 10:37:10Z. Production OTAs are allowed again.
+  **It comes back for 1.0.1's review window** (from submission until 1.0.1 is
+  `READY_FOR_SALE`), because an OTA reaches the reviewer's device: 1.0.25
+  carries `expo-channel-name: production`.
+  ★ Every production OTA group goes to **both** platforms, so it also reaches
+  Android vc7 (1.0.14) devices. Walk any production OTA on Android as well as
+  iOS.
 - **HouseHeld stays deleted from Leke's phone.** A launch drain under the demo
   household could re-bind and re-entitle it, which hides the IAP from the
   reviewer — that is how an earlier round was lost.
@@ -413,8 +417,10 @@ submitting, never trust a written line.
 
 **The plan (agreed 2026-10-12):**
 1. ~~Close #729~~ — **done**, see below.
-2. **Release 1.0.0.** Leke presses Release in ASC. Confirm `READY_FOR_SALE` from
-   the API before anything else on this list.
+2. ~~Release 1.0.0~~ — **done 2026-10-12.** `READY_FOR_SALE` from the API; on
+   sale 10:37:10Z (storefront). Android 1.0.14 / vc7 approved 9 Oct, verdict
+   "publish as-is" (`docs/sweeps/ANDROID_PREPUBLISH_CHECK.md`), published by
+   Leke 2026-10-13.
 3. **OTA for returning users:** `fix/onboarding-copy-trial-string` ("Your trial
    is active" → "Your subscription is active") and the UI polish. The three bare
    screens are "Welcome back, what should we call you", "You're all set!" and the
