@@ -56,3 +56,17 @@ def test_unknown_email_still_returns_200_when_mail_is_down(api_client, failing_m
     resp = api_client.post(URL, {"email": "nobody@example.com"}, format="json")
 
     assert resp.status_code == 200
+
+
+def test_a_failed_send_is_reported_to_sentry_once(api_client, household, failing_mail, caplog):
+    # Sentry's logging integration turns any ERROR record into its own event,
+    # so an ERROR log next to capture_exception reported every failure twice.
+    caplog.set_level("INFO")
+    with mock.patch("apps.users.views.sentry_sdk.capture_exception") as capture:
+        api_client.post(URL, {"email": household.owner.email}, format="json")
+
+    capture.assert_called_once()
+    view_errors = [r for r in caplog.records if r.name == "apps.users.views" and r.levelname in ("ERROR", "CRITICAL")]
+    assert view_errors == []
+    # Still visible in the logs, as a warning (a breadcrumb in Sentry, not an event).
+    assert any(r.name == "apps.users.views" and r.levelname == "WARNING" for r in caplog.records)

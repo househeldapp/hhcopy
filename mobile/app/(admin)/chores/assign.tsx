@@ -363,7 +363,13 @@ export default function AssignChoresScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
-        <Pressable onPress={requestBack} style={styles.headerButton} hitSlop={8}>
+        <Pressable
+          onPress={requestBack}
+          style={styles.headerButton}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </Pressable>
         <Text style={styles.headerTitle}>Assign Chores</Text>

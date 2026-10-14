@@ -371,7 +371,12 @@ class RecoverMasterPinView(APIView):
                 if sent != 1:
                     raise RuntimeError(f"master PIN recovery email not sent (sent={sent})")
             except Exception as exc:
-                logger.exception("Master PIN recovery email failed for household %s", household.id)
+                # WARNING, not ERROR: Sentry's logging integration makes an
+                # event of every ERROR record, so logger.exception here plus
+                # capture_exception reported each failure twice.
+                logger.warning(
+                    "Master PIN recovery email failed for household %s: %s", household.id, type(exc).__name__
+                )
                 sentry_sdk.capture_exception(exc)
                 # No code reached the parent, so none should stay redeemable.
                 household.pin_reset_token = ""
