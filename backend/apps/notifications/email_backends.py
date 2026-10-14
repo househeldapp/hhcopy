@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 
+from django.core.mail.backends.base import BaseEmailBackend
 from django.core.mail.backends.smtp import EmailBackend as SMTPEmailBackend
 from django.core.mail.message import EmailMessage
 
@@ -69,5 +70,57 @@ class DemoRecipientFilterMixin:
         return (sent or 0) + skipped
 
 
-class DemoSuppressingSMTPBackend(DemoRecipientFilterMixin, SMTPEmailBackend):
-    """Production backend: Resend SMTP, minus demo mailboxes."""
+_SUBJECT_MAX = 80
+
+
+class SendLoggingMixin(BaseEmailBackend):
+    """Logs every send attempt, success or failure, one line per message.
+
+    Before this a clean log couldn't tell "sent fine" from "never tried": only
+    `send_branded_email` logged, and only on failure, and master-PIN recovery
+    sent with `fail_silently=True`, so its failures left no trace at all.
+
+        email.sent      subject='…' recipients=1
+        email.not_sent  … (the backend reported 0 sent, e.g. fail_silently)
+        email.failed    … error=SMTPAuthenticationError (re-raised to the caller)
+
+    The subject (fixed product copy everywhere in this app) and a recipient
+    COUNT, never an address. Failures log at WARNING, not ERROR, so Sentry
+    keeps them as breadcrumbs; the exception reaches Sentry once, through the
+    caller (Django's 500 handling or an explicit capture_exception).
+
+    Sits UNDER the demo filter in the MRO, so it sees only what is really sent:
+    a skipped demo message logs the filter's "Email skipped" line and nothing
+    else.
+    """
+
+    def send_messages(self, email_messages: Sequence[EmailMessage]) -> int:
+        messages = list(email_messages)
+        if not messages:
+            return 0
+        try:
+            sent = super().send_messages(messages) or 0
+        except Exception as exc:
+            for message in messages:
+                logger.warning(
+                    "email.failed subject=%r recipients=%d error=%s",
+                    str(message.subject or "")[:_SUBJECT_MAX],
+                    len(message.recipients()),
+                    type(exc).__name__,
+                )
+            raise
+        # A count, not which messages: a short count marks the whole batch.
+        # In practice every caller sends one message at a time.
+        delivered = sent == len(messages)
+        for message in messages:
+            (logger.info if delivered else logger.warning)(
+                "%s subject=%r recipients=%d",
+                "email.sent" if delivered else "email.not_sent",
+                str(message.subject or "")[:_SUBJECT_MAX],
+                len(message.recipients()),
+            )
+        return sent
+
+
+class DemoSuppressingSMTPBackend(DemoRecipientFilterMixin, SendLoggingMixin, SMTPEmailBackend):
+    """Production backend: Resend SMTP, minus demo mailboxes, every send logged."""
