@@ -86,7 +86,9 @@ if SENTRY_DSN:
 #   on Heroku rather than leaning on the settings default, so the sender is
 #   visible in `heroku config` alongside the rest of the mail wiring.
 #   See docs/EMAIL_DEPLOYMENT.md for the swap procedure.
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+# SMTP minus @demo.household recipients (fake mailboxes that bounce and put the
+# Resend account at risk). See apps/notifications/email_backends.py.
+EMAIL_BACKEND = "apps.notifications.email_backends.DemoSuppressingSMTPBackend"
 EMAIL_HOST = env("EMAIL_HOST", default="smtp.resend.com")
 EMAIL_PORT = env.int("EMAIL_PORT", default=465)
 EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=True)
