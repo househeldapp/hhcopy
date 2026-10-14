@@ -138,6 +138,9 @@ function mapLeaderboard(
     profileId: e.profileId,
     profileName: e.profileName,
     avatarUrl: e.avatarUrl,
+    // Sweep S-22: without this the row and podium fell back to a name-hash
+    // colour. Blank → undefined so the Avatar still picks one.
+    avatarColor: e.avatarColor || undefined,
     role: e.role,
     totalXp: e.totalXp,
     currentLevel: e.currentLevel,

@@ -173,4 +173,40 @@ describe('ProfileTab change-PIN — awaited write (Fix A)', () => {
     expect(screen.getByText('Enter New PIN')).toBeTruthy();
     expect(showToast).not.toHaveBeenCalled();
   });
+
+  // D-4 re-walk: a parent's PIN equal to the master PIN is refused by the
+  // server (400). The screen used to say "check your connection" for it.
+  it("D-4: a refused PIN shows the server's reason, not a connection error", async () => {
+    setProfilePin.mockRejectedValue({
+      response: {
+        status: 400,
+        data: {
+          pin: ["Your personal PIN can't be the same as the master PIN. Choose a different one."],
+        },
+      },
+    });
+    await walkToConfirm('1234');
+    typePin('1234');
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "Your personal PIN can't be the same as the master PIN. Choose a different one."
+        )
+      ).toBeTruthy()
+    );
+    expect(screen.queryByText(/Check your connection/)).toBeNull();
+    expect(screen.getByText('Enter New PIN')).toBeTruthy();
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('a server error that is not a 400 does not blame the connection either', async () => {
+    setProfilePin.mockRejectedValue({ response: { status: 500, data: '<html>' } });
+    await walkToConfirm('5678');
+    typePin('5678');
+
+    await waitFor(() =>
+      expect(screen.getByText('Could not save the new PIN. Please try again.')).toBeTruthy()
+    );
+  });
 });

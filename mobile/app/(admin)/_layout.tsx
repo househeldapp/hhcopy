@@ -121,7 +121,13 @@ export default function AdminLayout() {
       await auth.requestMasterPinRecovery(recoveryEmail.trim());
       setRecoveryStep('token');
     } catch (err) {
-      apiErrorAlert(err, 'Could not send');
+      // The server answers 503 "We couldn't send your code…" when the email
+      // fails; stay on this step so the parent can try again.
+      apiErrorAlert(
+        err,
+        'Code not sent',
+        "We couldn't send your code. Check your connection and try again."
+      );
     } finally {
       setRecoveryBusy(false);
     }

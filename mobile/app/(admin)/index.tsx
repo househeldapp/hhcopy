@@ -27,7 +27,7 @@ import * as auth from '../../src/services/auth';
 import { deleteAccount } from '../../src/services/compliance';
 import { getMySubscription } from '../../src/services/subscriptions';
 import { accountDeletionBillingNote } from '../../src/utils/accountDeletionBillingNote';
-import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
+import { apiErrorAlert, extractApiErrorMessage } from '../../src/utils/apiErrorAlert';
 import { PinLockoutError, formatLockoutMessage } from '../../src/utils/pinLockout';
 
 import type { Href } from 'expo-router';
@@ -58,6 +58,16 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   // promises (review/withdraw consent per child).
   { title: 'Privacy', icon: 'shield-checkmark', sprint: 'M4' },
 ];
+
+function masterPinChangeErrorMessage(err: unknown): string {
+  const status = (err as { response?: { status?: number } } | null)?.response?.status;
+  if (status === 400) {
+    return extractApiErrorMessage(err, "That PIN can't be used. Choose a different one.");
+  }
+  return typeof status === 'number'
+    ? 'Could not change the master PIN. Please try again.'
+    : 'Could not change the master PIN. Check your connection and try again.';
+}
 
 export default function AdminHome() {
   const router = useRouter();
@@ -288,7 +298,17 @@ export default function AdminHome() {
                   setChangePinStep('confirm');
                 } else if (changePinStep === 'confirm') {
                   if (pin === newPin) {
-                    await changeMasterPin(pin);
+                    try {
+                      await changeMasterPin(pin);
+                    } catch (err) {
+                      // D-4: a master PIN equal to a parent's personal PIN is
+                      // refused (400) with a reason. This used to be an
+                      // unhandled rejection that left the step silent.
+                      setPinError(masterPinChangeErrorMessage(err));
+                      setNewPin('');
+                      setChangePinStep('new');
+                      return;
+                    }
                     setChangePinStep('idle');
                     setNewPin('');
                     setPinError(undefined);

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import logging
 import secrets
 from datetime import timedelta
 
+import sentry_sdk
 from django.conf import settings
 from django.core.files.storage import default_storage
 from django.core.mail import send_mail
@@ -34,6 +36,8 @@ from .serializers import (
     VerifyMasterPinSerializer,
     VerifyProfilePinSerializer,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _tokens_for(user) -> dict[str, str]:
@@ -330,6 +334,9 @@ class VerifyMasterPinView(APIView):
         )
 
 
+RECOVERY_EMAIL_NOT_SENT = "We couldn't send your code. Please try again in a minute."
+
+
 class RecoverMasterPinView(APIView):
     """Unauthed. Emails a 6-digit reset token to the household owner."""
 
@@ -348,16 +355,36 @@ class RecoverMasterPinView(APIView):
             household.pin_reset_expires_at = timezone.now() + timedelta(minutes=15)
             household.pin_reset_attempts = 0  # fresh code, fresh budget
             household.save(update_fields=["pin_reset_token", "pin_reset_expires_at", "pin_reset_attempts"])
-            send_mail(
-                subject="HouseHeld master PIN reset",
-                message=(
-                    f"Your HouseHeld master PIN reset code is: {token}\n\n"
-                    "This code expires in 15 minutes. If you didn't request this, ignore this email."
-                ),
-                from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "no-reply@househeld.app"),
-                recipient_list=[household.owner.email],
-                fail_silently=True,
-            )
+            # A failed send used to be swallowed (fail_silently=True): the
+            # parent waited for a code that never came and nothing recorded
+            # it. Now it's reported and the parent is told to try again.
+            try:
+                sent = send_mail(
+                    subject="HouseHeld master PIN reset",
+                    message=(
+                        f"Your HouseHeld master PIN reset code is: {token}\n\n"
+                        "This code expires in 15 minutes. If you didn't request this, ignore this email."
+                    ),
+                    from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "no-reply@househeld.app"),
+                    recipient_list=[household.owner.email],
+                )
+                if sent != 1:
+                    raise RuntimeError(f"master PIN recovery email not sent (sent={sent})")
+            except Exception as exc:
+                logger.exception("Master PIN recovery email failed for household %s", household.id)
+                sentry_sdk.capture_exception(exc)
+                # No code reached the parent, so none should stay redeemable.
+                household.pin_reset_token = ""
+                household.pin_reset_expires_at = None
+                household.save(update_fields=["pin_reset_token", "pin_reset_expires_at"])
+                # Only an existing account reaches this branch, so a failed
+                # send says the email has an account. That's accepted: it needs
+                # our mail provider to be failing, and the parent needs to know
+                # no code is coming.
+                return Response(
+                    {"detail": RECOVERY_EMAIL_NOT_SENT},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
         return Response({"ok": True})
 
 

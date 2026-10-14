@@ -15,6 +15,7 @@ import {
 import { useProfileStore, useGamificationStore, useToastStore } from '../../../src/stores';
 import * as auth from '../../../src/services/auth';
 import { PinLockoutError, formatLockoutMessage } from '../../../src/utils/pinLockout';
+import { extractApiErrorMessage } from '../../../src/utils/apiErrorAlert';
 import {
   Avatar,
   Button,
@@ -72,6 +73,18 @@ const NAV_ITEMS: NavItem[] = [
     tint: Colors.successLight,
   },
 ];
+
+// D-4: the server refuses a parent PIN equal to the master PIN with a 400 that
+// says so. Only a request that never got a response is a connection problem.
+function changePinErrorMessage(err: unknown): string {
+  const status = (err as { response?: { status?: number } } | null)?.response?.status;
+  if (status === 400) {
+    return extractApiErrorMessage(err, "That PIN can't be used. Choose a different one.");
+  }
+  return typeof status === 'number'
+    ? 'Could not save the new PIN. Please try again.'
+    : 'Could not save the new PIN. Check your connection and try again.';
+}
 
 export default function ProfileTab() {
   const router = useRouter();
@@ -165,9 +178,9 @@ export default function ProfileTab() {
           // rolled back silently after "PIN updated" had already shown.
           try {
             await useProfileStore.getState().setProfilePin(activeProfile.id, pin);
-          } catch {
+          } catch (err) {
             setPinAttempt(prev => prev + 1);
-            setPinError('Could not save the new PIN. Check your connection and try again.');
+            setPinError(changePinErrorMessage(err));
             setPinStep('new');
             setNewPinVal('');
             return;
