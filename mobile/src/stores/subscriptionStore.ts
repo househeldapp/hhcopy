@@ -163,8 +163,10 @@ function mapTransactionToUi(t: subscriptionsService.ApiTransactionDetail): Trans
     paid: 'paid',
     failed: 'failed',
     refunded: 'refunded',
-    pending: 'paid',
-    info: 'paid',
+    // D-7 / sweep S-26: these were folded into 'paid', so Payment History
+    // said "Subscription will cancel at period end · $0.00 · Paid".
+    pending: 'pending',
+    info: 'info',
   };
   return {
     id: t.id,
