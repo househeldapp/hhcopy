@@ -68,6 +68,9 @@ export function TabHeader() {
             size={40}
             color={Colors.textPrimary}
             onPress={() => router.push('/(app)/notifications' as Href)}
+            accessibilityLabel={
+              unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
+            }
           />
           {unreadCount > 0 && <View style={styles.bellDot} />}
         </View>
@@ -76,6 +79,7 @@ export function TabHeader() {
           size={40}
           color={Colors.textPrimary}
           onPress={handleSettings}
+          accessibilityLabel={isAdmin ? 'Household settings' : 'Profile'}
         />
       </View>
     </View>

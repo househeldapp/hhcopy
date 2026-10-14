@@ -27,7 +27,7 @@ import {
   Toast,
   EmptyState,
 } from '../../../src/components/ui';
-import { useParentCatchUpPrompt } from '../../../src/hooks';
+import { useKeyboardHeight, useParentCatchUpPrompt } from '../../../src/hooks';
 import { TextInput } from '../../../src/components/ui/TextInput';
 import { RewardVisual } from '../../../src/components/rewards/RewardVisual';
 import { CachedImage } from '../../../src/components/ui/CachedImage';
@@ -142,6 +142,11 @@ type RewardListItem =
   | { kind: 'redemption'; redemption: Redemption };
 
 export default function ApprovalsScreen() {
+  // Sweep S-35 (Android): under edge-to-edge the KeyboardAvoidingView below
+  // is a no-op, so the keyboard covered the reject/deny reason AND its submit
+  // button. Lift the sheets by the keyboard's own height (iOS keeps KAV).
+  const keyboardHeight = useKeyboardHeight();
+  const androidKeyboardInset = Platform.OS === 'android' ? keyboardHeight : 0;
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<Tab>('chores');
   // Decision 5: client-side search over the active tab's pending lists.
@@ -713,7 +718,7 @@ export default function ApprovalsScreen() {
           return (
             <PortalSafeModal visible onRequestClose={closeChorePopup} animationType="slide">
               <KeyboardAvoidingView
-                style={styles.popupOverlay}
+                style={[styles.popupOverlay, { paddingBottom: androidKeyboardInset }]}
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
               >
                 <View style={styles.popupContainer}>
@@ -992,7 +997,7 @@ export default function ApprovalsScreen() {
           return (
             <PortalSafeModal visible onRequestClose={closeRewardPopup} animationType="slide">
               <KeyboardAvoidingView
-                style={styles.popupOverlay}
+                style={[styles.popupOverlay, { paddingBottom: androidKeyboardInset }]}
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
               >
                 <View style={styles.popupContainer}>

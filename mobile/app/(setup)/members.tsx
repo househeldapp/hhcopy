@@ -22,6 +22,7 @@ import { MemberPicker } from '../../src/components/setup/MemberPicker';
 import { useSetupStore } from '../../src/stores';
 import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
 import { goBackOrReplace } from '../../src/utils/backNav';
+import { useSetupContinue } from '../../src/hooks';
 
 export default function SetupMembers() {
   const router = useRouter();
@@ -33,10 +34,11 @@ export default function SetupMembers() {
   const hasAdmin = members.some(m => m.role === 'admin');
   const canContinue = householdName.trim().length > 0 && masterPin.length === 4 && hasAdmin;
 
+  const continueToNext = useSetupContinue('/(setup)/chores' as Href);
   const handleContinue = useCallback(() => {
     if (!canContinue) return;
-    router.push('/(setup)/chores' as Href);
-  }, [canContinue, router]);
+    continueToNext();
+  }, [canContinue, continueToNext]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>

@@ -9,7 +9,10 @@ interface IconButtonProps {
   size?: number;
   color?: string;
   backgroundColor?: string;
-  accessibilityLabel?: string;
+  // Sweep S-02: required. An icon-only button has no visible text, so
+  // without a label a screen reader announced the icon font's private-use
+  // glyph (the bell read as "\uf47f").
+  accessibilityLabel: string;
 }
 
 export const IconButton: React.FC<IconButtonProps> = ({
@@ -39,7 +42,13 @@ export const IconButton: React.FC<IconButtonProps> = ({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
     >
-      <Ionicons name={icon} size={iconSize} color={color} />
+      <Ionicons
+        name={icon}
+        size={iconSize}
+        color={color}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      />
     </Pressable>
   );
 };

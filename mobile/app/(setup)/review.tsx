@@ -46,7 +46,7 @@ export default function SetupReview() {
         {/* Household */}
         <Section
           title="Household"
-          onEdit={() => router.push('/(setup)/members' as Href)}
+          onEdit={() => router.push('/(setup)/members?from=review' as Href)}
           body={
             <Text variant="body" weight="semiBold">
               {householdName || '— not set —'}
@@ -57,7 +57,7 @@ export default function SetupReview() {
         {/* Members */}
         <Section
           title={`Family (${members.length})`}
-          onEdit={() => router.push('/(setup)/members' as Href)}
+          onEdit={() => router.push('/(setup)/members?from=review' as Href)}
           body={
             members.length === 0 ? (
               <Text variant="caption" color={Colors.textTertiary}>
@@ -82,7 +82,7 @@ export default function SetupReview() {
         {/* Chores */}
         <Section
           title={`Chores (${chores.length})`}
-          onEdit={() => router.push('/(setup)/chores' as Href)}
+          onEdit={() => router.push('/(setup)/chores?from=review' as Href)}
           body={
             chores.length === 0 ? (
               <Text variant="caption" color={Colors.textTertiary}>
@@ -97,7 +97,7 @@ export default function SetupReview() {
         {/* Rewards */}
         <Section
           title={`Rewards (${rewards.length})`}
-          onEdit={() => router.push('/(setup)/rewards' as Href)}
+          onEdit={() => router.push('/(setup)/rewards?from=review' as Href)}
           body={
             rewards.length === 0 ? (
               <Text variant="caption" color={Colors.textTertiary}>
@@ -112,7 +112,7 @@ export default function SetupReview() {
         {/* Allowance */}
         <Section
           title="Allowance"
-          onEdit={() => router.push('/(setup)/allowance' as Href)}
+          onEdit={() => router.push('/(setup)/allowance?from=review' as Href)}
           body={
             !allowanceEnabled ? (
               <Text variant="caption" color={Colors.textTertiary}>

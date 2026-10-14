@@ -72,7 +72,13 @@ export const Modal: React.FC<ModalProps> = ({
               ) : (
                 <View style={styles.title} />
               )}
-              <IconButton icon="close" size={40} color={Colors.textSecondary} onPress={onClose} />
+              <IconButton
+                icon="close"
+                size={40}
+                color={Colors.textSecondary}
+                onPress={onClose}
+                accessibilityLabel="Close"
+              />
             </View>
             {scrollable ? (
               <ScrollView

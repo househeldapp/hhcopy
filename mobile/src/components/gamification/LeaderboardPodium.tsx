@@ -39,7 +39,12 @@ export function LeaderboardPodium({ entries, metricKey, metricLabel }: Props) {
           {ranks[idx] === 1 && (
             <Ionicons name="trophy" size={24} color={Colors.secondary} style={styles.crown} />
           )}
-          <Avatar name={entry.profileName} imageUrl={entry.avatarUrl} size="md" />
+          <Avatar
+            name={entry.profileName}
+            imageUrl={entry.avatarUrl}
+            size="md"
+            backgroundColor={entry.avatarColor || undefined}
+          />
           <Text style={styles.name}>{entry.profileName}</Text>
           <Text style={[styles.metric, { color: podiumColorsOrdered[idx] }]}>
             {entry[metricKey]} {metricLabel}
