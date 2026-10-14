@@ -9,8 +9,9 @@
  *   - ★ never start a later step once it has fired. Above all, never launch
  *     after the parent has been told it failed. A step that finishes late must
  *     not drag the sequence on into the launch;
- *   - not fire while the app is in the background (Play's own screen or the
- *     browser is in front, and step 4 waits on the parent there);
+ *   - not fire while the app is in the background during steps 1–3;
+ *   - ★ never fail the attempt once step 4 has been handed to Play: Play's own
+ *     answer decides from there (G-PLAY-PAUSE; see playLinkOutHandoffRace);
  *   - not fire early: a slow path that finishes inside the limit still opens.
  *
  * Every "never launched" assertion is paired with a control that DOES launch,
@@ -177,12 +178,14 @@ describe('each step hanging ends on timed-out, and nothing after it runs', () =>
     expect(launch).not.toHaveBeenCalled();
   });
 
-  it('step 4 — the launch never answers, with the app still in front', async () => {
+  it('step 4 — once Play has the launch, the limit no longer decides (hardware Back is the way out)', async () => {
     launch.mockImplementation(never);
-    const { p } = start();
-    await jest.advanceTimersByTimeAsync(PLAY_LINK_OUT_TIME_LIMIT_MS);
+    const { p, settled } = start();
+    await jest.advanceTimersByTimeAsync(PLAY_LINK_OUT_TIME_LIMIT_MS * 4);
 
-    await expect(p).resolves.toEqual({ ok: false, reason: 'timed-out' });
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(settled.result).toBeUndefined();
+    void p;
   });
 });
 
@@ -217,17 +220,15 @@ describe('★ a step that finishes AFTER the limit never leads to a launch', () 
     expect(launch).not.toHaveBeenCalled();
   });
 
-  it('a launch Play accepts late is logged, not hidden', async () => {
+  it('a launch Play accepts after a long wait is a success, never a late-launch error', async () => {
     const late = deferred<boolean>();
     launch.mockReturnValue(late.promise);
     const { p } = start();
-    await jest.advanceTimersByTimeAsync(PLAY_LINK_OUT_TIME_LIMIT_MS);
-    await expect(p).resolves.toEqual({ ok: false, reason: 'timed-out' });
+    await jest.advanceTimersByTimeAsync(PLAY_LINK_OUT_TIME_LIMIT_MS * 2);
 
     late.resolve(true);
-    await flush();
-
-    expect(capture).toHaveBeenCalledWith(
+    await expect(p).resolves.toEqual({ ok: true });
+    expect(capture).not.toHaveBeenCalledWith(
       expect.any(Error),
       expect.objectContaining({ tags: { area: 'play-link-out', step: 'late-launch' } })
     );
@@ -250,8 +251,8 @@ describe('the limit does not run out in the background', () => {
     expect(appStateListeners).toHaveLength(0);
   });
 
-  it('back in front with the steps still unfinished: timed-out then', async () => {
-    launch.mockImplementation(never);
+  it('back in front with a step BEFORE the hand-off still unfinished: timed-out then', async () => {
+    post.mockImplementation(never);
     const { p, settled } = start();
     await flush();
     emitAppState('background');
