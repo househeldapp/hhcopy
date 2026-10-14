@@ -16,8 +16,11 @@
  *      /free/i still matches nothing on the payment screen. The first week
  *      costs $1 — see SetupFunnelChargeDisclosure.test.tsx, which owns those
  *      invariants for the whole funnel and must stay green alongside this file.
+ *   F. ★ S-37 / D-8: ANDROID never mentions Apple or the App Store, anywhere
+ *      on either screen or the hand-off screen. iOS keeps its copy unchanged.
  */
 import React from 'react';
+import { Platform } from 'react-native';
 import { render, screen } from '@testing-library/react-native';
 
 jest.mock('expo-router', () => ({
@@ -48,8 +51,10 @@ import SetupPayment from '../../app/(setup)/payment';
 import SubscribeScreen from '../../app/(admin)/subscription/subscribe';
 import {
   EXTERNAL_CHECKOUT_NOTICE,
+  EXTERNAL_CHECKOUT_NOTICE_ANDROID,
   EXTERNAL_CHECKOUT_HINT,
 } from '../../src/components/subscription/ExternalCheckoutNotice';
+import { ExternalCheckoutInterstitial } from '../../src/components/subscription/ExternalCheckoutInterstitial';
 import { useAuthStore } from '../../src/stores';
 import { useSubscriptionStore } from '../../src/stores/subscriptionStore';
 
@@ -191,5 +196,72 @@ describe('negative parity — the approved $1 copy is untouched', () => {
     // "fee-free" here would break a legal pin three files away.
     expect(EXTERNAL_CHECKOUT_NOTICE).not.toMatch(/free/i);
     expect(EXTERNAL_CHECKOUT_HINT).not.toMatch(/free/i);
+  });
+});
+
+/**
+ * ★ S-37 / Leke's decision D-8 (2026-10-14). A Google Play user was told "this
+ * is not an App Store purchase. Apple doesn't process it". The negative checks
+ * search the WHOLE rendered screen, not just the caption, and each is paired
+ * with the same search on iOS finding the Apple wording, so "no Apple text" is
+ * a real absence and not a query that can't match.
+ */
+describe('S-37 — Android never mentions Apple or the App Store', () => {
+  const APPLE = /Apple|App Store/;
+  const originalOS = Platform.OS;
+  afterEach(() => {
+    Platform.OS = originalOS;
+  });
+
+  const screens: [string, React.ComponentType][] = [
+    ['(setup)/payment', SetupPayment],
+    ['(admin)/subscription/subscribe', SubscribeScreen],
+  ];
+
+  it.each(screens)(
+    '%s on Android: the Android notice, and no Apple wording',
+    async (_n, Screen) => {
+      Platform.OS = 'android';
+      render(<Screen />);
+
+      expect(await screen.findByText(EXTERNAL_CHECKOUT_NOTICE_ANDROID)).toBeTruthy();
+      expect(screen.queryByText(EXTERNAL_CHECKOUT_NOTICE)).toBeNull();
+      expect(screen.queryByText(APPLE)).toBeNull();
+    }
+  );
+
+  it.each(screens)(
+    'control — %s on iOS: the approved iOS notice, unchanged',
+    async (_n, Screen) => {
+      Platform.OS = 'ios';
+      render(<Screen />);
+
+      expect(await screen.findByText(EXTERNAL_CHECKOUT_NOTICE)).toBeTruthy();
+      expect(screen.getAllByText(APPLE).length).toBeGreaterThan(0);
+      expect(screen.queryByText(EXTERNAL_CHECKOUT_NOTICE_ANDROID)).toBeNull();
+    }
+  );
+
+  it('the hand-off screen follows the platform too', () => {
+    const props = { visible: true, onContinue: jest.fn(), onCancel: jest.fn() };
+
+    Platform.OS = 'android';
+    const android = render(<ExternalCheckoutInterstitial {...props} />);
+    expect(screen.getByText(EXTERNAL_CHECKOUT_NOTICE_ANDROID)).toBeTruthy();
+    expect(screen.queryByText(APPLE)).toBeNull();
+    android.unmount();
+
+    Platform.OS = 'ios';
+    render(<ExternalCheckoutInterstitial {...props} />);
+    expect(screen.getByText(EXTERNAL_CHECKOUT_NOTICE)).toBeTruthy();
+  });
+
+  it('the Android string keeps the substance and the funnel rules', () => {
+    expect(EXTERNAL_CHECKOUT_NOTICE_ANDROID).toMatch(/web browser/);
+    expect(EXTERNAL_CHECKOUT_NOTICE_ANDROID).toMatch(
+      /manage or cancel the subscription in HouseHeld/
+    );
+    expect(EXTERNAL_CHECKOUT_NOTICE_ANDROID).not.toMatch(APPLE);
+    expect(EXTERNAL_CHECKOUT_NOTICE_ANDROID).not.toMatch(/free/i);
   });
 });
