@@ -71,13 +71,21 @@ const RETRY_DELAY_MS = 400;
  * couple of seconds. This is generous for a slow network and short of the
  * point where a parent gives up.
  *
- * ★ The limit does NOT expire while the app is in the background. Step 4
- * resolves only after the parent answers Play's own screen ("you're leaving
- * Google Play"), and while that screen or the browser is in front, nobody is
- * looking at our spinner. Expiring there would show an error under Play's
- * screen while the parent is still reading it. A limit that runs out in the
- * background takes effect when the app comes back to the foreground, if the
- * steps still haven't finished by then.
+ * ★ The limit guards steps 1–3 ONLY. Once step 4 (the launch) has been
+ * handed to Play, the limit can never fail the attempt; only Play's own answer
+ * can (G-PLAY-PAUSE, 2026-10-14). Step 4 resolves only after the parent answers
+ * Play's "Leaving HouseHeld" sheet, which is TRANSLUCENT: as it closes, the app
+ * is briefly active before the browser takes over. The old rule (wait for the
+ * foreground, then expire) fired in that moment, a beat before Play reported
+ * the launch, so the parent read "Checkout Not Completed" while the checkout
+ * opened. The app returning as Play's sheet closes is the success path.
+ *
+ * Why this is safe by construction: the last "has it expired?" check and
+ * setting `handoffStarted` happen in one synchronous run, right before the
+ * launch call. JavaScript is single-threaded, so the limit either fired before
+ * that point (the launch is then never started, so no browser opens under the
+ * error) or it can only no-op. A limit that runs out while backgrounded during
+ * steps 1–3 still takes effect when the app comes back to the foreground.
  */
 export const PLAY_LINK_OUT_TIME_LIMIT_MS = 15_000;
 
@@ -172,7 +180,7 @@ async function retryOnce<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-type Attempt = { expired: boolean };
+type Attempt = { expired: boolean; handoffStarted: boolean };
 
 const TIMED_OUT: LinkOutResult = { ok: false, reason: 'timed-out' };
 
@@ -180,18 +188,21 @@ const TIMED_OUT: LinkOutResult = { ok: false, reason: 'timed-out' };
  * Link out to `linkUri` under the programme, minting and persisting a reporting
  * token first.
  *
- * Never throws, and never takes longer than PLAY_LINK_OUT_TIME_LIMIT_MS of
- * foreground time: a caller on a money screen must always get a decision it
- * can render, and the fallback copy is that decision.
+ * Never throws. Before Play's hand-off it never takes longer than
+ * PLAY_LINK_OUT_TIME_LIMIT_MS of foreground time: a caller on a money screen
+ * must always get a decision it can render, and the fallback copy is that
+ * decision. After the hand-off, Play's own answer is the decision.
  */
 export async function launchPlayLinkOut(linkUri: string): Promise<LinkOutResult> {
-  const attempt: Attempt = { expired: false };
+  const attempt: Attempt = { expired: false, handoffStarted: false };
   const steps = runLinkOut(linkUri, attempt);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let foreground: { remove: () => void } | undefined;
   const limit = new Promise<LinkOutResult>(resolve => {
     const expire = () => {
+      // ★ Never once Play has the launch: the result is Play's to give.
+      if (attempt.handoffStarted) return;
       attempt.expired = true;
       resolve(TIMED_OUT);
     };
@@ -207,33 +218,11 @@ export async function launchPlayLinkOut(linkUri: string): Promise<LinkOutResult>
   });
 
   try {
-    const result = await Promise.race([steps, limit]);
-    if (attempt.expired) reportLateOutcome(steps);
-    return result;
+    return await Promise.race([steps, limit]);
   } finally {
     clearTimeout(timer);
     foreground?.remove();
   }
-}
-
-/**
- * After the limit has expired, a step still in flight can't be cancelled
- * (Play's calls take no abort signal). A launch that Play had already accepted
- * may still open the browser under our error. That's survivable: the payment
- * return deep link settles with no armed coordinator (cold-start path,
- * `externalCheckoutStore.handleDeepLinkReturn`), and the token was stored
- * before launch, so the purchase stays reportable. It's logged so we can see
- * whether it happens at all.
- */
-function reportLateOutcome(steps: Promise<LinkOutResult>): void {
-  void steps.then(late => {
-    if (late.ok) {
-      captureException(new Error('Play link-out launched after its time limit'), {
-        level: 'warning',
-        tags: { area: 'play-link-out', step: 'late-launch' },
-      });
-    }
-  });
 }
 
 /**
@@ -272,6 +261,9 @@ async function runLinkOut(linkUri: string, attempt: Attempt): Promise<LinkOutRes
   }
 
   if (attempt.expired) return TIMED_OUT;
+  // ★ Same synchronous run as the check above: from here the limit can't fail
+  // this attempt (see PLAY_LINK_OUT_TIME_LIMIT_MS).
+  attempt.handoffStarted = true;
 
   try {
     // ★ `externalTransactionToken` is deliberately omitted. It is documented as
