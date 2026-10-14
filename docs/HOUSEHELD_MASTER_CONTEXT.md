@@ -461,6 +461,20 @@ recorded with the time, before anything is submitted):
     background the app. The limit then needs a different signal before 1.0.1
     ships. Don't submit.
 
+**Security alerts — triaged 2026-10-14.** 170 open Dependabot alerts (4
+critical, 95 high, 65 medium, 6 low). None of the critical or high ones is a
+real production risk: they're unused code paths, build-only tooling, or dev
+dependencies that aren't installed on dynos. Checked against the release
+sourcemap and a staging dyno. DRF 3.17.2 (#151, unbounded JSON bodies on
+unauthenticated endpoints) and PyJWT 2.15 ship as a backend-only release (PR #816).
+★ **GitHub secret scanning is switched OFF on this repo, and code scanning is
+not enabled**, so "no secret alerts" means nothing is checking. A local
+full-history gitleaks scan the same day found nothing; the positive control
+fired.
+- **Follow-up: axios 1.17 → 1.20 in the first OTA after 1.0.1 is approved.**
+  Its alerts don't apply to the shipped browser build, so it was held to avoid
+  re-verifying 1.0.1. It's JS-only, so it can go by OTA.
+
 **#729 — CLOSED 2026-10-12.** Before closing, production held 2 Sandbox
 subscription rows (`f2a6f171`, `1e4c919d`). Both were test accounts and both
 had already expired, so **no household lost access**. A control that pushed the
