@@ -349,13 +349,15 @@ class PointAdjustmentViewSet(viewsets.ModelViewSet):
             reference_id=adjustment.id,
             idempotency_key=idempotency_key,
         )
-        # Bryson #8: tell the adjusted profile. Copy is verbatim Bryson —
-        # "For: ..." is omitted entirely when the parent gave no reason.
+        # Bryson #8: tell the adjusted profile. "For: ..." is omitted entirely
+        # when the parent gave no reason. Sweep S-14 (wording approved by Leke,
+        # 2026-10-14): points are added TO the profile, removed FROM it. The
+        # verbatim Bryson copy read "added from your profile".
         # notify() owns the push + disabled-notifications gate; the dedupe key
         # keeps replays to one push per adjustment
         # (mirrors ALLOWANCE_PAID).
-        verb = "added" if amount >= 0 else "removed"
-        body = f"{abs(amount)} pts have been {verb} from your profile."
+        change = "added to" if amount >= 0 else "removed from"
+        body = f"{abs(amount)} pts have been {change} your profile."
         if adjustment.reason:
             body += f" For: {adjustment.reason}"
         notify(

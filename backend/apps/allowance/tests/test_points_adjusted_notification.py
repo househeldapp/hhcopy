@@ -4,7 +4,9 @@ A parent adjusting a kid's points (allowance/adjust -> PointAdjustment
 create) notifies the adjusted profile with EXACT Bryson copy:
 
     Title: "Points Adjusted"
-    Body:  "[points] pts have been [added|removed] from your profile."
+    Body:  "[points] pts have been added to your profile."   (amount >= 0)
+           "[points] pts have been removed from your profile." (amount < 0)
+           (S-14, Leke-approved 2026-10-14: was "added FROM your profile")
            + " For: [reason]" ONLY when the parent supplied a reason.
 
 ★ The title was originally "[name] - Points Adjusted" (notify()'s recipient
@@ -50,7 +52,7 @@ class TestPointsAdjustedNotification:
         assert resp.status_code == 201
         note = Notification.objects.get(profile=kid, type=Notification.Type.POINTS_ADJUSTED)
         assert note.title == "Points Adjusted"  # Kids 1.3: kid-bound title carries no name
-        assert note.body == "50 pts have been added from your profile. For: Great week"
+        assert note.body == "50 pts have been added to your profile. For: Great week"
 
     def test_negative_adjustment_says_removed(self, admin_client, household):
         """Criterion 2: negative amount renders 'removed' with the absolute value."""
@@ -71,7 +73,7 @@ class TestPointsAdjustedNotification:
         resp = admin_client.post(ADJUSTMENTS_URL, {"profile": str(kid.id), "amount": 20}, format="json")
         assert resp.status_code == 201
         note = Notification.objects.get(profile=kid, type=Notification.Type.POINTS_ADJUSTED)
-        assert note.body == "20 pts have been added from your profile."
+        assert note.body == "20 pts have been added to your profile."
         assert "For:" not in note.body
 
     def test_one_push_per_adjustment_to_the_adjusted_profile(self, admin_client, household):
