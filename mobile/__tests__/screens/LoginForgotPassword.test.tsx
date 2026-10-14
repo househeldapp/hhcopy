@@ -14,7 +14,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react-nativ
 import { Linking } from 'react-native';
 
 import Login from '../../app/(auth)/login';
-import { PASSWORD_RESET_URL } from '../../src/constants';
+import { PASSWORD_RESET_URL_FOR_BUILD } from '../../src/utils/passwordResetUrl';
 import { useProfileStore } from '../../src/stores';
 
 const mockLogin = jest.fn();
@@ -44,7 +44,7 @@ describe('Login screen — forgot password affordance', () => {
   it('opens the password reset URL when pressed', () => {
     render(<Login />);
     fireEvent.press(screen.getByText('Forgot password?'));
-    expect(Linking.openURL).toHaveBeenCalledWith(PASSWORD_RESET_URL);
+    expect(Linking.openURL).toHaveBeenCalledWith(PASSWORD_RESET_URL_FOR_BUILD);
   });
 
   // The URL's www + trailing-slash shape is pinned in

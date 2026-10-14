@@ -8,6 +8,7 @@
  * split and the effort-weighted semantics.
  */
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { render, screen } from '@testing-library/react-native';
 
 import {
@@ -82,5 +83,18 @@ describe('PeriodProgressCard', () => {
     render(<PeriodProgressCard progress={p(0, 0)} />);
     const bar = screen.getByRole('progressbar');
     expect(bar.props.accessibilityValue).toEqual({ text: 'No chores assigned this week' });
+  });
+
+  // Re-walk 2026-10-14: on Android the header read just "This" — the label,
+  // sized to its own text in a space-between row, was measured a hair narrow
+  // and "week" wrapped onto a line that never showed. Layout can't be seen in
+  // a unit test; this pins the fix (label takes the free width, the figure
+  // never shrinks). The device re-walk is the real check.
+  it('lets "This week" take the free width so Android cannot wrap it', () => {
+    render(<PeriodProgressCard progress={p(12, 40)} />);
+    const label = StyleSheet.flatten(screen.getByText('This week').props.style);
+    const figure = StyleSheet.flatten(screen.getByText('30%').props.style);
+    expect(label.flex).toBe(1);
+    expect(figure.flexShrink).toBe(0);
   });
 });

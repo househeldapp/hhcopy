@@ -23,7 +23,7 @@
  */
 import Constants from 'expo-constants';
 
-const PRODUCTION_API_URL = 'https://househeld-prod-api-3cd56fa2dbf5.herokuapp.com';
+export const PRODUCTION_API_URL = 'https://househeld-prod-api-3cd56fa2dbf5.herokuapp.com';
 
 /**
  * An absolute http(s) origin — the only shape that can produce a working

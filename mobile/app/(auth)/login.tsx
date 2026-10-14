@@ -13,7 +13,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRouter, Href } from 'expo-router';
 import { CommonActions } from '@react-navigation/native';
 
-import { Colors, Spacing, PASSWORD_RESET_URL } from '../../src/constants';
+import { Colors, Spacing } from '../../src/constants';
+import { PASSWORD_RESET_URL_FOR_BUILD } from '../../src/utils/passwordResetUrl';
 import { Button, Text, TextInput } from '../../src/components/ui';
 import { useAuthStore, useProfileStore } from '../../src/stores';
 import * as auth from '../../src/services/auth';
@@ -188,7 +189,7 @@ export default function Login() {
               is reachable from inside a kid's session. */}
           <View style={styles.forgotRow}>
             <Pressable
-              onPress={() => Linking.openURL(PASSWORD_RESET_URL)}
+              onPress={() => Linking.openURL(PASSWORD_RESET_URL_FOR_BUILD)}
               hitSlop={8}
               accessibilityRole="link"
             >

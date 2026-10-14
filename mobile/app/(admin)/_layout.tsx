@@ -17,7 +17,7 @@ import { Button, PinInput, Text, TextInput } from '../../src/components/ui';
 import { SubscriptionLapsedBanner } from '../../src/components/subscription/SubscriptionLapsedBanner';
 import * as auth from '../../src/services/auth';
 import { getAdminToken } from '../../src/services/adminToken';
-import { apiErrorAlert } from '../../src/utils/apiErrorAlert';
+import { apiErrorAlert, extractApiErrorMessage } from '../../src/utils/apiErrorAlert';
 import { PinLockoutError, formatLockoutMessage } from '../../src/utils/pinLockout';
 
 // Bryson UR #11: number-pad has no Return key on iOS — the shared TextInput
@@ -98,6 +98,8 @@ export default function AdminLayout() {
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryToken, setRecoveryToken] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryPinError, setRecoveryPinError] = useState<string | undefined>(undefined);
+  const [recoveryPinErrorNonce, setRecoveryPinErrorNonce] = useState(0);
 
   // ★ SECURITY: `?recover=1` seeds the recovery STEP and nothing else. It
   // never touches `isUnlocked`, so the gate below still renders and the only
@@ -138,6 +140,7 @@ export default function AdminLayout() {
     try {
       await auth.confirmMasterPinRecovery(recoveryEmail.trim(), recoveryToken.trim(), newPin);
       await useProfileStore.getState().changeMasterPin(newPin); // sync local fallback
+      setRecoveryPinError(undefined);
       setRecoveryStep('idle');
       setRecoveryEmail('');
       setRecoveryToken('');
@@ -147,7 +150,27 @@ export default function AdminLayout() {
       useToastStore.getState().show('Master PIN updated', 'success');
       setIsUnlocked(true);
     } catch (err) {
-      apiErrorAlert(err, 'Invalid or expired code', 'Request a new code and try again.');
+      const response = (err as { response?: { status?: number; data?: unknown } } | null)?.response;
+      const data = response?.data;
+      if (data && typeof data === 'object' && 'new_pin' in data) {
+        // The code was fine; the PIN was refused (D-4: it matches a parent's
+        // personal PIN). Say so on the pad and clear it — this used to be a
+        // toast titled "Invalid or expired code" over a full pad.
+        setRecoveryPinError(
+          extractApiErrorMessage(err, "That PIN can't be used. Choose a different one.")
+        );
+        setRecoveryPinErrorNonce(n => n + 1);
+        return;
+      }
+      if (response) {
+        apiErrorAlert(err, 'Invalid or expired code', 'Request a new code and try again.');
+      } else {
+        apiErrorAlert(
+          err,
+          'Could not reset the master PIN',
+          'Check your connection and try again.'
+        );
+      }
     } finally {
       setRecoveryBusy(false);
     }
@@ -312,7 +335,11 @@ export default function AdminLayout() {
                   Set new master PIN
                 </Text>
                 <View style={styles.pinArea}>
-                  <PinInput onComplete={confirmRecovery} />
+                  <PinInput
+                    onComplete={confirmRecovery}
+                    error={recoveryPinError}
+                    errorNonce={recoveryPinErrorNonce}
+                  />
                 </View>
               </>
             )}
@@ -324,6 +351,7 @@ export default function AdminLayout() {
                 fullWidth
                 onPress={() => {
                   if (inRecovery) {
+                    setRecoveryPinError(undefined);
                     setRecoveryStep('idle');
                     setRecoveryEmail('');
                     setRecoveryToken('');
