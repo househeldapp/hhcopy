@@ -4,11 +4,18 @@
  *
  * What the device showed: Play's "Leaving HouseHeld" sheet stayed up for 2½
  * minutes with the app on "Opening secure checkout…" behind it (the limit had
- * passed but was waiting for the foreground). The parent pressed Continue. As
- * Play's translucent sheet closed, the app was briefly active before Chrome
- * took over. That 'active' fired the waiting limit a moment BEFORE Play
- * reported the launch, so TIMED_OUT won the race, and Chrome opened the Stripe
- * checkout on top of an error. A parent could pay while the app said it failed.
+ * passed but was waiting for the foreground). The parent pressed Continue and
+ * Chrome opened the Stripe checkout. Coming back to the app, AppState turned
+ * 'active' BEFORE Play Billing delivered the launch result: the result reaches
+ * the app only through Play's proxy activity, as the app's task resumes. That
+ * 'active' fired the waiting limit, so TIMED_OUT won the race, and the app
+ * said "Checkout Not Completed" while the Stripe page stood open. A parent
+ * could pay while the app said it failed.
+ *
+ * (Corrected 2026-10-14. This comment first said the app was briefly active
+ * as Play's sheet closed. The 1.0.16 logs show no resume there: the activity
+ * goes straight from paused to hidden as Chrome opens. The ordering below,
+ * 'active' then Play's result, models the return, which is where it happens.)
  *
  * The rule now: once Play's hand-off has begun (launchExternalLinkAndroid has
  * been called), the limit can never fail the attempt. Only Play's own answer
@@ -93,7 +100,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("★ the exact race: Play's sheet closes, the app is active for a moment, THEN Play reports the launch", async () => {
+it('★ the exact race: the app turns active on return, THEN Play reports the launch', async () => {
   const parentAnswers = deferred<boolean>();
   launch.mockReturnValue(parentAnswers.promise);
   const p = launchPlayLinkOut(URI);
@@ -103,9 +110,9 @@ it("★ the exact race: Play's sheet closes, the app is active for a moment, THE
   emitAppState('background'); // Play's "Leaving HouseHeld" sheet is up
   await jest.advanceTimersByTimeAsync(150_000); // 2½ minutes, as on the device
 
-  emitAppState('active'); // the sheet closes: the app is in front for a moment
+  emitAppState('active'); // the parent comes back to the app
   await flush();
-  parentAnswers.resolve(true); // ...then Play reports the launch it performed
+  parentAnswers.resolve(true); // ...then Play's result arrives via its proxy activity
 
   await expect(p).resolves.toEqual({ ok: true });
 });
