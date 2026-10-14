@@ -430,6 +430,31 @@ submitting, never trust a written line.
 Rejected: pulling the approved 1.0.0 back ("Developer Reject") to put the polish
 in before release. That's an 8th review for UI polish.
 
+**1.0.1 pre-submission gate — named items** (each one checked, and the result
+recorded with the time, before anything is submitted):
+
+- ★ **G-PLAY-PAUSE — the Play link-out time limit doesn't fire on Play's own
+  screen** (S-40, PR #810, added 2026-10-14). The link-out now has one 15-second
+  limit over connect → availability → token → launch. Play's launch call
+  resolves only after the parent answers Play's "leaving Google Play" screen, so
+  the limit is built to **pause while the app is in the background** and assumes
+  Play's screen puts it there. That assumption can't be tested on a sideloaded
+  build: Play grants the external-link permission only to Play-installed apps,
+  so a sideloaded build never reaches Play's screen.
+  - **When:** once the new Android build is on the internal testing track.
+  - **How:** install it **from Play** on the `househeld_play` emulator. Sign in
+    as a household with no subscription → Subscription → Subscribe → Continue →
+    "Continue in browser". When Play's screen opens, wait **at least 45 s**,
+    then continue.
+  - **Pass:** the checkout page opens; back in the app there is no "Checkout
+    Not Completed"; Sentry has no `play-link-out` / `late-launch` event.
+  - **Control first:** the same flow, continuing on Play's screen at once,
+    reaches the checkout page. Without it, a pass can't be told apart from a
+    build where the link-out doesn't work at all.
+  - **Fail** = the limit fired under Play's screen, so Play's screen doesn't
+    background the app. The limit then needs a different signal before 1.0.1
+    ships. Don't submit.
+
 **#729 — CLOSED 2026-10-12.** Before closing, production held 2 Sandbox
 subscription rows (`f2a6f171`, `1e4c919d`). Both were test accounts and both
 had already expired, so **no household lost access**. A control that pushed the
