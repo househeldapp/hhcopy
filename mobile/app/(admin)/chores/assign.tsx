@@ -554,7 +554,7 @@ export default function AssignChoresScreen() {
       <ConfirmDialog
         visible={pendingNavAction !== null}
         title="Discard pending changes?"
-        message={`You have ${pendingChangeCount} unsaved assignment change${pendingChangeCount === 1 ? '' : 's'}. Leaving will discard them.`}
+        message={`You have ${pendingChangeCount} unsaved assignment change${pendingChangeCount === 1 ? '' : 's'}. Leaving will discard ${pendingChangeCount === 1 ? 'it' : 'them'}.`}
         confirmLabel="Discard"
         cancelLabel="Stay"
         destructive

@@ -10,10 +10,31 @@ interface Props {
   badge: BadgeAward | null;
   isLocked: boolean;
   completionCount?: number;
+  /** The tier the kid tapped, when it's locked (D-7 / S-24). */
+  lockedTier?: number;
   onClose: () => void;
 }
 
-export function BadgeDetailModal({ visible, badge, isLocked, completionCount, onClose }: Props) {
+/**
+ * D-7 / sweep S-24 (proposed copy): the locked modal said "Requirements hidden
+ * — keep completing chores!" right under a card showing "1/10 completions to
+ * Uncommon". Say what it takes instead.
+ */
+export function lockedBadgeMessage(lockedTier?: number, completionCount?: number): string {
+  const tier = BADGE_TIERS.find(t => t.tier === lockedTier);
+  if (!tier || completionCount === undefined) return 'Keep completing this chore to unlock it.';
+  const remaining = Math.max(1, tier.threshold - completionCount);
+  return `Complete this chore ${remaining} more time${remaining === 1 ? '' : 's'} to unlock ${tier.name}.`;
+}
+
+export function BadgeDetailModal({
+  visible,
+  badge,
+  isLocked,
+  completionCount,
+  lockedTier,
+  onClose,
+}: Props) {
   if (isLocked) {
     return (
       <Modal visible={visible} onClose={onClose}>
@@ -23,7 +44,7 @@ export function BadgeDetailModal({ visible, badge, isLocked, completionCount, on
           </View>
           <Text variant="h3">Locked</Text>
           <Text variant="bodySmall" color={Colors.textTertiary} style={styles.subtitleSpacing}>
-            Requirements hidden — keep completing chores!
+            {lockedBadgeMessage(lockedTier, completionCount)}
           </Text>
           <Button title="Close" onPress={onClose} variant="secondary" fullWidth />
         </View>
