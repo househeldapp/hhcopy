@@ -62,6 +62,22 @@ class RewardSerializer(serializers.ModelSerializer):
             attrs["requires_approval"] = True
         return attrs
 
+    def to_representation(self, instance):
+        """Sweep S-17: report the EFFECTIVE approval flag.
+
+        The installed app decides whether to show its schedule step from
+        `requiresApproval && requiresScheduling`, so a stored scheduling-on /
+        approval-off reward (pre-#801 rows, onboarding-created rows, the model
+        defaults) skipped the step and was fulfilled instantly. Reporting
+        `needs_approval` sends every installed client down the schedule-and-
+        approve path with no data migration. The purchase view enforces the
+        same rule server-side regardless of what any client sends.
+        """
+        data = super().to_representation(instance)
+        if "requires_approval" in data:
+            data["requires_approval"] = instance.needs_approval
+        return data
+
     def validate_image_key(self, value):
         """Reject a reward-image key that isn't under THIS household's segment.
 
