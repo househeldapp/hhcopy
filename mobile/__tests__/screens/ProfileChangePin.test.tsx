@@ -18,6 +18,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react-nativ
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
+  useFocusEffect: jest.fn(),
 }));
 // Display-only children irrelevant to the PIN modal — stub to keep the
 // test focused (and off the gamification data shapes).

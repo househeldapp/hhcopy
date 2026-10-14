@@ -35,7 +35,8 @@ describe('registerForPushNotificationsAsync', () => {
   });
 
   it('does NOT re-request permission when already denied (no per-launch nag)', async () => {
-    getPerms.mockResolvedValue({ status: 'denied' });
+    // A real refusal: the OS won't show the prompt again.
+    getPerms.mockResolvedValue({ status: 'denied', canAskAgain: false });
     const result = await registerForPushNotificationsAsync('p1');
     expect(reqPerms).not.toHaveBeenCalled();
     expect(result).toEqual({ granted: false, token: null });
@@ -47,6 +48,17 @@ describe('registerForPushNotificationsAsync', () => {
     const result = await registerForPushNotificationsAsync('p1');
     expect(reqPerms).toHaveBeenCalledTimes(1);
     expect(upload).toHaveBeenCalledWith('p1', 'ExponentPushToken[abc]', 'ios');
+    expect(result.granted).toBe(true);
+  });
+
+  // Sweep S-34: Android 13+ reports a never-asked POST_NOTIFICATIONS as
+  // 'denied' with canAskAgain: true — never 'undetermined'. Asking only on
+  // 'undetermined' meant Android users were never prompted.
+  it('asks on Android when the permission was never asked (denied, canAskAgain)', async () => {
+    getPerms.mockResolvedValue({ status: 'denied', canAskAgain: true });
+    reqPerms.mockResolvedValue({ status: 'granted' });
+    const result = await registerForPushNotificationsAsync('p1');
+    expect(reqPerms).toHaveBeenCalledTimes(1);
     expect(result.granted).toBe(true);
   });
 

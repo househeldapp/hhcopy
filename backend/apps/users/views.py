@@ -23,7 +23,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from apps.chores.photo_storage import validate_image_signature
 
 from .avatar_storage import build_avatar_key
-from .models import Household, Profile
+from .models import PERSONAL_PIN_SAME_AS_MASTER, Household, Profile
 from .permissions import IsAdminProfile, IsFreshAdminProfile, require_fresh_admin
 from .serializers import (
     HouseholdSerializer,
@@ -662,6 +662,10 @@ class ProfileViewSet(viewsets.ModelViewSet):
         serializer = SetInitialPinSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         raw_pin = serializer.validated_data["pin"]
+        # D-4: this path hashes directly (conditional UPDATE), so it doesn't go
+        # through Profile.set_pin — check the master PIN here too.
+        if profile.household.check_master_pin(raw_pin):
+            raise ValidationError({"pin": [PERSONAL_PIN_SAME_AS_MASTER]})
         updated = Profile.objects.filter(pk=profile.pk, pin="").update(pin=make_password(raw_pin))
         if not updated:
             raise PermissionDenied("This profile already has a PIN; changing it requires admin verification.")

@@ -22,8 +22,10 @@ jest.mock('../../src/stores', () => ({
   useProfileStore: { getState: jest.fn() },
 }));
 
+const mockRootDispatch = jest.fn();
 jest.mock('expo-router', () => ({
   useRouter: () => ({ replace: mockReplace }),
+  useNavigation: () => ({ getParent: () => ({ dispatch: mockRootDispatch }) }),
 }));
 
 jest.mock('../../src/utils/onboardingGate', () => ({
@@ -104,5 +106,47 @@ describe('Login screen — failure messages are honest', () => {
 
     expect(await screen.findByText(/Signed in, but something went wrong/i)).toBeTruthy();
     expect(screen.queryByText('Invalid email or password.')).toBeNull();
+  });
+});
+
+// Sweep S-32 (Android): after a login, hardware Back revealed the logged-out
+// Welcome screen ("Get Started" then opened the new-household wizard). Landing
+// on the profile picker now resets the root stack to the picker alone.
+describe('Login screen — what is left behind', () => {
+  beforeEach(() => {
+    mockLogin.mockReset().mockResolvedValue(undefined);
+    mockReplace.mockReset();
+    mockRootDispatch.mockReset();
+    (useProfileStore.getState as jest.Mock).mockReturnValue({ household: null, profiles: [] });
+  });
+
+  it('makes the profile picker the only screen, so Back cannot reach Welcome', async () => {
+    const { nextRouteAfterAuth } = jest.requireMock('../../src/utils/onboardingGate');
+    (nextRouteAfterAuth as jest.Mock).mockReturnValueOnce({
+      href: '/profile-select',
+      shouldStampCompletion: false,
+    });
+    render(<Login />);
+    signIn('parent@example.com');
+    await waitFor(() => expect(mockRootDispatch).toHaveBeenCalled());
+    expect(mockRootDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'RESET',
+        payload: expect.objectContaining({ index: 0, routes: [{ name: 'profile-select' }] }),
+      })
+    );
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('still resumes an unfinished setup with a plain replace', async () => {
+    const { nextRouteAfterAuth } = jest.requireMock('../../src/utils/onboardingGate');
+    (nextRouteAfterAuth as jest.Mock).mockReturnValueOnce({
+      href: '/(setup)/payment',
+      shouldStampCompletion: false,
+    });
+    render(<Login />);
+    signIn('parent@example.com');
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(setup)/payment'));
+    expect(mockRootDispatch).not.toHaveBeenCalled();
   });
 });
