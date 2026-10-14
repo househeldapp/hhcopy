@@ -372,6 +372,17 @@ any time; it exits non-zero on failure.
   ★ Every production OTA group goes to **both** platforms, so it also reaches
   Android vc7 (1.0.14) devices. Walk any production OTA on Android as well as
   iOS.
+- ★ **Any change to the Android checkout path passes G-PLAY-PAUSE before it
+  reaches Android users, OTA included** (the gate is in §8).
+  - "Checkout path" means `playLinkOut.ts`, `externalCheckout.ts`, the
+    subscribe/payment screens' redirect and return handling, and expo-iap.
+  - Why: on 2026-10-14, #810 reached Android users through a production OTA
+    before the gate had run. The gate then caught a false "Checkout Not
+    Completed" shown while Stripe's page was open.
+  - Server data showed no real user hit it (2 Android link-out tokens ever,
+    both from gate runs). That was luck, not process.
+  - An Android-only OTA (`eas update --platform android`) is allowed while iOS
+    is in review, but only after this gate.
 - **HouseHeld stays deleted from Leke's phone.** A launch drain under the demo
   household could re-bind and re-entitle it, which hides the IAP from the
   reviewer — that is how an earlier round was lost.
@@ -452,14 +463,52 @@ recorded with the time, before anything is submitted):
     as a household with no subscription → Subscription → Subscribe → Continue →
     "Continue in browser". When Play's screen opens, wait **at least 45 s**,
     then continue.
-  - **Pass:** the checkout page opens; back in the app there is no "Checkout
-    Not Completed"; Sentry has no `play-link-out` / `late-launch` event.
+  - **Pass:** the checkout page opens, and back in the app there is no
+    "Checkout Not Completed".
+    - ★ Return through **both** the app switcher **and** the launcher icon.
+      They behave differently (see the launcher-icon spinner in §8).
+    - ★ Don't use Sentry as evidence. Mobile `captureException` is a no-op
+      shim with no Sentry SDK in the app, so "no event" proves nothing.
+      Production exposure is read from `AndroidLinkToken` rows instead.
   - **Control first:** the same flow, continuing on Play's screen at once,
     reaches the checkout page. Without it, a pass can't be told apart from a
     build where the link-out doesn't work at all.
   - **Fail** = the limit fired under Play's screen, so Play's screen doesn't
     background the app. The limit then needs a different signal before 1.0.1
     ships. Don't submit.
+  - **Result, 2026-10-14:**
+    - **FAILED on 1.0.15 (vc8).** Stripe opened on top of "Checkout Not
+      Completed". The limit fired on the app's return to the foreground, before
+      Play delivered its result.
+    - Fixed in #821: once the hand-off starts, only Play's answer can end the
+      attempt. Shipped as an Android-only OTA and in 1.0.16.
+    - **PASSED on 1.0.16 (vc9) at 19:06Z:** the control, plus about 5 min on
+      Play's screen.
+  - ★ **The emulator needs re-setup for every run.** `househeld_play` boots
+    from a quickboot snapshot taken before any of the setup below, so a
+    shutdown (or a `-no-snapshot-save` start) loses all of it:
+    - Leke's Play sign-in (`aladenusiadeleke@`; Leke signs in);
+    - the build installed from Play;
+    - the Billing Lab sign-in and Country US. That configuration also
+      **expires about 2 h after activation** while running, so reactivate it
+      right before testing;
+    - Chrome's first-run screen ("Stay signed out" needs Leke's OK, because it
+      accepts terms).
+    - Budget for all of it before each gate run.
+
+**Android checkout: launcher-icon return leaves a spinner** (found in
+G-PLAY-PAUSE 2026-10-14; follow-up, not this round; full write-up in
+`docs/sweeps/APP_SWEEP_FINDINGS.md`, S-41). Coming back from Stripe through
+the **launcher icon** leaves "Opening secure checkout…" up indefinitely.
+- Cause: MainActivity is `singleTask`, so the launcher intent finishes Play
+  Billing's `ProxyBillingActivityV2` before Play's result is delivered.
+  `launchExternalLinkAndroid` never settles, so `begin()` never runs.
+- The app switcher works, hardware Back escapes, and the paid path is
+  unaffected (deep link).
+- Pre-existing: #810 had turned it into a false failure, and #821 made it
+  visible again.
+- Proposed fix: `begin()` when the hand-off starts. **It must pass G-PLAY-PAUSE
+  (both return routes) before any Android OTA.**
 
 **Security alerts — triaged 2026-10-14.** 170 open Dependabot alerts (4
 critical, 95 high, 65 medium, 6 low). None of the critical or high ones is a
