@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { View, StyleSheet, ScrollView, Pressable, Linking } from 'react-native';
-import { useRouter, Href } from 'expo-router';
+import { useFocusEffect, useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -27,6 +27,7 @@ import {
 } from '../../../src/components/ui';
 import { LevelProgress } from '../../../src/components/gamification/LevelProgress';
 import { PeriodProgressCard } from '../../../src/components/gamification/PeriodProgressCard';
+import { refreshProfilesFromServer } from '../../../src/stores/profileRefresh';
 import { StatsCard } from '../../../src/components/gamification/StatsCard';
 import { PointsBalanceBar } from '../../../src/components/rewards/PointsBalanceBar';
 import { TutorialPopup } from '../../../src/components/tutorial/TutorialPopup';
@@ -85,6 +86,17 @@ export default function ProfileTab() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Sweep S-07: "This week" (and the points balance) come from the profile
+  // row, which completing a chore deliberately doesn't refetch (Phase 3
+  // hotfix 11: that refetch raced the completion and un-ticked the chore). So
+  // the card sat at 0% until an unrelated save. Refetch when this tab is
+  // opened instead — long after any completion has settled.
+  useFocusEffect(
+    useCallback(() => {
+      void refreshProfilesFromServer();
+    }, [])
+  );
 
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinStep, setPinStep] = useState<'current' | 'new' | 'confirm'>('current');

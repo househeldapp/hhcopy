@@ -58,11 +58,14 @@ export async function registerForPushNotificationsAsync(
   try {
     const existing = await Notifications.getPermissionsAsync();
     let status = existing.status;
-    // Only "undetermined" should trigger the OS prompt. If the user already
-    // denied, re-requesting is pointless (iOS won't re-show it) and just
-    // nags every launch — the in-app notification-settings toggle is their
-    // re-entry path.
-    if (status === 'undetermined') {
+    // Ask whenever the OS still lets us. Sweep S-34: this used to ask only on
+    // 'undetermined', which Android 13+ never reports — expo-notifications
+    // maps a never-asked POST_NOTIFICATIONS to 'denied' (canAskAgain: true),
+    // so Android users were never prompted and never got a push. After a real
+    // refusal iOS reports canAskAgain: false (no nagging); Android stops
+    // allowing the prompt itself after the second refusal. The in-app
+    // notification-settings toggle stays the re-entry path.
+    if (status !== 'granted' && existing.canAskAgain !== false) {
       const requested = await Notifications.requestPermissionsAsync();
       status = requested.status;
     }

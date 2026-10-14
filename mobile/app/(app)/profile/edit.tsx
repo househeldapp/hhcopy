@@ -195,8 +195,16 @@ export default function EditProfile() {
       // photo sweep, audited cascade). Throws on rejection — e.g. the
       // backend's last-admin guard — so we never locally remove a profile
       // the server still has.
+      const wasActive = useProfileStore.getState().activeProfile?.id === profile.id;
       await deleteProfile(profile.id);
-      goBack();
+      // Sweep S-11: deleting the profile in use left the app running as a
+      // ghost ("Hi, there", the deleted avatar, its actions). Nobody is using
+      // the app any more — back to choosing a profile.
+      if (wasActive) {
+        router.replace('/profile-select' as Href);
+      } else {
+        goBack();
+      }
       // Symmetric refresh: re-sync household profiles from the server so
       // profile-select and parent surfaces reflect the confirmed deletion.
       void refreshProfilesFromServer();

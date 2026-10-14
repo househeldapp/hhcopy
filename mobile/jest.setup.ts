@@ -179,6 +179,8 @@ jest.mock('expo-router', () => ({
   useSegments: () => [],
   usePathname: () => '/',
   useFocusEffect: jest.fn(),
+  // No parent navigator by default; tests that need one mock it locally.
+  useNavigation: () => ({ addListener: jest.fn(() => jest.fn()), getParent: () => undefined }),
   Link: (props: any) => props.children,
   Redirect: () => null,
   Stack: Object.assign(() => null, { Screen: () => null }),

@@ -7,7 +7,15 @@ from apps.allowance.models import earned_points_today
 from apps.gamification.period_xp import period_progress_for
 
 from .avatar_storage import is_household_avatar_key, signed_photo_url
-from .models import Household, Profile, User
+from .models import PERSONAL_PIN_SAME_AS_MASTER, Household, Profile, User
+
+
+def _set_pin_or_400(profile: Profile, raw_pin: str) -> None:
+    """Profile.set_pin's ValueErrors (format; D-4 same-as-master) as a 400."""
+    try:
+        profile.set_pin(raw_pin)
+    except ValueError as exc:
+        raise serializers.ValidationError({"pin": [str(exc)]}) from exc
 
 
 class ProfileSerializer(serializers.ModelSerializer):
@@ -126,15 +134,18 @@ class ProfileSerializer(serializers.ModelSerializer):
         raw_pin = validated_data.pop("pin", "") or ""
         profile = Profile(**validated_data)
         if raw_pin:
-            profile.set_pin(raw_pin)
+            _set_pin_or_400(profile, raw_pin)
         profile.save()
         return profile
 
     def update(self, instance, validated_data):
-        if "pin" in validated_data:
-            instance.set_pin(validated_data.pop("pin") or "")
+        raw_pin = validated_data.pop("pin", None)
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
+        # After the role is applied, so D-4 judges the PIN against the role
+        # the profile will actually have.
+        if raw_pin is not None:
+            _set_pin_or_400(instance, raw_pin or "")
         instance.save()
         return instance
 
@@ -201,6 +212,12 @@ class RegisterSerializer(serializers.Serializer):
         if not value.isdigit():
             raise serializers.ValidationError("Master PIN must be digits only.")
         return value
+
+    def validate(self, attrs):
+        # D-4: the parent's personal PIN can't be the master PIN.
+        if attrs.get("admin_pin") and attrs["admin_pin"] == attrs.get("master_pin"):
+            raise serializers.ValidationError({"admin_pin": [PERSONAL_PIN_SAME_AS_MASTER]})
+        return attrs
 
     @transaction.atomic
     def create(self, validated_data):
