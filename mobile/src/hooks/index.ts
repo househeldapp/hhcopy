@@ -11,3 +11,4 @@ export { useOfflineHydrationRecovery } from './useOfflineHydrationRecovery';
 export { useFirstSessionUpdate } from './useFirstSessionUpdate';
 export type { OfflineHydrationRecovery } from './useOfflineHydrationRecovery';
 export { useAllowanceScheduleDates } from './useAllowanceScheduleDates';
+export { useSetupContinue } from './useSetupContinue';

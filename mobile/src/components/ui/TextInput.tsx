@@ -163,11 +163,20 @@ export const TextInput: React.FC<TextInputProps> = ({
       >
         {input}
         {secureTextEntry ? (
-          <Pressable onPress={togglePasswordVisibility} style={styles.eyeButton} hitSlop={8}>
+          <Pressable
+            onPress={togglePasswordVisibility}
+            style={styles.eyeButton}
+            hitSlop={8}
+            // Sweep S-02: was unlabelled — read out as the eye glyph.
+            accessibilityRole="button"
+            accessibilityLabel={isPasswordVisible ? 'Hide' : 'Show'}
+          >
             <Ionicons
               name={isPasswordVisible ? 'eye-off-outline' : 'eye-outline'}
               size={20}
               color={Colors.textSecondary}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
             />
           </Pressable>
         ) : null}

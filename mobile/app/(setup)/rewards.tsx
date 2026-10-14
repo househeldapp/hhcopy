@@ -27,6 +27,7 @@ import { SetupStepHeader } from '../../src/components/setup/SetupStepHeader';
 import { goBackOrReplace } from '../../src/utils/backNav';
 import { PresetCardGrid } from '../../src/components/setup/PresetCardGrid';
 import { SetupTitleArea } from '../../src/components/setup/SetupTitleArea';
+import { useSetupContinue } from '../../src/hooks';
 
 function templateToDraft(template: RewardTemplate): SetupRewardDraft {
   return {
@@ -137,9 +138,7 @@ export default function SetupRewards() {
     patch({ rewards: next });
   }, [rewards, confirmDeleteIdx, patch]);
 
-  const handleContinue = useCallback(() => {
-    router.push('/(setup)/allowance' as Href);
-  }, [router]);
+  const handleContinue = useSetupContinue('/(setup)/allowance' as Href);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>

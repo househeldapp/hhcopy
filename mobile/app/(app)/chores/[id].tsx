@@ -410,6 +410,7 @@ export default function ChoreDetailScreen() {
               icon="ellipsis-vertical"
               onPress={() => setOverflowOpen(prev => !prev)}
               color={Colors.textSecondary}
+              accessibilityLabel="More options"
             />
           ) : undefined
         }
@@ -653,26 +654,29 @@ export default function ChoreDetailScreen() {
               </View>
             )}
           </View>
-
-          <View style={styles.modalActions}>
-            <Button
-              title={
-                instance.requiresApproval && activeProfile?.role !== 'admin'
-                  ? 'Submit for Approval'
-                  : 'Mark Complete'
-              }
-              onPress={handleSubmitCompletion}
-              fullWidth
-              disabled={!canComplete || (!!id && inFlight.has(id))}
-            />
-            <Button
-              title="Cancel"
-              variant="ghost"
-              fullWidth
-              onPress={() => setCompletionModalVisible(false)}
-            />
-          </View>
         </ScrollView>
+
+        {/* Sweep S-38: outside the ScrollView, so Submit is always on screen.
+            Inside it, a checklist + photo pushed it below the fold with no
+            hint, and a tap where it seemed to be closed the sheet. */}
+        <View style={styles.modalActions}>
+          <Button
+            title={
+              instance.requiresApproval && activeProfile?.role !== 'admin'
+                ? 'Submit for Approval'
+                : 'Mark Complete'
+            }
+            onPress={handleSubmitCompletion}
+            fullWidth
+            disabled={!canComplete || (!!id && inFlight.has(id))}
+          />
+          <Button
+            title="Cancel"
+            variant="ghost"
+            fullWidth
+            onPress={() => setCompletionModalVisible(false)}
+          />
+        </View>
       </Modal>
 
       <Modal

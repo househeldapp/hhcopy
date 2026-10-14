@@ -88,6 +88,7 @@ export default function RewardShop() {
               size={40}
               color={Colors.textSecondary}
               onPress={() => router.push('/(admin)/rewards' as Href)}
+              accessibilityLabel="Manage rewards"
             />
           )}
         </View>

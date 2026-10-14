@@ -29,6 +29,7 @@ export function AdminLockButton() {
       size={40}
       color={Colors.textSecondary}
       onPress={onLock}
+      accessibilityLabel="Lock and switch profile"
     />
   );
 }
