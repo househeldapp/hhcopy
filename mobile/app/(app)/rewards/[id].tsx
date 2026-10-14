@@ -80,10 +80,14 @@ export default function RewardDetail() {
     );
   }
 
-  // Decision 3: scheduling is a delivery-step concept, so it only applies to
-  // approval-requiring rewards. A non-approval reward auto-fulfils at purchase
-  // (backend), so its schedule step is moot — skip it entirely.
-  const usesScheduling = reward.requiresApproval && reward.requiresScheduling;
+  // ★ Sweep S-17 (supersedes "Decision 3", which skipped the schedule step on
+  // a no-approval reward because the backend fulfilled it at purchase). A
+  // scheduled reward now ALWAYS needs a date and a parent: the server rejects
+  // it without a date and never fulfils it at purchase (Reward.needs_approval),
+  // and reports requiresApproval accordingly. Derived here too, so this screen
+  // agrees with the server even for a reward object that predates that.
+  const usesScheduling = reward.requiresScheduling;
+  const needsApproval = reward.requiresApproval || reward.requiresScheduling;
 
   const pointsBalance = activeProfile?.pointsBalance ?? 0;
   const price = getRewardPrice(reward, activeProfile?.id ?? '');
@@ -185,7 +189,7 @@ export default function RewardDetail() {
           </Text>
         </View>
 
-        {reward.requiresApproval && (
+        {needsApproval && (
           <View style={styles.infoRow}>
             <Ionicons name="shield-checkmark" size={16} color={Colors.warning} />
             <Text variant="body" color={Colors.textSecondary}>
@@ -323,16 +327,16 @@ export default function RewardDetail() {
     <View style={styles.doneSection}>
       <View style={styles.doneIcon}>
         <Ionicons
-          name={reward.requiresApproval ? 'hourglass' : 'checkmark-circle'}
+          name={needsApproval ? 'hourglass' : 'checkmark-circle'}
           size={64}
-          color={reward.requiresApproval ? Colors.warning : Colors.success}
+          color={needsApproval ? Colors.warning : Colors.success}
         />
       </View>
       <Text variant="h3" style={styles.doneTitleSpacing}>
-        {reward.requiresApproval ? 'Sent for approval!' : 'Redeemed!'}
+        {needsApproval ? 'Sent for approval!' : 'Redeemed!'}
       </Text>
       <Text variant="body" color={Colors.textSecondary} style={styles.doneSubtitleSpacing}>
-        {reward.requiresApproval ? 'Your parents will review it.' : 'Enjoy your reward!'}
+        {needsApproval ? 'Your parents will review it.' : 'Enjoy your reward!'}
       </Text>
       <Button title="Back to Rewards" onPress={goToRewards} fullWidth />
     </View>
