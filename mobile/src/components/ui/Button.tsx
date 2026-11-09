@@ -17,6 +17,10 @@ interface ButtonProps {
   // app and the hint is how a screen-reader user gets the same warning.
   // Undefined by default, so every existing call site is unchanged.
   accessibilityHint?: string;
+  // Caps how far the label grows with the OS text size — only for buttons in a
+  // pinned footer that must stay on screen at every Text Size. Undefined by
+  // default (unlimited scaling), so every existing call site is unchanged.
+  maxFontSizeMultiplier?: number;
 }
 
 export const Button: React.FC<ButtonProps> = ({
@@ -27,6 +31,7 @@ export const Button: React.FC<ButtonProps> = ({
   disabled = false,
   loading = false,
   accessibilityHint,
+  maxFontSizeMultiplier,
 }) => {
   const containerStyle: ViewStyle[] = [
     styles.base,
@@ -54,7 +59,9 @@ export const Button: React.FC<ButtonProps> = ({
           size="small"
         />
       ) : (
-        <Text style={textStyle}>{title}</Text>
+        <Text style={textStyle} maxFontSizeMultiplier={maxFontSizeMultiplier}>
+          {title}
+        </Text>
       )}
     </Pressable>
   );
