@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Pressable, StyleSheet, ViewStyle } from 'react-native';
-import { Colors, BorderRadius, Spacing, Typography, Shadows } from '../../constants';
+import { Colors, BorderRadius, Layout, Spacing, Typography, Shadows } from '../../constants';
 import { Text } from './Text';
 
 type QuickActionVariant = 'primary' | 'default';
@@ -63,7 +63,14 @@ export const QuickActionCircle: React.FC<QuickActionCircleProps> = ({
           </View>
         )}
       </View>
-      <Text variant="caption" color={Colors.textPrimary} style={styles.label}>
+      <Text
+        variant="caption"
+        color={Colors.textPrimary}
+        style={styles.label}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
+      >
         {label}
       </Text>
     </Pressable>
@@ -74,6 +81,9 @@ const styles = StyleSheet.create({
   wrapper: {
     alignItems: 'center',
     justifyContent: 'flex-start',
+    // Lets a row of tiles share a narrow window: each tile can shrink below
+    // its caption's natural width, and the caption then shrinks to fit.
+    flexShrink: 1,
   },
   circleWrap: {
     position: 'relative',
@@ -100,6 +110,7 @@ const styles = StyleSheet.create({
   label: {
     marginTop: Spacing.xs,
     textAlign: 'center',
+    alignSelf: 'stretch',
   },
   pressed: {
     opacity: 0.7,

@@ -504,11 +504,15 @@ const styles = StyleSheet.create({
   },
   addRuleRow: {
     flexDirection: 'row',
+    // 7 day chips are ~337pt wide — more than a 375pt phone's card. Wrap them
+    // rather than clipping Fri/Sat off the right edge.
+    flexWrap: 'wrap',
     gap: 6,
   },
   ruleSelectChip: {
     paddingHorizontal: Spacing.sm,
-    height: 36,
+    // minHeight so a larger label grows the chip instead of being clipped.
+    minHeight: 36,
     borderRadius: BorderRadius.sm,
     backgroundColor: Colors.surfaceSecondary,
     alignItems: 'center',

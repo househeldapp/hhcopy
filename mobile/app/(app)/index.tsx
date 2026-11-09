@@ -446,6 +446,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    // Narrow phones / large text: the points chip wraps below the stats line
+    // instead of being pushed off the right edge.
+    flexWrap: 'wrap',
     gap: Spacing.sm,
   },
 
@@ -454,6 +457,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-around',
+    // Keeps shrunk captions from touching ("RequestCalendarRewards").
+    columnGap: Spacing.xs,
   },
 
   // Section header
@@ -461,6 +466,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    // Large text: "My chores" wraps below the heading instead of overflowing.
+    flexWrap: 'wrap',
+    columnGap: Spacing.sm,
   },
 
   // Group card

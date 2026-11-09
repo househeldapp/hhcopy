@@ -26,4 +26,32 @@ export const Layout = {
    * scaling without limit.
    */
   pinnedFooterMaxFontScale: 2,
+  /**
+   * Text-scale cap for screen/section header titles (ScreenHero, TabHeader
+   * greeting). Uncapped, an h2 title at iOS Accessibility XL (~2.6×) wrapped to
+   * four lines and filled half an iPhone SE ("Household Settings" = 338pt), and
+   * long words broke mid-letter ("Leaderbo / ard"). 1.5× keeps them to about
+   * two lines on a 320pt window; the screen's body copy still scales fully.
+   */
+  headerTitleMaxFontScale: 1.5,
+  /**
+   * Text-scale cap for labels inside fixed-size controls: segmented-toggle
+   * cells, quick-action captions, badges overlaid on a fixed avatar. These
+   * also shrink-to-fit, so a label never truncates to "Lowe…" or spills into
+   * its neighbour ("RequestCalendarRewards").
+   */
+  controlLabelMaxFontScale: 1.5,
+  /**
+   * Text-scale cap for bottom tab-bar labels. iOS's own tab bars don't grow
+   * their labels with Dynamic Type at all; uncapped, ours broke mid-word
+   * ("Ho / me") and the bar took a third of an iPhone SE.
+   */
+  tabLabelMaxFontScale: 1.3,
+  /**
+   * Narrowest a text column may get beside a trailing action button before the
+   * row wraps the button onto its own line. Squeezed narrower, chore names broke
+   * mid-word ("Org / aniz / e") at large text. Rows at default size on a 320pt
+   * window still fit on one line.
+   */
+  minReadableTextWidth: 110,
 };

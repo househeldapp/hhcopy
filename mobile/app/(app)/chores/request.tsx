@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
-import { Colors, Spacing, BorderRadius } from '../../../src/constants';
+import { Colors, Layout, Spacing, BorderRadius } from '../../../src/constants';
 import axios from 'axios';
 import { TextInput, Text, ScreenHero } from '../../../src/components/ui';
 import { useChoreStore, useProfileStore, useToastStore } from '../../../src/stores';
@@ -248,6 +248,9 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    // Large text / narrow phones: the CTA wraps below the chore name instead of
+    // squeezing the name until words break.
+    flexWrap: 'wrap',
     gap: Spacing.sm,
     padding: Spacing.md,
     backgroundColor: Colors.white,
@@ -257,7 +260,7 @@ const styles = StyleSheet.create({
   // box clipping the top/bottom — matches the shared EmojiIcon component
   // pattern and the PR #160 fix on the Approvals screen.
   icon: { fontSize: 28, lineHeight: 34, textAlign: 'center' },
-  rowText: { flex: 1 },
+  rowText: { flexGrow: 1, flexShrink: 1, flexBasis: Layout.minReadableTextWidth },
   cta: {
     paddingHorizontal: Spacing.md,
     // Spacing.sm (12) instead of xs (8) lifts the tap height above the
@@ -268,6 +271,8 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.md,
     minWidth: 76,
     alignItems: 'center',
+    // Right-aligned whether it shares the name's line or wraps below it.
+    marginLeft: 'auto',
   },
   ctaCancel: { backgroundColor: Colors.error },
   // QA-2 #11+14: amber "Due Now" CTA visually distinct from blue Request
