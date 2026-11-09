@@ -19,7 +19,7 @@
  */
 
 import { useEffect } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Href, useRouter } from 'expo-router';
 import Animated, {
@@ -32,10 +32,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { Colors, Spacing } from '../../src/constants';
+import { Colors, Layout, Spacing } from '../../src/constants';
 import { Button, Text } from '../../src/components/ui';
 import { WelcomeHero } from '../../src/components/setup/WelcomeHero';
-import { useReducedMotion } from '../../src/hooks';
+import { useCompactScale, useReducedMotion } from '../../src/hooks';
 
 // Small fade + slide-up entrance shared by the text blocks and the CTA region.
 // Under reduced motion it snaps straight to the final resting state.
@@ -63,6 +63,9 @@ export default function SetupWelcome() {
   const headlineStyle = useFadeSlideUp(1000, reduced, 14);
   const subheadStyle = useFadeSlideUp(1150, reduced, 14);
   const ctaStyle = useFadeSlideUp(1200, reduced, 40);
+  // Short window (SE, Display Zoom) or large text → shrink the logo + hero so
+  // the copy and CTAs stay on screen; the ScrollView covers whatever is left.
+  const artScale = useCompactScale();
 
   // Concept `pulse`: once everything has settled (~2.2s), the primary CTA
   // breathes gently (scale 1 -> 1.035) forever. Transform-only, so the
@@ -84,16 +87,23 @@ export default function SetupWelcome() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <View style={styles.content}>
+      {/* Only the logo / hero / copy scroll. The CTAs live in a pinned footer
+          below, so "Get Started" and "Log in" are on screen at every window
+          size and Text Size — they can never be pushed off the bottom edge. */}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.content, { paddingTop: Spacing.xl * artScale }]}
+        alwaysBounceVertical={false}
+      >
         <View style={styles.hero}>
           <Image
             source={require('../../assets/images/househeld-logo-white.png')}
-            style={styles.logo}
+            style={[styles.logo, { width: LOGO_WIDTH * artScale, height: LOGO_HEIGHT * artScale }]}
             resizeMode="contain"
           />
 
           {/* Animated decorative centerpiece — house + floating badges + blobs. */}
-          <WelcomeHero />
+          <WelcomeHero scale={artScale} />
 
           {/* TODO(bryson): proposed headline copy — pending approval. Swap to
               "Chores, made fun for the whole family." + subhead
@@ -101,7 +111,11 @@ export default function SetupWelcome() {
               Bryson UR #9 (Jun-26 QA batch) explicitly cut the 7-day-trial
               line from the subhead — it now ends at "…a few minutes". */}
           <Animated.View style={[styles.textBlock, headlineStyle]}>
-            <Text variant="h1" style={styles.headline}>
+            <Text
+              variant="h1"
+              style={styles.headline}
+              maxFontSizeMultiplier={Layout.headlineMaxFontScale}
+            >
               Welcome to HouseHeld
             </Text>
           </Animated.View>
@@ -112,50 +126,57 @@ export default function SetupWelcome() {
             </Text>
           </Animated.View>
         </View>
+      </ScrollView>
 
-        <Animated.View style={[styles.cta, ctaStyle]}>
-          <Animated.View style={pulseStyle}>
-            <Button
-              title="Get Started"
-              fullWidth
-              onPress={() => router.push('/(setup)/intro' as Href)}
-            />
-          </Animated.View>
-          <View style={styles.loginRow}>
-            <Text variant="body" color={Colors.textSecondary}>
-              Already have an account?{' '}
-            </Text>
-            <Text
-              variant="body"
-              color={Colors.primary}
-              weight="semiBold"
-              onPress={() => router.push('/(auth)/login' as Href)}
-            >
-              Log in
-            </Text>
-          </View>
+      <Animated.View style={[styles.cta, ctaStyle]}>
+        <Animated.View style={pulseStyle}>
+          <Button
+            title="Get Started"
+            fullWidth
+            maxFontSizeMultiplier={Layout.pinnedFooterMaxFontScale}
+            onPress={() => router.push('/(setup)/intro' as Href)}
+          />
         </Animated.View>
-      </View>
+        <View style={styles.loginRow}>
+          <Text
+            variant="body"
+            color={Colors.textSecondary}
+            maxFontSizeMultiplier={Layout.pinnedFooterMaxFontScale}
+          >
+            Already have an account?{' '}
+          </Text>
+          <Text
+            variant="body"
+            color={Colors.primary}
+            weight="semiBold"
+            maxFontSizeMultiplier={Layout.pinnedFooterMaxFontScale}
+            onPress={() => router.push('/(auth)/login' as Href)}
+          >
+            Log in
+          </Text>
+        </View>
+      </Animated.View>
     </SafeAreaView>
   );
 }
 
+// Full-size logo box; scaled with the hero on short windows.
+const LOGO_WIDTH = 200;
+const LOGO_HEIGHT = 80;
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
+  scroll: { flex: 1 },
   content: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.xl,
     paddingBottom: Spacing.md,
-    justifyContent: 'space-between',
   },
   hero: {
     alignItems: 'center',
     gap: Spacing.md,
   },
   logo: {
-    width: 200,
-    height: 80,
     marginBottom: Spacing.sm,
     tintColor: Colors.textPrimary,
   },
@@ -171,9 +192,13 @@ const styles = StyleSheet.create({
   },
   cta: {
     gap: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.md,
   },
   loginRow: {
     flexDirection: 'row',
+    // Large text: "Log in" drops to its own line instead of running off-screen.
+    flexWrap: 'wrap',
     justifyContent: 'center',
     alignItems: 'center',
     paddingTop: Spacing.xs,
