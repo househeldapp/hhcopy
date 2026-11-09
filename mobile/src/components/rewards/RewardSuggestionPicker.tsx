@@ -90,7 +90,9 @@ export const RewardSuggestionPicker: React.FC<RewardSuggestionPickerProps> = ({ 
                     >
                       <View style={styles.templateLeft}>
                         <RNText style={styles.templateIcon}>{tmpl.icon}</RNText>
-                        <Text variant="body">{tmpl.name}</Text>
+                        <Text variant="body" style={styles.templateName}>
+                          {tmpl.name}
+                        </Text>
                       </View>
                       <Text variant="caption" color={Colors.textSecondary}>
                         {tmpl.suggestedPoints} pts
@@ -130,6 +132,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
     minHeight: 44,
     gap: Spacing.xs,
+  },
+  // A long template name wraps instead of pushing "N pts" off the right edge.
+  templateName: {
+    flexShrink: 1,
   },
   templateItem: {
     flexDirection: 'row',

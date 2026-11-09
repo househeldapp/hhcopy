@@ -1578,6 +1578,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    // Large text / narrow phones: the value wraps below its label instead of
+    // running off the right edge.
+    flexWrap: 'wrap',
+    columnGap: Spacing.sm,
     paddingVertical: Spacing.xs,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,

@@ -16,8 +16,25 @@
  * fixed-size elements are text-capped; body copy keeps full Dynamic Type.
  */
 import React from 'react';
-import { ScrollView, StyleSheet, Text as RNText } from 'react-native';
+import {
+  ScrollView,
+  StyleSheet,
+  Text as RNText,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { render, screen, waitFor, within } from '@testing-library/react-native';
+import { Layout } from '../../src/constants';
+import { ScreenHero } from '../../src/components/ui/ScreenHero';
+import { SegmentedToggle } from '../../src/components/ui/SegmentedToggle';
+import { TextInput } from '../../src/components/ui/TextInput';
+import { QuickActionCircle } from '../../src/components/ui/QuickActionCircle';
+import { PointsBalanceBar } from '../../src/components/rewards/PointsBalanceBar';
+import AdminLayout from '../../app/(admin)/_layout';
+import { useProfileStore } from '../../src/stores/profileStore';
+import type { Profile } from '../../src/types';
+
+// jest.mock calls below are hoisted above these imports by babel-jest.
 
 const mockRouter = {
   push: jest.fn(),
@@ -44,17 +61,8 @@ jest.mock('../../src/services/adminToken', () => ({
   clearAdminToken: jest.fn(() => Promise.resolve()),
 }));
 
-import { Layout } from '../../src/constants';
-import { ScreenHero } from '../../src/components/ui/ScreenHero';
-import { SegmentedToggle } from '../../src/components/ui/SegmentedToggle';
-import { TextInput } from '../../src/components/ui/TextInput';
-import { QuickActionCircle } from '../../src/components/ui/QuickActionCircle';
-import { PointsBalanceBar } from '../../src/components/rewards/PointsBalanceBar';
-import AdminLayout from '../../app/(admin)/_layout';
-import { useProfileStore } from '../../src/stores/profileStore';
-import type { Profile } from '../../src/types';
-
-const flat = (style: unknown) => StyleSheet.flatten(style as never) ?? {};
+const flat = (style: unknown): Record<string, unknown> =>
+  (StyleSheet.flatten(style as StyleProp<ViewStyle>) ?? {}) as Record<string, unknown>;
 
 describe('ScreenHero', () => {
   it('caps the title (not the subtitle) so it cannot fill the screen', () => {
@@ -82,7 +90,7 @@ describe('SegmentedToggle', () => {
     expect(label.props.adjustsFontSizeToFit).toBe(true);
     expect(label.props.maxFontSizeMultiplier).toBe(Layout.controlLabelMaxFontScale);
     const cell = flat(screen.getByRole('button', { name: 'Lowest Cost' }).props.style);
-    expect(cell.minHeight).toBeGreaterThan(0);
+    expect(cell.minHeight as number).toBeGreaterThan(0);
     expect(cell.height).toBeUndefined();
   });
 });

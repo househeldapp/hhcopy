@@ -304,6 +304,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    // Large text / narrow phones: the value wraps below its label instead of
+    // running off the right edge.
+    flexWrap: 'wrap',
+    columnGap: Spacing.sm,
     paddingVertical: Spacing.xs,
     minHeight: 36,
   },

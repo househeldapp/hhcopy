@@ -255,6 +255,10 @@ const styles = StyleSheet.create({
   cardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    // Large text / narrow phones: the value wraps below its label instead of
+    // running off the right edge.
+    flexWrap: 'wrap',
+    columnGap: Spacing.sm,
     marginBottom: 4,
   },
   cardMetaSpacing: {
