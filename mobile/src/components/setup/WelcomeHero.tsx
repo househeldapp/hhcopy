@@ -41,6 +41,9 @@ import { useReducedMotion } from '../../hooks';
 import { DriftBlob } from '../illustration/DriftBlob';
 import { FloatingBadge, POP_SPRING } from '../illustration/FloatingBadge';
 
+/** Full-size height of the hero composition (scaled down via the `scale` prop). */
+const HERO_HEIGHT = 260;
+
 /**
  * A one-shot sparkle: a small dot that bursts outward (scale 0.2 -> 1.7)
  * while fading in and back out, once, around the time the house settles.
@@ -136,116 +139,127 @@ function House({ reduced }: { reduced: boolean }) {
   );
 }
 
-export function WelcomeHero({ testID }: { testID?: string }) {
+/**
+ * `scale` (0–1, default 1) shrinks the whole composition uniformly so short
+ * windows / large text get the height back (see `useCompactScale`). The art is
+ * laid out at full size and scaled as one unit, so badge and blob positions
+ * keep their proportions instead of colliding.
+ */
+export function WelcomeHero({ testID, scale = 1 }: { testID?: string; scale?: number }) {
   const reduced = useReducedMotion();
 
   return (
     <View
-      style={styles.container}
+      style={[styles.frame, { height: HERO_HEIGHT * scale }]}
       testID={testID}
       pointerEvents="none"
       // Decorative — keep the whole hero out of the accessibility tree.
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {/* Layer 1 — drifting background blobs (token colors, low opacity). */}
-      <DriftBlob
-        base={styles.blobTopRight}
-        driftX={10}
-        driftY={8}
-        duration={8200}
-        reduced={reduced}
-      />
-      <DriftBlob
-        base={styles.blobBottomLeft}
-        driftX={-12}
-        driftY={10}
-        duration={9000}
-        reduced={reduced}
-      />
-      <DriftBlob
-        base={styles.blobBottomRight}
-        driftX={8}
-        driftY={-9}
-        duration={7600}
-        reduced={reduced}
-      />
-      <DriftBlob
-        base={styles.blobSmallA}
-        driftX={9}
-        driftY={-7}
-        duration={7000}
-        reduced={reduced}
-      />
-      <DriftBlob
-        base={styles.blobSmallB}
-        driftX={-8}
-        driftY={8}
-        duration={8600}
-        reduced={reduced}
-      />
+      {/* Full-size art, centred in the (possibly shorter) frame and scaled
+          about its centre so it exactly fills the frame. Widened by 1/scale
+          so it still spans the full frame width once scaled down. */}
+      <View style={[styles.container, { width: `${100 / scale}%`, transform: [{ scale }] }]}>
+        {/* Layer 1 — drifting background blobs (token colors, low opacity). */}
+        <DriftBlob
+          base={styles.blobTopRight}
+          driftX={10}
+          driftY={8}
+          duration={8200}
+          reduced={reduced}
+        />
+        <DriftBlob
+          base={styles.blobBottomLeft}
+          driftX={-12}
+          driftY={10}
+          duration={9000}
+          reduced={reduced}
+        />
+        <DriftBlob
+          base={styles.blobBottomRight}
+          driftX={8}
+          driftY={-9}
+          duration={7600}
+          reduced={reduced}
+        />
+        <DriftBlob
+          base={styles.blobSmallA}
+          driftX={9}
+          driftY={-7}
+          duration={7000}
+          reduced={reduced}
+        />
+        <DriftBlob
+          base={styles.blobSmallB}
+          driftX={-8}
+          driftY={8}
+          duration={8600}
+          reduced={reduced}
+        />
 
-      {/* Layer 2 — the house, with one-shot sparkle bursts as it settles. */}
-      <House reduced={reduced} />
-      <SparkleBurst
-        color={Colors.secondary}
-        position={styles.sparkleA}
-        delay={900}
-        reduced={reduced}
-        testID={testID ? `${testID}-sparkle-a` : undefined}
-      />
-      <SparkleBurst
-        color={Colors.primary}
-        position={styles.sparkleB}
-        delay={1000}
-        reduced={reduced}
-        testID={testID ? `${testID}-sparkle-b` : undefined}
-      />
-      <SparkleBurst
-        color={Colors.accent}
-        position={styles.sparkleC}
-        delay={1050}
-        reduced={reduced}
-        testID={testID ? `${testID}-sparkle-c` : undefined}
-      />
-      <SparkleBurst
-        color={Colors.success}
-        position={styles.sparkleD}
-        delay={1100}
-        reduced={reduced}
-        testID={testID ? `${testID}-sparkle-d` : undefined}
-      />
+        {/* Layer 2 — the house, with one-shot sparkle bursts as it settles. */}
+        <House reduced={reduced} />
+        <SparkleBurst
+          color={Colors.secondary}
+          position={styles.sparkleA}
+          delay={900}
+          reduced={reduced}
+          testID={testID ? `${testID}-sparkle-a` : undefined}
+        />
+        <SparkleBurst
+          color={Colors.primary}
+          position={styles.sparkleB}
+          delay={1000}
+          reduced={reduced}
+          testID={testID ? `${testID}-sparkle-b` : undefined}
+        />
+        <SparkleBurst
+          color={Colors.accent}
+          position={styles.sparkleC}
+          delay={1050}
+          reduced={reduced}
+          testID={testID ? `${testID}-sparkle-c` : undefined}
+        />
+        <SparkleBurst
+          color={Colors.success}
+          position={styles.sparkleD}
+          delay={1100}
+          reduced={reduced}
+          testID={testID ? `${testID}-sparkle-d` : undefined}
+        />
 
-      {/* Layer 3 — four floating icon badges. */}
-      <FloatingBadge
-        icon={{ set: 'mci', name: 'currency-usd' }}
-        color={Colors.primary}
-        position={styles.badgeCoin}
-        delay={850}
-        reduced={reduced}
-      />
-      <FloatingBadge
-        icon={{ set: 'ion', name: 'star' }}
-        color={Colors.secondary}
-        position={styles.badgeStar}
-        delay={950}
-        twinkle
-        reduced={reduced}
-      />
-      <FloatingBadge
-        icon={{ set: 'ion', name: 'checkmark' }}
-        color={Colors.success}
-        position={styles.badgeCheck}
-        delay={1000}
-        reduced={reduced}
-      />
-      <FloatingBadge
-        icon={{ set: 'ion', name: 'gift' }}
-        color={Colors.accent}
-        position={styles.badgeGift}
-        delay={1100}
-        reduced={reduced}
-      />
+        {/* Layer 3 — four floating icon badges. */}
+        <FloatingBadge
+          icon={{ set: 'mci', name: 'currency-usd' }}
+          color={Colors.primary}
+          position={styles.badgeCoin}
+          delay={850}
+          reduced={reduced}
+        />
+        <FloatingBadge
+          icon={{ set: 'ion', name: 'star' }}
+          color={Colors.secondary}
+          position={styles.badgeStar}
+          delay={950}
+          twinkle
+          reduced={reduced}
+        />
+        <FloatingBadge
+          icon={{ set: 'ion', name: 'checkmark' }}
+          color={Colors.success}
+          position={styles.badgeCheck}
+          delay={1000}
+          reduced={reduced}
+        />
+        <FloatingBadge
+          icon={{ set: 'ion', name: 'gift' }}
+          color={Colors.accent}
+          position={styles.badgeGift}
+          delay={1100}
+          reduced={reduced}
+        />
+      </View>
     </View>
   );
 }
@@ -254,9 +268,13 @@ const HOUSE_WIDTH = 124;
 const ROOF_HALF = 64; // roof overhangs the body slightly on each side
 
 const styles = StyleSheet.create({
-  container: {
+  frame: {
     width: '100%',
-    height: 260,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  container: {
+    height: HERO_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
   },
