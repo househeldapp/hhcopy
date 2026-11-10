@@ -100,5 +100,6 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     paddingVertical: Spacing.sm,
   },
-  links: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  // Wraps at large text: "Terms of Use" ran off the right edge at Accessibility XL.
+  links: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.xs },
 });

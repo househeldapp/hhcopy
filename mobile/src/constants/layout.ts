@@ -54,4 +54,11 @@ export const Layout = {
    * window still fit on one line.
    */
   minReadableTextWidth: 110,
+  /**
+   * Text-scale cap for a banner pinned above every screen (the lapsed-
+   * subscription banner). It never scrolls away, so uncapped at Accessibility
+   * XL it took more than half an iPhone SE and pushed the screen's own content
+   * below the fold.
+   */
+  pinnedBannerMaxFontScale: 1.5,
 };
