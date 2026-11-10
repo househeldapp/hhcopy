@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
-import { Colors, Spacing, BorderRadius, Shadows } from '../../src/constants';
+import { Colors, Layout, Spacing, BorderRadius, Shadows } from '../../src/constants';
 import {
   useProfileStore,
   useChoreStore,
@@ -225,7 +225,14 @@ export default function AdminHome() {
                     </View>
                   )}
                 </View>
-                <Text variant="bodySmall" weight="semiBold" style={styles.cardTitle}>
+                <Text
+                  variant="bodySmall"
+                  weight="semiBold"
+                  style={styles.cardTitle}
+                  // Fixed-width grid card: uncapped, long titles broke mid-word
+                  // ("Notifica / tion", "Subscri / ption") at large text.
+                  maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
+                >
                   {item.title}
                 </Text>
               </Pressable>
@@ -478,7 +485,12 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   card: {
-    width: '48%',
+    // Two per row on every width: two 48% cards plus the gap overflowed a 320pt
+    // window (Display Zoom) and dropped to one column. Grow to fill the row,
+    // capped at half so a lone last card stays half-width.
+    flexBasis: '45%',
+    flexGrow: 1,
+    maxWidth: '50%',
     padding: Spacing.md,
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.lg,

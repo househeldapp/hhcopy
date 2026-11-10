@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { View, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter, useGlobalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -247,7 +247,15 @@ export default function AdminLayout() {
     const inRecovery = recoveryStep !== 'idle';
     return (
       <SafeAreaView style={styles.overlay} edges={['top', 'bottom']}>
-        <View style={styles.centered}>
+        {/* Scrollable so the card's title, "Forgot Master PIN?" and Cancel stay
+            reachable at large Text Sizes / short windows (they were pushed off
+            both edges of an iPhone SE). Centred whenever it fits. "handled"
+            keeps a tap on a button working while the recovery keyboard is up. */}
+        <ScrollView
+          contentContainerStyle={styles.centered}
+          alwaysBounceVertical={false}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={styles.card}>
             <Ionicons name="lock-closed" size={48} color={Colors.primary} />
 
@@ -362,7 +370,7 @@ export default function AdminLayout() {
               />
             </View>
           </View>
-        </View>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -444,15 +452,18 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.modalBackdrop,
   },
   centered: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    padding: Spacing.md,
   },
   card: {
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.lg,
     padding: Spacing.lg,
-    width: 320,
+    // Was a fixed width: 320, which filled a 320pt window edge to edge.
+    width: '100%',
+    maxWidth: 320,
     alignItems: 'center',
     gap: Spacing.sm,
   },

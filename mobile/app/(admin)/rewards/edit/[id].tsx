@@ -4,7 +4,13 @@ import { useLocalSearchParams, useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { pickRewardImage } from '../../../../src/utils/pickRewardImage';
-import { Colors, Spacing, BorderRadius, REWARD_ICON_CATEGORIES } from '../../../../src/constants';
+import {
+  Colors,
+  Layout,
+  Spacing,
+  BorderRadius,
+  REWARD_ICON_CATEGORIES,
+} from '../../../../src/constants';
 import { useProfileStore, useRewardStore } from '../../../../src/stores';
 import { useUnsavedChangesGuard } from '../../../../src/hooks';
 import { apiErrorAlert, showAlert } from '../../../../src/utils/apiErrorAlert';
@@ -225,9 +231,20 @@ export default function EditReward() {
       <StatusBar barStyle="dark-content" />
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.headerButton}>
-          <Text style={styles.cancelText}>Cancel</Text>
+          <Text
+            style={styles.cancelText}
+            // Fixed 60pt slot balancing the centred title: shrink to fit
+            // rather than overflow into the title at large text.
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}
+          >
+            Cancel
+          </Text>
         </Pressable>
-        <Text style={styles.headerTitle}>Edit Reward</Text>
+        <Text style={styles.headerTitle} maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}>
+          Edit Reward
+        </Text>
         <View style={{ width: 60 }} />
       </View>
 

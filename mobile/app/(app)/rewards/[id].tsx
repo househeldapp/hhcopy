@@ -177,14 +177,14 @@ export default function RewardDetail() {
 
         <View style={styles.infoRow}>
           <Ionicons name="repeat" size={16} color={Colors.textSecondary} />
-          <Text variant="body" color={Colors.textSecondary}>
+          <Text variant="body" color={Colors.textSecondary} style={styles.infoText}>
             {limitCheck.message}
           </Text>
         </View>
 
         <View style={styles.infoRow}>
           <Ionicons name="calendar" size={16} color={Colors.textSecondary} />
-          <Text variant="body" color={Colors.textSecondary}>
+          <Text variant="body" color={Colors.textSecondary} style={styles.infoText}>
             {usesScheduling ? 'Scheduling required' : 'Instant redemption'}
           </Text>
         </View>
@@ -192,7 +192,7 @@ export default function RewardDetail() {
         {needsApproval && (
           <View style={styles.infoRow}>
             <Ionicons name="shield-checkmark" size={16} color={Colors.warning} />
-            <Text variant="body" color={Colors.textSecondary}>
+            <Text variant="body" color={Colors.textSecondary} style={styles.infoText}>
               Requires parent approval
             </Text>
           </View>
@@ -390,6 +390,8 @@ const styles = StyleSheet.create({
   costSection: {
     flexDirection: 'row',
     alignItems: 'center',
+    // "(\$x)" wraps under the price at large text instead of overflowing.
+    flexWrap: 'wrap',
     gap: Spacing.xs,
     marginBottom: Spacing.sm,
   },
@@ -398,6 +400,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.xs,
     marginBottom: Spacing.xs,
+  },
+  // Long limit messages wrap beside the icon instead of running off-screen.
+  infoText: {
+    flexShrink: 1,
   },
   redeemSection: {
     backgroundColor: Colors.surface,

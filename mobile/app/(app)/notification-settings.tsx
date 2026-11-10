@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, View, StyleSheet } from 'react-native';
+import { Linking, ScrollView, View, StyleSheet } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -82,46 +82,50 @@ export default function MyNotificationSettings() {
         subtitle="Choose whether to receive notifications on this profile"
       />
 
-      <View style={styles.row}>
-        <Avatar
-          name={activeProfile.name}
-          imageUrl={activeProfile.avatarUrl}
-          size="sm"
-          backgroundColor={activeProfile.avatarColor ?? undefined}
-        />
-        <View style={styles.middle}>
-          <Text variant="body" weight="semiBold">
-            {activeProfile.name}
-          </Text>
-          <Text variant="bodySmall" color={Colors.textSecondary}>
-            {activeProfile.role === 'admin' ? 'Parent' : 'Child'}
-          </Text>
+      {/* Scrolls so the blocked-permission notice and its button stay reachable
+          at large Text Sizes (this was a plain, fixed-height View). */}
+      <ScrollView alwaysBounceVertical={false}>
+        <View style={styles.row}>
+          <Avatar
+            name={activeProfile.name}
+            imageUrl={activeProfile.avatarUrl}
+            size="sm"
+            backgroundColor={activeProfile.avatarColor ?? undefined}
+          />
+          <View style={styles.middle}>
+            <Text variant="body" weight="semiBold">
+              {activeProfile.name}
+            </Text>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              {activeProfile.role === 'admin' ? 'Parent' : 'Child'}
+            </Text>
+          </View>
+          <ToggleSwitch
+            value={activeProfile.notificationsEnabled}
+            onValueChange={handleToggle}
+            accessibilityLabel={`Notifications ${activeProfile.notificationsEnabled ? 'on' : 'off'}`}
+          />
         </View>
-        <ToggleSwitch
-          value={activeProfile.notificationsEnabled}
-          onValueChange={handleToggle}
-          accessibilityLabel={`Notifications ${activeProfile.notificationsEnabled ? 'on' : 'off'}`}
-        />
-      </View>
 
-      {activeProfile.notificationsEnabled && osPermission && !osPermission.granted && (
-        <View style={styles.blocked}>
-          <Text variant="bodySmall" color={Colors.textSecondary}>
-            {osPermission.canAskAgain
-              ? "This phone hasn't allowed HouseHeld to send notifications yet."
-              : "Notifications are turned off for HouseHeld in this phone's Settings."}
-          </Text>
-          {osPermission.canAskAgain ? (
-            <Button title="Allow notifications" onPress={handleAllow} variant="secondary" />
-          ) : (
-            <Button
-              title="Open Settings"
-              onPress={() => void Linking.openSettings()}
-              variant="secondary"
-            />
-          )}
-        </View>
-      )}
+        {activeProfile.notificationsEnabled && osPermission && !osPermission.granted && (
+          <View style={styles.blocked}>
+            <Text variant="bodySmall" color={Colors.textSecondary}>
+              {osPermission.canAskAgain
+                ? "This phone hasn't allowed HouseHeld to send notifications yet."
+                : "Notifications are turned off for HouseHeld in this phone's Settings."}
+            </Text>
+            {osPermission.canAskAgain ? (
+              <Button title="Allow notifications" onPress={handleAllow} variant="secondary" />
+            ) : (
+              <Button
+                title="Open Settings"
+                onPress={() => void Linking.openSettings()}
+                variant="secondary"
+              />
+            )}
+          </View>
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 }

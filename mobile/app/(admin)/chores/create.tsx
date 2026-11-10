@@ -18,6 +18,7 @@ import {
   BorderRadius,
   Shadows,
   CHORE_ICON_CATEGORIES,
+  Layout,
 } from '../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import { useUnsavedChangesGuard } from '../../../src/hooks';
@@ -458,7 +459,9 @@ export default function CreateChoreScreen() {
         <Pressable onPress={() => router.back()} style={styles.headerButton} hitSlop={8}>
           <Ionicons name="close" size={24} color={Colors.textPrimary} />
         </Pressable>
-        <Text style={styles.headerTitle}>Create Chore</Text>
+        <Text style={styles.headerTitle} maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}>
+          Create Chore
+        </Text>
         <View style={styles.headerButton} />
       </View>
 

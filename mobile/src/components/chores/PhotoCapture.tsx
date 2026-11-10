@@ -120,7 +120,7 @@ export const PhotoCapture: React.FC<PhotoCaptureProps> = ({
       return (
         <View style={styles.statusRow}>
           <Ionicons name="alert-circle" size={16} color={Colors.error} />
-          <Text variant="caption" color={Colors.error}>
+          <Text variant="caption" color={Colors.error} style={styles.statusText}>
             {uploadError}
           </Text>
           <Pressable
@@ -271,8 +271,14 @@ const styles = StyleSheet.create({
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    // A long upload error wraps (and Retry drops below) instead of pushing
+    // the Retry button off the right edge.
+    flexWrap: 'wrap',
     gap: 6,
     marginTop: Spacing.xs,
+  },
+  statusText: {
+    flexShrink: 1,
   },
   retryButton: {
     paddingHorizontal: Spacing.sm,

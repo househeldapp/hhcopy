@@ -3,7 +3,7 @@ import { View, StyleSheet, ScrollView, StatusBar, Pressable } from 'react-native
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Colors, Spacing, BorderRadius, Shadows, Layout } from '../../../src/constants';
 import { useProfileStore, useAllowanceStore } from '../../../src/stores';
 import { useAllowanceScheduleDates, useUnsavedChangesGuard } from '../../../src/hooks';
 import { apiErrorAlert } from '../../../src/utils/apiErrorAlert';
@@ -91,6 +91,10 @@ const scheduleStyles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    // Large text: the date wraps below its label instead of running off-screen
+    // ("Monday, November 9" at x=294, 255pt wide on an SE).
+    flexWrap: 'wrap',
+    columnGap: Spacing.sm,
     minHeight: 28,
   },
   label: {
@@ -232,7 +236,9 @@ export default function AllowanceSettingsScreen() {
         >
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </Pressable>
-        <Text style={styles.headerTitle}>Allowance Settings</Text>
+        <Text style={styles.headerTitle} maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}>
+          Allowance Settings
+        </Text>
         <View style={{ width: 44 }} />
       </View>
 
@@ -278,7 +284,13 @@ export default function AllowanceSettingsScreen() {
                   accessibilityLabel={day}
                   accessibilityState={{ selected: dayOfWeek === idx }}
                 >
-                  <Text style={[styles.dayPillText, dayOfWeek === idx && styles.dayPillTextActive]}>
+                  <Text
+                    style={[styles.dayPillText, dayOfWeek === idx && styles.dayPillTextActive]}
+                    // One-seventh-width pill: "Mon" broke into "M / on" at large text.
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
+                  >
                     {day.slice(0, 3)}
                   </Text>
                 </Pressable>

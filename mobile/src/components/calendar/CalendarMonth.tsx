@@ -12,7 +12,7 @@ import {
   getDate,
   isSameMonth,
 } from 'date-fns';
-import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
+import { Colors, Spacing, BorderRadius, Shadows, Layout } from '../../constants';
 import { useCalendarStore, useChoreStore, useProfileStore } from '../../stores';
 import { DateCell, type DateCellAssignee } from './DateCell';
 import { DayDetailPanel } from './DayDetailPanel';
@@ -115,7 +115,14 @@ export const CalendarMonth: React.FC = () => {
         >
           <Ionicons name="chevron-back" size={24} color={Colors.textPrimary} />
         </Pressable>
-        <Text variant="h3">{monthLabel}</Text>
+        <Text
+          variant="h3"
+          style={styles.monthTitle}
+          // Header title: uncapped at large text it pushed "Next month" off-screen.
+          maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}
+        >
+          {monthLabel}
+        </Text>
         <Pressable
           onPress={() => navigateMonth(1)}
           style={styles.navButton}
@@ -130,7 +137,15 @@ export const CalendarMonth: React.FC = () => {
       <View style={styles.headerRow}>
         {DAY_HEADERS.map(day => (
           <View key={day} style={styles.headerCell}>
-            <Text variant="caption" color={Colors.textSecondary} style={styles.headerText}>
+            <Text
+              variant="caption"
+              color={Colors.textSecondary}
+              style={styles.headerText}
+              // One-seventh-width cells: uncapped, the letters collided ("FRISA").
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
+            >
               {day}
             </Text>
           </View>
@@ -178,6 +193,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: Spacing.xs,
     paddingHorizontal: Spacing.xs,
+  },
+  monthTitle: {
+    flexShrink: 1,
+    textAlign: 'center',
   },
   navButton: {
     width: 44,

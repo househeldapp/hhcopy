@@ -30,11 +30,11 @@
  * copy into the funnel.
  */
 import React from 'react';
-import { Modal, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-import { BorderRadius, Colors, Spacing } from '../../constants';
+import { BorderRadius, Colors, Spacing, Layout } from '../../constants';
 import { Button, Text } from '../ui';
 import { EXTERNAL_CHECKOUT_HINT, externalCheckoutNotice } from './ExternalCheckoutNotice';
 
@@ -77,7 +77,13 @@ export function ExternalCheckoutInterstitial({
       accessibilityViewIsModal
     >
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <View style={styles.content}>
+        {/* Scrolls at large Text Sizes so the copy never runs under the pinned
+            buttons (it overlapped "Continue in browser" at Accessibility XL). */}
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          alwaysBounceVertical={false}
+        >
           <View style={styles.iconWrap}>
             <Ionicons
               name="open-outline"
@@ -89,7 +95,12 @@ export function ExternalCheckoutInterstitial({
             />
           </View>
 
-          <Text variant="h2" style={styles.centered}>
+          <Text
+            variant="h2"
+            style={styles.centered}
+            // Title cap: uncapped it broke mid-word ("HouseHel / d") at large text.
+            maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}
+          >
             {INTERSTITIAL_TITLE}
           </Text>
 
@@ -104,7 +115,7 @@ export function ExternalCheckoutInterstitial({
               {externalCheckoutNotice()}
             </Text>
           </View>
-        </View>
+        </ScrollView>
 
         <View style={styles.actions}>
           <Button
@@ -127,9 +138,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  content: {
+  scroll: {
     flex: 1,
+  },
+  content: {
+    flexGrow: 1,
     justifyContent: 'center',
+    paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.lg,
     gap: Spacing.md,
   },
@@ -154,6 +169,8 @@ const styles = StyleSheet.create({
   },
   actions: {
     paddingHorizontal: Spacing.lg,
+    // Visible gap between the scrolling copy's clipped edge and the buttons.
+    paddingTop: Spacing.sm,
     paddingBottom: Spacing.md,
     gap: Spacing.sm,
   },

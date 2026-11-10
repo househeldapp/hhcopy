@@ -22,7 +22,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -189,12 +189,16 @@ export default function SetupComplete() {
   if (phase === 'working') {
     return (
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <View style={styles.content}>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          alwaysBounceVertical={false}
+        >
           <ActivityIndicator color={Colors.primary} size="large" />
           <Text variant="body" color={Colors.textSecondary} style={styles.subhead}>
             Finishing setup…
           </Text>
-        </View>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -202,7 +206,11 @@ export default function SetupComplete() {
   if (phase === 'pending') {
     return (
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <View style={styles.content}>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          alwaysBounceVertical={false}
+        >
           <Ionicons name="time-outline" size={56} color={Colors.textSecondary} />
           <Text variant="h2" style={styles.headline}>
             Still processing
@@ -211,7 +219,7 @@ export default function SetupComplete() {
             We&apos;ll finish setting up your household as soon as your payment confirms. You can
             close the app and come back — nothing is lost.
           </Text>
-        </View>
+        </ScrollView>
         <View style={styles.cta}>
           <Button title="Try again" fullWidth onPress={() => void runCommit()} />
           <View style={styles.ctaGap} />
@@ -228,7 +236,12 @@ export default function SetupComplete() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <View style={styles.content}>
+      {/* Scrolls at large Text Sizes / short windows; the CTA below stays pinned. */}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        alwaysBounceVertical={false}
+      >
         {/* Timed to land inside AUTO_REDIRECT_MS — see CelebrationHero. */}
         <CelebrationHero testID="complete-hero" />
         <Text variant="h1" style={styles.headline} accessibilityRole="header">
@@ -243,7 +256,7 @@ export default function SetupComplete() {
         <Text variant="bodyLarge" color={Colors.textSecondary} style={styles.subhead}>
           Welcome to HouseHeld. Your subscription is active and your household is ready to go.
         </Text>
-      </View>
+      </ScrollView>
 
       <View style={styles.cta}>
         <Button title="Go to app" fullWidth onPress={() => void navigateNext()} />
@@ -254,9 +267,11 @@ export default function SetupComplete() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
+  scroll: { flex: 1 },
   content: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.md,

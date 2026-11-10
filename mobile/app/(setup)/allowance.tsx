@@ -25,7 +25,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 
-import { BorderRadius, Colors, Spacing } from '../../src/constants';
+import { BorderRadius, Colors, Spacing, Layout } from '../../src/constants';
 import { goBackOrReplace } from '../../src/utils/backNav';
 import {
   Avatar,
@@ -281,6 +281,10 @@ export default function SetupAllowanceScreen() {
                                 variant="caption"
                                 weight={selected ? 'semiBold' : 'medium'}
                                 color={selected ? Colors.surface : Colors.textPrimary}
+                                // One-seventh-width pill: keep the day on one line.
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                                maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
                               >
                                 {day.slice(0, 3)}
                               </Text>
@@ -312,6 +316,10 @@ export default function SetupAllowanceScreen() {
                                 variant="caption"
                                 weight={selected ? 'semiBold' : 'medium'}
                                 color={selected ? Colors.surface : Colors.textPrimary}
+                                // One-seventh-width pill: keep the day on one line.
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                                maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
                               >
                                 {day}
                               </Text>

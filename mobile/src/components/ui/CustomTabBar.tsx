@@ -3,7 +3,7 @@ import { View, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
+import { Colors, Layout, Spacing, BorderRadius, Shadows } from '../../constants';
 import { Text } from './Text';
 
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -88,7 +88,14 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, descriptors, 
               style={[styles.tab, focused && styles.tabActive]}
             >
               <Ionicons name={meta.icon} size={22} color={tint} />
-              <Text variant="caption" color={tint} style={styles.label}>
+              <Text
+                variant="caption"
+                color={tint}
+                style={styles.label}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                maxFontSizeMultiplier={Layout.tabLabelMaxFontScale}
+              >
                 {meta.label}
               </Text>
             </Pressable>

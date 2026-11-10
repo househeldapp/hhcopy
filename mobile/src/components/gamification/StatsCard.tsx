@@ -45,7 +45,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     padding: Spacing.sm,
-    width: '48%',
+    // Two per row on every width: two 48% cards plus the gap overflowed a 320pt
+    // window (Display Zoom) and dropped to one column. Grow to fill the row,
+    // capped at half so a lone last card stays half-width.
+    flexBasis: '45%',
+    flexGrow: 1,
+    maxWidth: '50%',
     ...Shadows.sm,
   },
   pressed: {

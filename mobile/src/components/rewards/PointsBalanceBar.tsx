@@ -37,6 +37,9 @@ const styles = StyleSheet.create({
   content: {
     flexDirection: 'row',
     alignItems: 'center',
+    // Large text / narrow phones: "(= $x value)" wraps under the points
+    // instead of running off the right edge.
+    flexWrap: 'wrap',
     gap: 8,
   },
 });
