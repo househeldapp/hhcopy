@@ -23,8 +23,10 @@ import { Colors, Spacing, BorderRadius } from '../../../../src/constants';
 import { Button, EmojiIcon, PointStepper, ScreenHero, Text } from '../../../../src/components/ui';
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import { apiErrorAlert, showAlert } from '../../../../src/utils/apiErrorAlert';
+import { useStackedButtonPair } from '../../../../src/hooks';
 
 export default function AcceptRequestScreen() {
+  const stackFooter = useStackedButtonPair();
   const router = useRouter();
   const { instanceId } = useLocalSearchParams<{ instanceId: string }>();
   const chores = useChoreStore(s => s.chores);
@@ -150,8 +152,8 @@ export default function AcceptRequestScreen() {
         </View>
       </ScrollView>
 
-      <View style={styles.footer}>
-        <View style={styles.footerButton}>
+      <View style={[styles.footer, stackFooter && styles.footerStacked]}>
+        <View style={[styles.footerButton, stackFooter && styles.footerButtonStacked]}>
           <Button
             title="Cancel"
             variant="ghost"
@@ -160,7 +162,7 @@ export default function AcceptRequestScreen() {
             onPress={() => router.back()}
           />
         </View>
-        <View style={styles.footerButton}>
+        <View style={[styles.footerButton, stackFooter && styles.footerButtonStacked]}>
           <Button
             title={submitting ? 'Accepting…' : 'Accept'}
             variant="primary"
@@ -198,6 +200,16 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.border,
     backgroundColor: Colors.surface,
+  },
+  // Narrow window / large text: the two buttons stack instead of breaking
+  // their labels mid-word ("Delet / e", "Save Chan…").
+  footerStacked: {
+    flexDirection: 'column',
+  },
+  // flex: 1 in a column means "zero base height, share the space": the footer
+  // collapsed and the buttons overflowed below the screen. Size to content.
+  footerButtonStacked: {
+    flex: 0,
   },
   footerButton: { flex: 1 },
 });

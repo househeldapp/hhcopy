@@ -27,7 +27,7 @@ import { View, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, usePathname, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors, Spacing, BorderRadius } from '../../constants';
+import { Colors, Layout, Spacing, BorderRadius } from '../../constants';
 import { Text } from '../ui';
 import { useEntitlementStore } from '../../stores/entitlementStore';
 import { useSubscriptionStore } from '../../stores/subscriptionStore';
@@ -98,10 +98,18 @@ export const SubscriptionLapsedBanner: React.FC = () => {
     >
       <Ionicons name="warning" size={20} color={Colors.warning} style={styles.icon} />
       <View style={styles.copy}>
-        <Text variant="bodySmall" weight="semiBold">
+        <Text
+          variant="bodySmall"
+          weight="semiBold"
+          maxFontSizeMultiplier={Layout.pinnedBannerMaxFontScale}
+        >
           {hadTrial ? 'Your trial has ended' : 'Subscription required'}
         </Text>
-        <Text variant="caption" color={Colors.textSecondary}>
+        <Text
+          variant="caption"
+          color={Colors.textSecondary}
+          maxFontSizeMultiplier={Layout.pinnedBannerMaxFontScale}
+        >
           Subscribe to keep using chores, rewards, and allowance.
         </Text>
       </View>
@@ -111,7 +119,12 @@ export const SubscriptionLapsedBanner: React.FC = () => {
         accessibilityRole="button"
         accessibilityLabel="Subscribe to continue"
       >
-        <Text variant="bodySmall" weight="semiBold" color={Colors.surface}>
+        <Text
+          variant="bodySmall"
+          weight="semiBold"
+          color={Colors.surface}
+          maxFontSizeMultiplier={Layout.pinnedBannerMaxFontScale}
+        >
           Subscribe to continue
         </Text>
       </Pressable>
@@ -123,6 +136,8 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
+    // Large text: the CTA wraps below the copy instead of running off-screen.
+    flexWrap: 'wrap',
     gap: Spacing.sm,
     backgroundColor: Colors.warningLight,
     paddingHorizontal: Spacing.md,
@@ -135,7 +150,10 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   copy: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: Layout.minReadableTextWidth,
+    minWidth: Layout.minReadableTextWidth,
   },
   cta: {
     backgroundColor: Colors.primary,
@@ -143,6 +161,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.sm,
     flexShrink: 0,
+    marginLeft: 'auto',
   },
   ctaPressed: {
     opacity: 0.85,

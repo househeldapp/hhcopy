@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Href } from 'expo-router';
 import { parseISO, differenceInCalendarDays } from 'date-fns';
 
-import { Colors, Spacing, BorderRadius } from '../../../src/constants';
+import { Colors, Spacing, BorderRadius, Layout } from '../../../src/constants';
 import {
   Button,
   ConfirmDialog,
@@ -456,12 +456,20 @@ const styles = StyleSheet.create({
   choreRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    // Large text: the Request button wraps below the name instead of squeezing
+    // it to a single letter per line.
+    flexWrap: 'wrap',
     padding: Spacing.md,
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     gap: Spacing.sm,
   },
-  choreText: { flex: 1, minWidth: 0 },
+  choreText: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: Layout.minReadableTextWidth,
+    minWidth: Layout.minReadableTextWidth,
+  },
   groupHeader: {
     flexDirection: 'row',
     alignItems: 'center',

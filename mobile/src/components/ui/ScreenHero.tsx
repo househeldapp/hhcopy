@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
-import { Colors, Spacing } from '../../constants';
+import { Colors, Layout, Spacing } from '../../constants';
 import { goBackOrFallback, APP_HOME } from '../../utils/backNav';
 import { IconButton } from './IconButton';
 import { Text } from './Text';
@@ -48,7 +48,9 @@ export const ScreenHero: React.FC<ScreenHeroProps> = ({
         />
       ) : null}
       <View style={styles.titleBlock}>
-        <Text variant="h2">{title}</Text>
+        <Text variant="h2" maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}>
+          {title}
+        </Text>
         {subtitle ? (
           <Text variant="bodySmall" color={Colors.textSecondary}>
             {subtitle}

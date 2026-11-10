@@ -337,7 +337,9 @@ export default function ManageChoresScreen() {
                     >
                       <View style={styles.templateLeft}>
                         <Ionicons name="add-circle-outline" size={18} color={Colors.primary} />
-                        <Text variant="body">{tmpl.name}</Text>
+                        <Text variant="body" style={styles.templateName}>
+                          {tmpl.name}
+                        </Text>
                       </View>
                       <View style={styles.templateRight}>
                         <EffortDots level={tmpl.suggestedEffort} size={6} />
@@ -441,7 +443,8 @@ const styles = StyleSheet.create({
     marginHorizontal: Spacing.md,
     marginBottom: Spacing.sm,
     paddingHorizontal: Spacing.sm,
-    height: 44,
+    // minHeight: grows with large text instead of clipping the placeholder.
+    minHeight: 44,
   },
   searchInput: {
     flex: 1,
@@ -450,7 +453,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: Colors.textPrimary,
     marginLeft: Spacing.xs,
-    height: '100%',
+    alignSelf: 'stretch',
     paddingVertical: 0,
   },
   clearButton: {
@@ -537,6 +540,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
     minHeight: 44,
     gap: Spacing.xs,
+  },
+  // A long template name wraps instead of pushing "N pts" off the right edge.
+  templateName: {
+    flexShrink: 1,
   },
   templateItem: {
     flexDirection: 'row',

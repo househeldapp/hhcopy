@@ -4,7 +4,7 @@ import { useRouter, Href } from 'expo-router';
 import { format } from 'date-fns';
 import { Ionicons } from '@expo/vector-icons';
 
-import { Colors, Spacing } from '../../constants';
+import { Colors, Layout, Spacing } from '../../constants';
 import { Avatar } from './Avatar';
 import { IconButton } from './IconButton';
 import { Text } from './Text';
@@ -54,7 +54,9 @@ export function TabHeader() {
           </View>
         </View>
         <View style={styles.text}>
-          <Text variant="h3">Hi, {greetingName}</Text>
+          <Text variant="h3" maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}>
+            Hi, {greetingName}
+          </Text>
           <Text variant="bodySmall" color={Colors.textSecondary}>
             {todayLabel}
           </Text>

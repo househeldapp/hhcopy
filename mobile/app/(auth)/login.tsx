@@ -285,6 +285,8 @@ const styles = StyleSheet.create({
   },
   footerRow: {
     flexDirection: 'row',
+    // Large text: "Sign Up" drops to its own line instead of clipping both edges.
+    flexWrap: 'wrap',
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: Spacing.md,

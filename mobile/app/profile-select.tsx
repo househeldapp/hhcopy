@@ -13,7 +13,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Spacing, BorderRadius, ADMIN_MASTER_PIN_RECOVERY_HREF } from '../src/constants';
+import {
+  Colors,
+  Layout,
+  Spacing,
+  BorderRadius,
+  ADMIN_MASTER_PIN_RECOVERY_HREF,
+} from '../src/constants';
 import { CachedImage } from '../src/components/ui';
 import { extractApiErrorMessage, showAlert } from '../src/utils/apiErrorAlert';
 import {
@@ -86,7 +92,13 @@ function ProfileCard({ profile, onPress }: { profile: Profile; onPress: () => vo
                 needsContrast && styles.avatarContrast,
               ]}
             >
-              <Text variant="h3" color={Colors.white} style={styles.avatarInitial}>
+              <Text
+                variant="h3"
+                color={Colors.white}
+                style={styles.avatarInitial}
+                // Sits inside a fixed 64pt circle.
+                maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
+              >
                 {initial}
               </Text>
             </View>
@@ -94,7 +106,14 @@ function ProfileCard({ profile, onPress }: { profile: Profile; onPress: () => vo
           {/* Level badge — children only */}
           {isChild && (
             <View style={styles.levelBadge}>
-              <Text variant="caption" weight="semiBold" color={Colors.white}>
+              <Text
+                variant="caption"
+                weight="semiBold"
+                color={Colors.white}
+                // Overlaid on the fixed 64pt avatar: uncapped, at large text it
+                // grew over the whole avatar.
+                maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
+              >
                 Lv {profile.currentLevel}
               </Text>
             </View>
@@ -575,8 +594,12 @@ export default function ProfileSelect() {
               Household Settings
             </Text>
           </Pressable>
-          <Pressable onPress={handleLogout} accessibilityRole="button" style={styles.topBarLink}>
-            <Text variant="body" color={Colors.whiteHigh}>
+          <Pressable
+            onPress={handleLogout}
+            accessibilityRole="button"
+            style={[styles.topBarLink, styles.topBarLinkEnd]}
+          >
+            <Text variant="body" color={Colors.whiteHigh} style={styles.topBarEndText}>
               Sign out
             </Text>
           </Pressable>
@@ -653,7 +676,15 @@ export default function ProfileSelect() {
         // Mandatory personal-PIN creation cannot be dismissed (no skip path).
         onRequestClose={mandatoryCreate ? () => undefined : handleCancelPin}
       >
-        <View style={styles.pinOverlay}>
+        {/* Scrollable so the profile header and Cancel stay reachable at large
+            Text Sizes (the avatar was pushed off the top of an iPhone SE).
+            Centred whenever it fits. */}
+        <ScrollView
+          style={styles.pinScroll}
+          contentContainerStyle={styles.pinOverlay}
+          alwaysBounceVertical={false}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={styles.pinCard}>
             {pinProfile && (
               <View style={styles.pinProfileHeader}>
@@ -751,7 +782,7 @@ export default function ProfileSelect() {
               )}
             </View>
           </View>
-        </View>
+        </ScrollView>
       </PortalSafeModal>
 
       {/* Notification Prompt Modal */}
@@ -766,9 +797,12 @@ export default function ProfileSelect() {
 
 const styles = StyleSheet.create({
   // PIN Modal
-  pinOverlay: {
+  pinScroll: {
     flex: 1,
     backgroundColor: Colors.modalBackdrop,
+  },
+  pinOverlay: {
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.md,
@@ -947,9 +981,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: Spacing.md,
+    gap: Spacing.sm,
   },
   topBarLink: {
     minHeight: 44,
     justifyContent: 'center',
+    // Both links share the row: at large text "Household Settings" wraps to
+    // two lines instead of pushing "Sign out" off the right edge.
+    flexShrink: 1,
+  },
+  topBarLinkEnd: {
+    alignItems: 'flex-end',
+  },
+  topBarEndText: {
+    textAlign: 'right',
   },
 });

@@ -11,7 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Colors, Spacing, BorderRadius, Shadows, Layout } from '../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../src/stores';
 import { AssignmentGrid } from '../../../src/components/chores';
 import { ConfirmDialog, EmojiIcon, TextInput, Toast } from '../../../src/components/ui';
@@ -372,10 +372,17 @@ export default function AssignChoresScreen() {
         >
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </Pressable>
-        <Text style={styles.headerTitle}>Assign Chores</Text>
+        <Text style={styles.headerTitle} maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}>
+          Assign Chores
+        </Text>
         <Pressable onPress={handleCreateChore} style={styles.newChoreButton} hitSlop={8}>
           <Ionicons name="add-circle-outline" size={20} color={Colors.white} />
-          <Text style={styles.newChoreButtonText}>New Chore</Text>
+          <Text
+            style={styles.newChoreButtonText}
+            maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}
+          >
+            New Chore
+          </Text>
         </Pressable>
       </View>
 
@@ -392,7 +399,16 @@ export default function AssignChoresScreen() {
               }}
               style={[styles.tab, isActive && styles.tabActive]}
             >
-              <Text style={[styles.tabText, isActive && styles.tabTextActive]}>{tab.label}</Text>
+              <Text
+                style={[styles.tabText, isActive && styles.tabTextActive]}
+                // Two-cell toggle: labels collided ("ScheduleOn-Requ") at large text.
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+                maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
+              >
+                {tab.label}
+              </Text>
             </Pressable>
           );
         })}
@@ -585,6 +601,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    // Large text: "New Chore" wraps below rather than squeezing the title to one
+    // letter per line ("A / ss / ig / n").
+    flexWrap: 'wrap',
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
   },
@@ -599,7 +618,10 @@ const styles = StyleSheet.create({
     lineHeight: 28,
     fontFamily: 'Nunito_600SemiBold',
     color: Colors.textPrimary,
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: Layout.minReadableTextWidth,
+    minWidth: Layout.minReadableTextWidth,
     textAlign: 'center',
   },
   newChoreButton: {
@@ -631,7 +653,8 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    height: 44,
+    minHeight: 44,
+    paddingHorizontal: Spacing.xxs,
     borderRadius: BorderRadius.sm,
     alignItems: 'center',
     justifyContent: 'center',

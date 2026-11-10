@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Pressable, Text, StyleSheet, ViewStyle, TextStyle } from 'react-native';
-import { Colors, BorderRadius, Shadows } from '../../constants';
+import { Colors, BorderRadius, Layout, Shadows } from '../../constants';
 
 export interface SegmentedToggleOption<T extends string> {
   value: T;
@@ -44,7 +44,9 @@ export function SegmentedToggle<T extends string>({
             accessibilityState={{ selected: active }}
             style={[
               styles.cell,
-              { height: sizing.cellHeight, borderRadius: sizing.cellRadius },
+              // minHeight (not height): a capped-but-larger label grows the cell
+              // instead of being clipped.
+              { minHeight: sizing.cellHeight, borderRadius: sizing.cellRadius },
               active && styles.cellActive,
             ]}
           >
@@ -55,6 +57,10 @@ export function SegmentedToggle<T extends string>({
                 active ? styles.labelActive : styles.labelInactive,
               ]}
               numberOfLines={1}
+              // Shrink-to-fit inside the fixed-width cell instead of "Lowe…".
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+              maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
             >
               {opt.label}
             </Text>

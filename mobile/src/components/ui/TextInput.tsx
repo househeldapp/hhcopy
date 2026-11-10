@@ -101,8 +101,8 @@ export const TextInput: React.FC<TextInputProps> = ({
   // password, and keying off it would swap the type face mid-interaction.
   // The prop is fixed for the field's lifetime, so the face never changes
   // while the user is in the field. Only fontFamily is overridden — fontSize
-  // and lineHeight stay as Typography.body, and the container is a fixed
-  // 48pt-high row with the input at height '100%', so nothing reflows.
+  // and lineHeight stay as Typography.body, so the row's height is set by the
+  // fixed lineHeight (container minHeight 48) and nothing reflows on the swap.
   //
   // Applied LAST so it cannot be re-broken by a caller-supplied fontFamily.
   // On iOS this branch is never taken and `inputStyle` is passed through by
@@ -199,7 +199,9 @@ const styles = StyleSheet.create({
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 48,
+    // minHeight, not height: at large Text Sizes the field grows with its text
+    // instead of clipping the value/placeholder.
+    minHeight: 48,
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -211,7 +213,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    height: '100%',
+    alignSelf: 'stretch',
     ...Typography.body,
     color: Colors.textPrimary,
     paddingVertical: Spacing.xs,

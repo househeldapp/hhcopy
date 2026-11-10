@@ -198,7 +198,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.surfaceSecondary,
     borderRadius: BorderRadius.full,
-    height: 44,
+    // minHeight: grows with large text instead of clipping the placeholder.
+    minHeight: 44,
     paddingHorizontal: Spacing.sm,
     gap: Spacing.xs,
   },
@@ -208,7 +209,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     color: Colors.textPrimary,
-    height: '100%',
+    alignSelf: 'stretch',
   },
   list: {
     padding: Spacing.md,

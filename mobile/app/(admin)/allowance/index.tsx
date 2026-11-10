@@ -5,7 +5,7 @@ import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 
-import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Colors, Spacing, BorderRadius, Shadows, Layout } from '../../../src/constants';
 import { useAllowanceStore, useProfileStore } from '../../../src/stores';
 import { Avatar, Chip, EmptyState, ScreenHero, Text } from '../../../src/components/ui';
 import { useAllowanceScheduleDates } from '../../../src/hooks';
@@ -233,7 +233,12 @@ export default function AllowanceLandingScreen() {
                 <Text variant="body" weight="semiBold" style={styles.memberHistoryName}>
                   {member.name}
                 </Text>
-                <Text variant="bodySmall" weight="medium" color={Colors.primary}>
+                <Text
+                  variant="bodySmall"
+                  weight="medium"
+                  color={Colors.primary}
+                  style={styles.memberHistoryLink}
+                >
                   View History
                 </Text>
                 <Ionicons name="chevron-forward" size={16} color={Colors.textTertiary} />
@@ -304,6 +309,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    // Large text / narrow phones: the value wraps below its label instead of
+    // running off the right edge.
+    flexWrap: 'wrap',
+    columnGap: Spacing.sm,
     paddingVertical: Spacing.xs,
     minHeight: 36,
   },
@@ -356,9 +365,18 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
     ...Shadows.sm,
     minHeight: 52,
+    // Large text: "View History" wraps below the name instead of squeezing it
+    // to one letter per line.
+    flexWrap: 'wrap',
     gap: Spacing.sm,
   },
   memberHistoryName: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: Layout.minReadableTextWidth,
+    minWidth: Layout.minReadableTextWidth,
+  },
+  memberHistoryLink: {
+    marginLeft: 'auto',
   },
 });
