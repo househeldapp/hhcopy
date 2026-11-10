@@ -676,7 +676,15 @@ export default function ProfileSelect() {
         // Mandatory personal-PIN creation cannot be dismissed (no skip path).
         onRequestClose={mandatoryCreate ? () => undefined : handleCancelPin}
       >
-        <View style={styles.pinOverlay}>
+        {/* Scrollable so the profile header and Cancel stay reachable at large
+            Text Sizes (the avatar was pushed off the top of an iPhone SE).
+            Centred whenever it fits. */}
+        <ScrollView
+          style={styles.pinScroll}
+          contentContainerStyle={styles.pinOverlay}
+          alwaysBounceVertical={false}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={styles.pinCard}>
             {pinProfile && (
               <View style={styles.pinProfileHeader}>
@@ -774,7 +782,7 @@ export default function ProfileSelect() {
               )}
             </View>
           </View>
-        </View>
+        </ScrollView>
       </PortalSafeModal>
 
       {/* Notification Prompt Modal */}
@@ -789,9 +797,12 @@ export default function ProfileSelect() {
 
 const styles = StyleSheet.create({
   // PIN Modal
-  pinOverlay: {
+  pinScroll: {
     flex: 1,
     backgroundColor: Colors.modalBackdrop,
+  },
+  pinOverlay: {
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.md,
