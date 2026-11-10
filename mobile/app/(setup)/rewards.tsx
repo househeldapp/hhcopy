@@ -144,12 +144,11 @@ export default function SetupRewards() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <SetupStepHeader step={3} onBack={() => goBackOrReplace(router, '/(setup)/chores' as Href)} />
 
-      <SetupTitleArea
-        title="Add rewards"
-        subtitle="Kids redeem these with the points they earn. Tap a suggestion to add and customize."
-      />
-
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <SetupTitleArea
+          title="Add rewards"
+          subtitle="Kids redeem these with the points they earn. Tap a suggestion to add and customize."
+        />
         <PresetCardGrid
           addedTitle={`Your rewards (${rewards.length})`}
           addedItems={rewards.map((reward, idx) => ({
@@ -231,7 +230,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.lg,
-    gap: Spacing.md,
   },
   cta: {
     paddingHorizontal: Spacing.md,

@@ -42,7 +42,16 @@ export const ChoreStatusBadge: React.FC<ChoreStatusBadgeProps> = ({ status }) =>
 
   return (
     <View style={containerStyle}>
-      <Text variant="caption" color={config.color}>
+      {/* One line, shrink-to-fit: in a narrow column (calendar day panel at
+          large text) the label broke mid-word ("Incom / plete"). Where it
+          fits, nothing changes. */}
+      <Text
+        variant="caption"
+        color={config.color}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+      >
         {config.label}
       </Text>
     </View>
@@ -55,5 +64,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     alignSelf: 'flex-start',
+    maxWidth: '100%',
   },
 });

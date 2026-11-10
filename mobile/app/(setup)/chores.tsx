@@ -183,12 +183,11 @@ export default function SetupChores() {
         onBack={() => goBackOrReplace(router, '/(setup)/members' as Href)}
       />
 
-      <SetupTitleArea
-        title="Add chores"
-        subtitle="Tap a suggestion to add and customize it. You can edit or remove anything later."
-      />
-
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <SetupTitleArea
+          title="Add chores"
+          subtitle="Tap a suggestion to add and customize it. You can edit or remove anything later."
+        />
         <PresetCardGrid
           addedTitle={`Your chores (${chores.length})`}
           addedItems={chores.map((chore, idx) => ({
@@ -260,7 +259,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.lg,
-    gap: Spacing.md,
   },
   cta: {
     paddingHorizontal: Spacing.md,

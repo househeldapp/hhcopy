@@ -282,14 +282,20 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
     ...Shadows.sm,
     gap: Spacing.sm,
+    // Large text on a narrow window: Pay / Decline wrap below the name instead
+    // of squeezing the date to a mid-word break ("Mon, No / vember 9").
+    flexWrap: 'wrap',
   },
   paymentInfo: {
-    flex: 1,
-    minWidth: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: Layout.minReadableTextWidth,
+    minWidth: Layout.minReadableTextWidth,
   },
   paymentActions: {
     flexDirection: 'row',
     gap: Spacing.xs,
+    marginLeft: 'auto',
   },
   actionButton: {
     paddingHorizontal: Spacing.sm,
