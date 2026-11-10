@@ -443,7 +443,8 @@ const styles = StyleSheet.create({
     marginHorizontal: Spacing.md,
     marginBottom: Spacing.sm,
     paddingHorizontal: Spacing.sm,
-    height: 44,
+    // minHeight: grows with large text instead of clipping the placeholder.
+    minHeight: 44,
   },
   searchInput: {
     flex: 1,
@@ -452,7 +453,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: Colors.textPrimary,
     marginLeft: Spacing.xs,
-    height: '100%',
+    alignSelf: 'stretch',
     paddingVertical: 0,
   },
   clearButton: {

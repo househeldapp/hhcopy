@@ -294,13 +294,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.xs,
     paddingHorizontal: Spacing.sm,
-    height: 44,
+    // minHeight: grows with large text instead of clipping the placeholder.
+    minHeight: 44,
     backgroundColor: Colors.surfaceSecondary,
     borderRadius: BorderRadius.full,
   },
   searchInput: {
     flex: 1,
-    height: '100%',
+    alignSelf: 'stretch',
     color: Colors.textPrimary,
     fontSize: 14,
     lineHeight: 20,

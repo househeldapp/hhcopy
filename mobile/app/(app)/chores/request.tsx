@@ -260,7 +260,15 @@ const styles = StyleSheet.create({
   // box clipping the top/bottom — matches the shared EmojiIcon component
   // pattern and the PR #160 fix on the Approvals screen.
   icon: { fontSize: 28, lineHeight: 34, textAlign: 'center' },
-  rowText: { flexGrow: 1, flexShrink: 1, flexBasis: Layout.minReadableTextWidth },
+  // minWidth as well as flexBasis: React Native items don't shrink by default,
+  // so without a floor the name (the only shrinkable item) collapsed to one
+  // letter per line beside the CTA instead of the row wrapping.
+  rowText: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: Layout.minReadableTextWidth,
+    minWidth: Layout.minReadableTextWidth,
+  },
   cta: {
     paddingHorizontal: Spacing.md,
     // Spacing.sm (12) instead of xs (8) lifts the tap height above the

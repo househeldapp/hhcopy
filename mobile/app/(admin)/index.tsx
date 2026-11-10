@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
-import { Colors, Spacing, BorderRadius, Shadows } from '../../src/constants';
+import { Colors, Layout, Spacing, BorderRadius, Shadows } from '../../src/constants';
 import {
   useProfileStore,
   useChoreStore,
@@ -225,7 +225,14 @@ export default function AdminHome() {
                     </View>
                   )}
                 </View>
-                <Text variant="bodySmall" weight="semiBold" style={styles.cardTitle}>
+                <Text
+                  variant="bodySmall"
+                  weight="semiBold"
+                  style={styles.cardTitle}
+                  // Fixed-width grid card: uncapped, long titles broke mid-word
+                  // ("Notifica / tion", "Subscri / ption") at large text.
+                  maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
+                >
                   {item.title}
                 </Text>
               </Pressable>

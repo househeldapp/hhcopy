@@ -1301,7 +1301,8 @@ const styles = StyleSheet.create({
     marginHorizontal: Spacing.md,
     marginTop: Spacing.sm,
     paddingHorizontal: Spacing.sm,
-    height: 44,
+    // minHeight: grows with large text instead of clipping the placeholder.
+    minHeight: 44,
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.md,
     borderWidth: 1,
