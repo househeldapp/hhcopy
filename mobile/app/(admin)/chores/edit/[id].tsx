@@ -11,7 +11,7 @@ import {
   CHORE_ICON_CATEGORIES,
 } from '../../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
-import { useUnsavedChangesGuard } from '../../../../src/hooks';
+import { useStackedButtonPair, useUnsavedChangesGuard } from '../../../../src/hooks';
 import { apiErrorAlert } from '../../../../src/utils/apiErrorAlert';
 import { shuffleDifferent } from '../../../../src/utils/shuffle';
 import {
@@ -88,6 +88,7 @@ const SCHEDULE_TYPES: { value: ScheduleType; label: string }[] = [
 // Screen
 // ===========================================================================
 export default function EditChoreScreen() {
+  const stackFooter = useStackedButtonPair();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const chores = useChoreStore(s => s.chores);
@@ -906,7 +907,7 @@ export default function EditChoreScreen() {
       {/* QA-5 Item 4: sticky footer — Save stays visible at the bottom of the
           viewport (was the last child inside the ScrollView), with a 50/50
           Delete alongside it, matching the QA-1 setup-editor footer. */}
-      <View style={styles.footer}>
+      <View style={[styles.footer, stackFooter && styles.footerStacked]}>
         <View style={styles.footerButton}>
           <Button
             title="Delete"
@@ -1483,6 +1484,11 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.border,
     backgroundColor: Colors.surface,
+  },
+  // Narrow window / large text: the two buttons stack instead of breaking
+  // their labels mid-word ("Delet / e", "Save Chan…").
+  footerStacked: {
+    flexDirection: 'column',
   },
   footerButton: {
     flex: 1,

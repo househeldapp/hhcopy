@@ -5,7 +5,7 @@ import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 
-import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Colors, Spacing, BorderRadius, Shadows, Layout } from '../../../src/constants';
 import { openManageSubscriptions } from '../../../src/services/iap';
 import { useSubscriptionStore } from '../../../src/stores';
 import { isAlreadySubscribed } from '../../../src/utils/checkoutGuard';
@@ -257,6 +257,7 @@ export default function SubscriptionScreen() {
           </Text>
           <Button
             title="Manage Subscription"
+            maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
             onPress={() => void openManageSubscriptions()}
             variant="secondary"
             fullWidth
@@ -313,6 +314,7 @@ export default function SubscriptionScreen() {
           <View style={styles.statusAction}>
             <Button
               title="Keep Annual"
+              maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
               onPress={handleKeepAnnual}
               fullWidth
               loading={keepingAnnual}
@@ -326,6 +328,7 @@ export default function SubscriptionScreen() {
         <View style={styles.statusAction}>
           <Button
             title="Switch to Annual"
+            maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
             onPress={handleSwitchToAnnual}
             fullWidth
             loading={switching}
@@ -338,6 +341,7 @@ export default function SubscriptionScreen() {
         <View style={styles.statusAction}>
           <Button
             title="Switch to Monthly"
+            maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
             onPress={handleSwitchToMonthly}
             variant="secondary"
             fullWidth
@@ -364,6 +368,7 @@ export default function SubscriptionScreen() {
             <View style={styles.statusAction}>
               <Button
                 title="Subscribe Now"
+                maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
                 onPress={() => router.push('/(admin)/subscription/subscribe' as Href)}
                 fullWidth
               />
@@ -404,6 +409,7 @@ export default function SubscriptionScreen() {
                   <View style={styles.statusAction}>
                     <Button
                       title="Resume Subscription"
+                      maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
                       onPress={handleResume}
                       loading={resuming}
                       fullWidth
@@ -430,6 +436,7 @@ export default function SubscriptionScreen() {
                   <View style={styles.statusAction}>
                     <Button
                       title="Cancel Subscription"
+                      maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
                       onPress={handleCancel}
                       variant="secondary"
                       fullWidth
@@ -463,6 +470,7 @@ export default function SubscriptionScreen() {
                   <View style={styles.statusAction}>
                     <Button
                       title="Resume Subscription"
+                      maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
                       onPress={handleResume}
                       loading={resuming}
                       fullWidth
@@ -503,6 +511,7 @@ export default function SubscriptionScreen() {
                   <View style={styles.statusAction}>
                     <Button
                       title="Cancel Subscription"
+                      maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
                       onPress={handleCancel}
                       variant="secondary"
                       fullWidth
@@ -528,6 +537,7 @@ export default function SubscriptionScreen() {
             <View style={styles.statusAction}>
               <Button
                 title="Resubscribe"
+                maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
                 onPress={() => router.push('/(admin)/subscription/subscribe' as Href)}
                 fullWidth
               />
@@ -548,6 +558,7 @@ export default function SubscriptionScreen() {
             <View style={styles.statusAction}>
               <Button
                 title="Resubscribe"
+                maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
                 onPress={() => router.push('/(admin)/subscription/subscribe' as Href)}
                 fullWidth
               />

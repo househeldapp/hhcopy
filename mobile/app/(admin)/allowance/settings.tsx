@@ -91,6 +91,10 @@ const scheduleStyles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    // Large text: the date wraps below its label instead of running off-screen
+    // ("Monday, November 9" at x=294, 255pt wide on an SE).
+    flexWrap: 'wrap',
+    columnGap: Spacing.sm,
     minHeight: 28,
   },
   label: {

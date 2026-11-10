@@ -4,6 +4,7 @@ export { useTotalPendingRequests } from './useTotalPendingRequests';
 export { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 export { useReducedMotion } from './useReducedMotion';
 export { useCompactScale } from './useCompactScale';
+export { useStackedButtonPair } from './useStackedButtonPair';
 export { usePressScale } from './usePressScale';
 export { useKeyboardVisible } from './useKeyboardVisible';
 export { useKeyboardHeight } from './useKeyboardHeight';

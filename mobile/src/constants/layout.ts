@@ -61,4 +61,10 @@ export const Layout = {
    * below the fold.
    */
   pinnedBannerMaxFontScale: 1.5,
+  /**
+   * Width (pt at 1×) the longest label in a 50/50 footer button pair needs —
+   * "Save Changes" in the 16pt button face. `useStackedButtonPair` stacks the
+   * pair when this, times the text scale, exceeds one half-button's width.
+   */
+  pairButtonLabelWidth: 106,
 };

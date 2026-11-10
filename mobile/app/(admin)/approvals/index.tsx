@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
-import { Colors, Spacing, BorderRadius, Shadows } from '../../../src/constants';
+import { Colors, Spacing, BorderRadius, Shadows, Layout } from '../../../src/constants';
 import { useChoreStore, useRewardStore, useProfileStore } from '../../../src/stores';
 import type { Redemption } from '../../../src/stores/rewardStore';
 import {
@@ -565,7 +565,9 @@ export default function ApprovalsScreen() {
         >
           <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
         </Pressable>
-        <Text style={styles.headerTitle}>Approvals</Text>
+        <Text style={styles.headerTitle} maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}>
+          Approvals
+        </Text>
         {/* AdminLockButton removed in Phase 3 hotfix 9 Item 6/9 sweep. */}
         <View style={styles.headerSpacer} />
       </View>

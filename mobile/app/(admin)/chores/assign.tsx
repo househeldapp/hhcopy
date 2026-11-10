@@ -399,7 +399,16 @@ export default function AssignChoresScreen() {
               }}
               style={[styles.tab, isActive && styles.tabActive]}
             >
-              <Text style={[styles.tabText, isActive && styles.tabTextActive]}>{tab.label}</Text>
+              <Text
+                style={[styles.tabText, isActive && styles.tabTextActive]}
+                // Two-cell toggle: labels collided ("ScheduleOn-Requ") at large text.
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+                maxFontSizeMultiplier={Layout.controlLabelMaxFontScale}
+              >
+                {tab.label}
+              </Text>
             </Pressable>
           );
         })}
@@ -644,7 +653,8 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    height: 44,
+    minHeight: 44,
+    paddingHorizontal: Spacing.xxs,
     borderRadius: BorderRadius.sm,
     alignItems: 'center',
     justifyContent: 'center',
