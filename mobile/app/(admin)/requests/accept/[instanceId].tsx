@@ -153,7 +153,7 @@ export default function AcceptRequestScreen() {
       </ScrollView>
 
       <View style={[styles.footer, stackFooter && styles.footerStacked]}>
-        <View style={styles.footerButton}>
+        <View style={[styles.footerButton, stackFooter && styles.footerButtonStacked]}>
           <Button
             title="Cancel"
             variant="ghost"
@@ -162,7 +162,7 @@ export default function AcceptRequestScreen() {
             onPress={() => router.back()}
           />
         </View>
-        <View style={styles.footerButton}>
+        <View style={[styles.footerButton, stackFooter && styles.footerButtonStacked]}>
           <Button
             title={submitting ? 'Accepting…' : 'Accept'}
             variant="primary"
@@ -205,6 +205,11 @@ const styles = StyleSheet.create({
   // their labels mid-word ("Delet / e", "Save Chan…").
   footerStacked: {
     flexDirection: 'column',
+  },
+  // flex: 1 in a column means "zero base height, share the space": the footer
+  // collapsed and the buttons overflowed below the screen. Size to content.
+  footerButtonStacked: {
+    flex: 0,
   },
   footerButton: { flex: 1 },
 });

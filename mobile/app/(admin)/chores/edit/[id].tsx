@@ -9,6 +9,7 @@ import {
   BorderRadius,
   Shadows,
   CHORE_ICON_CATEGORIES,
+  Layout,
 } from '../../../../src/constants';
 import { useChoreStore, useProfileStore } from '../../../../src/stores';
 import { useStackedButtonPair, useUnsavedChangesGuard } from '../../../../src/hooks';
@@ -411,7 +412,9 @@ export default function EditChoreScreen() {
           <Pressable onPress={() => router.back()} style={styles.headerButton} hitSlop={8}>
             <Ionicons name="close" size={24} color={Colors.textPrimary} />
           </Pressable>
-          <Text style={styles.headerTitle}>Edit Chore</Text>
+          <Text style={styles.headerTitle} maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}>
+            Edit Chore
+          </Text>
           <View style={styles.headerButton} />
         </View>
         <View style={styles.notFound}>
@@ -440,7 +443,9 @@ export default function EditChoreScreen() {
           <Pressable onPress={() => router.back()} style={styles.headerButton} hitSlop={8}>
             <Ionicons name="close" size={24} color={Colors.textPrimary} />
           </Pressable>
-          <Text style={styles.headerTitle}>Edit Chore</Text>
+          <Text style={styles.headerTitle} maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}>
+            Edit Chore
+          </Text>
           <View style={styles.headerButton} />
         </View>
       </SafeAreaView>
@@ -458,7 +463,9 @@ export default function EditChoreScreen() {
         <Pressable onPress={() => router.back()} style={styles.headerButton} hitSlop={8}>
           <Ionicons name="close" size={24} color={Colors.textPrimary} />
         </Pressable>
-        <Text style={styles.headerTitle}>Edit Chore</Text>
+        <Text style={styles.headerTitle} maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}>
+          Edit Chore
+        </Text>
         <View style={styles.headerButton} />
       </View>
 
@@ -908,7 +915,7 @@ export default function EditChoreScreen() {
           viewport (was the last child inside the ScrollView), with a 50/50
           Delete alongside it, matching the QA-1 setup-editor footer. */}
       <View style={[styles.footer, stackFooter && styles.footerStacked]}>
-        <View style={styles.footerButton}>
+        <View style={[styles.footerButton, stackFooter && styles.footerButtonStacked]}>
           <Button
             title="Delete"
             variant="ghost"
@@ -917,7 +924,7 @@ export default function EditChoreScreen() {
             onPress={() => setConfirmDeleteVisible(true)}
           />
         </View>
-        <View style={styles.footerButton}>
+        <View style={[styles.footerButton, stackFooter && styles.footerButtonStacked]}>
           <Button
             title={submitting ? 'Saving…' : 'Save Changes'}
             fullWidth
@@ -1489,6 +1496,11 @@ const styles = StyleSheet.create({
   // their labels mid-word ("Delet / e", "Save Chan…").
   footerStacked: {
     flexDirection: 'column',
+  },
+  // flex: 1 in a column means "zero base height, share the space": the footer
+  // collapsed and the buttons overflowed below the screen. Size to content.
+  footerButtonStacked: {
+    flex: 0,
   },
   footerButton: {
     flex: 1,
