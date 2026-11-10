@@ -372,10 +372,27 @@ any time; it exits non-zero on failure.
   ★ Every production OTA group goes to **both** platforms, so it also reaches
   Android vc7 (1.0.14) devices. Walk any production OTA on Android as well as
   iOS.
-- ★ **Any change to the Android checkout path passes G-PLAY-PAUSE before it
-  reaches Android users, OTA included** (the gate is in §8).
-  - "Checkout path" means `playLinkOut.ts`, `externalCheckout.ts`, the
-    subscribe/payment screens' redirect and return handling, and expo-iap.
+- ★ **Any change to the Android checkout's LOGIC passes G-PLAY-PAUSE before it
+  reaches Android users, OTA included** (the gate is in §8). Refined by Leke
+  2026-11-09.
+  - "Checkout logic" means `playLinkOut.ts`, `externalCheckout.ts`, expo-iap,
+    and the subscribe/payment screens' redirect and return handling — their
+    handlers, hooks, AppState listeners, timers and navigation. The gate exists
+    to protect that timing logic.
+  - ★ **Styling-only changes to checkout screens do NOT need the gate.** They
+    need two things instead, both recorded in the PR:
+    1. **Diff proof.** Show the diff for every checkout-screen file touched
+       (subscription, subscribe, history, payment, setup-complete) and any shared
+       component they render (e.g. `ScreenHero`). Nothing in handlers, hooks,
+       AppState listeners, timers or navigation may change. If anything beyond
+       styling changed, it is a logic change: stop and run the gate.
+    2. **Visual check** on Android at font scale 1.3 + a larger display size
+       (`wm density`), and on an iPhone SE at Accessibility XL: on Subscription
+       and Subscribe the plan picker and "Continue in browser" are fully visible
+       and tappable with nothing overlapping; on Setup Complete both buttons are
+       reachable.
+  - First applied: layout audit batch 2 (header title cap on the subscription
+    screens via `ScreenHero`; Setup Complete content made scrollable).
   - Why: on 2026-10-14, #810 reached Android users through a production OTA
     before the gate had run. The gate then caught a false "Checkout Not
     Completed" shown while Stripe's page was open.
