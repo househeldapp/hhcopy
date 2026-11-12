@@ -417,6 +417,28 @@ any time; it exits non-zero on failure.
   carrying option C (#792), a production OTA lands in a reviewer's first
   session, not on a later cold launch (§4). No `eas update` to `production`
   while any submission is in review, with no exceptions for "small" changes.
+- ★ **GitHub Actions is OFF; every merge is gated locally (since 2026-11-09).**
+  Leke disabled Mobile CI, Backend CI, Secrets Scan and Claude Code to save
+  Actions minutes. The local gate before every merge: `npm run lint` (0
+  errors), `npm run type-check`, `npm run format:check`, `TZ=UTC npx jest`,
+  gitleaks, plus ruff/mypy/pytest when `backend/` is touched; results go in the
+  PR description. Only Dependabot Updates and Dependency Graph remain active:
+  GitHub refuses to disable them (HTTP 422).
+- ★ **"Deploy Mobile Web (Vercel)" is disabled ON PURPOSE (2026-11-10).** It had
+  failed on every push to `main` since 2026-10-14 with "Could not retrieve
+  Project Settings" (last success 2026-09-26, fe070ff): the stored
+  `VERCEL_TOKEN` (set 2026-04-23) authenticates but can no longer reach the
+  project. The web project is `househeld-web`
+  (`prj_rAvSH13L9Rd3NLmXN0HRqyLUmYip`) in the Vercel team
+  `benmore-technologies` (`team_U3SlqsBe12b035gyoOM4VFrH`), set up by Richard
+  Buehling on 2026-04-17; paul@benmore.tech is not a member (dashboard 404)
+  and Leke's personal Vercel account cannot see the team. **Re-enable it**
+  (`gh workflow enable 338955551`) once a new `VERCEL_TOKEN` with
+  benmore-technologies team access is set; `VERCEL_ORG_ID` and
+  `VERCEL_PROJECT_ID` are probably still correct. Until then the live
+  househeld-web.vercel.app / app.househeld.app pages are the 09-26 build, so
+  any change to `mobile/app/checkout.tsx` or `payment-return.tsx` is NOT live
+  on the web.
 
 ### Credentials and IDs
 
