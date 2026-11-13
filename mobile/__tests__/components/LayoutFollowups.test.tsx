@@ -4,7 +4,8 @@
  * Found on an iPhone SE at Accessibility XL and a 320dp Android at font 1.3:
  *   - S-42: setup "Add chores" / "Add rewards" kept the title fixed above the
  *     suggestions, leaving the grid a sliver;
- *   - S-44: the calendar day panel's status chip broke mid-word ("Incom / plete");
+ *   - S-44: the calendar day panel's status chip broke mid-word ("Incom / plete")
+ *     beside a fixed time column;
  *   - S-45: the pending-payment date broke mid-word ("Mon, No / vember 9")
  *     beside Pay / Decline.
  *
@@ -18,17 +19,24 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 
 import { Layout } from '../../src/constants';
-import { ChoreStatusBadge } from '../../src/components/chores/ChoreStatusBadge';
+import { DayDetailPanel } from '../../src/components/calendar/DayDetailPanel';
 import SetupChores from '../../app/(setup)/chores';
 import SetupRewards from '../../app/(setup)/rewards';
 import AllowanceLandingScreen from '../../app/(admin)/allowance/index';
-import { useSetupStore } from '../../src/stores';
+import { useCalendarStore, useChoreStore, useSetupStore } from '../../src/stores';
 import { useAllowanceStore } from '../../src/stores/allowanceStore';
 import { useProfileStore } from '../../src/stores/profileStore';
 import type { AllowancePayment } from '../../src/services/allowance';
+import type { ChoreInstance, Profile } from '../../src/types';
+
+const mockDims = { width: 375, height: 667, scale: 2, fontScale: 1 };
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockDims,
+}));
 
 const flat = (style: unknown): Record<string, unknown> =>
   (StyleSheet.flatten(style as StyleProp<ViewStyle>) ?? {}) as Record<string, unknown>;
@@ -52,13 +60,59 @@ describe('S-42 — setup preset pickers', () => {
   });
 });
 
-describe('S-44 — ChoreStatusBadge', () => {
-  it('keeps its label on one line, shrinking to fit a narrow column', () => {
-    render(<ChoreStatusBadge status="incomplete" />);
-    const label = screen.UNSAFE_getAllByType(RNText).find(t => t.props.children === 'Incomplete');
-    expect(label?.props.numberOfLines).toBe(1);
-    expect(label?.props.adjustsFontSizeToFit).toBe(true);
-    expect(flat(label?.parent?.parent?.props.style).maxWidth).toBe('100%');
+describe('S-44 — calendar day panel rows', () => {
+  const chore = {
+    id: 'i1',
+    choreId: 'c1',
+    choreName: 'Feed the Dog',
+    assignedTo: 'jack',
+    dueDate: '2026-11-12',
+    dueTime: '18:00',
+    status: 'incomplete',
+    effortLevel: 1,
+    rewardPoints: 5,
+  } as unknown as ChoreInstance;
+
+  beforeEach(() => {
+    useChoreStore.setState({ getInstancesForDate: () => [chore] });
+    useCalendarStore.setState({ selectedProfileIds: [] });
+    useProfileStore.setState({
+      profiles: [{ id: 'jack', name: 'Jack', role: 'member' } as Profile],
+      activeProfile: null,
+    });
+  });
+
+  // The time and the chore name share a parent only in the compact row.
+  const timeSharesNameColumn = () => {
+    const texts = screen.UNSAFE_getAllByType(RNText);
+    const name = texts.find(t => t.props.children === 'Feed the Dog');
+    const time = texts.find(t => t.props.children === '6:00 PM');
+    expect(name && time).toBeTruthy();
+    return name?.parent?.parent === time?.parent?.parent;
+  };
+  const layOut = (width: number) =>
+    fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {
+      nativeEvent: { layout: { width, height: 300, x: 0, y: 0 } },
+    });
+
+  it('keeps the time column on a normal-width row', () => {
+    render(<DayDetailPanel dateString="2026-11-12" />);
+    layOut(295); // iPhone SE at default text: window 375 minus the calendar's padding
+    expect(timeSharesNameColumn()).toBe(false);
+  });
+
+  it('moves the time under the chore name at large text on a normal width', () => {
+    mockDims.fontScale = 1.6;
+    render(<DayDetailPanel dateString="2026-11-12" />);
+    layOut(295);
+    expect(timeSharesNameColumn()).toBe(true);
+    mockDims.fontScale = 1;
+  });
+
+  it('moves the time under the chore name when the row is narrow ("Incom / plete")', () => {
+    render(<DayDetailPanel dateString="2026-11-12" />);
+    layOut(240); // 320pt window (Display Zoom, small Android)
+    expect(timeSharesNameColumn()).toBe(true);
   });
 });
 
