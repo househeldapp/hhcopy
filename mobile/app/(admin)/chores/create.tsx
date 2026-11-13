@@ -456,7 +456,13 @@ export default function CreateChoreScreen() {
       <StatusBar barStyle="dark-content" />
       {/* Header */}
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.headerButton} hitSlop={8}>
+        <Pressable
+          onPress={() => router.back()}
+          style={styles.headerButton}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        >
           <Ionicons name="close" size={24} color={Colors.textPrimary} />
         </Pressable>
         <Text style={styles.headerTitle} maxFontSizeMultiplier={Layout.headerTitleMaxFontScale}>
@@ -514,7 +520,12 @@ export default function CreateChoreScreen() {
                 </Text>
               </Pressable>
               {icon && (
-                <Pressable onPress={() => setIcon(null)} hitSlop={8}>
+                <Pressable
+                  onPress={() => setIcon(null)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove icon"
+                >
                   <Ionicons name="close-circle" size={20} color={Colors.error} />
                 </Pressable>
               )}

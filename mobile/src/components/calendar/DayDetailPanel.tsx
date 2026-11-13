@@ -1,14 +1,32 @@
 import React, { useState, useCallback } from 'react';
-import { View, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { View, Pressable, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
-import { Colors, Spacing, BorderRadius, Shadows } from '../../constants';
+import { Colors, Spacing, BorderRadius, Shadows, Layout } from '../../constants';
 import { useChoreStore, useProfileStore, useCalendarStore } from '../../stores';
 import { getDisplayStatus, type DisplayStatus } from '../../stores/choreStore';
 import { EffortDots, ChoreStatusBadge, getChoreStatusColor } from '../chores';
 import { PortalSafeModal, Text } from '../ui';
 import type { ChoreInstance } from '../../types';
+
+// Fixed-width columns of a chore row (status dot, time, avatar). Their sum is what
+// the chore's text column loses to them; see `compactRows` below.
+const ROW_BORDER_WIDTH = 3;
+const STATUS_COL_WIDTH = 24;
+const TIME_COL_WIDTH = 58;
+const COL_GAP = 4;
+const MINI_AVATAR_SIZE = 28;
+const ROW_FIXED_WIDTH =
+  ROW_BORDER_WIDTH +
+  2 * Spacing.xs + // row padding
+  STATUS_COL_WIDTH +
+  COL_GAP +
+  TIME_COL_WIDTH +
+  COL_GAP +
+  Spacing.sm + // text column's right margin
+  Spacing.xs + // avatar column's left margin
+  MINI_AVATAR_SIZE;
 
 function getStatusCircleStyle(displayStatus: DisplayStatus): {
   backgroundColor?: string;
@@ -161,6 +179,16 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
     ? `${actionSheetInstance.icon ? `${actionSheetInstance.icon} ` : ''}${actionSheetInstance.choreName}`
     : undefined;
 
+  // Narrow rows (a 320pt window, or large text): the fixed time column left the
+  // chore's text a sliver and the status chip broke mid-word ("Incom / plete").
+  // Then the time moves under the chore name and its column goes away. Rows on a
+  // normal phone at default size keep the column (unchanged).
+  const { fontScale } = useWindowDimensions();
+  const [listWidth, setListWidth] = useState(0);
+  const compactRows =
+    listWidth > 0 &&
+    listWidth - ROW_FIXED_WIDTH < Layout.minReadableTextWidth * Math.max(1, fontScale);
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -188,7 +216,12 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
           </Text>
         </View>
       ) : (
-        <ScrollView style={styles.list} showsVerticalScrollIndicator={false} nestedScrollEnabled>
+        <ScrollView
+          style={styles.list}
+          showsVerticalScrollIndicator={false}
+          nestedScrollEnabled
+          onLayout={e => setListWidth(e.nativeEvent.layout.width)}
+        >
           {instances.map(instance => {
             const profile = getProfile(instance.assignedTo);
             const profileColor = profile?.avatarColor || Colors.textTertiary;
@@ -216,15 +249,22 @@ export const DayDetailPanel: React.FC<DayDetailPanelProps> = ({ dateString, onCl
                     ]}
                   />
                 </View>
-                <View style={styles.choreTimeCol}>
-                  <Text variant="caption" color={Colors.textSecondary}>
-                    {formatTime(instance.dueTime)}
-                  </Text>
-                </View>
+                {!compactRows && (
+                  <View style={styles.choreTimeCol}>
+                    <Text variant="caption" color={Colors.textSecondary}>
+                      {formatTime(instance.dueTime)}
+                    </Text>
+                  </View>
+                )}
                 <View style={styles.choreInfoCol}>
                   <Text variant="body" weight="semiBold" style={styles.choreName} numberOfLines={1}>
                     {instance.choreName}
                   </Text>
+                  {compactRows && (
+                    <Text variant="caption" color={Colors.textSecondary}>
+                      {formatTime(instance.dueTime)}
+                    </Text>
+                  )}
                   <View style={styles.choreMetaRow}>
                     <ChoreStatusBadge status={instance.status} />
                     <EffortDots level={instance.effortLevel} size={6} />
@@ -333,17 +373,17 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
     paddingLeft: Spacing.xs,
     paddingRight: Spacing.xs,
-    borderLeftWidth: 3,
+    borderLeftWidth: ROW_BORDER_WIDTH,
     borderRadius: BorderRadius.sm,
     backgroundColor: Colors.surfaceSecondary,
     marginBottom: Spacing.xs,
     minHeight: 56,
   },
   statusCircleCol: {
-    width: 24,
+    width: STATUS_COL_WIDTH,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 4,
+    marginRight: COL_GAP,
   },
   statusCircle: {
     width: 14,
@@ -352,8 +392,8 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   choreTimeCol: {
-    width: 58,
-    marginRight: 4,
+    width: TIME_COL_WIDTH,
+    marginRight: COL_GAP,
   },
   choreInfoCol: {
     flex: 1,
@@ -372,8 +412,8 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.xs,
   },
   miniAvatar: {
-    width: 28,
-    height: 28,
+    width: MINI_AVATAR_SIZE,
+    height: MINI_AVATAR_SIZE,
     borderRadius: BorderRadius.circle,
     alignItems: 'center',
     justifyContent: 'center',
