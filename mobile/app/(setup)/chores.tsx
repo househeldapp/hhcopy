@@ -20,7 +20,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Href, useRouter } from 'expo-router';
 
@@ -188,28 +188,31 @@ export default function SetupChores() {
           title="Add chores"
           subtitle="Tap a suggestion to add and customize it. You can edit or remove anything later."
         />
-        <PresetCardGrid
-          addedTitle={`Your chores (${chores.length})`}
-          addedItems={chores.map((chore, idx) => ({
-            key: `${chore.name}-${idx}`,
-            icon: chore.icon,
-            label: chore.name,
-          }))}
-          onEditAdded={openEditorForExisting}
-          onRemoveAdded={setConfirmDeleteIdx}
-          createTitle="Add a chore"
-          createAccessibilityLabel="Create your own chore"
-          onCreateOwn={openEditorForBlank}
-          suggestionSections={suggestedByCategory.map(({ category, templates }) => ({
-            title: category,
-            items: templates.map(t => ({ key: t.name, icon: t.icon, label: t.name })),
-          }))}
-          onAddSuggestion={item => {
-            const template = templateByName.get(item.key);
-            if (template) openEditorForPreset(template);
-          }}
-          fallbackIcon="📋"
-        />
+        {/* PresetCardGrid renders sibling sections; this wrapper spaces them. */}
+        <View style={styles.grid}>
+          <PresetCardGrid
+            addedTitle={`Your chores (${chores.length})`}
+            addedItems={chores.map((chore, idx) => ({
+              key: `${chore.name}-${idx}`,
+              icon: chore.icon,
+              label: chore.name,
+            }))}
+            onEditAdded={openEditorForExisting}
+            onRemoveAdded={setConfirmDeleteIdx}
+            createTitle="Add a chore"
+            createAccessibilityLabel="Create your own chore"
+            onCreateOwn={openEditorForBlank}
+            suggestionSections={suggestedByCategory.map(({ category, templates }) => ({
+              title: category,
+              items: templates.map(t => ({ key: t.name, icon: t.icon, label: t.name })),
+            }))}
+            onAddSuggestion={item => {
+              const template = templateByName.get(item.key);
+              if (template) openEditorForPreset(template);
+            }}
+            fallbackIcon="📋"
+          />
+        </View>
       </ScrollView>
 
       <ScreenFooter style={styles.cta}>
@@ -259,6 +262,9 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.lg,
+  },
+  grid: {
+    gap: Spacing.md,
   },
   cta: {
     paddingHorizontal: Spacing.md,

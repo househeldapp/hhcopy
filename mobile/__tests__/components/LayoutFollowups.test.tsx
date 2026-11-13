@@ -21,7 +21,7 @@ import {
 } from 'react-native';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 
-import { Layout } from '../../src/constants';
+import { Layout, Spacing } from '../../src/constants';
 import { DayDetailPanel } from '../../src/components/calendar/DayDetailPanel';
 import SetupChores from '../../app/(setup)/chores';
 import SetupRewards from '../../app/(setup)/rewards';
@@ -51,6 +51,16 @@ describe('S-42 — setup preset pickers', () => {
     const scroll = screen.UNSAFE_getByType(ScrollView);
     expect(within(scroll).getByText('Add chores')).toBeTruthy();
     expect(within(scroll).getByLabelText('Create your own chore')).toBeTruthy();
+  });
+
+  it('keeps the preset sections spaced as before (PresetCardGrid renders siblings)', () => {
+    render(<SetupChores />);
+    // The scroll content used to space the grid's sibling sections with its own
+    // gap; with the title now inside it, a wrapper carries that gap instead.
+    let node = screen.getByLabelText('Create your own chore').parent;
+    while (node && flat(node.props.style).gap !== Spacing.md) node = node.parent;
+    expect(node).toBeTruthy();
+    expect(within(node!).queryByText('Add chores')).toBeNull();
   });
 
   it('scrolls the "Add rewards" title with the suggestions', () => {
