@@ -4,6 +4,10 @@
  * PresetCardGrid because these two screens' blocks were byte-identical;
  * the other setup screens' title blocks live in structurally different
  * containers and stay hand-rolled (finding-3 leftover, post-launch).
+ *
+ * Rendered as the first child of the screen's padded ScrollView, so it
+ * scrolls away with the suggestions: fixed above them, at Accessibility XL
+ * it left the grid a sliver (S-42). The ScrollView supplies the side padding.
  */
 import { StyleSheet, View } from 'react-native';
 
@@ -28,7 +32,6 @@ export function SetupTitleArea({ title, subtitle }: SetupTitleAreaProps) {
 
 const styles = StyleSheet.create({
   titleArea: {
-    paddingHorizontal: Spacing.md,
     paddingBottom: Spacing.sm,
     gap: Spacing.xs,
   },

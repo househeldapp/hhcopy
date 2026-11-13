@@ -71,6 +71,11 @@ describe('EditChoreScreen (QA-5)', () => {
     expect(screen.getAllByText('Outdoor')).toHaveLength(2);
   });
 
+  it('labels the header close glyph for screen readers (layout audit S-46)', () => {
+    render(<EditChoreScreen />);
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+  });
+
   it('Item 7: the Schedule explainer (i) trigger is present', () => {
     render(<EditChoreScreen />);
     expect(screen.getByLabelText('What does Schedule mean?')).toBeTruthy();

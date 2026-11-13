@@ -60,3 +60,10 @@ describe('Create Chore — assignee gate', () => {
     expect(createChore).not.toHaveBeenCalled();
   });
 });
+
+describe('Create Chore — header (layout audit S-46)', () => {
+  it('labels the close glyph for screen readers', () => {
+    render(<CreateChore />);
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+  });
+});
